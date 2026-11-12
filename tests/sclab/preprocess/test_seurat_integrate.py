@@ -154,6 +154,17 @@ def test_cca_filter_drops_anchors(adata3):
     assert b.uns["X_pca_cca_anchors"]["params"]["k_filter"] == 50
 
 
+def test_batch_size_problem_names_the_small_batches():
+    from sclab.preprocess._seurat_anchors import batch_size_problem
+
+    assert batch_size_problem({"a": 100, "b": 250}, 30, 100) is None
+    assert batch_size_problem({"a": 30, "b": 99, "c": 250}, 30, 100) == (
+        "Every batch needs at least 100 cells (more than dims=30 and at least "
+        "k_weight=100); too small: a (30 cells), b (99 cells)"
+    )
+    assert "at least 51 cells" in batch_size_problem({"a": 50}, 50, 20)
+
+
 @pytest.mark.parametrize(
     "kwargs, error, match",
     [
@@ -162,8 +173,8 @@ def test_cca_filter_drops_anchors(adata3):
         (dict(key="nope"), KeyError, "No column 'nope'"),
         (dict(basis="X_nope"), KeyError, "No embedding 'X_nope'"),
         (dict(reference_batch="b9"), ValueError, r"\['b9'\] not in 'batch'"),
-        (dict(dims=200), ValueError, "more than dims=200 cells"),
-        (dict(k_weight=500), ValueError, "k_weight=500 is larger"),
+        (dict(dims=200), ValueError, "more than dims=200 and"),
+        (dict(k_weight=500), ValueError, "at least k_weight=500"),
         (dict(key="one"), ValueError, "'one' has 1 batch"),
         (dict(key="holes"), ValueError, "missing values"),
     ],

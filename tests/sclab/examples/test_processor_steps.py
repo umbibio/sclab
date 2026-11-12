@@ -521,6 +521,38 @@ class TestIntegration:
         d.dataset.adata.obsm["X_pca"] = np.zeros((120, 5))
         assert "highly variable genes" in step.validate({**params, "use_rep": "X_pca"})
 
+    @pytest.mark.parametrize("flavor", ["rpca", "cca_anchors"])
+    @pytest.mark.parametrize("reference_batch", [None, "b1"])
+    def test_seurat_anchors_refuse_small_batches(
+        self, dash, shifted_embedding, flavor, reference_batch
+    ):
+        step = dash.processor.steps["Integration"]
+        params = dict(
+            use_rep="X_pca",
+            group_by="batch",
+            flavor=flavor,
+            reference_batch=reference_batch,
+            max_iters=5,
+            random_state=0,
+        )
+        assert step.validate(params) is None  # 200 cells per batch
+        obs, original = dash.dataset.adata.obs, dash.dataset.adata.obs["batch"].copy()
+        n = len(obs)
+        try:
+            obs["batch"] = pd.Categorical(np.where(np.arange(n) < 380, "b1", "b2"))
+            assert step.validate(params) == (
+                "Every batch needs at least 100 cells (more than dims=30 and at "
+                "least k_weight=100); too small: b2 (20 cells)"
+            )
+            obs["batch"] = pd.Categorical(np.where(np.arange(n) < 30, "b2", "b1"))
+            assert "too small: b2 (30 cells)" in step.validate(params)
+            hist = len(dash.processor.step_history)
+            with pytest.raises(ValueError, match=r"too small: b2 \(30 cells\)"):
+                step.run(**params)
+            assert len(dash.processor.step_history) == hist  # nothing recorded
+        finally:
+            obs["batch"] = original
+
     def test_cca_with_reference_batch_is_refused(self, dash, shifted_embedding):
         before = set(dash.dataset.adata.obsm)
         hist = len(dash.processor.step_history)

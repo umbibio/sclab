@@ -204,16 +204,8 @@ def seurat_integrate(
     codes = pd.Categorical(labels, categories=batches).codes
     cells = [np.flatnonzero(codes == b) for b in range(len(batches))]
     sizes = [len(c) for c in cells]
-    if min(sizes) <= dims:
-        raise ValueError(
-            f"Every batch needs more than dims={dims} cells; the smallest has "
-            f"{min(sizes)}: lower dims"
-        )
-    if k_weight > min(sizes):
-        raise ValueError(
-            f"k_weight={k_weight} is larger than the smallest batch "
-            f"({min(sizes)} cells): lower k_weight"
-        )
+    if problem := batch_size_problem(dict(zip(batches, sizes)), dims, k_weight):
+        raise ValueError(f"{problem}; lower dims or k_weight")
     if reference_batch is None:
         refs = list(range(len(batches)))
     else:
@@ -336,6 +328,23 @@ def seurat_integrate(
         else ("stuart2019", "hao2024")
     )
     record_citations(adata, *papers)
+
+
+def batch_size_problem(sizes: dict, dims: int, k_weight: int) -> str | None:
+    """The message if a batch is too small for ``seurat_integrate``, else None.
+
+    ``sizes`` maps each batch to its number of cells. Every batch (reference
+    or not) needs more than ``dims`` cells (the per-batch PCA and the CCA) and
+    at least ``k_weight`` (the anchors' weights are taken from that many
+    neighbours)."""
+    small = {b: n for b, n in sizes.items() if n <= dims or n < k_weight}
+    if not small:
+        return None
+    listed = ", ".join(f"{b} ({n} cells)" for b, n in small.items())
+    return (
+        f"Every batch needs at least {max(dims + 1, k_weight)} cells (more than "
+        f"dims={dims} and at least k_weight={k_weight}); too small: {listed}"
+    )
 
 
 def _merge_text(batches, query, reference) -> str:

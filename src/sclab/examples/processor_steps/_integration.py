@@ -1,3 +1,5 @@
+import inspect
+
 from ipywidgets import Dropdown, IntText
 
 from sclab._citations import record_citations
@@ -142,6 +144,17 @@ class Integration(ProcessorStepBase):
                 return "CCA does not take a reference batch: clear it or use harmony"
             if reference not in groups:
                 return f"Reference batch {reference!r} is not in {group_by!r}"
+        if flavor in SEURAT:  # the library's check, with the defaults it will use
+            from sclab.preprocess import seurat_integrate
+            from sclab.preprocess._seurat_anchors import batch_size_problem
+
+            default = inspect.signature(seurat_integrate).parameters
+            counts = obs[group_by].value_counts(sort=False)
+            return batch_size_problem(
+                counts[counts > 0].to_dict(),
+                default["dims"].default,
+                default["k_weight"].default,
+            )
         return None
 
     def tool(self, params: dict) -> str:
