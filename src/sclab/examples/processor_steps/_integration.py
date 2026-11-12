@@ -20,7 +20,10 @@ class Integration(ProcessorStepBase):
     integration algorithms: CCA (canonical correlation analysis), Harmony,
     Seurat's anchors (reciprocal PCA or CCA) or Scanorama. The corrected
     embedding is stored under a new
-    ``obsm`` key named ``{use_rep}_{flavor}`` and selected in the plotter.
+    ``obsm`` key named ``{use_rep}_{flavor}`` and selected in the plotter. The
+    anchor flavors also add the ``obs`` column ``{use_rep}_{flavor}_n_anchors``,
+    the number of anchors of each cell (0: no anchors, so an extrapolated
+    correction).
 
     Available flavors:
 
@@ -253,3 +256,8 @@ class Integration(ProcessorStepBase):
             self.parent.dataset.data_dict,
             kwargs["adjusted_basis"],
         )
+        if flavor in SEURAT:  # the per-cell anchor count is a new obs column
+            column = adata.uns[kwargs["adjusted_basis"]]["n_anchors_key"]
+            self.broker.publish(
+                "dset_metadata_change", self.parent.dataset.metadata, column
+            )

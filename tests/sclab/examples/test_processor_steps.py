@@ -477,6 +477,7 @@ class TestIntegration:
         from sclab.preprocess import seurat_integrate
 
         calls = capture(dash, "dset_data_dict_change")
+        metadata_calls = capture(dash, "dset_metadata_change")
         step, ok = run_step(
             dash,
             "Integration",
@@ -503,6 +504,11 @@ class TestIntegration:
             adjusted_basis="check",
         )
         np.testing.assert_array_equal(expected.obsm["check"], Z)
+        counts = adata.obs[f"X_pca_{flavor}_n_anchors"]
+        assert counts.dtype == np.int32 and counts.sum() > 0
+        np.testing.assert_array_equal(expected.obs["check_n_anchors"], counts)
+        assert adata.uns[f"X_pca_{flavor}"]["n_anchors_key"] == counts.name
+        assert counts.name in [args[1] for args, _ in metadata_calls]
         if reference_batch:
             b1 = (adata.obs["batch"] == "b1").to_numpy()
             np.testing.assert_array_equal(Z[b1], adata.obsm["X_pca"][b1])

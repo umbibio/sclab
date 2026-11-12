@@ -142,6 +142,34 @@ def test_scaled_and_sparse_x_give_the_same_rpca(adata3):
     )
 
 
+@pytest.mark.parametrize("method", ["rpca", "cca"])
+def test_anchor_count_per_cell(adata3, method):
+    adata = adata3.copy()
+    seurat_integrate(adata, "batch", method=method)
+    info = adata.uns[OUT[method]]
+    count = adata.obs[info["n_anchors_key"]]
+    assert info["n_anchors_key"] == OUT[method] + "_n_anchors"
+    assert count.dtype == np.int32 and (count >= 0).all()
+    n = info["n_anchors"]
+    assert count.sum() == 2 * n[np.triu_indices(3, 1)].sum()  # both sides of each
+    seurat_integrate(adata, "batch", method=method, n_anchors_key="anchors")
+    np.testing.assert_array_equal(adata.obs["anchors"], count)
+
+
+def test_population_in_one_batch_has_no_anchors(adata3):
+    """Cells of a type present only in batch b1 are far more often anchor-free."""
+    only_b1 = (adata3.obs["ctype"] == 3) & (adata3.obs["batch"] != "b1")
+    adata = adata3[~only_b1.to_numpy()].copy()
+    seurat_integrate(adata, "batch", method="rpca", k_weight=50)
+    count = adata.obs["X_pca_rpca_n_anchors"].to_numpy()
+    alone = ((adata.obs["ctype"] == 3) & (adata.obs["batch"] == "b1")).to_numpy()
+    assert alone.sum() > 20
+    # ~46% of them have none, against ~17% of the others (shared cell types)
+    none_alone, none_rest = (count[alone] == 0).mean(), (count[~alone] == 0).mean()
+    assert none_alone > 0.35 and none_alone > 2 * none_rest
+    assert count[alone].mean() < count[~alone].mean() / 1.5
+
+
 def test_cca_filter_drops_anchors(adata3):
     a, b = adata3.copy(), adata3.copy()
     seurat_integrate(a, "batch", method="cca")
