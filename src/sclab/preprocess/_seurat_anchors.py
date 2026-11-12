@@ -233,7 +233,8 @@ def seurat_integrate(
     if adjusted_basis is None:
         adjusted_basis = f"{basis}_{'rpca' if method == 'rpca' else 'cca_anchors'}"
 
-    X = adata.X[:, mask]  # kept in its dtype; scaled to float64 per batch
+    # kept in its dtype (scaled to float64 per batch), and not copied if all genes
+    X = adata.X if mask.all() else adata.X[:, mask]
     pairs = [(i, j) for j in range(len(batches)) for i in range(j)]  # expand.grid
     if len(refs) < len(batches):
         pairs = [(i, j) for i, j in pairs if i in refs or j in refs]
@@ -352,6 +353,7 @@ def _rpca_anchors(X, codes, cells, pairs, dims, k_anchor, k_score):
     scale = _scaler(X, codes)  # ScaleData on each layer
     loadings, own, internal = [], [], []
     for rows in cells:  # RunPCA on each layer
+        Z = None  # free the previous batch before the next is built
         Z = scale(rows)
         L = _pca_loadings(Z, dims)
         loadings.append(L)
@@ -361,6 +363,7 @@ def _rpca_anchors(X, codes, cells, pairs, dims, k_anchor, k_score):
     for i, rows in enumerate(cells):
         partners = {j for p in pairs if i in p for j in p if j != i}
         if partners:
+            Z = None
             Z = scale(rows)
             for j in partners:
                 proj[i, j] = Z @ loadings[j]
@@ -396,11 +399,18 @@ def _cca_anchors(
     found = []
     for i, j in pairs:
         n1 = len(cells[i])
+        Z1 = Z2 = op = None  # free the previous pair's blocks first
         Z1, Z2 = scale(cells[i]), scale(cells[j])
-        op = aslinearoperator(_standardize_rows(Z1)) @ (
-            aslinearoperator(_standardize_rows(Z2)).adjoint()
+        # the unstandardized blocks are only needed for the k_filter loadings:
+        # without it, standardize in place and hold one copy, not two
+        inplace = k_filter is None
+        op = aslinearoperator(_standardize_rows(Z1, inplace)) @ (
+            aslinearoperator(_standardize_rows(Z2, inplace)).adjoint()
         )
         U, _, Vt = _svd_decomposition(op, dims, "partial", random_state)
+        op = None
+        if inplace:
+            Z1 = Z2 = None
         cc = np.vstack([U, Vt.T])
         ccl2 = _l2_rows(cc)  # L2Dim
         nnaa = _knn(ccl2[:n1], ccl2[:n1], k_nn + 1)[1]
@@ -432,12 +442,18 @@ def _scaler(X, labels):
     n_labels = labels.max() + 1
     mean = np.zeros((n_labels, X.shape[1]))
     inv_sd = np.zeros((n_labels, X.shape[1]))
+    step = max(1, 2**23 // X.shape[1])  # rows per ~64 MB float64 chunk
     for g in range(n_labels):
-        Xg = X[labels == g].astype(np.float64)
-        n = Xg.shape[0]
-        mean[g] = np.asarray(Xg.mean(axis=0)).ravel()
-        sq = Xg.multiply(Xg).mean(axis=0) if issparse(Xg) else (Xg**2).mean(axis=0)
-        var = (np.asarray(sq).ravel() - mean[g] ** 2) * n / max(n - 1, 1)
+        rows = np.flatnonzero(labels == g)
+        n = len(rows)
+        total, total_sq = np.zeros(X.shape[1]), np.zeros(X.shape[1])
+        for a in range(0, n, step):  # sums over chunks: no copy of the whole group
+            C = _dense(X[rows[a : a + step]])
+            total += C.sum(axis=0)
+            C *= C
+            total_sq += C.sum(axis=0)
+        mean[g] = total / n
+        var = (total_sq / n - mean[g] ** 2) * n / max(n - 1, 1)
         sd = np.sqrt(np.maximum(var, 0))
         inv_sd[g] = np.divide(1, sd, out=np.zeros_like(sd), where=sd > 0)
 
@@ -453,8 +469,12 @@ def _scaler(X, labels):
 
 
 def _dense(A) -> np.ndarray:
-    """A float64 dense copy."""
-    return (A.toarray() if issparse(A) else np.asarray(A)).astype(np.float64)
+    """``A`` as a float64 dense array; a copy unless it already is one (the
+    callers pass fresh slices). Sparse input is upcast before densifying, so
+    there is no dense float32 intermediate."""
+    if issparse(A):
+        return A.astype(np.float64).toarray()
+    return np.asarray(A, dtype=np.float64)
 
 
 def _pca_loadings(Z, n):
@@ -472,10 +492,17 @@ def _pca_loadings(Z, n):
     return vecs[:, ::-1]
 
 
-def _standardize_rows(Z):
-    """``Standardize``: z-score each cell across features (sd with n - 1)."""
-    Z = Z - Z.mean(axis=1, keepdims=True)
-    return Z / Z.std(axis=1, ddof=1, keepdims=True)
+def _standardize_rows(Z, inplace=False, chunk=2048):
+    """``Standardize``: z-score each cell across features (sd with n - 1).
+    ``inplace`` overwrites ``Z``. Done in row chunks so that the temporaries
+    of ``std`` stay small; the result is the same as on the whole matrix."""
+    if not inplace:
+        Z = Z.copy()
+    for a in range(0, len(Z), chunk):
+        part = Z[a : a + chunk]
+        part -= part.mean(axis=1, keepdims=True)
+        part /= part.std(axis=1, ddof=1, keepdims=True)
+    return Z
 
 
 def _unit_sd(E):
