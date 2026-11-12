@@ -21,9 +21,9 @@ class Integration(ProcessorStepBase):
     Seurat's anchors (reciprocal PCA or CCA) or Scanorama. The corrected
     embedding is stored under a new
     ``obsm`` key named ``{use_rep}_{flavor}`` and selected in the plotter. The
-    anchor flavors also add the ``obs`` column ``{use_rep}_{flavor}_n_anchors``,
-    the number of anchors of each cell (0: no anchors, so an extrapolated
-    correction).
+    anchor flavors also add the ``obs`` column ``{use_rep}_{flavor}_anchor_score``,
+    the summed anchor score of each cell (low or 0: weak or no anchors, so an
+    extrapolated correction).
 
     Available flavors:
 
@@ -256,8 +256,8 @@ class Integration(ProcessorStepBase):
             self.parent.dataset.data_dict,
             kwargs["adjusted_basis"],
         )
-        if flavor in SEURAT:  # the per-cell anchor count is a new obs column
-            column = adata.uns[kwargs["adjusted_basis"]]["n_anchors_key"]
+        if flavor in SEURAT:  # the per-cell anchor score is a new obs column
+            column = adata.uns[kwargs["adjusted_basis"]]["anchor_score_key"]
             self.broker.publish(
                 "dset_metadata_change", self.parent.dataset.metadata, column
             )

@@ -143,31 +143,42 @@ def test_scaled_and_sparse_x_give_the_same_rpca(adata3):
 
 
 @pytest.mark.parametrize("method", ["rpca", "cca"])
-def test_anchor_count_per_cell(adata3, method):
+def test_anchor_score_per_cell(adata3, method, monkeypatch):
+    import sclab.preprocess._seurat_anchors as module
+
+    scores = []  # the scores the weighting uses, one array per pair
+
+    def record(*args, **kwargs):
+        scores.append(_score_anchors(*args, **kwargs))
+        return scores[-1]
+
+    monkeypatch.setattr(module, "_score_anchors", record)
     adata = adata3.copy()
     seurat_integrate(adata, "batch", method=method)
     info = adata.uns[OUT[method]]
-    count = adata.obs[info["n_anchors_key"]]
-    assert info["n_anchors_key"] == OUT[method] + "_n_anchors"
-    assert count.dtype == np.int32 and (count >= 0).all()
-    n = info["n_anchors"]
-    assert count.sum() == 2 * n[np.triu_indices(3, 1)].sum()  # both sides of each
-    seurat_integrate(adata, "batch", method=method, n_anchors_key="anchors")
-    np.testing.assert_array_equal(adata.obs["anchors"], count)
+    score = adata.obs[info["anchor_score_key"]]
+    assert info["anchor_score_key"] == OUT[method] + "_anchor_score"
+    assert score.dtype == np.float32 and (score >= 0).all()
+    np.testing.assert_allclose(score.sum(), 2 * np.concatenate(scores).sum(), rtol=1e-5)
+    seurat_integrate(adata, "batch", method=method, anchor_score_key="anchors")
+    np.testing.assert_array_equal(adata.obs["anchors"], score)
 
 
-def test_population_in_one_batch_has_no_anchors(adata3):
-    """Cells of a type present only in batch b1 are far more often anchor-free."""
+def test_population_in_one_batch_has_low_anchor_scores(adata3):
+    """Cells of a type present only in batch b1 have mostly weak anchors: they
+    get mutual-nearest-neighbour anchors to the wrong cell type, but Seurat
+    scores those low (a plain anchor count separated them far less)."""
     only_b1 = (adata3.obs["ctype"] == 3) & (adata3.obs["batch"] != "b1")
     adata = adata3[~only_b1.to_numpy()].copy()
     seurat_integrate(adata, "batch", method="rpca", k_weight=50)
-    count = adata.obs["X_pca_rpca_n_anchors"].to_numpy()
+    score = adata.obs["X_pca_rpca_anchor_score"].to_numpy()
     alone = ((adata.obs["ctype"] == 3) & (adata.obs["batch"] == "b1")).to_numpy()
     assert alone.sum() > 20
-    # ~46% of them have none, against ~17% of the others (shared cell types)
-    none_alone, none_rest = (count[alone] == 0).mean(), (count[~alone] == 0).mean()
-    assert none_alone > 0.35 and none_alone > 2 * none_rest
-    assert count[alone].mean() < count[~alone].mean() / 1.5
+    # mean 0.25 against 1.31; below 0.5: 84% against 25% (counts: 46% have
+    # none against 17%, means 0.87 against 1.88)
+    assert score[alone].mean() < score[~alone].mean() / 3
+    weak_alone, weak_rest = (score[alone] < 0.5).mean(), (score[~alone] < 0.5).mean()
+    assert weak_alone > 0.7 and weak_alone > 2.5 * weak_rest
 
 
 def test_cca_filter_drops_anchors(adata3):

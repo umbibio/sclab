@@ -63,7 +63,7 @@ def seurat_integrate(
     method: Literal["rpca", "cca"] = "rpca",
     basis: str = "X_pca",
     adjusted_basis: str | None = None,
-    n_anchors_key: str | None = None,
+    anchor_score_key: str | None = None,
     reference_batch: str | Sequence[str] | None = None,
     mask_var: str | None = "highly_variable",
     dims: int = 30,
@@ -107,9 +107,9 @@ def seurat_integrate(
     adjusted_basis : str or None, optional
         ``obsm`` key of the result. Default ``f"{basis}_rpca"`` or
         ``f"{basis}_cca_anchors"``.
-    n_anchors_key : str or None, optional
-        ``obs`` column with the number of anchors of each cell. Default
-        ``f"{adjusted_basis}_n_anchors"``.
+    anchor_score_key : str or None, optional
+        ``obs`` column with the anchor score of each cell. Default
+        ``f"{adjusted_basis}_anchor_score"``.
     reference_batch : str, list of str or None, optional
         Reference batch(es) (Seurat's ``reference``). Default None.
     mask_var : str or None, optional
@@ -142,9 +142,9 @@ def seurat_integrate(
     -------
     None
         Stores the corrected embedding in ``adata.obsm[adjusted_basis]``, the
-        number of anchors each cell takes part in in ``adata.obs[n_anchors_key]``
-        (int32; see Notes), and a summary in ``adata.uns[adjusted_basis]``:
-        ``params``; ``n_anchors_key``; ``batches`` (in order); ``n_anchors``
+        summed anchor score of each cell in ``adata.obs[anchor_score_key]``
+        (float32; see Notes), and a summary in ``adata.uns[adjusted_basis]``:
+        ``params``; ``anchor_score_key``; ``batches`` (in order); ``n_anchors``
         (batch x batch anchor counts, after filtering);
         ``merges`` (``"<query batches> into <reference batches>"`` per
         correction step, in order); with two or more reference batches (or
@@ -154,13 +154,17 @@ def seurat_integrate(
 
     Notes
     -----
-    ``adata.obs[n_anchors_key]`` counts, for each cell, the anchors it is part
-    of over all the pairs of batches (either side of an anchor; after
-    filtering), so it sums to twice the number of anchors; 0 for cells without
-    any. It is a diagnostic, not a Seurat output: a population present in only
-    one batch has mostly zeros, and the corrections of cells with 0 anchors
-    among their neighbours are extrapolated. It is a cheap stand-in for the
-    full anchor table, which is not stored.
+    ``adata.obs[anchor_score_key]`` is, for each cell, the sum of the scores of
+    the anchors it is part of, over all the pairs of batches (either side of
+    an anchor; after filtering); 0 for cells without any. The score of an
+    anchor is the one ``FindWeights`` multiplies into the correction weights:
+    its shared-neighbour count rescaled between the 1% and 90% quantiles and
+    clipped to [0, 1] (``ScoreAnchors``). It is a diagnostic, not a Seurat
+    output: low or zero values mean the correction of the cell is
+    extrapolated or comes from weak matches (a population present in only
+    one batch still gets anchors to the wrong cell type, but with low
+    scores). It is a cheap stand-in for the full anchor table, which is not
+    stored.
 
     Input data: Seurat finds anchors on the scaled data (centred, unit
     variance, values capped at 10) of the features. ``rpca`` z-scores
@@ -279,9 +283,7 @@ def seurat_integrate(
         d1.append(np.full(len(s), i)), d2.append(np.full(len(s), j))
         n_anchors[i, j] = n_anchors[j, i] = len(s)
     a1, a2, sc, d1, d2 = map(np.concatenate, (a1, a2, sc, d1, d2))
-    n_cell_anchors = np.bincount(a1, minlength=adata.n_obs) + np.bincount(
-        a2, minlength=adata.n_obs
-    )
+    cell_score = np.bincount(a1, sc, adata.n_obs) + np.bincount(a2, sc, adata.n_obs)
     anchors = (
         np.concatenate([a1, a2]),
         np.concatenate([a2, a1]),
@@ -314,8 +316,8 @@ def seurat_integrate(
         merges.append(_merge_text(batches, [q], refs))
 
     adata.obsm[adjusted_basis] = E
-    n_anchors_key = n_anchors_key or f"{adjusted_basis}_n_anchors"
-    adata.obs[n_anchors_key] = n_cell_anchors.astype(np.int32)
+    anchor_score_key = anchor_score_key or f"{adjusted_basis}_anchor_score"
+    adata.obs[anchor_score_key] = cell_score.astype(np.float32)
     params = dict(
         key=key,
         method=method,
@@ -334,7 +336,7 @@ def seurat_integrate(
     )
     info = dict(
         params={k: v for k, v in params.items() if v is not None},  # h5ad: no None
-        n_anchors_key=n_anchors_key,
+        anchor_score_key=anchor_score_key,
         batches=np.array([str(b) for b in batches]),
         n_anchors=n_anchors,
         merges=np.array(merges),
