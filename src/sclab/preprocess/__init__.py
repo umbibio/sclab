@@ -8,6 +8,7 @@ from ._normalize_weighted import normalize_weighted
 from ._pca import pca
 from ._preprocess import preprocess
 from ._qc import qc
+from ._seurat_anchors import seurat_integrate
 from ._subset import subset_obs, subset_var
 from ._transfer_metadata import propagate_metadata, transfer_metadata
 from ._transform import pool_neighbors
@@ -28,6 +29,7 @@ __all__ = [
     "preprocess",
     "propagate_metadata",
     "qc",
+    "seurat_integrate",
     "subset_obs",
     "subset_var",
     "transfer_metadata",

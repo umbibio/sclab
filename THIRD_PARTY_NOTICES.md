@@ -15,6 +15,7 @@ below. All of their licenses are compatible with GPL-3.0.
 | `src/sclab/tools/embedding/_umap_port.py` | [umap-learn](https://github.com/lmcinnes/umap), `umap/umap_.py` (`find_ab_params`, `make_epochs_per_sample`, `simplicial_set_embedding`), `umap/spectral.py` (`spectral_layout`, `multi_component_layout`, `component_layout`), `umap/layouts.py` (`optimize_layout_euclidean`), ported to numpy/scipy (no numba; vectorized per epoch); and scanpy, `src/scanpy/tools/_umap.py` (`umap`), `tools/_utils.py` (`_choose_representation`) | umap-learn 0.5.12, scanpy 1.12.5 | BSD-3-Clause |
 | `src/sclab/tools/differential_expression/_rank_genes_groups.py` | scanpy, `src/scanpy/tools/_rank_genes_groups.py` (`rank_genes_groups`), ported to numpy/scipy/scikit-learn (no numba) | 1.12.5 | BSD-3-Clause |
 | `src/sclab/preprocess/_cca.py` (`_randomized_svd`) | [scikit-learn](https://github.com/scikit-learn/scikit-learn), `sklearn/utils/extmath.py` (`randomized_svd`, `randomized_range_finder`), ported to accept a `LinearOperator` | 1.8.0 | BSD-3-Clause |
+| `src/sclab/preprocess/_seurat_anchors.py` | [Seurat](https://github.com/satijalab/seurat), `R/integration5.R` (`RPCAIntegration`, `CCAIntegration`), `R/integration.R` (`FindIntegrationAnchors`, `FindAnchors_v3`, `FindNN`, `FindAnchorPairs`, `TopDimFeatures`, `FilterAnchors`, `ScoreAnchors`, `ReciprocalProject`, `ProjectSVD`, `IntegrateEmbeddings`, `PairwiseIntegrateReference`, `MapQueryData`, `CountAnchors`, `BuildSampleTree`, `RunIntegration`, `FindWeights`, ...), `R/dimensional_reduction.R` (`RunCCA`, `RunPCA`, `L2Dim`), `R/objects.R` (`Top`), `src/integration.cpp` (`CountAnchorSharedNeighbors`, `FindWeightsC`, `IntegrateDataC`), `src/data_manipulation.cpp` (`FastDenseRowScale`, `Standardize`), `src/pca.cpp` (`EigenGramPCA`), ported to numpy/scipy/scikit-learn (exact kNN; no annoy, irlba, Rcpp) | 6.0.0 | MIT |
 | `src/sclab/preprocess/_harmony.py` | [harmonypy](https://github.com/slowkow/harmonypy), `harmonypy/harmony.py`, modified (reference batches) | based on 0.0.10 | GPL-3.0-or-later |
 | `src/sclab/tools/differential_expression/_edgepython_kernels.py` | [edgePython](https://github.com/pachterlab/edgePython), `edgepython/glm_kernels.py`, `ql_weights.py`, `dispersion_lowlevel.py`, `weighted_lowess.py` (numba ports of edgeR's and limma's C code), vectorised with NumPy | 0.5.1 | GPL-3.0-or-later |
 | `src/sclab/tools/differential_expression/_edger_preprocessing.py` | edgePython, `edgepython/filtering.py` (`filter_by_expr`) and `normalization.py` (TMM `calc_norm_factors`), reduced | 0.5.1 | GPL-3.0-or-later |
@@ -174,6 +175,44 @@ SOFTWARE.
 Polański K, Young MD, Miao Z, Meyer KB, Teichmann SA, Park J-E. BBKNN: fast
 batch alignment of single cell transcriptomes. Bioinformatics 36, 964-965
 (2020). https://doi.org/10.1093/bioinformatics/btz625
+
+## Seurat
+
+`src/sclab/preprocess/_seurat_anchors.py` is distributed under the following
+license (the copyright line as Seurat's `LICENSE` file reads: `YEAR: 2021`,
+`COPYRIGHT HOLDER: Seurat authors`):
+
+```
+MIT License
+
+Copyright (c) 2021 Seurat authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Stuart T, Butler A, et al. Comprehensive Integration of Single-Cell Data.
+Cell 177, 1888-1902.e21 (2019). https://doi.org/10.1016/j.cell.2019.05.031;
+Hao Y, Hao S, et al. Integrated analysis of multimodal single-cell data. Cell
+184, 3573-3587.e29 (2021). https://doi.org/10.1016/j.cell.2021.04.048; Hao Y,
+Stuart T, et al. Dictionary learning for integrative, multimodal and scalable
+single-cell analysis. Nat Biotechnol 42, 293-304 (2024).
+https://doi.org/10.1038/s41587-023-01767-y
 
 ## harmonypy
 

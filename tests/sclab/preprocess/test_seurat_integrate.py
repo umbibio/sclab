@@ -1,0 +1,245 @@
+import numpy as np
+import pandas as pd
+import pytest
+from anndata import read_h5ad
+from sklearn.neighbors import NearestNeighbors
+
+from sclab.preprocess import seurat_integrate
+from sclab.preprocess._seurat_anchors import (
+    _anchor_pairs,
+    _hclust_complete_merge,
+    _run_integration,
+    _score_anchors,
+)
+
+from ._seurat_data import make_adata
+
+OUT = {"rpca": "X_pca_rpca", "cca": "X_pca_cca_anchors"}
+
+
+def neighbourhoods(adata, Z, k=20):
+    """Mean fraction of each cell's k nearest neighbours in its own batch and
+    in its own cell type."""
+    _, idx = NearestNeighbors(n_neighbors=k + 1).fit(Z).kneighbors(Z)
+    idx = idx[:, 1:]
+    b = adata.obs["batch"].cat.codes.to_numpy()
+    t = adata.obs["ctype"].cat.codes.to_numpy()
+    return (b[idx] == b[:, None]).mean(), (t[idx] == t[:, None]).mean()
+
+
+@pytest.fixture(scope="module")
+def adata3():
+    return make_adata((150, 200, 250))
+
+
+@pytest.mark.parametrize("method", ["rpca", "cca"])
+def test_removes_batch_keeps_cell_types(adata3, method, tmp_path):
+    adata = adata3.copy()
+    batch0, type0 = neighbourhoods(adata, adata.obsm["X_pca"])
+    seurat_integrate(adata, "batch", method=method)
+    Z = adata.obsm[OUT[method]]
+    assert Z.shape == adata.obsm["X_pca"].shape and np.isfinite(Z).all()
+    batch1, type1 = neighbourhoods(adata, Z)
+    assert batch0 > 0.95  # batches separate before
+    assert batch1 < 0.6  # ~0.36 if fully mixed
+    assert type1 > 0.95 and type0 > 0.95
+    info = adata.uns[OUT[method]]
+    assert list(info["batches"]) == ["b1", "b2", "b3"]
+    assert (
+        info["params"]["method"] == method and "reference_batch" not in info["params"]
+    )
+    n = info["n_anchors"]
+    assert (
+        (n == n.T).all()
+        and (np.diag(n) == 0).all()
+        and (n[np.triu_indices(3, 1)] > 0).all()
+    )
+    assert info["sample_tree"].shape == (2, 2) and len(info["merges"]) == 2
+    citations = adata.uns["sclab"]["citations"]
+    assert "stuart2019" in citations and ("hao2021" in citations) == (method == "rpca")
+    adata.write_h5ad(tmp_path / "a.h5ad")  # the summary in uns is writable
+    back = read_h5ad(tmp_path / "a.h5ad").uns[OUT[method]]
+    np.testing.assert_array_equal(back["n_anchors"], n)
+    assert list(back["merges"]) == list(info["merges"])
+
+
+@pytest.mark.parametrize("method", ["rpca", "cca"])
+@pytest.mark.parametrize("n_batches", [2, 3, 4])
+def test_any_number_of_batches(method, n_batches):
+    adata = make_adata((120, 140, 160, 180)[:n_batches], seed=n_batches)
+    seurat_integrate(adata, "batch", method=method, k_weight=50)
+    batch, ctype = neighbourhoods(adata, adata.obsm[OUT[method]])
+    assert batch < 0.6 + 0.2 * (n_batches == 2) and ctype > 0.9
+    info = adata.uns[OUT[method]]
+    assert info["sample_tree"].shape == (n_batches - 1, 2)
+    assert len(info["merges"]) == n_batches - 1
+    # the last merge joins all batches
+    assert sorted(", ".join(info["merges"][-1].split(" into ")).split(", ")) == [
+        f"b{i + 1}" for i in range(n_batches)
+    ]
+
+
+@pytest.mark.parametrize("method", ["rpca", "cca"])
+def test_single_reference_stays_and_others_map_onto_it(adata3, method):
+    adata = adata3.copy()
+    seurat_integrate(adata, "batch", method=method, reference_batch="b2")
+    Z, ref = adata.obsm[OUT[method]], (adata.obs["batch"] == "b2").to_numpy()
+    np.testing.assert_array_equal(Z[ref], adata.obsm["X_pca"][ref])
+    assert not np.allclose(Z[~ref], adata.obsm["X_pca"][~ref])
+    # each query lands among reference cells of its cell type
+    _, idx = NearestNeighbors(n_neighbors=10).fit(Z[ref]).kneighbors(Z[~ref])
+    t = adata.obs["ctype"].cat.codes.to_numpy()
+    assert (t[ref][idx] == t[~ref][:, None]).mean() > 0.95
+    info = adata.uns[OUT[method]]
+    assert list(info["merges"]) == ["b1 into b2", "b3 into b2"]
+    assert "sample_tree" not in info
+    assert list(info["params"]["reference_batch"]) == ["b2"]
+    assert info["n_anchors"][0, 2] == 0  # no anchors between two queries
+
+
+def test_two_references_are_merged_then_the_query_mapped(adata3):
+    adata = adata3.copy()
+    seurat_integrate(adata, "batch", reference_batch=["b3", "b1"])
+    info = adata.uns["X_pca_rpca"]
+    assert info["sample_tree"].tolist() == [[-3, -1]]  # larger batch first
+    assert list(info["merges"]) == ["b1 into b3", "b2 into b1, b3"]
+    b3 = (adata.obs["batch"] == "b3").to_numpy()
+    np.testing.assert_array_equal(adata.obsm["X_pca_rpca"][b3], adata.obsm["X_pca"][b3])
+
+
+def test_preserve_order_keeps_the_tree_order(adata3):
+    adata = adata3.copy()
+    seurat_integrate(adata, "batch", reference_batch=["b1", "b3"], preserve_order=True)
+    assert adata.uns["X_pca_rpca"]["sample_tree"].tolist() == [[-1, -3]]
+    b1 = (adata.obs["batch"] == "b1").to_numpy()
+    np.testing.assert_array_equal(adata.obsm["X_pca_rpca"][b1], adata.obsm["X_pca"][b1])
+
+
+@pytest.mark.parametrize("method", ["rpca", "cca"])
+def test_deterministic(adata3, method):
+    a, b = adata3.copy(), adata3.copy()
+    seurat_integrate(a, "batch", method=method, random_state=0)
+    seurat_integrate(b, "batch", method=method, random_state=0)
+    np.testing.assert_array_equal(a.obsm[OUT[method]], b.obsm[OUT[method]])
+
+
+def test_scaled_and_sparse_x_give_the_same_rpca(adata3):
+    """rpca z-scores each batch, so any per-gene rescaling of X (global or
+    per batch, as Preprocess does) gives the same result; sparse X too."""
+    from scipy.sparse import csr_matrix
+
+    ref = adata3.copy()
+    seurat_integrate(ref, "batch")
+    scaled = adata3.copy()
+    for b in scaled.obs["batch"].cat.categories:
+        rows = (scaled.obs["batch"] == b).to_numpy()
+        scaled.X[rows] /= scaled.X[rows].std(0, ddof=1) + 1e-12
+    scaled.X = csr_matrix(scaled.X)
+    scaled.uns["sclab"] = {"X": "counts_normt_log1p_scale", "X_scaled": "batch"}
+    seurat_integrate(scaled, "batch")
+    np.testing.assert_allclose(
+        scaled.obsm["X_pca_rpca"], ref.obsm["X_pca_rpca"], atol=1e-8
+    )
+
+
+def test_cca_filter_drops_anchors(adata3):
+    a, b = adata3.copy(), adata3.copy()
+    seurat_integrate(a, "batch", method="cca")
+    seurat_integrate(b, "batch", method="cca", k_filter=50)
+    n0, n1 = (
+        a.uns["X_pca_cca_anchors"]["n_anchors"],
+        b.uns["X_pca_cca_anchors"]["n_anchors"],
+    )
+    assert (n1 <= n0).all() and n1.sum() < n0.sum()
+    assert b.uns["X_pca_cca_anchors"]["params"]["k_filter"] == 50
+
+
+@pytest.mark.parametrize(
+    "kwargs, error, match",
+    [
+        (dict(method="pca"), ValueError, "method must be"),
+        (dict(k_filter=200), ValueError, "k_filter applies to method='cca'"),
+        (dict(key="nope"), KeyError, "No column 'nope'"),
+        (dict(basis="X_nope"), KeyError, "No embedding 'X_nope'"),
+        (dict(reference_batch="b9"), ValueError, r"\['b9'\] not in 'batch'"),
+        (dict(dims=200), ValueError, "more than dims=200 cells"),
+        (dict(k_weight=500), ValueError, "k_weight=500 is larger"),
+        (dict(key="one"), ValueError, "'one' has 1 batch"),
+        (dict(key="holes"), ValueError, "missing values"),
+    ],
+)
+def test_input_validation(adata3, kwargs, error, match):
+    adata = adata3.copy()
+    adata.obs["one"] = "x"
+    adata.obs["holes"] = (
+        adata.obs["batch"].astype(object).where(np.arange(adata.n_obs) % 7 > 0)
+    )
+    kwargs = {"key": "batch", **kwargs}
+    with pytest.raises(error, match=match):
+        seurat_integrate(adata, kwargs.pop("key"), **kwargs)
+    assert "X_pca_rpca" not in adata.obsm
+
+
+def test_too_few_anchor_cells_is_an_error():
+    E = np.arange(12.0).reshape(6, 2)
+    cells = [np.arange(3), np.arange(3, 6)]
+    # three anchors, all on query cell 3: k_weight 2 > 1 anchor cell
+    anchors = tuple(
+        map(np.array, ([0, 1, 2], [3, 3, 3], [1.0, 1, 1], [0, 0, 0], [1, 1, 1]))
+    )
+    with pytest.raises(
+        ValueError, match="Number of anchor cells is less than k_weight"
+    ):
+        _run_integration(E, cells, anchors, [0], [1], k_weight=2, sd_weight=1)
+
+
+# --------------------------------------------------------------------------
+# helpers against hand-made cases
+# --------------------------------------------------------------------------
+def test_anchor_pairs_are_mutual_in_seurat_order():
+    nnab = np.array([[0, 1], [1, 0]])  # neighbours in batch 2 of batch-1 cells
+    nnba = np.array([[1, 0], [0, 1]])  # neighbours in batch 1 of batch-2 cells
+    c1, c2 = _anchor_pairs(nnab, nnba, 2)
+    # cell 0 is 2nd in b0's list, 1st in b1's: b1 first; cell 1: b0 first
+    assert list(zip(c1, c2)) == [(0, 1), (0, 0), (1, 0), (1, 1)]
+    c1, c2 = _anchor_pairs(nnab, nnba, 1)
+    assert list(zip(c1, c2)) == []
+
+
+def test_score_counts_shared_neighbours():
+    nnaa = nnbb = np.array([[0, 1], [1, 0]])
+    nnab = nnba = np.array([[0, 1], [1, 0]])
+    c1, c2 = np.array([0, 1, 0]), np.array([0, 1, 1])
+    # k_score=1: cell sets {a0, b0} | {a1, b1} | {a0, b0} vs {a1, b1}: 2, 2, 0
+    # shared; rescaled by the 1% (0.04) and 90% (2) quantiles, clipped
+    s = _score_anchors(c1, c2, nnaa, nnab, nnba, nnbb, 1)
+    np.testing.assert_allclose(s, [1, 1, 0])
+
+
+@pytest.mark.parametrize(
+    "D, merge",
+    [
+        ([[0, 1], [1, 0]], [[-1, -2]]),
+        ([[0, 5, 1], [5, 0, 2], [1, 2, 0]], [[-1, -3], [-2, 1]]),
+        (
+            [[0, 1, 9, 9], [1, 0, 9, 9], [9, 9, 0, 2], [9, 9, 2, 0]],
+            [[-1, -2], [-3, -4], [1, 2]],
+        ),
+        ([[0, 3, 3], [3, 0, 3], [3, 3, 0]], [[-1, -2], [-3, 1]]),  # ties: first
+    ],
+)
+def test_hclust_complete_merge_matches_r(D, merge):
+    # merge matrices from R: hclust(as.dist(D))$merge
+    assert _hclust_complete_merge(np.array(D, float)).tolist() == merge
+
+
+def test_non_categorical_batches_are_sorted(adata3):
+    adata = adata3.copy()
+    adata.obs["batch_str"] = adata.obs["batch"].astype(str)
+    adata.obs["batch_rev"] = pd.Categorical(
+        adata.obs["batch"].astype(str), categories=["b3", "b2", "b1"]
+    )
+    seurat_integrate(adata, "batch_str", adjusted_basis="a")
+    seurat_integrate(adata, "batch_rev", adjusted_basis="b")
+    assert list(adata.uns["a"]["batches"]) == ["b1", "b2", "b3"]
+    assert list(adata.uns["b"]["batches"]) == ["b3", "b2", "b1"]
