@@ -6,8 +6,9 @@ it with micropip in Pyodide under node, builds `SCLabDashboard` on a small
 synthetic AnnData and runs QC, Preprocess (two HVG methods, union), PCA,
 Neighbors (also with Group By Batch: sclab's port of bbknn), Cluster and UMAP
 (sclab's native ports of the scanpy, bbknn and umap-learn functions; it also
-times neighbors, Leiden and the bbknn port on 10,000 cells), CCA and Harmony
-integration, Gene Expression, cell-level differential expression (wilcoxon,
+times neighbors, Leiden and the bbknn port on 10,000 cells), CCA, Harmony and
+Seurat anchor (rpca, cca_anchors) integration, Gene Expression, cell-level
+differential expression (wilcoxon,
 t-test, logreg: sclab's port of `scanpy.tl.rank_genes_groups`), pseudobulk
 limma differential expression (function and dashboard step), pseudobulk edgeR
 (edgepython installed without numba) and scrublet doublet detection (installed

@@ -135,6 +135,11 @@ ok("Integration cca")
 run("Integration", use_rep="X_pca", flavor="harmony", **integration)
 assert "X_pca_harmony" in d.dataset.adata.obsm
 ok("Integration harmony")
+for flavor in ("rpca", "cca_anchors"):  # sclab's port of Seurat's anchors
+    run("Integration", use_rep="X_pca", flavor=flavor, **integration)
+    Z = d.dataset.adata.obsm[f"X_pca_{flavor}"]
+    assert Z.shape == d.dataset.adata.obsm["X_pca"].shape and np.isfinite(Z).all()
+    ok(f"Integration {flavor}")
 
 c = steps["Gene Expression"].variable_controls
 c["layer"].value = "counts"

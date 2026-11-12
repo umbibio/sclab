@@ -471,6 +471,56 @@ class TestIntegration:
         assert Z.shape[0] == emb.shape[0] and np.isfinite(Z).all()
         assert _batch_gap(Z, is_b2) < _batch_gap(emb, is_b2)
 
+    @pytest.mark.parametrize("flavor", ["rpca", "cca_anchors"])
+    @pytest.mark.parametrize("reference_batch", [None, "b1"])
+    def test_seurat_anchors(self, dash, flavor, reference_batch):
+        from sclab.preprocess import seurat_integrate
+
+        calls = capture(dash, "dset_data_dict_change")
+        step, ok = run_step(
+            dash,
+            "Integration",
+            use_rep="X_pca",
+            group_by="batch",
+            flavor=flavor,
+            reference_batch=reference_batch,
+            max_iters=5,
+        )
+        assert ok
+        assert "seurat_integrate" in step.tool({"flavor": flavor})
+        adata = dash.dataset.adata
+        Z = adata.obsm[f"X_pca_{flavor}"]
+        assert Z.shape == adata.obsm["X_pca"].shape and np.isfinite(Z).all()
+        assert calls and calls[-1][0][1] == f"X_pca_{flavor}"
+        # the library call the step records gives the same result
+        expected = adata.copy()
+        method = "rpca" if flavor == "rpca" else "cca"
+        seurat_integrate(
+            expected,
+            "batch",
+            method=method,
+            reference_batch=reference_batch,
+            adjusted_basis="check",
+        )
+        np.testing.assert_array_equal(expected.obsm["check"], Z)
+        if reference_batch:
+            b1 = (adata.obs["batch"] == "b1").to_numpy()
+            np.testing.assert_array_equal(Z[b1], adata.obsm["X_pca"][b1])
+
+    def test_seurat_anchors_need_highly_variable_genes(self):
+        d = SCLabDashboard(make_adata(120, 40))
+        step = d.processor.steps["Integration"]
+        params = dict(
+            use_rep=None,
+            group_by="batch",
+            flavor="rpca",
+            reference_batch=None,
+            max_iters=5,
+            random_state=0,
+        )
+        d.dataset.adata.obsm["X_pca"] = np.zeros((120, 5))
+        assert "highly variable genes" in step.validate({**params, "use_rep": "X_pca"})
+
     def test_cca_with_reference_batch_is_refused(self, dash, shifted_embedding):
         before = set(dash.dataset.adata.obsm)
         hist = len(dash.processor.step_history)

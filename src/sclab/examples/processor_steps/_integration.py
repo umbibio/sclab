@@ -8,13 +8,16 @@ from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
 from sclab.utils import text_or_category_columns
 
+SEURAT = {"rpca": "rpca", "cca_anchors": "cca"}  # flavor: seurat_integrate method
+
 
 class Integration(ProcessorStepBase):
     """Batch integration step for multi-sample single-cell data.
 
     Corrects batch effects in a cell embedding by applying one of three
     integration algorithms: CCA (canonical correlation analysis), Harmony,
-    or Scanorama. The corrected embedding is stored under a new
+    Seurat's anchors (reciprocal PCA or CCA) or Scanorama. The corrected
+    embedding is stored under a new
     ``obsm`` key named ``{use_rep}_{flavor}`` and selected in the plotter.
 
     Available flavors:
@@ -22,6 +25,10 @@ class Integration(ProcessorStepBase):
     - ``"cca"`` — canonical correlation analysis via
       :func:`~sclab.preprocess.cca_integrate`.
     - ``"harmony"`` — Harmony via :func:`~sclab.preprocess.harmony_integrate`.
+    - ``"rpca"`` — Seurat's reciprocal PCA anchors via
+      :func:`~sclab.preprocess.seurat_integrate` (``method="rpca"``).
+    - ``"cca_anchors"`` — Seurat's CCA anchors via
+      :func:`~sclab.preprocess.seurat_integrate` (``method="cca"``).
     - ``"scanorama"`` — Scanorama via
       :func:`scanpy.external.pp.scanorama_integrate`; offered only when
       ``scanorama`` and ``scanpy`` are installed. Under Pyodide it is shown
@@ -33,7 +40,7 @@ class Integration(ProcessorStepBase):
     description: str = "Integration"
 
     def __init__(self, parent: Processor) -> None:
-        flavors = ["cca", "harmony"]
+        flavors = ["cca", "harmony", "rpca", "cca_anchors"]
         if _compat.IS_WASM or _compat.missing("scanorama") is None:
             flavors.append("scanorama")
         cat_options = {
@@ -127,6 +134,8 @@ class Integration(ProcessorStepBase):
             return "Choose a 'Use rep.' representation (run PCA first)"
         if use_rep is not None and use_rep not in self.parent.dataset.adata.obsm:
             return f"No representation {use_rep!r} in the data"
+        if flavor in SEURAT and "highly_variable" not in self.parent.dataset.adata.var:
+            return "Run Preprocess first: anchors use the highly variable genes"
         reference = params.get("reference_batch")
         if reference is not None:
             if flavor == "cca":
@@ -139,6 +148,9 @@ class Integration(ProcessorStepBase):
         return {
             "cca": "Python · sclab.preprocess.cca_integrate",
             "harmony": "Python · sclab.preprocess.harmony_integrate (harmonypy)",
+            "rpca": "Python · sclab.preprocess.seurat_integrate (Seurat RPCA anchors)",
+            "cca_anchors": "Python · sclab.preprocess.seurat_integrate "
+            "(Seurat CCA anchors)",
             "scanorama": "Python · scanorama (scanpy.external.pp)",
         }.get(params.get("flavor"), "")
 
@@ -156,12 +168,20 @@ class Integration(ProcessorStepBase):
                 max_iter_harmony=max_iters,
                 random_state=random_state,
             )
+        elif flavor in SEURAT:
+            kwargs.update(
+                method=SEURAT[flavor],
+                reference_batch=reference_batch,
+                random_state=random_state,
+            )
         return kwargs
 
     def to_code(self, params: dict) -> str:
         functions = {
             "cca": "sclab.preprocess.cca_integrate",
             "harmony": "sclab.preprocess.harmony_integrate",
+            "rpca": "sclab.preprocess.seurat_integrate",
+            "cca_anchors": "sclab.preprocess.seurat_integrate",
             "scanorama": "sc.external.pp.scanorama_integrate",
         }
         kwargs = self._kwargs(
@@ -200,6 +220,11 @@ class Integration(ProcessorStepBase):
                     from sclab.preprocess import harmony_integrate
 
                     harmony_integrate(adata, **kwargs)
+
+                case "rpca" | "cca_anchors":
+                    from sclab.preprocess import seurat_integrate
+
+                    seurat_integrate(adata, **kwargs)
 
                 case "scanorama":
                     _compat.require("scanorama")

@@ -222,6 +222,24 @@ def test_pipeline_with_selections_roundtrip(n_vertices):
             id="integration-harmony",
         ),
         pytest.param(
+            [*BASE, ("Integration", {"use_rep": "X_pca", "flavor": "rpca"})],
+            id="integration-rpca",
+        ),
+        pytest.param(
+            [
+                *BASE,
+                (
+                    "Integration",
+                    {
+                        "use_rep": "X_pca",
+                        "flavor": "cca_anchors",
+                        "reference_batch": "b2",
+                    },
+                ),
+            ],
+            id="integration-cca-anchors-reference",
+        ),
+        pytest.param(
             [
                 *BASE,
                 ("Neighbors", {}),
