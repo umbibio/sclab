@@ -533,7 +533,8 @@ def _describe(path: Path) -> str:
         parts = [f"{path.name}/", "10x mtx folder"]
     else:
         size = path.stat().st_size
-        parts = [path.name, "10x h5" if path.suffix == ".h5" else "h5ad"]
+        kind = {".h5": "10x h5", ".h5ad": "h5ad"}.get(path.suffix, path.suffix[1:])
+        parts = [path.name, kind]
     parts.append(_fmt_size(size))
     if shape := peek_shape(path):
         parts.append("×".join(map(str, shape)))
@@ -560,6 +561,10 @@ class DataLoader(VBox):
     it was downloaded from); without ``on_file`` it is read and goes, like a
     defined AnnData, to ``on_load(adata, source)``. Errors are shown in the
     panel.
+
+    With ``suffixes`` (e.g. ``(".csv", ".xlsx")``) it picks files with those
+    suffixes instead of datasets, for ``on_file`` (required then): there is no
+    "Defined in notebook" tab.
     """
 
     on_load: Callable[[AnnData, str | None], None]
@@ -571,10 +576,16 @@ class DataLoader(VBox):
         user_ns: dict | None = None,
         on_file: Callable[..., None] | None = None,
         dest_dir: str | Path | None = None,
+        suffixes: tuple[str, ...] | None = None,
     ):
         self.on_load = on_load
         self.on_file = on_file or self._read_file
         self.dest_dir = Path(dest_dir) if dest_dir else None
+        self.suffixes = suffixes
+        kinds = ".h5ad or 10x .h5" if suffixes is None else ", ".join(suffixes)
+        self._kinds = kinds
+        datasets = ".h5ad, 10x .h5 or mtx folder"
+        self._what = datasets if suffixes is None else f"{kinds} file"
         self.source = None  # path or URL of self.adata, if loaded from one
         self.root = self.folder = Path.cwd().resolve()
         self._listing = False
@@ -617,13 +628,15 @@ class DataLoader(VBox):
         self.url_row = VBox(
             [
                 HBox([self.url, self.load_button], layout=Layout(width="100%")),
-                HTML(note.format(f"A .h5ad or 10x .h5 file. {saved_in}/downloads.")),
+                HTML(note.format(f"A {kinds} file. {saved_in}/downloads.")),
                 self.url_progress,
             ]
         )
         self.load_button.on_click(self.on_load_url)
 
-        self.upload = FileUpload(accept=".h5ad,.h5", layout=Layout(width="200px"))
+        self.upload = FileUpload(
+            accept=",".join(suffixes or _FILE_SUFFIXES), layout=Layout(width="200px")
+        )
         warning = (
             "For small files only: uploads go through the browser connection. "
             f"Over ~{UPLOAD_WARN_BYTES // 2**20} MB, put the file next to the "
@@ -633,7 +646,9 @@ class DataLoader(VBox):
         self.upload_row = VBox([self.upload, self.upload_info])
         self.upload.observe(self.on_upload, "value")
 
-        if user_ns is None:
+        if suffixes is not None:  # not datasets: none defined in the notebook
+            user_ns = {}
+        elif user_ns is None:
             user_ns = inspect.stack()[2].frame.f_locals
         self.defined_adatas_dict = {
             name: value
@@ -656,15 +671,10 @@ class DataLoader(VBox):
         )
         self.continue_button.on_click(self.on_continue)
 
-        self.tabs = Tab(
-            children=[
-                files_tab,
-                self.url_row,
-                self.upload_row,
-                self.defined_adatas_row,
-            ],
-            titles=["Files", "URL", "Upload", "Defined in notebook"],
-        )
+        tabs = [files_tab, self.url_row, self.upload_row, self.defined_adatas_row]
+        titles = ["Files", "URL", "Upload", "Defined in notebook"]
+        n_tabs = 4 if suffixes is None else 3
+        self.tabs = Tab(children=tabs[:n_tabs], titles=titles[:n_tabs])
         self.tabs.selected_index = 3 if self.defined_adatas_dict else 0
         self._guard(self._cd, self.root)
 
@@ -690,6 +700,17 @@ class DataLoader(VBox):
             raise ValueError(f"{path} is outside the notebook folder {self.root}")
         return path
 
+    def _accepts(self, name: str) -> bool:
+        if self.suffixes is None:
+            return Path(name).suffix in _FILE_SUFFIXES
+        return Path(name).suffix.lower() in self.suffixes
+
+    def _pickable(self, path: Path) -> bool:
+        """Listed by the file browser: a dataset, or a file with one of ``suffixes``."""
+        if self.suffixes is None:
+            return _is_dataset(path)
+        return path.is_file() and self._accepts(path.name)
+
     def _cd(self, folder: Path):
         folder = self._inside_root(Path(folder))
         if not folder.is_dir():
@@ -698,16 +719,19 @@ class DataLoader(VBox):
             (p for p in folder.iterdir() if not p.name.startswith(".")),
             key=lambda p: p.name.lower(),
         )
-        datasets = [(_describe(p), p) for p in children if _is_dataset(p)]
-        folders = [(f"{p.name}/", p) for p in children if p.is_dir()]
-        folders = [item for item in folders if not is_mtx_dir(item[1])]
+        datasets = [(_describe(p), p) for p in children if self._pickable(p)]
+        folders = [
+            (f"{p.name}/", p)
+            for p in children
+            if p.is_dir() and not self._pickable(p)
+        ]
         up = [("../", folder.parent)] if folder != self.root else []
         self.folder = folder
         crumbs = [
             self.root.name or str(self.root),
             *folder.relative_to(self.root).parts,
         ]
-        empty = "" if datasets else " (no .h5ad, 10x .h5 or mtx folders here)"
+        empty = "" if datasets else f" (no {self._what}s here)"
         self.breadcrumbs.value = f"<b>{escape(' / '.join(crumbs))}</b>{escape(empty)}"
         self._listing = True  # setting options selects the first: not a pick
         try:
@@ -720,7 +744,7 @@ class DataLoader(VBox):
         path = change["new"]
         if self._listing or path is None:
             return
-        if path.is_dir() and not is_mtx_dir(path):
+        if path.is_dir() and not self._pickable(path):
             self._guard(self._cd, path)
 
     def _load_selected(self):
@@ -730,14 +754,12 @@ class DataLoader(VBox):
 
     def _go(self, text: str):
         path = self._inside_root(self.folder / text.strip())
-        if _is_dataset(path):
+        if self._pickable(path):
             self._load_file(path)
         elif path.is_dir():
             self._cd(path)
         elif path.exists():
-            raise ValueError(
-                f"Cannot read {path.name}: pick a .h5ad, 10x .h5 or mtx folder"
-            )
+            raise ValueError(f"Cannot read {path.name}: pick a {self._what}")
         else:
             raise FileNotFoundError(f"No such file or folder: {path}")
 
@@ -764,7 +786,9 @@ class DataLoader(VBox):
         self.url_progress.value = ""
         self.load_button.disabled = True
         try:
-            path = download(url, self._dest("downloads"), progress=progress)
+            path = download(
+                url, self._dest("downloads"), progress=progress, suffixes=self.suffixes
+            )
         finally:
             self.load_button.disabled = False
         self.url_progress.value = f"Saved to {escape(str(path))}"
@@ -779,8 +803,8 @@ class DataLoader(VBox):
 
     def _save_upload(self, file: dict):
         name = Path(file["name"]).name
-        if Path(name).suffix not in _FILE_SUFFIXES:
-            raise ValueError(f"Cannot read {name}: upload a .h5ad or 10x .h5 file")
+        if not self._accepts(name):
+            raise ValueError(f"Cannot read {name}: upload a {self._kinds} file")
         if file["size"] > UPLOAD_WARN_BYTES:
             self.upload_info.value = _error_html(
                 Warning(

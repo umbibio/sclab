@@ -132,8 +132,9 @@ def download(
     url: str,
     dest_dir: str | Path,
     progress: Callable[[int, int | None], None] | None = None,
+    suffixes: tuple[str, ...] | None = None,
 ) -> Path:
-    """Download a 10x .h5 or .h5ad file from ``url`` into ``dest_dir``.
+    """Download a 10x .h5 or .h5ad file (or ``suffixes``) from ``url`` to ``dest_dir``.
 
     The file is named after the URL's last path component (``-2``, ``-3``...
     appended if that file exists) and written via a temporary ``.part`` file,
@@ -148,6 +149,8 @@ def download(
     progress : callable, optional
         Called as ``progress(bytes_done, bytes_total)`` after each chunk;
         ``bytes_total`` is None if the server does not send a length.
+    suffixes : tuple of str, optional
+        The file types accepted, e.g. ``(".csv",)``. Default: ``.h5``, ``.h5ad``.
 
     Returns
     -------
@@ -157,15 +160,16 @@ def download(
     Raises
     ------
     ValueError
-        If ``url`` is not valid or does not point to a ``.h5`` or ``.h5ad`` file.
+        If ``url`` is not valid or does not point to a file of ``suffixes``.
     requests.HTTPError
         If the server returns an error status.
     """
+    suffixes = suffixes or _URL_SUFFIXES
     if not is_valid_url(url):
         raise ValueError(f"URL is not valid: {url!r}")
     name = Path(unquote(urlparse(url).path)).name
-    if Path(name).suffix not in _URL_SUFFIXES:
-        supported = ", ".join(_URL_SUFFIXES)
+    if Path(name).suffix not in suffixes:
+        supported = ", ".join(suffixes)
         raise ValueError(
             f"Unsupported file type {Path(name).suffix!r} in URL; "
             f"supported types: {supported}"

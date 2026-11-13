@@ -318,3 +318,33 @@ def test_large_upload_warns_and_bad_uploads_are_refused(root, tmp_path, monkeypa
     loader.upload.value = upload_value("broken.h5ad", b"not hdf5")
     assert loader.status.value and "broken" not in ws.datasets
     assert not (tmp_path / "ws" / "uploads" / "table.csv").exists()
+
+
+def test_table_picker_lists_and_downloads_tables(root, tmp_path, server):
+    """With ``suffixes``: files of those types, for ``on_file``; no AnnData tab."""
+    folder, base = server
+    (folder / "meta.csv").write_text("a,b\n1,2\n")
+    (root / "sub" / "genes.TSV").write_text("a\tb\n")
+    picked = []
+    loader = sclab_module.DataLoader(
+        None,
+        on_file=lambda path, **kw: picked.append((path, kw)),
+        dest_dir=tmp_path / "ws",
+        suffixes=(".csv", ".tsv"),
+    )
+    assert loader.tabs.titles == ("Files", "URL", "Upload")
+    assert ".csv, .tsv file" in loader.url_row.children[1].value
+    folders = ["data.zarr/", "half_mtx/", "legacy/", "mtx/", "sub/"]
+    assert labels(loader) == [*folders, "table.csv · csv · 4 B"]
+    loader.files.value = root / "sub"
+    assert labels(loader)[-1].startswith("genes.TSV · TSV")
+    loader.path_text.value = "../notes.txt"
+    loader.go_button.click()
+    assert "Cannot read notes.txt: pick a .csv, .tsv file" in loader.status.value
+    loader.url.value = f"{base}/data.h5ad"
+    loader.load_button.click()
+    assert "Unsupported file type" in loader.status.value
+    loader.url.value = f"{base}/meta.csv"
+    loader.load_button.click()
+    path = tmp_path / "ws" / "downloads" / "meta.csv"
+    assert picked == [(path, {"url": f"{base}/meta.csv", "uploaded": False})]
