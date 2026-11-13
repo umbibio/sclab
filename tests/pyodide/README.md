@@ -10,7 +10,8 @@ times neighbors, Leiden and the bbknn port on 10,000 cells), CCA, Harmony and
 Seurat anchor (rpca, cca_anchors) integration, Gene Expression, cell-level
 differential expression (wilcoxon,
 t-test, logreg: sclab's port of `scanpy.tl.rank_genes_groups`), pseudobulk
-limma differential expression (function and dashboard step), pseudobulk edgeR
+limma differential expression (function and dashboard step), Attach Metadata
+(a per-batch .csv table), pseudobulk edgeR
 (edgepython installed without numba) and scrublet doublet detection (installed
 without annoy, umap-learn and numba).
 
