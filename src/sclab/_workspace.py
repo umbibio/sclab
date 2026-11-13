@@ -8,6 +8,12 @@ frees its AnnData; if it was edited (its step history, pinned views or settings 
 Without a ``workspace_dir`` such a switch is refused. Datasets passed in as
 AnnData objects stay in memory: the caller holds them already.
 
+The top bar has the dataset selector, "+ Load", Rename, Remove, Merge... and
+Unload: :meth:`Workspace.unload` closes the active dashboard like a switch does
+(same checks, same write of edits) but keeps the dataset listed; choose it in the
+selector to show it again. Rename, Remove and Unload are disabled while no
+dataset is active.
+
 The history of a dataset read from a file starts with a ``"load"`` entry
 (``source``, ``name``; for a file downloaded in "+ Load", ``source`` is its
 URL and ``path`` the file; ``uploaded`` marks an upload). :meth:`Workspace.merge` makes a new dataset from
@@ -170,6 +176,7 @@ class Workspace(VBox):
         self.name_text = Text(placeholder="new name", layout=Layout(width="160px"))
         self.rename_button = Button(description="Rename", layout=Layout(width="80px"))
         self.remove_button = Button(description="Remove", layout=Layout(width="80px"))
+        self.unload_button = Button(description="Unload", layout=Layout(width="80px"))
         self.merge_button = Button(description="Merge...", layout=Layout(width="90px"))
         self.message = HTML()
         self.loader_box = VBox(layout=Layout(width="100%"))
@@ -181,6 +188,7 @@ class Workspace(VBox):
                 self.name_text,
                 self.rename_button,
                 self.remove_button,
+                self.unload_button,
                 self.merge_button,
             ]
         )
@@ -197,8 +205,10 @@ class Workspace(VBox):
             lambda _: self._ui(self.rename, self.active, self.name_text.value)
         )
         self.remove_button.on_click(lambda _: self._ui(self.remove, self.active))
+        self.unload_button.on_click(lambda _: self._ui(self.unload))
         self.merge_button.on_click(lambda _: self._show_merge())
 
+        self._refresh()  # nothing active yet: disables the per-dataset buttons
         for name, data in (datasets or {}).items():
             self.add(name, data)
         if self.datasets:
@@ -281,6 +291,15 @@ class Workspace(VBox):
         if name == self.active:
             self._leave()
         del self.datasets[name]
+        self._refresh()
+
+    def unload(self):
+        """Close the active dashboard, keeping the dataset listed (see :meth:`activate`).
+
+        Refused like a switch is: while a job runs, or with unsaved edits that
+        cannot be written (no ``workspace_dir``).
+        """
+        self._leave()
         self._refresh()
 
     def close(self):
@@ -419,7 +438,9 @@ class Workspace(VBox):
             self.selector.options = [
                 (self._label(e), n) for n, e in self.datasets.items()
             ]
-            self.selector.value = self.active
+            self.selector.value = self.active  # None: a later pick fires a change
+            for b in (self.rename_button, self.remove_button, self.unload_button):
+                b.disabled = self.active is None
         finally:
             self._syncing = False
 

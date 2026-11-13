@@ -1,5 +1,6 @@
 """Workspace: switching datasets keeps edits safe and frees what it can."""
 
+import threading
 from types import SimpleNamespace
 
 import h5py
@@ -274,3 +275,74 @@ def test_rename_refuses_an_existing_cache_file(files, tmp_path):
     assert list(ws.datasets) == ["a", "b"]
     assert ws.datasets["a"].cache_path.name == "a.h5ad"
     assert ws.datasets["a"].cache_path.exists()
+
+
+def test_unload_file_dataset_then_reactivate_from_the_selector(files, tmp_path):
+    ws = Workspace(files, workspace_dir=tmp_path / "ws")
+    edit(ws)
+    dash = ws.dash
+    ws.unload_button.click()
+    assert ws.active is None and ws.dash is None and ws.body.children == ()
+    assert ws.selector.value is None and "a" in ws.datasets
+    assert ws.datasets["a"].adata is None and ws.datasets["a"].cache_path.exists()
+    assert dash.comm is None
+    assert ws.unload_button.disabled and ws.remove_button.disabled
+    ws.selector.value = "a"  # the same dataset again: must fire a change
+    assert ws.active == "a" and ws.body.children == (ws.dash,)
+    assert [e["step"] for e in ws.dash.processor.step_history][-1] == "QC"
+    assert not ws.unload_button.disabled
+
+
+def test_unload_in_memory_dataset_keeps_adata(files):
+    adata = simple_loop_adata(n_obs=100, n_vars=50)
+    ws = Workspace({"mem": adata})
+    run_step(ws.dash, "QC")
+    ws.unload()
+    assert ws.active is None and ws.datasets["mem"].adata is adata
+    ws.selector.value = "mem"
+    assert ws.active == "mem"
+    assert [e["step"] for e in ws.dash.processor.step_history] == ["QC"]
+
+
+def test_unload_refuses_while_a_job_is_running(files, tmp_path):
+    from .test_background_jobs import FakeLoop
+
+    ws = Workspace(files, workspace_dir=tmp_path / "ws")
+    jobs = ws.dash.broker.jobs
+    jobs.loop, jobs.beat_timeout = FakeLoop(), 0
+    release = threading.Event()
+
+    def slow():
+        yield lambda: release.wait(10)
+
+    jobs.start(slow(), "slow")
+    assert jobs.busy
+    ws.unload_button.click()
+    assert "is running" in ws.message.value
+    assert ws.active == "a" and ws.selector.value == "a"
+    assert not ws.unload_button.disabled
+    release.set()
+    jobs.loop.pump(jobs)
+    ws.unload()
+    assert ws.active is None
+
+
+def test_unload_with_unsaved_edits_and_no_workspace_dir_refuses(files):
+    ws = Workspace(files)
+    edit(ws)
+    ws.unload_button.click()
+    assert "workspace_dir" in ws.message.value
+    assert ws.active == "a" and ws.dash is not None
+    assert ws.datasets["a"].adata is not None
+
+
+def test_unload_button_disabled_when_nothing_is_active(files):
+    ws = Workspace()
+    buttons = (ws.unload_button, ws.rename_button, ws.remove_button)
+    assert all(b.disabled for b in buttons)
+    ws.add("a", files["a"])  # added, not activated
+    assert all(b.disabled for b in buttons)
+    ws.activate("a")
+    assert not any(b.disabled for b in buttons)
+    ws.remove("a")
+    assert all(b.disabled for b in buttons)
