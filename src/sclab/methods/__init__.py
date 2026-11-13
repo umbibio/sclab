@@ -11,7 +11,7 @@ from ..examples.processor_steps import (
     Neighbors,
     Preprocess,
 )
-from ..gui.components import GuidedPseudotime, TransferMetadata
+from ..gui.components import AttachMetadata, GuidedPseudotime, TransferMetadata
 
 __all__ = [
     "QC",
@@ -25,8 +25,10 @@ __all__ = [
     "GeneExpression",
     "DifferentialExpression",
     "GuidedPseudotime",
+    "AttachMetadata",
 ]
 
+register_sclab_method("Processing")(AttachMetadata)
 register_sclab_method("Processing")(QC)
 register_sclab_method("Processing")(Preprocess)
 register_sclab_method("Processing")(PCA)

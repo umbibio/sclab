@@ -8,3 +8,7 @@ def test_import_guidedpseudotime():
 
 def test_import_transfermetadata():
     from sclab.gui.components import TransferMetadata  # noqa: F401
+
+
+def test_import_attachmetadata():
+    from sclab.gui.components import AttachMetadata  # noqa: F401

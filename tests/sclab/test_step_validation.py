@@ -40,6 +40,7 @@ def assert_refused(dash, step_name: str, reason: str, **params):
         ("UMAP", "Run the Neighbors step first"),
         ("Cluster", "Run the Neighbors step first"),
         ("Transfer Metadata", "Choose a 'Group Key'"),
+        ("Attach Metadata", "Pick a table file"),
         ("Differential Expression", "Choose a 'Group by' column"),
         ("Gene Expression", "Choose a gene"),
         ("Guided Pseudotime", "Choose a 'Use rep.' representation"),

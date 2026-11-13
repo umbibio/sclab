@@ -54,6 +54,15 @@ from ._selection_code import selection_mask, store_selection, stored_selections
 logger = logging.getLogger(__name__)
 
 
+def _control_fits(control, series: pd.Series) -> bool:
+    """Whether a selection ``control`` is of the kind made for ``series`` now."""
+    if isinstance(series.dtype, CategoricalDtype) or is_bool_dtype(series):
+        return isinstance(control, SelectMultiple)
+    if is_integer_dtype(series):
+        return isinstance(control, IntRangeSlider)
+    return isinstance(control, FloatRangeSlider)
+
+
 def _accepted_params(function: callable, params: dict) -> dict:
     """The subset of ``params`` that ``function`` accepts as keywords."""
     parameters = inspect.signature(function).parameters.values()
@@ -449,7 +458,11 @@ class Processor(EventClient):
     def _make_selection_controls(self, *args, **kwargs):
         before = self._active_selection_values()
 
-        for column in self.dataset.metadata.columns:
+        metadata = self.dataset.metadata
+        for column in metadata.columns:
+            control = self.selection_controls_dict.get(column)
+            if control is not None and not _control_fits(control, metadata[column]):
+                self.remove_column_selection_control(column)  # e.g. overwritten
             if column in self.selection_controls_dict:
                 self.update_column_selection_control(column)
             else:

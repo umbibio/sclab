@@ -44,3 +44,7 @@ def test_import_guidedpseudotime():
 
 def test_import_transfermetadata():
     from sclab.methods import TransferMetadata  # noqa: F401
+
+
+def test_import_attachmetadata():
+    from sclab.methods import AttachMetadata  # noqa: F401

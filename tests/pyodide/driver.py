@@ -212,6 +212,15 @@ table = d.dataset.adata.uns["differential_expression"]["table"]
 assert set(table["contrast"]) == {"B_vs_A"} and len(table) > 0
 ok("Differential Expression step pseudobulk_limma", f"({len(table)} rows)")
 
+pd.DataFrame({"id": ["b1", "b2"], "site": ["s1", "s2"]}).to_csv("meta.csv", index=False)
+c = steps["Attach Metadata"].variable_controls
+c["path"].value = "meta.csv"
+c["key"].value = "batch"
+elapsed = run("Attach Metadata")
+obs = d.dataset.adata.obs
+assert (obs["site"].astype(str) == obs["batch"].astype(str).str.replace("b", "s")).all()
+ok("Attach Metadata", elapsed)
+
 lognorm = adata.copy()
 lognorm.X = lognorm.X.log1p()
 for method in ["wilcoxon", "t-test", "logreg"]:
