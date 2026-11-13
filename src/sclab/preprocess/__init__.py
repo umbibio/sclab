@@ -1,3 +1,4 @@
+from ._add_metadata import add_metadata
 from ._cca_integrate import cca_integrate, cca_integrate_pair
 from ._filter_obs import filter_obs
 from ._harmony_integrate import harmony_integrate
@@ -14,6 +15,7 @@ from ._transfer_metadata import propagate_metadata, transfer_metadata
 from ._transform import pool_neighbors
 
 __all__ = [
+    "add_metadata",
     "cca_integrate",
     "cca_integrate_pair",
     "downsample_counts",

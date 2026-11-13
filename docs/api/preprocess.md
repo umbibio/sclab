@@ -58,6 +58,10 @@ Low-level preprocessing functions available via `sclab.preprocess`.
 
 ## Metadata
 
+::: sclab.preprocess.add_metadata
+
+---
+
 ::: sclab.preprocess.transfer_metadata
 
 ---

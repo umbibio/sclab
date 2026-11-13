@@ -48,3 +48,7 @@ def test_subset_var_import():
 
 def test_transfer_metadata_import():
     from sclab.preprocess import transfer_metadata  # noqa: F401
+
+
+def test_add_metadata_import():
+    from sclab.preprocess import add_metadata  # noqa: F401
