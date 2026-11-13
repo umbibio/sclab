@@ -174,7 +174,7 @@ def test_seurat_v3_hvg_needs_skmisc(monkeypatch):
     step.variable_controls["hvg_methods"].value = ("seurat", "cell_ranger")
     assert step._reason is None
     step.variable_controls["hvg_methods"].value = ()
-    assert step._reason == "Choose at least one 'HVG methods'"
+    assert step._reason is None  # no methods: HVGs are skipped
 
     pca = d.processor.steps["PCA"]
     pca._X_is_raw, pca._checked_X = False, d.dataset.adata.X
