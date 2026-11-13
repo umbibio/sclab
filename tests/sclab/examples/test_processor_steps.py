@@ -202,6 +202,25 @@ class TestQCPreprocessMatchLibrary:
         step.variable_controls["n_top_genes"].value = ""
         assert not step.run_button.disabled
 
+    def test_no_hvg_methods_skips_hvgs(self):
+        d = SCLabDashboard(make_adata(300, 300))
+        step = d.processor.steps["Preprocess"]
+        step.variable_controls["hvg_methods"].value = ()
+        assert "HVG" not in step.status.value
+        assert not step.run_button.disabled
+        assert "highly_variable_genes" not in step.tool(step._control_params())
+
+        strict_run_step(d, "Preprocess", hvg_methods=())
+        adata = d.dataset.adata
+        assert not [c for c in adata.var.columns if c.startswith("highly_variable")]
+        assert "counts_normt_log1p" in layer_keys(adata)
+
+        params = d.processor.step_history[-1]["params"]
+        code = step.to_code(params)
+        assert "compute_hvg=False" in code
+        assert "hvg_methods" not in code and "hvg_combine" not in code
+        assert "compute_hvg" not in step.to_code({**params, "hvg_methods": ("seurat",)})
+
     def test_unknown_normalization_method_fails(self):
         d = SCLabDashboard(make_adata(300, 300))
         _, ok = run_step(d, "Preprocess", normalization_method="library")

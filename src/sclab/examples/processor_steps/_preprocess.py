@@ -29,7 +29,7 @@ class Preprocess(ProcessorStepBase):
 
     Runs :func:`sclab.preprocess.preprocess`: cell/gene filtering, HVG
     selection by one or several methods combined by union or intersection
-    (optionally per group), normalization (library size,
+    (optionally per group; none selected skips HVGs), normalization (library size,
     entropy-weighted, or none), log1p transformation, optional covariate
     regression, and (per-group) scaling. The processed matrix is stored in a
     new named layer and the plotter is updated to show ``n_genes_by_counts``
@@ -68,6 +68,7 @@ class Preprocess(ProcessorStepBase):
                 value=("seurat", "seurat_v3_paper"),
                 rows=len(HVG_METHODS),
                 description="HVG methods",
+                tooltip="Select none to skip highly variable genes",
             ),
             hvg_combine=Dropdown(options=HVG_COMBINE, description="HVG combine"),
             n_top_genes=Text(
@@ -108,9 +109,6 @@ class Preprocess(ProcessorStepBase):
         return super().unavailable(params)
 
     def validate(self, params: dict) -> str | None:
-        methods = params.get("hvg_methods")
-        if not methods:
-            return "Choose at least one 'HVG methods'"
         if reason := self.unavailable(params):
             return reason
         try:
@@ -133,7 +131,7 @@ class Preprocess(ProcessorStepBase):
         method = NORMALIZATION_METHODS.get(params.get("normalization_method"))
         regress = params.get("regress_total_counts") or params.get("regress_n_genes")
         steps = {
-            "highly_variable_genes": True,
+            "highly_variable_genes": bool(params.get("hvg_methods")),
             "normalize_total": method == "library",
             "log1p": params.get("log1p"),
             "regress_out": regress,
@@ -168,7 +166,11 @@ class Preprocess(ProcessorStepBase):
             ADATA,
             counts_layer=params["layer"],
             group_by=params["group_by"],
-            **{k: params[k] for k in ("hvg_methods", "hvg_combine") if k in params},
+            **(
+                {k: params[k] for k in ("hvg_methods", "hvg_combine") if k in params}
+                if params.get("hvg_methods")
+                else {"compute_hvg": False}
+            ),
             **({"n_top_genes": n} if (n := params.get("n_top_genes")) else {}),
             regress_total_counts=params["regress_total_counts"],
             regress_n_genes=params["regress_n_genes"],
@@ -202,6 +204,7 @@ class Preprocess(ProcessorStepBase):
                 adata,
                 counts_layer=layer or dataset.counts_layer,
                 group_by=group_by,
+                compute_hvg=bool(hvg_methods),
                 hvg_methods=tuple(hvg_methods),
                 hvg_combine=hvg_combine,
                 n_top_genes=_n_top_genes(n_top_genes),
