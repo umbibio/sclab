@@ -110,7 +110,8 @@ class ResizeNotifier(anywidget.AnyWidget):
     messages. plotly.js only re-measures on ``resize`` when ``responsive`` is set.
 
     On window resize and full-screen changes (debounced) it sets ``width`` (its
-    own, in px), ``viewport_height`` (the window's, or the full-screen element's)
+    own, in px), ``viewport_height`` (the visible height of the outermost scrolling
+    ancestor, at most the window's; the full-screen element's in full screen)
     and ``top``: how far below the top of the enclosing ``.sclab-dashboard``
     element the enclosing ``.sclab-plot`` element starts (0 without them). Nothing
     is reported while hidden (e.g. another tab is shown).
@@ -125,16 +126,29 @@ class ResizeNotifier(anywidget.AnyWidget):
       render({ model, el }) {
         el.style.cssText = "width:100%;height:0";
         let raf = 0, timer = 0;
+        // The height the plot can fill: the full-screen element's, else the outermost
+        // scrolling ancestor's (JupyterLab's notebook panel: window.innerHeight also
+        // counts the toolbar and tab bar above it), at most the window's.
+        // shortcut: an outermost overflow:auto ancestor sized by its content, with no
+        // scroller above it, would read as the visible height; none seen in notebooks.
+        const visibleHeight = () => {
+          const full = document.fullscreenElement;
+          if (full) return full.clientHeight;
+          let box = null;
+          for (let n = el.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+            if (/auto|scroll/.test(getComputedStyle(n).overflowY)) box = n;
+          }
+          return Math.min(window.innerHeight, box ? box.clientHeight : window.innerHeight);
+        };
         const report = () => {
           clearTimeout(timer);
           timer = setTimeout(() => {
             if (!el.clientWidth) return;  // hidden
             const plot = el.closest(".sclab-plot") || el;
             const root = el.closest(".sclab-dashboard") || plot;
-            const full = document.fullscreenElement;
             const top = plot.getBoundingClientRect().top - root.getBoundingClientRect().top;
             model.set("width", el.clientWidth);
-            model.set("viewport_height", full ? full.clientHeight : window.innerHeight);
+            model.set("viewport_height", visibleHeight());
             model.set("top", Math.round(top));
             model.save_changes();
           }, 150);
