@@ -1,3 +1,4 @@
+from ._combine import combine_doublets
 from ._doubletdetection import doubletdetection, doubletdetection_is_available
 from ._scdblfinder import scdblfinder, scdblfinder_is_available
 from ._scrublet import scrublet, scrublet_is_available
@@ -27,6 +28,7 @@ def get_available_doublet_detection_methods() -> list[str]:
 
 
 __all__ = [
+    "combine_doublets",
     "doubletdetection",
     "scdblfinder",
     "scrublet",
