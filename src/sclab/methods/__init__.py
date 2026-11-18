@@ -4,6 +4,7 @@ from ..examples.processor_steps import (
     QC,
     UMAP,
     Cluster,
+    CombineDoublets,
     DifferentialExpression,
     DoubletDetection,
     GeneExpression,
@@ -22,6 +23,7 @@ __all__ = [
     "UMAP",
     "Cluster",
     "DoubletDetection",
+    "CombineDoublets",
     "GeneExpression",
     "DifferentialExpression",
     "GuidedPseudotime",
@@ -39,6 +41,7 @@ register_sclab_method("Processing")(UMAP)
 register_sclab_method("Processing")(Cluster)
 # without a backend its panel says what to install (checked when the step is built)
 register_sclab_method("Processing")(DoubletDetection)
+register_sclab_method("Processing")(CombineDoublets)
 
 register_sclab_method("Analysis")(GeneExpression)
 register_sclab_method("Analysis")(DifferentialExpression)

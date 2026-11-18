@@ -68,6 +68,12 @@ The base class for all processor steps — subclass this to create custom steps.
 
 ---
 
+### CombineDoublets
+
+::: sclab.examples.processor_steps.CombineDoublets
+
+---
+
 ### GeneExpression
 
 ::: sclab.examples.processor_steps.GeneExpression

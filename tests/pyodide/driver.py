@@ -171,6 +171,25 @@ assert (scores[0] == scores[1]).all() and ((0 <= scores[0]) & (scores[0] <= 1)).
 assert sp.issparse(d2.dataset.adata.layers["counts"])
 ok("Doublet Detection scrublet (exact neighbors, reproducible)", elapsed)
 
+# combine the calls, then drop the doublets through the Keep/Drop filter (pure pandas)
+adata2 = d2.dataset.adata
+adata2.obs.iloc[:5, adata2.obs.columns.get_loc("scrublet_label")] = "doublet"  # >= 1
+combine = d2.processor.steps["Combine Doublet Calls"]
+assert combine.variable_controls["methods"].value == ("scrublet",)
+combine.run(rule="majority", methods=("scrublet",))
+assert combine.run_button.button_style == "success", combine.status.value
+n_doublets = int((adata2.obs["doublet_label"] == "doublet").sum())
+assert n_doublets >= 5 and not combine.drop_button.disabled
+n_cells = adata2.n_obs
+combine.drop_button.click()
+assert d2.broker.exceptions_log == [], d2.broker.exceptions_log
+adata2 = d2.dataset.adata
+assert adata2.n_obs == n_cells - n_doublets
+assert (adata2.obs["doublet_label"] == "singlet").all()
+assert d2.processor.step_history[-1]["step"] == "filter_rows"
+assert 'adata.obs["doublet_label"].isin(["doublet"])' in d2.generate_code()
+ok("Combine Doublet Calls + Drop doublets", f"({n_doublets} cells dropped)")
+
 de_kw = dict(reference_group="A", layer="counts", replicas_per_group=3, random_state=0)
 assert find_spec("edgepython") is not None and find_spec("numba") is None
 table = sclab.tools.de(adata.copy(), "grp", method="pseudobulk_limma", **de_kw)

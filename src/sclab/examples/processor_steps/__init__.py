@@ -1,4 +1,5 @@
 from ._cluster import Cluster
+from ._combine_doublets import CombineDoublets
 from ._differential_expression import DifferentialExpression
 from ._doublet_detection import DoubletDetection
 from ._gene_expression import GeneExpression
@@ -18,6 +19,7 @@ __all__ = [
     "UMAP",
     "Cluster",
     "DoubletDetection",
+    "CombineDoublets",
     "GeneExpression",
     "DifferentialExpression",
 ]

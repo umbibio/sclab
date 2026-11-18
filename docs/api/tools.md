@@ -44,6 +44,10 @@ Advanced analysis functions available via `sclab.tools`.
 
 ---
 
+::: sclab.tools.doublet_detection.combine_doublets
+
+---
+
 ## Cell Type Labeling
 
 ::: sclab.tools.labeling.sctype.classify_cells
