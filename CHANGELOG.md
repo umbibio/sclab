@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- `sclab.tools.doublet_detection.combine_doublets(adata, methods=None, rule="any"|"majority"|"all")` combines the calls of the doublet detection methods that were run into `obs["doublet_label"]` (singlet/doublet) and `obs["doublet_n_calls"]` (how many methods called each cell). Doublet scores and per-method calls are unchanged.
+- Dashboard: "Combine Doublet Calls" step (after Doublet Detection) with rule and method choices, and a "Drop doublets" button that removes the combined doublets through the same row filter as "Drop Selected", so it is recorded in history and generated code.
 - `sclab.preprocess.add_metadata(adata, table, on=..., key=None, target="obs"|"var")` adds the columns of a metadata table (DataFrame, `.csv`, `.tsv`/`.txt`, or `.xlsx` with openpyxl) to `obs` or `var`. Rows match the index or an existing column (e.g. a per-sample table mapped through `obs["sample"]`); keys are compared as text. Duplicate keys or no match at all raise an error; unmatched cells/genes get missing values and one warning. Clashing column names get a `_1` suffix unless `overwrite=True`; text columns become categorical.
 - Dashboard: "Attach Metadata" step (first in Processing) wraps `add_metadata`, with a file picker (files, URL, upload; uploads are saved under `uploads/`), a match preview, and generated code that reads the file by path.
 - `add_metadata` and the Attach Metadata step read gzipped tables (`.csv.gz`, `.tsv.gz`, `.txt.gz`); the file picker lists them and uploads/downloads accept them. A name clash keeps the double extension (`meta-2.csv.gz`).
