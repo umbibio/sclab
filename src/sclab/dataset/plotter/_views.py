@@ -599,7 +599,7 @@ def view_code(dataset, spec: dict) -> str:
         x, y = (literal(a) for a in axes)
         lines.append(f'props = pd.crosstab(df[{x}], df[{y}], normalize="index")')
         kwargs = dict(color_discrete_map=_color_map(metadata[axes[1]]))
-        kwargs["labels"] = {"value": f"fraction of {axes[0]}"}
+        kwargs["labels"] = {"value": f"fraction of cells per {axes[0]}"}
         data = Name("props")
     kwargs.update(title=key, template="simple_white", height=c["plot_height"])
     if c.get("plot_width"):

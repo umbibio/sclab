@@ -95,7 +95,7 @@ def category_frame(df, col_x, col_y, colorby, palette=None) -> dict:
         else:
             segments, colors = _labels(df[col_y], palette)
             table = pd.crosstab(x, segments, normalize="index")
-            y_title = f"fraction of {col_x}"
+            y_title = f"fraction of cells per {col_x}"
         table = table.loc[list(x_colors), list(colors)]
         table.index, table.columns = table.index.astype(str), table.columns.astype(str)
         grouped = col_y is not None or groups is not None
