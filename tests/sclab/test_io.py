@@ -406,3 +406,20 @@ class TestFileHash:
         p.write_bytes(b"x")
         with pytest.raises(ValueError):
             get_file_hash(p, "not-a-hash")
+
+
+def test_unique_path_keeps_a_double_extension(tmp_path):
+    for name, new in [("meta.csv.gz", "meta-2.csv.gz"), ("a.b.h5ad", "a.b-2.h5ad")]:
+        (tmp_path / name).touch()
+        assert _io.unique_path(tmp_path / name) == tmp_path / new
+    (tmp_path / "meta-2.csv.gz").touch()
+    assert _io.unique_path(tmp_path / "meta.csv.gz").name == "meta-3.csv.gz"
+
+
+def test_download_checks_the_full_gz_suffix(tmp_path):
+    with pytest.raises(ValueError, match="Unsupported file type '.csv.gz'"):
+        _io.download("https://x.org/meta.csv.gz", tmp_path)  # datasets only
+    with pytest.raises(ValueError, match="Unsupported file type '.json.gz'"):
+        _io.download("https://x.org/m.json.gz", tmp_path, suffixes=(".csv.gz",))
+    with pytest.raises(ValueError, match="Unsupported file type '.gz'"):
+        _io.download("https://x.org/m.gz", tmp_path, suffixes=(".csv.gz",))

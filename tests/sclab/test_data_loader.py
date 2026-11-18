@@ -1,6 +1,7 @@
 """The "+ Load" panel: file browser, URL download, upload, defined AnnData."""
 
 import functools
+import gzip
 import tempfile
 import threading
 from datetime import datetime, timezone
@@ -318,6 +319,36 @@ def test_large_upload_warns_and_bad_uploads_are_refused(root, tmp_path, monkeypa
     loader.upload.value = upload_value("broken.h5ad", b"not hdf5")
     assert loader.status.value and "broken" not in ws.datasets
     assert not (tmp_path / "ws" / "uploads" / "table.csv").exists()
+
+
+def test_table_picker_handles_gzipped_tables(root, tmp_path, server):
+    folder, base = server
+    (root / "m.csv.gz").write_bytes(gzip.compress(b"a,b\n"))
+    (root / "n.CSV.GZ").write_bytes(b"")
+    (root / "x.gz").write_bytes(b"")  # no table type
+    (folder / "meta.csv.gz").write_bytes(b"gz")
+    picked = []
+    loader = sclab_module.DataLoader(
+        None,
+        on_file=lambda path, **kw: picked.append(path),
+        dest_dir=tmp_path / "ws",
+        suffixes=(".csv", ".csv.gz"),
+    )
+    names = [p.name for _, p in loader.files.options if p.is_file()]
+    assert names == ["m.csv.gz", "n.CSV.GZ", "table.csv"]
+    assert labels(loader)[-2].startswith("n.CSV.GZ · CSV.GZ")
+    assert ".gz" in loader.upload.accept.split(",")  # a browser may not match ".csv.gz"
+    loader.upload.value = upload_value("up.csv.gz", b"gz")
+    loader.upload.value = upload_value("up.csv.gz", b"gz2")  # name clash
+    up = tmp_path / "ws" / "uploads"
+    assert (up / "up.csv.gz").read_bytes() == b"gz"
+    assert (up / "up-2.csv.gz").read_bytes() == b"gz2"
+    loader.upload.value = upload_value("x.gz", b"")
+    assert "Cannot read x.gz" in loader.status.value
+    loader.url.value = f"{base}/meta.csv.gz"
+    loader.load_button.click()
+    assert picked[-1] == tmp_path / "ws" / "downloads" / "meta.csv.gz"
+    assert picked[-1].read_bytes() == b"gz"
 
 
 def test_table_picker_lists_and_downloads_tables(root, tmp_path, server):

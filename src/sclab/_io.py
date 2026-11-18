@@ -14,6 +14,14 @@ from tqdm.auto import tqdm
 _URL_SUFFIXES = (".h5", ".h5ad")
 
 
+def suffix_of(name: str | Path) -> str:
+    """The extension of ``name``; ``.csv.gz`` (not ``.gz``) for a gzipped table."""
+    path = Path(name)
+    if len(path.suffixes) > 1 and path.suffix.lower() == ".gz":
+        return "".join(path.suffixes[-2:])
+    return path.suffix
+
+
 def read_adata(path: str | Path, var_names: str = "gene_ids") -> AnnData:
     """Read an AnnData object from a local file.
 
@@ -121,7 +129,8 @@ def peek_shape(path: str | Path) -> tuple[int, int] | None:
 
 def unique_path(path: Path) -> Path:
     """``path``, or ``<stem>-2<suffix>``, ``-3``, ... if it exists."""
-    stem, suffix, i = path.stem, path.suffix, 1
+    suffix, i = suffix_of(path), 1
+    stem = path.name.removesuffix(suffix)
     while path.exists():
         i += 1
         path = path.with_name(f"{stem}-{i}{suffix}")
@@ -168,10 +177,10 @@ def download(
     if not is_valid_url(url):
         raise ValueError(f"URL is not valid: {url!r}")
     name = Path(unquote(urlparse(url).path)).name
-    if Path(name).suffix not in suffixes:
+    if suffix_of(name) not in suffixes:
         supported = ", ".join(suffixes)
         raise ValueError(
-            f"Unsupported file type {Path(name).suffix!r} in URL; "
+            f"Unsupported file type {suffix_of(name)!r} in URL; "
             f"supported types: {supported}"
         )
     dest_dir = Path(dest_dir)

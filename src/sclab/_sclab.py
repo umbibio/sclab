@@ -33,6 +33,7 @@ from ._io import (
     load_adata_from_url,
     peek_shape,
     read_adata,
+    suffix_of,
     unique_path,
 )
 from .dataset import SCLabDataset
@@ -533,7 +534,8 @@ def _describe(path: Path) -> str:
         parts = [f"{path.name}/", "10x mtx folder"]
     else:
         size = path.stat().st_size
-        kind = {".h5": "10x h5", ".h5ad": "h5ad"}.get(path.suffix, path.suffix[1:])
+        suffix = suffix_of(path)
+        kind = {".h5": "10x h5", ".h5ad": "h5ad"}.get(suffix, suffix[1:])
         parts = [path.name, kind]
     parts.append(_fmt_size(size))
     if shape := peek_shape(path):
@@ -634,8 +636,12 @@ class DataLoader(VBox):
         )
         self.load_button.on_click(self.on_load_url)
 
+        accept = suffixes or _FILE_SUFFIXES
+        if any(s.endswith(".gz") for s in accept):  # a browser may not match ".csv.gz"
+            accept = (*accept, ".gz")  # and _accepts then filters by the full name
         self.upload = FileUpload(
-            accept=",".join(suffixes or _FILE_SUFFIXES), layout=Layout(width="200px")
+            accept=",".join(accept),
+            layout=Layout(width="200px"),
         )
         warning = (
             "For small files only: uploads go through the browser connection. "
@@ -703,7 +709,7 @@ class DataLoader(VBox):
     def _accepts(self, name: str) -> bool:
         if self.suffixes is None:
             return Path(name).suffix in _FILE_SUFFIXES
-        return Path(name).suffix.lower() in self.suffixes
+        return suffix_of(name).lower() in self.suffixes
 
     def _pickable(self, path: Path) -> bool:
         """Listed by the file browser: a dataset, or a file with one of ``suffixes``."""

@@ -20,9 +20,10 @@ class AttachMetadata(ProcessorStepBase):
     """Attach a metadata table to the cells or genes.
 
     A thin wrapper over :func:`~sclab.preprocess.add_metadata`. The table is
-    a .csv, .tsv/.txt or .xlsx file picked in the notebook folder, downloaded
-    (into ``downloads/``) or uploaded (into ``uploads/``); the step records
-    its path, relative to the notebook folder, for the generated code.
+    a .csv, .tsv/.txt (optionally .gz) or .xlsx file picked in the notebook
+    folder, downloaded (into ``downloads/``) or uploaded (into ``uploads/``);
+    the step records its path, relative to the notebook folder, for the
+    generated code.
 
     Its rows are matched on a key column ("Table key") to the cell (gene)
     names or to a column of ``obs`` (``var``), e.g. ``sample`` for a table
@@ -125,7 +126,7 @@ class AttachMetadata(ProcessorStepBase):
         self._preview = ""
         path, on, target = params.get("path"), params.get("on"), params.get("target")
         if not path:
-            return "Pick a table file (.csv, .tsv, .txt or .xlsx)"
+            return "Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)"
         if on is None:
             return "Choose the 'Table key' column"
         try:

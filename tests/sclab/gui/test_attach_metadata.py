@@ -1,5 +1,6 @@
 """The Attach Metadata step: a table picked or uploaded, matched and added."""
 
+import gzip
 from datetime import datetime, timezone
 
 import numpy as np
@@ -101,6 +102,28 @@ def test_upload_lands_in_uploads_and_name_clash_gets_a_suffix(nb):
     assert obs["donor"].iloc[[0, 59]].tolist() == ["a", "c"]
 
 
+def test_gzipped_table_upload_and_pick(nb):
+    (nb / "m.tsv.gz").write_bytes(gzip.compress(b"id\tx\n1\t2\n"))
+    step = step_of(SCLabDashboard(make_adata()))
+    assert ".gz" in step.picker.upload.accept.split(",")
+    content = gzip.compress(b"id,donor\n1,a\n2,b\n")
+    step.picker.upload.value = (
+        {
+            "name": "samples.csv.gz",
+            "type": "application/gzip",
+            "size": len(content),
+            "last_modified": datetime.now(timezone.utc),
+            "content": memoryview(content),
+        },
+    )
+    assert (nb / "uploads" / "samples.csv.gz").read_bytes() == content
+    assert step.variable_controls["path"].value == "uploads/samples.csv.gz"
+    labels = [label for label, _ in step.picker.files.options]
+    assert [lb for lb in labels if lb.startswith("m.tsv.gz · tsv.gz · ")]
+    pick(step, "m.tsv.gz")
+    assert step.variable_controls["path"].value == "m.tsv.gz"
+
+
 def test_upload_of_another_type_is_refused(nb):
     step = step_of(SCLabDashboard(make_adata()))
     content = b"x"
@@ -113,7 +136,7 @@ def test_upload_of_another_type_is_refused(nb):
             "content": memoryview(content),
         },
     )
-    assert "upload a .csv, .tsv, .txt, .xlsx file" in step.picker.status.value
+    assert "upload a .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file" in step.picker.status.value
     assert step.variable_controls["path"].value == ""
 
 

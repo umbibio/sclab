@@ -12,8 +12,9 @@ from pandas.api.types import is_bool_dtype, is_object_dtype, is_string_dtype
 
 from .. import _compat
 from .._citations import cites
+from .._io import suffix_of
 
-TABLE_SUFFIXES = (".csv", ".tsv", ".txt", ".xlsx")
+TABLE_SUFFIXES = (".csv", ".tsv", ".txt", ".xlsx", ".csv.gz", ".tsv.gz", ".txt.gz")
 _N_EXAMPLES = 5
 
 
@@ -25,6 +26,8 @@ def _examples(keys) -> str:
 
 def read_table(path: str | os.PathLike, on: str | None = None) -> pd.DataFrame:
     """Read a metadata table: ``.csv``, ``.tsv``/``.txt`` (tab-separated) or ``.xlsx``.
+
+    The text types may also be gzipped (``.csv.gz``, ``.tsv.gz``, ``.txt.gz``).
 
     Parameters
     ----------
@@ -41,7 +44,8 @@ def read_table(path: str | os.PathLike, on: str | None = None) -> pd.DataFrame:
     """
     path = Path(path)
     dtype = None if on is None else {on: str}
-    suffix = path.suffix.lower()
+    # pandas infers gzip from the name
+    suffix = suffix_of(path).lower().removesuffix(".gz")
     if suffix == ".csv":
         return pd.read_csv(path, dtype=dtype)
     if suffix in (".tsv", ".txt"):

@@ -1,3 +1,4 @@
+import gzip
 import warnings
 
 import numpy as np
@@ -119,13 +120,18 @@ def test_repeated_obs_names(adata):
     assert adata.obs["v"].tolist() == [1, 1, 2, 2, 3, 3]
 
 
-@pytest.mark.parametrize("suffix, sep", [(".csv", ","), (".tsv", "\t"), (".txt", "\t")])
+@pytest.mark.parametrize(
+    "suffix, sep",
+    [(".csv", ","), (".tsv", "\t"), (".txt", "\t")]
+    + [(".csv.gz", ","), (".TSV.GZ", "\t"), (".txt.gz", "\t")],
+)
 def test_read_text_files_keys_stay_text(adata, tmp_path, suffix, sep):
     adata.obs["sample"] = pd.Categorical(["001", "001", "002", "002", "3", "3"])
     path = tmp_path / f"meta{suffix}"
     rows = [("id", "donor", "age"), ("001", "d1", "30"), ("002", "d2", "40")]
     rows.append(("3", "d3", "50"))
-    path.write_text("".join(sep.join(row) + "\n" for row in rows))
+    text = "".join(sep.join(row) + "\n" for row in rows)
+    path.write_bytes(gzip.compress(text.encode()) if suffix.lower().endswith("gz") else text.encode())
     add_metadata(adata, str(path), on="id", key="sample")
     assert adata.obs["donor"].tolist() == ["d1", "d1", "d2", "d2", "d3", "d3"]
     assert adata.obs["age"].tolist() == [30, 30, 40, 40, 50, 50]
@@ -148,5 +154,7 @@ def test_xlsx_without_openpyxl_says_what_to_install(adata, tmp_path, monkeypatch
 
 
 def test_unknown_extension(adata, tmp_path):
-    with pytest.raises(ValueError, match="Cannot read meta.json"):
+    with pytest.raises(ValueError, match="Cannot read meta.json.*\\.csv\\.gz"):
         add_metadata(adata, tmp_path / "meta.json", on="id")
+    with pytest.raises(ValueError, match="Cannot read meta.gz"):
+        add_metadata(adata, tmp_path / "meta.gz", on="id")
