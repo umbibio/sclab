@@ -32,6 +32,7 @@ class PlotterControls(EventClient, VBox):
     selected_axes: VBox
     log_axes: VBox
     histogram_nbins: IntSlider
+    histogram_normalize: Checkbox
     color: Dropdown
     emphasize_values: Checkbox
     show_density: Checkbox
@@ -41,6 +42,7 @@ class PlotterControls(EventClient, VBox):
     density_contours: IntSlider
     refresh_button: Button
     save_button: Button
+    _dataset: SCLabDataset | None = None
 
     preemptions: dict[str, list[str]] = {
         "ctrl_data_key_change": [
@@ -71,6 +73,7 @@ class PlotterControls(EventClient, VBox):
             "plot_width": self.plot_width,
             "plot_height": self.plot_height,
             "histogram_nbins": self.histogram_nbins,
+            "histogram_normalize": self.histogram_normalize,
             "aspect_equal": self.aspect_equal,
             "enable_hover_info": self.enable_hover_info,
             "full_resolution": self.full_resolution,
@@ -239,6 +242,11 @@ class PlotterControls(EventClient, VBox):
             continuous_update=True,
             readout=False,
         )
+        self.histogram_normalize: Checkbox = Checkbox(
+            description="Normalize per group",
+            value=False,
+            tooltip="Each histogram as fractions of its cells, e.g. per color group",
+        )
         self.color: Dropdown = Dropdown(
             description="Color",
             options={"": None},
@@ -338,6 +346,7 @@ class PlotterControls(EventClient, VBox):
         histogram_visual_settings = VBox(
             [
                 self.histogram_nbins,
+                self.histogram_normalize,
             ]
         )
 
@@ -375,6 +384,7 @@ class PlotterControls(EventClient, VBox):
         self.marker_size.layout.width = "95%"
         self.marker_opacity.layout.width = "95%"
         self.histogram_nbins.layout.width = "95%"
+        self.histogram_normalize.layout.width = "95%"
         self.aspect_equal.layout.width = "95%"
         self.enable_hover_info.layout.width = "95%"
         self.full_resolution.layout.width = "95%"
@@ -436,13 +446,25 @@ class PlotterControls(EventClient, VBox):
         self.marker_size.disabled = True
         self.marker_opacity.disabled = True
         self.histogram_nbins.disabled = True
+        self.histogram_normalize.disabled = True
 
     def dset_metadata_change_callback(
         self, metadata: pd.DataFrame, value: str | None = None
     ):
         if self.data_key.value == "metadata":
             data = metadata.select_dtypes(include=["number"])
-            self.set_selected_axes_dd_options(data)
+            self.set_selected_axes_dd_options(data, metadata)
+
+    def _axis_columns(self, data: pd.DataFrame, metadata=None) -> list[str]:
+        """The axes' options: the data's columns; for metadata, then its
+        categorical and boolean columns (violins and bars, see _categorical)."""
+        dataset = self._dataset
+        if dataset is None or dataset._selected_data_key != "metadata":
+            return list(data.columns)
+        if metadata is None:
+            metadata = dataset.metadata
+        categorical = metadata.select_dtypes(include=["bool", "category"]).columns
+        return [*data.columns, *categorical.drop("is_selected", errors="ignore")]
 
     def set_color_dd_options(self, metadata: pd.DataFrame, value: str | None = None):
         options = metadata.select_dtypes(include=["bool", "category", "number"]).columns
@@ -489,8 +511,8 @@ class PlotterControls(EventClient, VBox):
 
         self.data_key.value = value
 
-    def set_selected_axes_dd_options(self, data: pd.DataFrame):
-        columns = data.columns
+    def set_selected_axes_dd_options(self, data: pd.DataFrame, metadata=None):
+        columns = self._axis_columns(data, metadata)
         data_ncols = len(columns)
 
         dropdown_list: list[Dropdown] = self.selected_axes.children
@@ -566,6 +588,7 @@ class PlotterControls(EventClient, VBox):
             self.marker_size.disabled = False
             self.marker_opacity.disabled = False
             self.histogram_nbins.disabled = True
+        self.histogram_normalize.disabled = self.histogram_nbins.disabled
 
     def ctrl_value_change_request_callback(self, **kwargs):
         for control_name, new_value in kwargs.items():
@@ -575,7 +598,8 @@ class PlotterControls(EventClient, VBox):
             control.value = new_value
 
     def dset_data_key_selection_change_callback(self, data: pd.DataFrame):
-        data_ncols = len(data.columns)
+        # categorical axes plot in 1D and 2D only
+        data_ncols = min(len(self._axis_columns(data)), max(len(data.columns), 2))
 
         if data_ncols == 1:
             options = ["1D"]
@@ -598,6 +622,7 @@ class PlotterControls(EventClient, VBox):
         if not isinstance(dataset, SCLabDataset):
             raise TypeError("dataset must be an instance of SCLabDataset")
 
+        self._dataset = dataset
         data_dict = dataset.data_dict
         data = dataset.data
         metadata = dataset.metadata

@@ -148,6 +148,17 @@ run("Gene Expression")
 assert d.plotter.state["source"] == "gene"
 ok("Gene Expression")
 
+pc = d.plotter.controls  # categorical axes: violins (KDE in Python) and bars
+pc.data_key.value = "metadata"
+pc.n_dimensions.value = "2D"
+pc.selected_axes.children[0].value = "grp"
+pc.color.value = "batch"
+assert {t.type for t in d.plotter.g.data} == {"scatter", "box"}
+pc.selected_axes.children[1].value = "batch"
+assert {t.type for t in d.plotter.g.data} == {"bar"}
+assert not d.broker.exceptions_log
+ok("categorical plot axes")
+
 steps["Integration"].variable_controls["flavor"].value = "scanorama"
 assert "not available under Pyodide" in steps["Integration"]._reason
 ok("Integration scanorama disabled", f"({steps['Integration']._reason})")

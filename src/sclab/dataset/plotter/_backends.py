@@ -218,8 +218,9 @@ def render_png(
     The figure is ``frame["width"] x frame["height"]`` px at 100 dpi, as on
     screen; ``dpi`` scales the image. ``minimal`` (thumbnails): no legend, color
     bar, labels or ticks. Optional frame keys, for pinned views: ``ndims`` (1: a
-    histogram of x, ``nbins`` bins; 3: x, y and ``z``, seen from ``camera``, a
-    plotly scene camera) and ``ranges`` (``{"x": [lo, hi], "y": ...}``, the zoom).
+    histogram of x, ``nbins`` bins, densities if ``normalize``; 3: x, y and ``z``,
+    seen from ``camera``, a plotly scene camera) and ``ranges`` (``{"x": [lo, hi],
+    "y": ...}``, the zoom).
     """
     from matplotlib.colors import ListedColormap, Normalize
     from matplotlib.figure import Figure
@@ -240,10 +241,12 @@ def render_png(
     if ndims == 1:
         categorical = spec is not None and spec["kind"] == "categorical"
         labels = list(spec["colors"]) if categorical else [None]
-        ax.hist(
+        ax.hist(  # as plotly: a categorical color overlays the groups
             [x[spec["values"] == c] for c in labels] if categorical else [x],
             bins=frame.get("nbins") or 10,
-            stacked=True,
+            histtype="stepfilled" if categorical else "bar",
+            alpha=0.6 if categorical else None,
+            density=frame.get("normalize", False),
             color=[spec["colors"][c] for c in labels] if categorical else PALETTE[0],
             label=labels,
         )

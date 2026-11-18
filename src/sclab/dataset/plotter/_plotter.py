@@ -35,6 +35,7 @@ from ._backends import (
     render_png,
     size_factors,
 )
+from ._categorical import category_figure, category_frame, is_category
 from ._controls import PlotterControls
 from ._views import ViewGallery
 from ._utils import (
@@ -52,6 +53,7 @@ MAX_TRACE_POINTS = 500_000
 POS = "__sclab_row__"  # df column: row position of each cell in Plotter._rows
 # plotly.js draws opaque 3D markers with a depth test, translucent ones in trace order
 OPACITY_3D_NOTE = "3D: opacity below 1 draws by trace order, not depth"
+COLOR_NOTE = "Color unused: only categorical colors group violins and counts"
 # plotly's categorical palettes, for the Settings tab
 PALETTES = {
     name: colors
@@ -198,6 +200,7 @@ class Plotter(GridBox, EventClient):
         self.broker.subscribe("ctrl_rotate_steps_change", self.make_new_figure)
         self.broker.subscribe("ctrl_refresh_button_click", self.make_new_figure)
         self.broker.subscribe("ctrl_histogram_nbins_change", self.make_new_figure)
+        self.broker.subscribe("ctrl_histogram_normalize_change", self.make_new_figure)
         self.broker.subscribe("dset_selected_rows_change", self.select_points)
         self.broker.subscribe("dset_total_rows_change", self.make_new_figure)
         self.broker.subscribe("dset_metadata_change", self.make_new_figure)
@@ -337,11 +340,16 @@ class Plotter(GridBox, EventClient):
         style = "font-size:12px;color:#b45309"
         self.notice.value = f"<span style='{style}'>{text}</span>" if text else ""
 
+    def _note(self, note: str, show: bool):
+        """Show ``note`` in the notice, or remove it if shown."""
+        if show or note in self.notice.value:
+            self._say(note if show else "")
+
     def _note_3d_opacity(self):
         c = self.controls
-        show = c.n_dimensions.value == "3D" and c.marker_opacity.value < 1
-        if show or OPACITY_3D_NOTE in self.notice.value:
-            self._say(OPACITY_3D_NOTE if show else "")
+        self._note(
+            OPACITY_3D_NOTE, c.n_dimensions.value == "3D" and c.marker_opacity.value < 1
+        )
 
     def _show(self, widget):
         """Put ``widget`` (the figure or a backend's view) in the plot area."""
@@ -363,11 +371,11 @@ class Plotter(GridBox, EventClient):
     def _view_shown(self) -> bool:
         return self._shown is not self.g
 
-    def _view_2d(self, ndims: str, figure_kwargs: dict):
+    def _view_2d(self, ndims: str, figure_kwargs: dict, categorical=False):
         """The backend view to draw a 2D plot with, or None to draw with plotly."""
         if self._view is None:
             return None
-        if ndims != "2D":
+        if ndims != "2D" or categorical:
             self._say("")
             return None
         reason = self._fallback
@@ -456,7 +464,13 @@ class Plotter(GridBox, EventClient):
 
             relayout_data: dict = event["new"]["relayout_data"]
 
-            if selections := relayout_data.get("selections", None):
+            if (selections := relayout_data.get("selections")) and self.state.get(
+                "categorical"
+            ):  # violins and bars do not select cells: drop the box/lasso
+                self.g.plotly_relayout({"selections": None})
+                return
+
+            if selections:
                 self.selection_shape = self._selection_shape(selections)
                 if self.selection_shape:
                     selected_points = self._shape_points(self.selection_shape)
@@ -578,7 +592,7 @@ class Plotter(GridBox, EventClient):
         return self._rows[np.unique(np.concatenate(positions))]
 
     def select_points(self, points: pd.Index | None):
-        if self.controls.n_dimensions.value != "2D":
+        if self.controls.n_dimensions.value != "2D" or self.state.get("categorical"):
             self.make_new_figure()
             return
         elif self._view_redraw():
@@ -635,22 +649,34 @@ class Plotter(GridBox, EventClient):
         col_z: str = self.controls.selected_axes.children[2].value
 
         invalid_axes = col_x == "rank" and not col_y
+        title = "No Data"
 
-        if self.dataset.data.empty or invalid_axes:
+        data = self.data_for_plot
+        if metadata is None:
+            metadata = self.dataset.metadata
+        # categorical metadata on an axis: violins or bars, see _categorical
+        axes = [col_x, col_y, col_z][: {"1D": 1, "2D": 2, "3D": 3}.get(ndims, 0)]
+        categorical = [
+            a
+            for a in axes
+            if a not in data and a in metadata and is_category(metadata[a])
+        ]
+        self.state["categorical"] = bool(categorical)
+        if categorical and ndims == "3D":
+            invalid_axes, title = True, "3D plots need numeric axes"
+
+        if (data.empty and not categorical) or invalid_axes:
             self._show(self.g)
             layout = dict(
-                xaxis_title="", yaxis_title="", title="No Data", template=self.template
+                xaxis_title="", yaxis_title="", title=title, template=self.template
             )
             self.g.update(dict(layout=layout, data=[]), overwrite=True)
             self._structure, self._trace_rows = None, []
             return
 
-        view = self._view_2d(ndims, figure_kwargs)
+        view = self._view_2d(ndims, figure_kwargs, bool(categorical))
         self._note_3d_opacity()
         self._show(self.g if view is None else view.widget)
-        data = self.data_for_plot
-        if metadata is None:
-            metadata = self.dataset.metadata
 
         df = data.join(metadata.loc[:, ~metadata.columns.isin(data.columns)])
         rows = df.index
@@ -663,12 +689,12 @@ class Plotter(GridBox, EventClient):
         log_y: bool = self.controls.log_axes.children[1].value
         log_z: bool = self.controls.log_axes.children[2].value
 
-        if log_x and ndims in ["1D", "2D", "3D"]:
+        if log_x and ndims in ["1D", "2D", "3D"] and col_x not in categorical:
             df = df[df[col_x] > 0]
             df["log " + col_x] = df[col_x].apply(np.log10)
             col_x = "log " + col_x
 
-        if log_y and ndims in ["2D", "3D"]:
+        if log_y and ndims in ["2D", "3D"] and col_y not in categorical:
             df = df[df[col_y] > 0]
             df["log " + col_y] = df[col_y].apply(np.log10)
             col_y = "log " + col_y
@@ -679,6 +705,16 @@ class Plotter(GridBox, EventClient):
             col_z = "log " + col_z
 
         log_x = log_y = log_z = False
+
+        if categorical:
+            if not df["is_selected"].isna().all():  # as 1D: the selected cells
+                df = df.loc[df["is_selected"]]
+            if colorby is None:
+                colorby = self.controls.color.value
+            col_y = col_y if ndims == "2D" else None
+            self._draw_categorical(df, rows, col_x, col_y, colorby)
+            return
+        self._note(COLOR_NOTE, False)
 
         if ndims in ["1D", "2D", "3D"]:
             x = df[col_x]
@@ -716,7 +752,7 @@ class Plotter(GridBox, EventClient):
             # where(): pandas 3's str dtype keeps NaN instead of making it "nan"
             if isinstance(series.dtype, pd.CategoricalDtype | bool):
                 df[colorby] = series.astype(str).where(series.notna(), "NA")
-            elif ndims == "1D":
+            elif ndims == "1D" and not is_bool_dtype(series):
                 # break into 10 evenly distributed bins
                 bins = pd.cut(series, 10)
                 df[colorby] = bins.astype(str).where(bins.notna(), "NA")
@@ -740,12 +776,18 @@ class Plotter(GridBox, EventClient):
             **figure_kwargs,
         }
         if ndims == "1D":
+            # a categorical color: one histogram per group, overlaid
+            overlay = bool(colorby) and is_category(series)
+            normalize = self.controls.histogram_normalize.value
             fig = px.histogram(
                 df,
                 x=col_x,
                 log_x=log_x,
                 color=colorby,
                 nbins=self.controls.histogram_nbins.value,
+                histnorm="probability" if normalize else None,
+                barmode="overlay" if overlay else "relative",
+                opacity=0.6 if overlay else None,
                 **figure_kwargs,
             )
         elif ndims == "2D":
@@ -907,6 +949,33 @@ class Plotter(GridBox, EventClient):
             self._apply(traces, fig.layout, structure)
             self.set_dragmode(dragmode)
 
+        self._unpin_size()
+
+    def _draw_categorical(self, df, rows, col_x, col_y, colorby):
+        """Violins or bars of categorical axes (see _categorical) for the cells
+        of ``df``; they select no cells."""
+        frame = category_frame(df, col_x, col_y, colorby, self.palette)
+        self._note(COLOR_NOTE, frame["ignored_color"] is not None)
+        fig = category_figure(frame)
+        data_key = self.dataset._selected_data_key
+        fig.update_layout(
+            title=data_key,
+            template=self.template,
+            height=self.controls.plot_height.value,
+            modebar=self.modebar,
+            legend_title_text="",
+            showlegend=frame["grouped"],
+        )
+        if not self.controls.enable_hover_info.value:
+            fig.update_traces(hoverinfo="skip")
+        traces = self._compact_traces(fig, rows, self.controls.n_dimensions.value)
+        structure = ("categorical", data_key, col_x, col_y) + tuple(
+            t.type for t in traces
+        )
+        with self.g.batch_update():
+            self._apply(traces, fig.layout, structure)
+            # not set_dragmode: the scatter plots keep their lasso
+            self.g.plotly_relayout({"dragmode": "zoom"})
         self._unpin_size()
 
     def _compact_traces(self, fig: go.Figure, rows: pd.Index, ndims: str):
@@ -1225,7 +1294,7 @@ class Plotter(GridBox, EventClient):
     def ctrl_marker_opacity_change_callback(self, new_value):
         self._note_3d_opacity()
         ndims = self.controls.n_dimensions.value
-        if ndims == "1D" or self._view_redraw():
+        if ndims == "1D" or self.state.get("categorical") or self._view_redraw():
             return
 
         with self.g.batch_update():
@@ -1234,7 +1303,7 @@ class Plotter(GridBox, EventClient):
             self.g.update_traces(selector=dict(type="scatter3d"), opacity=new_value)
 
     def ctrl_aspect_equal_change_callback(self, new_value):
-        if self._view_redraw():
+        if self._view_redraw() or self.state.get("categorical"):
             return
         ndims = self.controls.n_dimensions.value
         if new_value:
@@ -1252,6 +1321,9 @@ class Plotter(GridBox, EventClient):
 
     def ctrl_enable_hover_info_change_callback(self, new_value):
         if self._view_redraw():
+            return
+        if self.state.get("categorical"):
+            self.make_new_figure(**self._last_call)
             return
         if new_value:
             colorby = self.controls.color.value

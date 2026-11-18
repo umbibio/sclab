@@ -66,6 +66,7 @@ from ._backends import (
     make_frame,
     render_png,
 )
+from ._categorical import category_frame, is_category, render_category_png
 from ._utils import rotate_multiple_steps
 
 UNS_KEY = "sclab"  # as in sclab.dataset.processor._history (circular import)
@@ -273,7 +274,7 @@ def restore(plotter, spec: dict) -> list[str]:
             plotter.g.plotly_relayout(relayout)
         except ValueError:
             warnings.append("saved zoom is invalid")
-    if spec.get("dragmode"):
+    if spec.get("dragmode") and not plotter.state.get("categorical"):  # zoom only
         plotter.set_dragmode(spec["dragmode"])
     return warnings
 
@@ -298,7 +299,7 @@ def _plot_data(dataset, spec: dict) -> tuple[pd.DataFrame, list[str], str | None
         df = df.sort_values(axes[1], ascending=False, na_position="last")
         df["rank"] = np.arange(len(df)) + 1
     for i, col in enumerate(axes):
-        if c.get(f"log_axes_{i + 1}"):
+        if c.get(f"log_axes_{i + 1}") and not is_category(df[col]):
             df = df[df[col] > 0]
             axes[i] = "log " + col
             df[axes[i]] = np.log10(df[col])
@@ -316,6 +317,10 @@ def view_frame(plotter, spec: dict, max_cells: int | None = None) -> dict:
         keep = np.random.default_rng(0).choice(len(df), max_cells, replace=False)
         df = df.iloc[np.sort(keep)]
     c, ndims = spec["controls"], len(axes)
+    if ndims < 3 and any(is_category(df[a]) for a in axes):
+        frame = category_frame(df, axes[0], axes[1] if ndims == 2 else None, colorby)
+        frame.update(width=c["plot_width"], height=c["plot_height"])
+        return {**frame, "title": c["data_key"]}
     frame = make_frame(
         df,
         axes[0],
@@ -326,7 +331,11 @@ def view_frame(plotter, spec: dict, max_cells: int | None = None) -> dict:
         min_size=spec.get("settings", {}).get("min_size", plotter.min_size_input.value),
         title=c["data_key"],
     )
-    frame.update(ndims=ndims, nbins=c.get("histogram_nbins"))
+    frame.update(
+        ndims=ndims,
+        nbins=c.get("histogram_nbins"),
+        normalize=c.get("histogram_normalize", False),
+    )
     frame["show_density"] = ndims == 2 and c.get("show_density")
     if ndims == 3:
         frame.update(z=df[axes[2]].to_numpy(dtype=float), z_title=axes[2])
@@ -340,6 +349,8 @@ def view_frame(plotter, spec: dict, max_cells: int | None = None) -> dict:
 
 def render_view(frame: dict, controls: dict, **kwargs) -> bytes:
     """``render_png(frame, **kwargs)``, with the density lines of ``controls``."""
+    if "kind" in frame:  # categorical axes
+        return render_category_png(frame, **kwargs)
     if frame.pop("show_density", False):
         xy = np.column_stack([frame["x"], frame["y"]])
         frame["density"] = density_lines(xy, controls)
@@ -452,11 +463,21 @@ def _short(value):
     return value
 
 
+def _color_map(series: pd.Series) -> dict | None:
+    """px's color_discrete_map of a boolean or categorical column, as plotted."""
+    if is_bool_dtype(series):
+        return {True: PALETTE[0], False: NA_COLOR}
+    if isinstance(series.dtype, pd.CategoricalDtype):
+        cats = series.cat.categories.tolist()
+        return {cat: PALETTE[i % len(PALETTE)] for i, cat in enumerate(cats)}
+    return None
+
+
 def view_code(dataset, spec: dict) -> str:
     """Python code drawing ``spec``'s plot with plotly express, from ``adata``.
 
     A readable approximation: no "Emphasize values" sizes, rotation or selection;
-    the density lines are plotly's ``density_contour``.
+    the density lines are plotly's ``density_contour``, violins plotly's.
     """
     from ..processor._codegen import Name, _imports, call, literal
 
@@ -497,50 +518,77 @@ def view_code(dataset, spec: dict) -> str:
         lines.append(f"# not included: the rotation {c['rotate_steps']!r}")
 
     kwargs = dict(zip("xyz", axes))
-    series = None if gene or not colorby else dataset.metadata[colorby]
-    if series is not None and is_bool_dtype(series):
-        kwargs["color"] = colorby
-        kwargs["color_discrete_map"] = {True: PALETTE[0], False: NA_COLOR}
-    elif series is not None and isinstance(series.dtype, pd.CategoricalDtype):
-        kwargs["color"] = colorby
-        cats = series.cat.categories.tolist()
-        kwargs["color_discrete_map"] = {
-            cat: PALETTE[i % len(PALETTE)] for i, cat in enumerate(cats)
-        }
-    elif colorby and ndims > 1 and (gene or is_numeric_dtype(series)):
+    metadata = dataset.metadata
+    series = None if gene or not colorby else metadata[colorby]
+    colors = None if series is None else _color_map(series)
+    # categorical axes: violins and bars, see _categorical
+    cat_axes = [
+        a
+        for a in axes
+        if key == "metadata"
+        and ndims < 3
+        and a in metadata
+        and is_category(metadata[a])
+    ]
+    if colors is not None and len(cat_axes) < 2:
+        kwargs.update(color=colorby, color_discrete_map=colors)
+    elif cat_axes and len(cat_axes) < 2:  # each category its color
+        cat = cat_axes[0]
+        kwargs.update(color=cat, color_discrete_map=_color_map(metadata[cat]))
+    elif colorby and ndims > 1 and not cat_axes and (gene or is_numeric_dtype(series)):
         kwargs["color"] = colorby
         if gene:
             kwargs["color_continuous_scale"] = gene["colorscale"]
     log = {
         f"log_{a}": True
         for i, a in enumerate("xyz"[:ndims])
-        if c.get(f"log_axes_{i + 1}")
+        if c.get(f"log_axes_{i + 1}") and axes[i] not in cat_axes
     }
     kwargs.update(log)
-    if sizeby:
+    if sizeby and not cat_axes:
         kwargs.update(size=sizeby, size_max=c["marker_size"])
-    if ndims == 1:
+    if ndims == 1 and not cat_axes:
         kwargs["nbins"] = c["histogram_nbins"]
-    elif c["marker_opacity"] < 1:
+        if colors is not None:  # one histogram per group
+            kwargs.update(barmode="overlay", opacity=0.6)
+        if c.get("histogram_normalize"):
+            kwargs["histnorm"] = "probability"
+    elif c["marker_opacity"] < 1 and not cat_axes:
         kwargs["opacity"] = c["marker_opacity"]
-    if ndims == 2:
+    if ndims == 2 and not cat_axes:
         kwargs["render_mode"] = "webgl"
+    elif ndims == 2 and len(cat_axes) == 1:
+        lines.append(
+            "# plotly computes violins in the browser: slow beyond ~100k cells"
+        )
+        grouped = "group" if colors is not None else "overlay"
+        kwargs.update(box=True, points=False, violinmode=grouped)
+    data = Name("df")
+    if len(cat_axes) == 2:  # stacked proportions of the second within the first
+        x, y = (literal(a) for a in axes)
+        lines.append(f'props = pd.crosstab(df[{x}], df[{y}], normalize="index")')
+        kwargs = dict(color_discrete_map=_color_map(metadata[axes[1]]))
+        kwargs["labels"] = {"value": f"fraction of {axes[0]}"}
+        data = Name("props")
     kwargs.update(title=key, template="simple_white", height=c["plot_height"])
     if c.get("plot_width"):
         kwargs["width"] = c["plot_width"]
     func = {1: "px.histogram", 2: "px.scatter", 3: "px.scatter_3d"}[ndims]
-    lines.append("fig = " + call(func, Name("df"), **kwargs))
-    if ndims > 1 and not sizeby:
+    if cat_axes and ndims == 2:
+        func = "px.bar" if len(cat_axes) == 2 else "px.violin"
+    lines.append("fig = " + call(func, data, **kwargs))
+    if ndims > 1 and not sizeby and not cat_axes:
         lines.append(f"fig.update_traces(marker_size={c['marker_size']!r})")
-    if ndims == 2 and c.get("show_density"):
+    if ndims == 2 and c.get("show_density") and not cat_axes:
         density = call("px.density_contour", Name("df"), x=axes[0], y=axes[1], **log)
         lines.append(f"density = {density}")
         lines.append('fig.add_traces(density.update_traces(line_color="#555555").data)')
-    if ndims == 2 and c.get("aspect_equal"):
+    if ndims == 2 and c.get("aspect_equal") and not cat_axes:
         lines.append('fig.update_yaxes(scaleanchor="x", scaleratio=1)')
     elif ndims == 3 and c.get("aspect_equal"):
         lines.append('fig.update_layout(scene_aspectmode="data")')
-    ranges = spec.get("ranges") or {}
+    # violins and bars: the plotter's category axes are numbered, px's are not
+    ranges = {} if cat_axes else spec.get("ranges") or {}
     if "camera" in ranges:
         lines.append(call("fig.update_layout", scene_camera=_short(ranges["camera"])))
     elif any(ranges.values()):
