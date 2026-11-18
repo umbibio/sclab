@@ -159,6 +159,7 @@ class Plotter(GridBox, EventClient):
         self._last_call: dict = {}  # make_new_figure's arguments, for view redraws
         self._n_shown = 0  # cells drawn: the automatic marker size follows them
         self._drawn_px: float | None = None  # marker diameter of the drawn plot
+        self._drawn_width = 0  # plot width the backend view was last drawn for
 
         self._init_figure()
         self._init_controls()
@@ -376,6 +377,15 @@ class Plotter(GridBox, EventClient):
         with self.broker.batch():  # one redraw of a backend's view
             self._fit_height()
             self._refit_markers()
+            self._refit_width()
+
+    def _refit_width(self):
+        """Draw the static image again after the plot's width changed."""
+        if (
+            getattr(self._view, "name", None) == "static"
+            and self._resize_notifier.width != self._drawn_width
+        ):
+            self._view_redraw()
 
     def _fit_height(self):
         """With the auto height: the window's height below the dashboard's tabs."""
@@ -490,12 +500,19 @@ class Plotter(GridBox, EventClient):
         selected = self.dataset._selected_rows
         if scale is None:
             scale = self._drawn_px = self._marker_px(len(df))
+        values = {
+            k: w.value for k, w in self.controls.dict.items() if hasattr(w, "value")
+        }
+        # an image is drawn at the plot's width (as on screen) unless it is set
+        values["plot_width"] = self._drawn_width = (
+            values["plot_width"] or self._resize_notifier.width
+        )
         return make_frame(
             df,
             col_x,
             col_y,
             colorby,
-            {k: w.value for k, w in self.controls.dict.items() if hasattr(w, "value")},
+            values,
             sizeby=sizeby,
             scale=scale,
             colorscale=figure_kwargs.get("color_continuous_scale", self.colorscale),

@@ -1,5 +1,6 @@
 """2D plot backends: Settings tab, plotly fallbacks, static images, jupyter-scatter."""
 
+import io
 import sys
 
 import numpy as np
@@ -7,6 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 from ipywidgets import Image
+from PIL import Image as PILImage
 from matplotlib.path import Path
 
 from sclab import SCLabDashboard
@@ -154,6 +156,26 @@ def test_static_images_for_color_density_and_selection():
 
     assert all(png.startswith(b"\x89PNG") for png in images.values())
     assert len(set(images.values())) == len(images)  # each state draws differently
+    assert not dash.broker.exceptions_log
+
+
+def png_size(dash) -> tuple[int, int]:
+    return PILImage.open(io.BytesIO(bytes(shown(dash).value))).size
+
+
+def test_static_image_is_drawn_at_the_plot_width():
+    dash = make_dash("static")
+    p, ctrl = dash.plotter, dash.plotter.controls
+    ctrl.plot_height_auto.value = False
+    ctrl.plot_height.value = 500
+    assert png_size(dash) == (900, 500)  # before the frontend reports a width
+    for width in (1300, 700):  # the drawers collapse or open
+        p._resize_notifier.width = width
+        assert png_size(dash) == (width, 500)
+    ctrl.plot_width.value = 800  # a set width wins
+    assert png_size(dash) == (800, 500)
+    p._resize_notifier.width = 1000
+    assert png_size(dash) == (800, 500)
     assert not dash.broker.exceptions_log
 
 
