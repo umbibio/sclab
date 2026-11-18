@@ -144,6 +144,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ALRA uses a scoped rpy2 converter instead of the deprecated global `numpy2ri.activate()`
 
 ### Fixed
+- `sclab.preprocess.highly_variable_genes(batch_key=..., inplace=False)` without `n_top_genes` returns genes in `var` order instead of sorted by name, as scanpy does since 1.12.6. Values are unchanged; `inplace=True` results were already aligned.
 - Selection filters no longer crash ("IntRangeSlider requires 2 elements") when an `obs` column changes kind, e.g. numeric to categorical.
 - History replay (`processor.apply_step_history()`) runs each step with the backend it was recorded with: a history recorded with sclab's native ports (e.g. in the browser) no longer replays with scanpy where scanpy is installed. Interactive runs still use `"auto"`.
 - Per-group scaling in Preprocess truncated integer X (normalization "none", no log1p, an integer counts layer); integer input is now converted to float first. Float input is unchanged.
