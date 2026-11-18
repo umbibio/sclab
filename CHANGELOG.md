@@ -152,6 +152,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ALRA uses a scoped rpy2 converter instead of the deprecated global `numpy2ri.activate()`
 
 ### Fixed
+- Plot: entering full screen no longer switches the auto plot height off (the slider echoed a rounded value back as if moved by hand); auto heights now land on the slider's step.
+- Plot: auto height fits the visible height of the scrolling notebook panel, so in JupyterLab the plot's bottom edge is visible when the dashboard is scrolled to its top.
+- Plot: the static backend draws its image at the plot's width, filling the area when drawers are collapsed.
+- Pinned views: thumbnails of violin/bar plots use the full width with opaque colors. The proportions plot's y title reads "fraction of cells per <column>".
 - `sclab.preprocess.highly_variable_genes(batch_key=..., inplace=False)` without `n_top_genes` returns genes in `var` order instead of sorted by name, as scanpy does since 1.12.6. Values are unchanged; `inplace=True` results were already aligned.
 - Selection filters no longer crash ("IntRangeSlider requires 2 elements") when an `obs` column changes kind, e.g. numeric to categorical.
 - History replay (`processor.apply_step_history()`) runs each step with the backend it was recorded with: a history recorded with sclab's native ports (e.g. in the browser) no longer replays with scanpy where scanpy is installed. Interactive runs still use `"auto"`.
