@@ -546,11 +546,11 @@ def _hvg_batched(x, var_names, batch: pd.Series, *, cutoff, **kwargs) -> pd.Data
             na_position="last",
         )
         df["highly_variable"] = np.arange(df.shape[0]) < cutoff
-        df = df.loc[var_names]
     else:
         df["dispersions_norm"] = df["dispersions_norm"].fillna(0)  # similar to Seurat
         df["highly_variable"] = cutoff.in_bounds(df["means"], df["dispersions_norm"])
-    return df
+    # groupby sorted the genes by name; scanpy >= 1.12.6 returns them in var order
+    return df.loc[var_names]
 
 
 def _nonnegative_integers(x) -> bool:
