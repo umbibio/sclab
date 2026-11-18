@@ -25,7 +25,7 @@ def test_value_size_factors():
 
 def sizes(plotter) -> pd.Series:
     """Each cell's plotly marker.size (area units: 1.0 is the marker size)."""
-    scale = plotter.controls.marker_size.value
+    scale = plotter._drawn_px
 
     def area(size):  # a scalar is the px diameter
         return (size / scale) ** 2 if np.isscalar(size) else size
@@ -55,7 +55,7 @@ def test_plotly_sizes_follow_selection_then_size_by_then_values(dash, sent):  # 
     sparse = dash.dataset.metadata["sparse"]
     expected = pd.Series(value_size_factors(sparse) ** 2, sparse.index).sort_index()
     np.testing.assert_allclose(sizes(p), expected, rtol=1e-6)
-    assert all(t.marker.sizeref == 1 / ctrl.marker_size.value**2 for t in p.g.data)
+    assert all(t.marker.sizeref == 1 / p._drawn_px**2 for t in p.g.data)
 
     sent.clear()
     ctrl.emphasize_values.value = False  # patched: only the sizes are sent
@@ -103,14 +103,14 @@ def test_backends_draw_the_same_sizes(backend):
     ctrl.color.value = "poisson"
     frame = p._view.frame
     factors = value_size_factors(dash.dataset.metadata["poisson"])
-    np.testing.assert_allclose(frame["size"], ctrl.marker_size.value * factors)
+    np.testing.assert_allclose(frame["size"], p._drawn_px * factors)
     ctrl.emphasize_values.value = False
-    assert p._view.frame["size"] == ctrl.marker_size.value
+    assert p._view.frame["size"] == p._drawn_px
     if backend == "jscatter":
-        assert p._view.scatter.widget.size == ctrl.marker_size.value
+        assert p._view.scatter.widget.size == pytest.approx(p._drawn_px)
     ctrl.emphasize_values.value = True
     ctrl.sizeby.value = "time"  # Size by wins
     time = dash.dataset.metadata["time"].to_numpy()
-    expected = ctrl.marker_size.value * np.sqrt(time / time.max())
+    expected = p._drawn_px * np.sqrt(time / time.max())
     np.testing.assert_allclose(p._view.frame["size"], expected)
     assert not dash.broker.exceptions_log

@@ -122,7 +122,7 @@ def test_gene_pin_restores_the_gene_plot(dash):
     spec = p.views.pin()
     assert spec["source"] == "gene"
     assert spec["gene"] == {"gene": gene, "layer": "counts", "colorscale": "Viridis"}
-    assert spec["settings"] == {"min_size": 0.1}
+    assert spec["settings"] == {"min_size": 0.1, "marker_px": p._drawn_px}
     assert problems(p, spec) == []  # plotting a gene does not change the data
     expected_figure, expected_values = figure_state(dash), values(p)
     assert loads_uns(dash.dataset.adata)[0]["gene"]["gene"] == gene
@@ -167,11 +167,17 @@ def test_v1_specs_are_read_as_controls_views(dash):
     p = dash.plotter
     spec = p.views.pin()
     v1 = {k: spec[k] for k in spec if k not in ("source", "settings")} | {"v": 1}
+    # before v3: the marker diameter in px (8 by default), a manual plot height
+    v1["controls"] = {**v1["controls"], "marker_size": 8.0, "plot_height": 600}
+    del v1["controls"]["plot_height_auto"]
     dash.dataset.adata.uns["sclab"]["views"] = json.dumps([v1, {"v": 1}])
     new = SCLabDashboard(dash.dataset.adata)
 
     (read,) = new.plotter.views.views  # the malformed one dropped
-    assert read["v"] == 2 and read["source"] == "controls"
+    assert read["v"] == 3 and read["source"] == "controls"
+    assert read["settings"] == {"marker_px": 8.0}  # drawn by thumbnails and code
+    assert read["controls"]["marker_size"] == 1.0  # the default: automatic
+    assert read["controls"]["plot_height_auto"]  # the old default height
     new.plotter.controls.color.value = None
     new.plotter.min_size_input.value = 0.2
     assert new.plotter.views.restore(read["id"]) == []

@@ -2,7 +2,7 @@ import traceback
 
 import anywidget
 from ipywidgets import Dropdown, Output
-from traitlets import Unicode
+from traitlets import Int, Unicode
 
 
 def show_outputs(output: Output, *bundles: dict) -> None:
@@ -100,26 +100,58 @@ def set_options_keep_value(dropdown: Dropdown, options) -> None:
 
 
 class ResizeNotifier(anywidget.AnyWidget):
-    """Zero-height, full-width widget that fires a window ``resize`` event.
+    """Zero-height, full-width widget that fires a window ``resize`` event and
+    reports the plot's size to the kernel.
 
     It fires once its first size is laid out and again whenever its width
     changes. Put it next to a responsive plotly figure: the plotly>=6 widget
     renders while still detached (so it falls back to plotly.js's 700px
     default) and, unlike the plotly 5 view, never re-measures on attach/resize
     messages. plotly.js only re-measures on ``resize`` when ``responsive`` is set.
+
+    On window resize and full-screen changes (debounced) it sets ``width`` (its
+    own, in px), ``viewport_height`` (the window's, or the full-screen element's)
+    and ``top``: how far below the top of the enclosing ``.sclab-dashboard``
+    element the enclosing ``.sclab-plot`` element starts (0 without them). Nothing
+    is reported while hidden (e.g. another tab is shown).
     """
+
+    width = Int(0).tag(sync=True)
+    viewport_height = Int(0).tag(sync=True)
+    top = Int(0).tag(sync=True)
 
     _esm = """
     export default {
-      render({ el }) {
+      render({ model, el }) {
         el.style.cssText = "width:100%;height:0";
-        let raf = 0;
+        let raf = 0, timer = 0;
+        const report = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            if (!el.clientWidth) return;  // hidden
+            const plot = el.closest(".sclab-plot") || el;
+            const root = el.closest(".sclab-dashboard") || plot;
+            const full = document.fullscreenElement;
+            const top = plot.getBoundingClientRect().top - root.getBoundingClientRect().top;
+            model.set("width", el.clientWidth);
+            model.set("viewport_height", full ? full.clientHeight : window.innerHeight);
+            model.set("top", Math.round(top));
+            model.save_changes();
+          }, 150);
+        };
         const ro = new ResizeObserver(() => {
           cancelAnimationFrame(raf);
           raf = requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
         });
         ro.observe(el);
-        return () => ro.disconnect();
+        window.addEventListener("resize", report);
+        document.addEventListener("fullscreenchange", report);
+        return () => {
+          ro.disconnect();
+          clearTimeout(timer);
+          window.removeEventListener("resize", report);
+          document.removeEventListener("fullscreenchange", report);
+        };
       },
     };
     """

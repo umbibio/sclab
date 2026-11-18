@@ -3,7 +3,7 @@
 A view spec is a JSON dict, independent of the plotting backend::
 
     {
-        "v": 2,
+        "v": 3,
         "id": "3f2a9c1e",
         "name": "View 1",
         "created": "2026-11-03T10:15:42+01:00",
@@ -14,7 +14,8 @@ A view spec is a JSON dict, independent of the plotting backend::
         "backend": "plotly",
         "history_hash": "<sha256 of the steps that changed the data>",
         "n_obs": 1000,
-        "settings": {"min_size": 0.3},  # the Settings tab's "Min. size"
+        # the Settings tab's "Min. size"; the marker diameter drawn, in px
+        "settings": {"min_size": 0.3, "marker_px": 7.2},
         "gene": {"gene": "CD3E", "layer": "counts", "colorscale": "Oryel"},
     }
 
@@ -26,6 +27,13 @@ restore keeps the current backend. The active selection, drawn paths and extra
 traces are not part of a view. Views are stored in ``adata.uns["sclab"]["views"]``
 as a JSON string, so they travel with the h5ad file. Version 1 specs (no
 ``source``, ``settings`` or ``gene``) are read as "controls" views.
+
+Since version 3 the ``marker_size`` control is a multiplier of the automatic
+marker size (it follows the number of cells and the plot area), and
+``plot_height_auto`` fits the height to the window. Older specs stored the
+diameter in px (8 by default): it is read as ``marker_px``, with ``marker_size``
+its ratio to 8, and the plot height as automatic if it was the old default 600.
+Thumbnails, PNGs and code draw ``marker_px``.
 
 ``source`` is what drew the plot (``Plotter.state["source"]``): the plot
 controls, a gene of the Gene Expression step (``gene``: restored by plotting the
@@ -70,7 +78,8 @@ from ._categorical import category_frame, is_category, render_category_png
 from ._utils import rotate_multiple_steps
 
 UNS_KEY = "sclab"  # as in sclab.dataset.processor._history (circular import)
-VERSION = 2
+VERSION = 3
+OLD_MARKER_PX = 8.0  # version < 3: the default marker diameter
 THUMB_WIDTH = 320  # px; shown at CARD_WIDTH, sharp on high-density screens
 CARD_WIDTH = 184
 THUMB_MAX_CELLS = 50_000  # thumbnails draw a random subsample of more cells
@@ -86,11 +95,28 @@ FIRST = [
     "log_axes_2",
     "log_axes_3",
 ]
-LAST = ["show_density"]  # density settings first: their callbacks need a drawn density
+# density settings first: their callbacks need a drawn density; the auto height
+# after the height, which turns it off
+LAST = ["plot_height_auto", "show_density"]
+
+
+def _upgrade(view: dict) -> dict:
+    """A version < 3 spec as version 3 (see the module docstring)."""
+    if isinstance(view.get("v"), int) and view["v"] >= 3:
+        return view
+    controls = dict(view["controls"])
+    try:
+        px = float(controls.get("marker_size", OLD_MARKER_PX))
+    except (TypeError, ValueError):
+        px = OLD_MARKER_PX
+    controls["marker_size"] = px / OLD_MARKER_PX
+    controls.setdefault("plot_height_auto", controls.get("plot_height") == 600)
+    settings = {**view.get("settings", {}), "marker_px": px}
+    return {**view, "controls": controls, "settings": settings}
 
 
 def loads_uns(adata) -> list[dict]:
-    """The views stored in ``adata.uns`` (malformed entries dropped), as v2."""
+    """The views stored in ``adata.uns`` (malformed entries dropped), as v3."""
     raw = adata.uns.get(UNS_KEY, {}).get("views")
     try:
         views = json.loads(raw) if raw else []
@@ -99,7 +125,7 @@ def loads_uns(adata) -> list[dict]:
     if not isinstance(views, list):
         return []
     return [
-        {**v, "v": VERSION, "source": v.get("source", "controls")}
+        {**_upgrade(v), "v": VERSION, "source": v.get("source", "controls")}
         for v in views
         if isinstance(v, dict)
         and isinstance(v.get("controls"), dict)
@@ -172,7 +198,10 @@ def capture(plotter, name: str = "") -> dict:
         "backend": plotter.backend if plotter._view_shown() else "plotly",  # drew it
         "history_hash": plotter.data_hash(),
         "n_obs": plotter.dataset.adata.n_obs,
-        "settings": {"min_size": plotter.min_size_input.value},
+        "settings": {
+            "min_size": plotter.min_size_input.value,
+            "marker_px": plotter._drawn_px or plotter._marker_px(),
+        },
     }
     if gene:
         spec["gene"] = dict(gene)
@@ -327,6 +356,7 @@ def view_frame(plotter, spec: dict, max_cells: int | None = None) -> dict:
         axes[min(1, ndims - 1)],
         colorby,
         {**c, "show_density": False},  # drawn by render_view, maybe off the main thread
+        scale=spec.get("settings", {}).get("marker_px"),  # None: automatic
         colorscale=(spec.get("gene") or {}).get("colorscale"),
         min_size=spec.get("settings", {}).get("min_size", plotter.min_size_input.value),
         title=c["data_key"],
@@ -485,6 +515,7 @@ def view_code(dataset, spec: dict) -> str:
     key, ndims = c["data_key"], int(c["n_dimensions"][0])
     axes = [c[f"selected_axes_{i + 1}"] for i in range(ndims)]
     data_axes = [a for a in axes if a != "rank"]
+    marker_px = round(spec.get("settings", {}).get("marker_px", OLD_MARKER_PX), 2)
     colorby = gene["gene"] if gene else c.get("color")
     sizeby = c.get("sizeby") if ndims > 1 else None
     if key == "metadata":
@@ -546,7 +577,7 @@ def view_code(dataset, spec: dict) -> str:
     }
     kwargs.update(log)
     if sizeby and not cat_axes:
-        kwargs.update(size=sizeby, size_max=c["marker_size"])
+        kwargs.update(size=sizeby, size_max=marker_px)
     if ndims == 1 and not cat_axes:
         kwargs["nbins"] = c["histogram_nbins"]
         if colors is not None:  # one histogram per group
@@ -578,7 +609,7 @@ def view_code(dataset, spec: dict) -> str:
         func = "px.bar" if len(cat_axes) == 2 else "px.violin"
     lines.append("fig = " + call(func, data, **kwargs))
     if ndims > 1 and not sizeby and not cat_axes:
-        lines.append(f"fig.update_traces(marker_size={c['marker_size']!r})")
+        lines.append(f"fig.update_traces(marker_size={marker_px!r})")
     if ndims == 2 and c.get("show_density") and not cat_axes:
         density = call("px.density_contour", Name("df"), x=axes[0], y=axes[1], **log)
         lines.append(f"density = {density}")

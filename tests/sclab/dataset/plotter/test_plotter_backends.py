@@ -146,9 +146,11 @@ def test_static_images_for_color_density_and_selection():
     dash.dataset.selected_rows = dash.dataset.metadata.index[:50]
     assert p._view.frame["selected"].sum() == 50
     images["selection"] = bytes(shown(dash).value)
-    ctrl.marker_size.value = 3.0
+    auto = p._view.frame["marker_size"]
+    ctrl.marker_size.value = 3.0  # a multiplier of the automatic size
     ctrl.marker_opacity.value = 0.4
-    assert p._view.frame["marker_size"] == 3.0 and p._view.frame["opacity"] == 0.4
+    assert p._view.frame["marker_size"] == pytest.approx(3.0 * auto)
+    assert p._view.frame["opacity"] == 0.4
 
     assert all(png.startswith(b"\x89PNG") for png in images.values())
     assert len(set(images.values())) == len(images)  # each state draws differently
@@ -230,7 +232,7 @@ def test_jscatter_draws_and_sends_only_changes(jdash):
     ctrl.color.value = "quadrant"
     assert scatter.widget.legend and scatter._color_by == "Custom Color Data"
     ctrl.marker_size.value = 3.0
-    assert scatter.widget.size == 3.0
+    assert scatter.widget.size == pytest.approx(p._drawn_px)
     ctrl.marker_opacity.value = 0.5
     assert scatter.widget.opacity == 0.5
     ctrl.show_density.value = True

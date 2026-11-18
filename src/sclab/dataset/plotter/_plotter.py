@@ -30,6 +30,7 @@ from ...utils._widgets import Download, FullscreenButton, ResizeNotifier
 from .._dataset import SCLabDataset
 from ._backends import (
     BACKENDS,
+    auto_marker_size,
     make_frame,
     make_view,
     png_html,
@@ -51,6 +52,8 @@ from ._utils import (
 MAX_3D_POINTS = 200_000
 # plotly.js fails to allocate a scatter3d trace beyond ~600-800k points
 MAX_TRACE_POINTS = 500_000
+MIN_AUTO_HEIGHT = 400  # px; the auto plot height never goes below
+AUTO_HEIGHT_MARGIN = 16  # px left below the auto-height plot
 CONTROLS_WIDTH = "350px"
 DRAWER_WIDTH = "40px"  # a collapsed column: its toggle only
 POS = "__sclab_row__"  # df column: row position of each cell in Plotter._rows
@@ -154,6 +157,8 @@ class Plotter(GridBox, EventClient):
         self._view = None  # the 2D backend's view, None for plotly (see _backends)
         self._fallback = None  # why the next 2D draw must use plotly
         self._last_call: dict = {}  # make_new_figure's arguments, for view redraws
+        self._n_shown = 0  # cells drawn: the automatic marker size follows them
+        self._drawn_px: float | None = None  # marker diameter of the drawn plot
 
         self._init_figure()
         self._init_controls()
@@ -169,11 +174,15 @@ class Plotter(GridBox, EventClient):
         # re-attached plotly view misses the traces sent right after it and stays empty
         self._figure_box = Box([self.g], layout=Layout(display="block", width="100%"))
         self._resize_notifier = ResizeNotifier()
+        self._resize_notifier.observe(
+            self._on_resize, ["width", "viewport_height", "top"]
+        )
         self._shown = self.g
         self.graph_box = Box(
             [self._figure_box, self._resize_notifier, self.download],
             layout=graph_layout,
         )
+        self.graph_box.add_class("sclab-plot")  # see ResizeNotifier
         self.notice = HTML()  # why a plotly plot is shown instead of the backend's
         # min_width: the card strip scrolls instead of widening the plot column
         graph_column = VBox(
@@ -362,6 +371,52 @@ class Plotter(GridBox, EventClient):
         self.layout.grid_template_columns = f"minmax(400px, 1fr) {width}"
         self._unpin_size()  # the plot follows its new width
 
+    def _on_resize(self, _=None):
+        """The frontend reported a new plot width or window height."""
+        with self.broker.batch():  # one redraw of a backend's view
+            self._fit_height()
+            self._refit_markers()
+
+    def _fit_height(self):
+        """With the auto height: the window's height below the dashboard's tabs."""
+        notifier, controls = self._resize_notifier, self.controls
+        if not controls.plot_height_auto.value or not notifier.viewport_height:
+            return
+        height = notifier.viewport_height - notifier.top - AUTO_HEIGHT_MARGIN
+        slider = controls.plot_height
+        height = min(max(height, MIN_AUTO_HEIGHT, slider.min), slider.max)
+        controls.set_auto_height(int(height))
+
+    def _marker_px(self, n_cells: int | None = None) -> float:
+        """Marker diameter in px: the automatic size of ``n_cells`` (default: the
+        cells drawn) on the plot's area, times the Marker size control."""
+        n = self._n_shown if n_cells is None else n_cells
+        controls = self.controls
+        width = self._resize_notifier.width or controls.plot_width.value or 600
+        size = auto_marker_size(n, width, controls.plot_height.value)
+        return size * controls.marker_size.value
+
+    def _refit_markers(self):
+        """Follow the automatic marker size in place: no new figure is made."""
+        old = self._drawn_px
+        if old is None or self._last_call.get("marker_size_scale") is not None:
+            return
+        new = self._marker_px()
+        if abs(new / old - 1) < 0.02:  # not worth a message
+            return
+        if self._view_redraw():
+            return
+        with self.g.batch_update():
+            for trace, rows in zip(self.g.data, self._trace_rows):
+                if rows is None:
+                    continue
+                marker = trace.marker
+                if marker.sizeref:  # array sizes: px diameter = sqrt(size / sizeref)
+                    marker.sizeref = marker.sizeref * (old / new) ** 2
+                if marker.size is None or np.isscalar(marker.size):  # the px diameter
+                    marker.size = new
+        self._drawn_px = new
+
     def _say(self, text: str):
         style = "font-size:12px;color:#b45309"
         self.notice.value = f"<span style='{style}'>{text}</span>" if text else ""
@@ -433,6 +488,8 @@ class Plotter(GridBox, EventClient):
     def _frame_2d(self, df, col_x, col_y, colorby, sizeby, scale, figure_kwargs):
         """What a backend draws, see sclab.dataset.plotter._backends."""
         selected = self.dataset._selected_rows
+        if scale is None:
+            scale = self._drawn_px = self._marker_px(len(df))
         return make_frame(
             df,
             col_x,
@@ -763,6 +820,7 @@ class Plotter(GridBox, EventClient):
             colorby = self.controls.color.value
 
         if view is not None:
+            self._n_shown = len(df)
             args = (df, col_x, col_y, colorby, sizeby, marker_size_scale, figure_kwargs)
             view.draw(self._frame_2d(*args))
             return
@@ -792,6 +850,7 @@ class Plotter(GridBox, EventClient):
             rank[df["is_selected"].eq(True).to_numpy(dtype=bool, na_value=False)] -= 1
             keep = np.argpartition(rank, limit)[:limit]
             df = df.iloc[np.sort(keep)]  # keeps the color sort order
+        self._n_shown = len(df)
 
         palette = self.palette
         figure_kwargs = {  # the Settings tab's appearance, unless given
@@ -1092,7 +1151,8 @@ class Plotter(GridBox, EventClient):
             colorby = last.get("colorby") or self.controls.color.value
 
         if marker_size_scale is None:
-            marker_size_scale = self.controls.marker_size.value
+            marker_size_scale = self._marker_px()
+        self._drawn_px = marker_size_scale
 
         if sizeby is None:
             sizeby = self.controls.sizeby.value
@@ -1241,7 +1301,7 @@ class Plotter(GridBox, EventClient):
             size = 1.0 if np.isscalar(trace.marker.size) else trace.marker.size
             marker_size = np.broadcast_to(size, rows.shape).copy()
             (idx,) = idx
-            default_size = self.controls.marker_size.value
+            default_size = 1.0  # sizeref units: the marker diameter
             current_size = marker_size[idx]
 
             if current_size == default_size:
@@ -1304,7 +1364,7 @@ class Plotter(GridBox, EventClient):
             return
 
         with self.g.batch_update():
-            self.update_marker_sizes(marker_size_scale=new_value)
+            self.update_marker_sizes()
 
     def ctrl_sizeby_change_callback(self, new_value):
         ndims = self.controls.n_dimensions.value
@@ -1376,6 +1436,10 @@ class Plotter(GridBox, EventClient):
         self.g.update_layout(height=new_value)
         self._unpin_size()
         self._view_redraw()
+        self._refit_markers()  # the plot area changed
+
+    def ctrl_plot_height_auto_change_callback(self, new_value):
+        self._fit_height()
 
     def ctrl_save_button_click_callback(self):
         dataset_name = self.dataset.name
@@ -1616,6 +1680,7 @@ class Plotter(GridBox, EventClient):
 
         # custom figures name their cells by hovertext (px hover_name)
         self._rows = rows = self.dataset.metadata.index
+        self._n_shown = len(rows)
         self._trace_rows = []
         for trace in figure.data:
             ids = trace.hovertext if "hovertext" in trace else None

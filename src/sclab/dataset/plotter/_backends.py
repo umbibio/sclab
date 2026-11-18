@@ -12,7 +12,8 @@ whenever the 2D plot changes. A frame is a dict::
                       "colors": [hex, ...], "range": (vmin, vmax)}
     color_title    the color column
     size      point diameters in px: a float or a float array (as plotly draws)
-    marker_size    the Marker size control: the scale of the selection sizes
+    marker_size    the marker diameter in px (automatic size x the Marker size
+                   control): the scale of the selection sizes
     selected  bool array of the dataset selection, or None
     opacity, height, width (0: auto), aspect_equal, hover
     density   None | list of (n, 2) arrays: the density contour lines
@@ -105,6 +106,22 @@ def color_spec(series: pd.Series, colorscale=None, palette=None) -> dict | None:
     }
 
 
+# scanpy's default dot size: 120000 / n points² (matplotlib's s, a diameter of
+# sqrt(s) pt) on a 4-inch (288 pt) square figure. The same fraction of the plot side
+MARKER_SIZE_RANGE = (1.0, 20.0)  # px diameter
+
+
+def auto_marker_size(n_cells: int, width: float, height: float) -> float:
+    """Marker diameter in px for ``n_cells`` points on a ``width`` x ``height`` px plot.
+
+    scanpy's rule (area ∝ 1/n), scaled with the plot side (the square root of
+    its area) and clamped to ``MARKER_SIZE_RANGE``.
+    """
+    side = np.sqrt(max(width, 1) * max(height, 1))
+    diameter = np.sqrt(120_000 / max(n_cells, 1)) * side / 288
+    return float(np.clip(diameter, *MARKER_SIZE_RANGE))
+
+
 def value_size_factors(values, min_factor: float = 0.3) -> np.ndarray:
     """Marker diameters relative to the marker size, emphasizing the cells with values.
 
@@ -170,10 +187,15 @@ def make_frame(
     """A 2D frame (see the module docstring) of ``df``'s columns.
 
     ``values``: the plot control values (``PlotterControls.dict`` names); ``sizeby``
-    and ``scale`` override theirs. ``colorscale``, ``palette``: None for the defaults.
+    overrides theirs. ``scale``: the marker diameter in px (None: the automatic
+    size of ``df``'s cells times the Marker size control, see
+    :func:`auto_marker_size`). ``colorscale``, ``palette``: None for the defaults.
     """
     sizeby = values["sizeby"] if sizeby is None else sizeby
-    scale = values["marker_size"] if scale is None else scale
+    if scale is None:
+        width = values["plot_width"] or 900  # as render_png
+        size = auto_marker_size(len(df), width, values["plot_height"])
+        scale = size * values["marker_size"]
     size = scale  # px diameter, as plotly draws marker.size with sizeref
     if sizeby is not None:
         sizes = df[sizeby].astype(float).clip(lower=0).fillna(0.0).to_numpy()

@@ -104,20 +104,22 @@ def test_point_click_grows_the_marker(dash):
     dash.broker.publish("dplt_point_click", row_name=name, device_state=None)
     sizes = np.asarray(p.g.data[0].marker.size)
     assert sizes.shape == (len(cells(p)[0]),)
-    assert sizes[5] == p.controls.marker_size.value
+    assert sizes[5] == 3.0  # area: 3 times the others'
     assert (np.delete(sizes, 5) == 1.0).all()
+    dash.broker.publish("dplt_point_click", row_name=name, device_state=None)
+    assert (np.asarray(p.g.data[0].marker.size) == 1.0).all()  # toggled back
     assert not dash.broker.exceptions_log
 
 
 def test_marker_size_is_scalar_without_size_by_or_selection(dash):
     p = dash.plotter
     # a scalar is the px diameter: plotly.js applies sizeref to arrays only
-    assert all(t.marker.size == p.controls.marker_size.value for t in p.g.data)
+    assert all(t.marker.size == p._drawn_px for t in p.g.data)
     dash.dataset.selected_rows = dash.dataset.metadata.index[:10]
     sizes = np.concatenate([np.asarray(t.marker.size) for t in p.g.data])
     assert sizes.dtype == np.float32 and set(sizes) == {0.5, 3.0}
     dash.dataset.selected_rows = None
-    assert all(t.marker.size == p.controls.marker_size.value for t in p.g.data)
+    assert all(t.marker.size == p._drawn_px for t in p.g.data)
 
 
 def test_size_and_selection_only_send_sizes(dash, sent):

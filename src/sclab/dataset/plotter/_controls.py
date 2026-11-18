@@ -10,6 +10,7 @@ from ipywidgets import (
     Layout,
     Tab,
     Textarea,
+    ToggleButton,
     ToggleButtons,
     ValueWidget,
     VBox,
@@ -29,6 +30,7 @@ class PlotterControls(EventClient, VBox):
     marker_opacity: FloatSlider
     plot_width: IntSlider
     plot_height: IntSlider
+    plot_height_auto: ToggleButton
     selected_axes: VBox
     log_axes: VBox
     histogram_nbins: IntSlider
@@ -72,6 +74,7 @@ class PlotterControls(EventClient, VBox):
             "marker_opacity": self.marker_opacity,
             "plot_width": self.plot_width,
             "plot_height": self.plot_height,
+            "plot_height_auto": self.plot_height_auto,
             "histogram_nbins": self.histogram_nbins,
             "histogram_normalize": self.histogram_normalize,
             "aspect_equal": self.aspect_equal,
@@ -135,6 +138,9 @@ class PlotterControls(EventClient, VBox):
             checkbox: Checkbox = self.log_axes.children[i]
             dropdown.observe(get_callback(checkbox), names="value", type="change")
 
+        self._auto_height = False  # True while the auto height sets plot_height
+        self.plot_height.observe(self._manual_height, "value")
+
         self.broker.subscribe("dplt_dataset_change", self.populate)
 
         self.broker.subscribe("dset_data_dict_change", self.set_data_key_dd_options)
@@ -143,6 +149,18 @@ class PlotterControls(EventClient, VBox):
         )
         self.broker.subscribe("dset_metadata_change", self.set_color_dd_options)
         self.broker.subscribe("dset_metadata_change", self.set_sizeby_dd_options)
+
+    def _manual_height(self, _):
+        if not self._auto_height:  # moved by the user (or a restored view)
+            self.plot_height_auto.value = False
+
+    def set_auto_height(self, height: int):
+        """Set the plot height without leaving the auto mode."""
+        self._auto_height = True
+        try:
+            self.plot_height.value = height
+        finally:
+            self._auto_height = False
 
     def control_value_change_request_callback_generator(self, widget: ValueWidget):
         def callback(new_value):
@@ -181,13 +199,15 @@ class PlotterControls(EventClient, VBox):
             tooltip="Draw every cell in 3D, not at most '3D points'",
         )
         self.marker_size: FloatSlider = FloatSlider(
-            min=0.01,
-            max=20.0,
+            min=0.1,
+            max=5.0,
             description="Marker size",
-            value=8.0,
-            step=0.01,
+            value=1.0,
+            step=0.05,
             continuous_update=True,
             readout=False,
+            tooltip="Times the automatic size, which follows the number of cells "
+            "shown and the plot area",
         )
         self.marker_opacity: FloatSlider = FloatSlider(
             min=0,
@@ -215,6 +235,12 @@ class PlotterControls(EventClient, VBox):
             step=10,
             continuous_update=True,
             readout=False,
+        )
+        self.plot_height_auto: ToggleButton = ToggleButton(
+            value=True,
+            description="auto",
+            tooltip="Fit the plot height to the window; moving the slider turns it off",
+            layout=Layout(width="56px"),
         )
         self.selected_axes = VBox(
             [
@@ -337,7 +363,10 @@ class PlotterControls(EventClient, VBox):
                 self.marker_size,
                 self.marker_opacity,
                 self.plot_width,
-                self.plot_height,
+                HBox(
+                    [self.plot_height, self.plot_height_auto],
+                    layout=Layout(width="95%"),
+                ),
                 self.aspect_equal,
                 self.enable_hover_info,
             ]
@@ -380,7 +409,8 @@ class PlotterControls(EventClient, VBox):
         )
 
         self.plot_width.layout.width = "95%"
-        self.plot_height.layout.width = "95%"
+        self.plot_height.layout.flex = "1 1 auto"
+        self.plot_height.layout.width = "auto"
         self.marker_size.layout.width = "95%"
         self.marker_opacity.layout.width = "95%"
         self.histogram_nbins.layout.width = "95%"
