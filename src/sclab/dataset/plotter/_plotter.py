@@ -16,6 +16,7 @@ from ipywidgets.widgets import (
     Dropdown,
     GridBox,
     Layout,
+    ToggleButton,
     VBox,
 )
 from pandas.api.types import is_any_real_numeric_dtype, is_bool_dtype
@@ -25,7 +26,7 @@ from scipy.interpolate import make_smoothing_spline
 
 from ..._compat import install_command
 from ...event import EventBroker, EventClient
-from ...utils._widgets import Download, ResizeNotifier
+from ...utils._widgets import Download, FullscreenButton, ResizeNotifier
 from .._dataset import SCLabDataset
 from ._backends import (
     BACKENDS,
@@ -50,6 +51,8 @@ from ._utils import (
 MAX_3D_POINTS = 200_000
 # plotly.js fails to allocate a scatter3d trace beyond ~600-800k points
 MAX_TRACE_POINTS = 500_000
+CONTROLS_WIDTH = "350px"
+DRAWER_WIDTH = "40px"  # a collapsed column: its toggle only
 POS = "__sclab_row__"  # df column: row position of each cell in Plotter._rows
 # plotly.js draws opaque 3D markers with a depth test, translucent ones in trace order
 OPACITY_3D_NOTE = "3D: opacity below 1 draws by trace order, not depth"
@@ -177,17 +180,28 @@ class Plotter(GridBox, EventClient):
             [self.graph_box, self.notice, self.views], layout=Layout(min_width="0")
         )
 
+        self.controls_toggle = ToggleButton(
+            value=False,
+            icon="angle-double-right",
+            tooltip="Hide the plot controls",
+            layout=Layout(width="32px"),
+        )
+        self.fullscreen_button = FullscreenButton()
+        self._drawer_header = Box([self.controls_toggle, self.fullscreen_button])
+        self.controls_toggle.observe(lambda c: self._hide_controls(c["new"]), "value")
+
         GridBox.__init__(
             self,
-            [graph_column, self.controls],
+            [graph_column, VBox([self._drawer_header, self.controls])],
             layout=Layout(
                 width="100%",
                 # a bare `auto` plot column collapses to a few px on narrow viewports
-                grid_template_columns="minmax(400px, 1fr) 350px",
+                grid_template_columns=f"minmax(400px, 1fr) {CONTROLS_WIDTH}",
                 grid_template_areas=""" "graph controls" """,
                 border="0px solid black",
             ),
         )
+        self.add_class("sclab-fullscreen")  # see FullscreenButton
         self.broker.subscribe("ctrl_data_key_change", self.make_new_figure)
         self.broker.subscribe("ctrl_color_change", self.make_new_figure)
         self.broker.subscribe("ctrl_n_dimensions_change", self.make_new_figure)
@@ -335,6 +349,18 @@ class Plotter(GridBox, EventClient):
         if old is not None:
             old.close()
         self.make_new_figure(**self._last_call)
+
+    def _hide_controls(self, hidden: bool):
+        """Collapse the plot controls to a strip with their toggle: a wider plot."""
+        self.controls_toggle.icon = f"angle-double-{'left' if hidden else 'right'}"
+        self.controls_toggle.tooltip = (
+            f"{'Show' if hidden else 'Hide'} the plot controls"
+        )
+        self.controls.layout.display = "none" if hidden else ""
+        self._drawer_header.layout.flex_flow = "column" if hidden else "row"
+        width = DRAWER_WIDTH if hidden else CONTROLS_WIDTH
+        self.layout.grid_template_columns = f"minmax(400px, 1fr) {width}"
+        self._unpin_size()  # the plot follows its new width
 
     def _say(self, text: str):
         style = "font-size:12px;color:#b45309"

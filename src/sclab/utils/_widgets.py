@@ -125,6 +125,57 @@ class ResizeNotifier(anywidget.AnyWidget):
     """
 
 
+class FullscreenButton(anywidget.AnyWidget):
+    """Button showing the outermost enclosing ``.sclab-fullscreen`` element full
+    screen, or leaving full screen (as Esc does).
+
+    Hidden where the page cannot go full screen (``document.fullscreenEnabled``
+    is false, e.g. an iframe without ``allow="fullscreen"``).
+    """
+
+    _css = """
+    .sclab-fullscreen:fullscreen {
+      width: 100vw !important;
+      height: 100vh !important;
+      box-sizing: border-box;
+      padding: 8px;
+      overflow: auto;
+      background: var(--jp-layout-color0, var(--vscode-editor-background, white));
+    }
+    """
+
+    _esm = """
+    export default {
+      render({ el }) {
+        if (!document.fullscreenEnabled) {
+          el.style.display = "none";
+          return;
+        }
+        const b = document.createElement("button");
+        b.className = "jupyter-button widget-button";
+        b.style.width = "32px";
+        const sync = () => {
+          const on = !!document.fullscreenElement;
+          b.title = on ? "Exit full screen (Esc)" : "Full screen";
+          b.innerHTML = `<i class="fa fa-${on ? "compress" : "expand"}"></i>`;
+        };
+        b.onclick = () => {
+          if (document.fullscreenElement) return document.exitFullscreen();
+          let target = el.parentElement;
+          for (let n = el; n; n = n.parentElement) {
+            if (n.classList && n.classList.contains("sclab-fullscreen")) target = n;
+          }
+          target.requestFullscreen();
+        };
+        sync();
+        document.addEventListener("fullscreenchange", sync);
+        el.appendChild(b);
+        return () => document.removeEventListener("fullscreenchange", sync);
+      },
+    };
+    """
+
+
 class CodeActions(anywidget.AnyWidget):
     """Copy code and Download .py buttons for the script in ``text``.
 

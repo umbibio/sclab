@@ -19,6 +19,7 @@ from ipywidgets.widgets import (
     Select,
     Tab,
     Text,
+    ToggleButton,
     ToggleButtons,
     VBox,
     Widget,
@@ -51,6 +52,8 @@ from .utils import (
 
 # set at build: the steps' controls are made from them
 BUILD_SETTINGS = ("counts_layer", "batch_key", "plot_backend")
+STEPS_WIDTH = "350px"
+DRAWER_WIDTH = "40px"  # the collapsed steps column: its toggle only
 
 
 class SCLabDashboard(GridBox):
@@ -91,7 +94,8 @@ class SCLabDashboard(GridBox):
     The Settings tab holds the counts layer, the batch key, background steps,
     the random seed (empty: each step's own default; 0 is a seed like any
     other), the plot backend and appearance, and whether the
-    tables stay loaded when hidden. Each change is stored in
+    tables stay loaded when hidden; the toggles collapsing the steps column
+    and the plot controls are kept with them. Each change is stored in
     ``adata.uns["sclab"]["settings"]`` (a dict, saved with the h5ad) and read
     back when a dashboard is built on that data. Precedence: arguments given
     here, then the stored settings, then the defaults. A setting changes the
@@ -177,7 +181,7 @@ class SCLabDashboard(GridBox):
         self.dashboard_layout = Layout(
             width="100%",
             height="100%",
-            grid_template_columns="350px auto",
+            grid_template_columns=f"{STEPS_WIDTH} auto",
             grid_template_areas=""" "processor plotter" """,
             border="0px solid black",
             overflow="auto",  # scroll to the plot settings if the plot hits its min width
@@ -186,6 +190,9 @@ class SCLabDashboard(GridBox):
         self.data_loader = DataLoader(self._load_from_loader)
 
         GridBox.__init__(self)
+        # the full-screen element, and the top the auto plot height is measured from
+        self.add_class("sclab-dashboard")
+        self.add_class("sclab-fullscreen")
         if adata is not None:
             self._load(adata, copy=copy)
         else:
@@ -241,6 +248,14 @@ class SCLabDashboard(GridBox):
             batch_key=batch_key if batch_key is None else str(batch_key),
             source=self.source,
         )
+        self.steps_toggle = ToggleButton(
+            value=False,
+            icon="angle-double-left",
+            tooltip="Hide the steps",
+            layout=Layout(width="32px"),
+        )
+        self._steps_body = VBox([self.broker.jobs.panel, self.processor.main_accordion])
+        self.steps_toggle.observe(lambda c: self._hide_steps(c["new"]), "value")
         self._init_settings(stored)
 
         self.main_content = Tab(
@@ -271,7 +286,7 @@ class SCLabDashboard(GridBox):
         self.processor.results_panel.show_when((tab, self.processor.results_panel))
 
         self.children = (
-            VBox([self.broker.jobs.panel, self.processor.main_accordion]),
+            VBox([self.steps_toggle, self._steps_body]),
             self.main_content,
         )
         self.layout = self.dashboard_layout
@@ -396,7 +411,19 @@ class SCLabDashboard(GridBox):
             "colorscale": plotter.colorscale_dropdown,
             "palette": plotter.palette_dropdown,
             "keep_tables": self.keep_tables_checkbox,
+            # the drawers: collapsed columns
+            "hide_steps": self.steps_toggle,
+            "hide_plot_controls": plotter.controls_toggle,
         }
+
+    def _hide_steps(self, hidden: bool):
+        """Collapse the steps column to a strip with its toggle: a wider plot."""
+        self.steps_toggle.icon = f"angle-double-{'right' if hidden else 'left'}"
+        self.steps_toggle.tooltip = f"{'Show' if hidden else 'Hide'} the steps"
+        self._steps_body.layout.display = "none" if hidden else ""
+        width = DRAWER_WIDTH if hidden else STEPS_WIDTH
+        self.dashboard_layout.grid_template_columns = f"{width} auto"
+        self.plotter._unpin_size()  # the plot follows its new width
 
     def _save_settings(self, _=None):
         settings = {k: w.value for k, w in self._settings_widgets().items()}
