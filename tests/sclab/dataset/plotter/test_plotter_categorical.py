@@ -1,14 +1,17 @@
 """Categorical metadata on the plot axes: violins, cell counts, proportions,
 overlaid histograms per color group, pins and code of these plots."""
 
+import io
+
 import numpy as np
 import pandas as pd
 import pytest
+from PIL import Image
 
 from sclab import SCLabDashboard
 from sclab.dataset.plotter import _views
 from sclab.dataset.plotter._backends import PALETTE, _hex, color_spec
-from sclab.dataset.plotter._categorical import category_frame
+from sclab.dataset.plotter._categorical import category_frame, render_category_png
 from sclab.dataset.plotter._plotter import COLOR_NOTE
 
 from ...test_utils import simple_loop_adata
@@ -136,6 +139,30 @@ def test_proportions_of_one_category_within_another(dash):
     )
     assert np.allclose(g.data[0].y, expected.loc[list(g.data[0].x), "b1"])
     assert COLOR_NOTE in dash.plotter.notice.value  # the color does not group
+    assert g.layout.yaxis.title.text == "fraction of cells per quadrant"  # of each bar
+
+
+def test_violin_thumbnails_are_wide_and_opaque():
+    rng = np.random.default_rng(0)
+    df = pd.DataFrame(
+        {
+            "cat": pd.Categorical(rng.choice(list("abcdef"), 2000)),
+            "value": rng.normal(size=2000),
+        }
+    )
+    frame = category_frame(df, "cat", "value", None)
+    # an automatic plot height can be taller than the plot is wide
+    frame.update(width=0, height=1300, title="")
+    png = render_category_png(frame, dpi=100 * 320 / 900, minimal=True)
+    image = Image.open(io.BytesIO(png)).convert("RGB")
+    assert image.size == (320, 240)  # the full thumbnail width, 3:4 at most
+    pixels = {rgb for _, rgb in image.getcolors(maxcolors=100_000)}
+    assert tuple(int(PALETTE[1][i : i + 2], 16) for i in (1, 3, 5)) in pixels  # opaque
+
+    frame.update(height=300)  # a plot wider than tall keeps its shape
+    png = render_category_png(frame, dpi=100 * 320 / 900, minimal=True)
+    assert Image.open(io.BytesIO(png)).size == (320, 106)
+    assert Image.open(io.BytesIO(render_category_png(frame))).size == (900, 300)
 
 
 def test_histograms_per_color_group_overlay_and_normalize(dash):

@@ -233,10 +233,17 @@ def render_category_png(
     frame: dict, dpi: float = 100, minimal: bool = False, format: str = "png"
 ) -> bytes:
     """The frame (plus ``width``, ``height`` and ``title``) as a matplotlib image,
-    as ``_backends.render_png`` draws the other plots."""
+    as ``_backends.render_png`` draws the other plots.
+
+    ``minimal`` (thumbnails): no ticks or labels, opaque fills, and at most 3:4 tall:
+    an automatic plot height can be taller than wide, which squeezes the categories.
+    """
     from matplotlib.figure import Figure
 
-    fig = Figure(figsize=((frame["width"] or 900) / 100, frame["height"] / 100))
+    width, height = frame["width"] or 900, frame["height"]
+    if minimal:
+        height = min(height, width * 0.75)
+    fig = Figure(figsize=(width / 100, height / 100))
     ax = fig.add_subplot()
     horizontal = frame["kind"] == "violin" and frame["horizontal"]
     if frame["kind"] == "bar":
@@ -250,6 +257,7 @@ def render_category_png(
         ticks, labels = positions, table.index
     else:
         fill = ax.fill_between if horizontal else ax.fill_betweenx
+        alpha = 1.0 if minimal else 0.6
         lines = ax.hlines if horizontal else ax.vlines
         labeled = set()
         for v in frame["violins"]:
@@ -257,7 +265,7 @@ def render_category_png(
             label = "_nolegend_" if group in labeled else str(group)
             labeled.add(group)
             color = frame["colors"][group]
-            fill(v["grid"], p - w, p + w, color=color, alpha=0.6, lw=0, label=label)
+            fill(v["grid"], p - w, p + w, color=color, alpha=alpha, lw=0, label=label)
             lines(p, v["q1"], v["q3"], color="#444444", linewidth=3)
         ticks, labels = range(len(frame["categories"])), frame["categories"]
     (ax.set_yticks if horizontal else ax.set_xticks)(ticks, [str(c) for c in labels])
