@@ -27,6 +27,7 @@ OPTIONAL = [
     "anndata2ri",
     "scrublet",
     "doubletdetection",
+    "pyscdblfinder",
     "bbknn",
     "edgepython",
     "scanorama",

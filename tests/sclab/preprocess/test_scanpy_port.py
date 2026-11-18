@@ -109,7 +109,9 @@ def test_hvg_dispersion_flavors(lognorm, flavor, batch_key, n_top_genes):
     a = sc.pp.highly_variable_genes(lognorm, inplace=False, **kwargs)
     b = native.highly_variable_genes(lognorm, inplace=False, **kwargs)
     drop = dict(columns="mean_bin", errors="ignore")  # labels of the mean bins
-    assert_frames_close(a.drop(**drop), b.drop(**drop))
+    assert b.index.equals(lognorm.var_names)
+    # scanpy < 1.12.6 sorts the genes by name here (batch_key, no n_top_genes)
+    assert_frames_close(a.drop(**drop), b.loc[a.index].drop(**drop))
     assert b["highly_variable"].sum() > 0
 
 
