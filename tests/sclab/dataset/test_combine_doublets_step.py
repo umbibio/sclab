@@ -50,14 +50,18 @@ def test_methods_follow_the_columns_present():
     adata = dash.dataset.adata
     for method in ("scrublet", "scDblFinder"):  # as the detection step does
         adata.obs[f"{method}_label"] = pd.Categorical(["singlet"] * adata.n_obs)
-        dash.broker.publish("dset_metadata_change", dash.dataset.metadata, f"{method}_label")
+        dash.broker.publish(
+            "dset_metadata_change", dash.dataset.metadata, f"{method}_label"
+        )
     assert methods.options == ("scDblFinder", "scrublet")
     assert methods.value == ("scDblFinder", "scrublet")
     assert not step.run_button.disabled
 
     methods.value = ("scrublet",)
     adata.obs["doubletdetection_label"] = pd.Categorical(["singlet"] * adata.n_obs)
-    dash.broker.publish("dset_metadata_change", dash.dataset.metadata, "doubletdetection_label")
+    dash.broker.publish(
+        "dset_metadata_change", dash.dataset.metadata, "doubletdetection_label"
+    )
     assert methods.options == ("doubletdetection", "scDblFinder", "scrublet")
     # the new method is selected, the unselected one stays so
     assert methods.value == ("doubletdetection", "scrublet")
@@ -73,7 +77,9 @@ def test_combine_records_history_and_code():
     step.variable_controls["rule"].value = "all"
     run_step(dash, STEP)
     obs = dash.dataset.adata.obs
-    both = (obs["scrublet_label"] == "doublet") & (obs["scDblFinder_label"] == "doublet")
+    both = (obs["scrublet_label"] == "doublet") & (
+        obs["scDblFinder_label"] == "doublet"
+    )
     assert ((obs["doublet_label"] == "doublet") == both).all()
     assert dash.processor.step_history[-1]["params"] == dict(
         methods=["scDblFinder", "scrublet"], rule="all"

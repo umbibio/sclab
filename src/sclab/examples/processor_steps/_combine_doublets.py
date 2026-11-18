@@ -111,6 +111,4 @@ class CombineDoublets(ProcessorStepBase):
         combine_doublets(
             self.parent.dataset.adata, methods=list(methods), rule=rule, key_added=KEY
         )
-        self.broker.publish(
-            "dset_metadata_change", self.parent.dataset.metadata, LABEL
-        )
+        self.broker.publish("dset_metadata_change", self.parent.dataset.metadata, LABEL)
