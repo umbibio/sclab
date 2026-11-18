@@ -155,7 +155,14 @@ class PlotterControls(EventClient, VBox):
             self.plot_height_auto.value = False
 
     def set_auto_height(self, height: int):
-        """Set the plot height without leaving the auto mode."""
+        """Set the plot height without leaving the auto mode.
+
+        ``height`` is rounded down to the slider's step (counted from its min):
+        the frontend slider snaps a value off the step and sends the snapped one
+        back as if the user had moved it, which would turn the auto mode off.
+        """
+        slider = self.plot_height
+        height = slider.min + (height - slider.min) // slider.step * slider.step
         self._auto_height = True
         try:
             self.plot_height.value = height
