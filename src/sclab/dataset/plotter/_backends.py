@@ -58,12 +58,20 @@ def color_spec(series: pd.Series, colorscale=None, palette=None) -> dict | None:
         labels = series.map({True: "True", False: "False"})
         colors = {"True": palette[0], "False": NA_COLOR}
     elif isinstance(series.dtype, pd.CategoricalDtype):
-        labels = (
-            series.astype(object).where(series.notna()).map(str, na_action="ignore")
-        )
         colors = {
             str(c): palette[i % len(palette)]
             for i, c in enumerate(series.cat.categories)
+        }
+        colors["NA"] = NA_COLOR
+        # by codes, not str() per cell; code -1 (missing) indexes "NA"
+        names = np.array([*map(str, series.cat.categories), "NA"], dtype=object)
+        codes = series.cat.codes.to_numpy()
+        present = [c for c in colors if c in set(names[np.unique(codes)])]
+        new_codes = np.array([present.index(n) if n in present else -1 for n in names])
+        return {
+            "kind": "categorical",
+            "values": pd.Categorical.from_codes(new_codes[codes], categories=present),
+            "colors": {c: colors[c] for c in present},
         }
     elif is_numeric_dtype(series):
         if colorscale is None:  # px's default: the template's
