@@ -5,13 +5,14 @@ from types import SimpleNamespace
 
 import h5py
 import pytest
-from anndata import AnnData
+from anndata import AnnData, read_h5ad
 from ipywidgets import Widget
 
 import sclab._sclab as sclab_module
 import sclab._workspace as workspace_module
 from sclab import SCLabDashboard, Workspace
 from sclab._workspace import _open_lazy
+from sclab.dataset.processor import _history
 
 from .test_utils import live_widget_ids, run_step, simple_loop_adata
 
@@ -338,7 +339,7 @@ def test_unload_with_unsaved_edits_and_no_workspace_dir_refuses(files):
 
 def test_unload_button_disabled_when_nothing_is_active(files):
     ws = Workspace()
-    buttons = (ws.unload_button, ws.rename_button, ws.remove_button)
+    buttons = (ws.unload_button, ws.rename_button, ws.remove_button, ws.save_button)
     assert all(b.disabled for b in buttons)
     ws.add("a", files["a"])  # added, not activated
     assert all(b.disabled for b in buttons)
@@ -346,3 +347,192 @@ def test_unload_button_disabled_when_nothing_is_active(files):
     assert not any(b.disabled for b in buttons)
     ws.remove("a")
     assert all(b.disabled for b in buttons)
+
+
+def test_save_default_path_in_workspace_dir(files, tmp_path):
+    ws = Workspace(files, workspace_dir=tmp_path / "ws")
+    view_id = edit(ws)
+    path = ws.save()
+    assert path == tmp_path / "ws" / "a.h5ad" and path.exists()
+    assert "Saved to" in ws.message.value
+    assert not ws.is_dirty("a")
+    assert ws.datasets["a"].cache_path == path
+    assert ws.datasets["a"].source == files["a"]  # untouched
+    assert [e["step"] for e in ws.history("a")] == ["load", "QC"]
+    assert not [f for f in path.parent.iterdir() if f.name.startswith(".")]  # no temp
+    ws.activate("b")  # clean: read back, not rewritten
+    stamp = path.stat().st_mtime_ns
+    ws.activate("a")
+    assert path.stat().st_mtime_ns == stamp
+    assert [e["step"] for e in ws.dash.processor.step_history] == ["load", "QC"]
+    assert [v["id"] for v in ws.dash.plotter.views.views] == [view_id]
+
+
+def test_save_default_path_is_cwd_without_workspace_dir(files, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    ws = Workspace(files)
+    assert ws.save() == tmp_path / "a.h5ad"
+    assert (tmp_path / "a.h5ad").exists()
+
+
+def test_save_custom_path_then_unload_reads_it_back(files, tmp_path):
+    ws = Workspace(files)  # no workspace_dir: the saved file carries the edits
+    edit(ws)
+    out = tmp_path / "out" / "mine.h5ad"
+    assert ws.save(path=out) == out and out.exists()
+    assert not ws.is_dirty("a")
+    ws.unload()  # was refused before saving: unsaved edits
+    assert ws.datasets["a"].adata is None
+    ws.selector.value = "a"
+    assert [e["step"] for e in ws.dash.processor.step_history] == ["load", "QC"]
+    ws.rename("a", "z")  # the user's file is not renamed along
+    assert out.exists() and ws.datasets["z"].cache_path == out
+
+
+def test_save_refuses_existing_unless_overwrite(files, tmp_path):
+    ws = Workspace(files)
+    out = tmp_path / "x.h5ad"
+    out.write_bytes(b"old")
+    ws._ui(ws.save, None, out)
+    assert "exists" in ws.message.value and out.read_bytes() == b"old"
+    ws._ui(ws.save, None, out, True)
+    assert "Saved to" in ws.message.value
+    with h5py.File(out, "r") as f:
+        assert "uns" in f
+
+
+def test_save_never_overwrites_a_source_file(files):
+    ws = Workspace(files)
+    before = files["a"].read_bytes()
+    with pytest.raises(FileExistsError, match="source"):
+        ws.save(path=files["a"], overwrite=True)
+    with pytest.raises(FileExistsError, match="source"):  # another dataset's too
+        ws.save(path=files["b"].parent / ".." / "data" / "b.h5ad", overwrite=True)
+    assert files["a"].read_bytes() == before
+    assert ws.datasets["a"].cache_path is None
+
+
+def test_save_requires_h5ad_suffix(files, tmp_path):
+    ws = Workspace(files)
+    with pytest.raises(ValueError, match=".h5ad"):
+        ws.save(path=tmp_path / "x.txt")
+
+
+def test_save_refuses_while_a_job_is_running(files, tmp_path):
+    from .test_background_jobs import FakeLoop
+
+    ws = Workspace(files, workspace_dir=tmp_path / "ws")
+    jobs = ws.dash.broker.jobs
+    jobs.loop, jobs.beat_timeout = FakeLoop(), 0
+    release = threading.Event()
+
+    def slow():
+        yield lambda: release.wait(10)
+
+    jobs.start(slow(), "slow")
+    ws._ui(ws.save)
+    assert "is running" in ws.message.value
+    assert not (tmp_path / "ws").exists()
+    release.set()
+    jobs.loop.pump(jobs)
+    assert ws.save().exists()
+
+
+def test_save_in_memory_dataset(tmp_path):
+    adata = simple_loop_adata(n_obs=100, n_vars=50)
+    ws = Workspace({"mem": adata}, workspace_dir=tmp_path / "ws")
+    run_step(ws.dash, "QC")
+    assert ws.is_dirty("mem")
+    path = ws.save()
+    assert path == tmp_path / "ws" / "mem.h5ad"
+    mem = ws.datasets["mem"]
+    assert not ws.is_dirty("mem") and mem.adata is adata and mem.cache_path is None
+    ws.unload()
+    assert ws.datasets["mem"].adata is adata  # still kept: the caller holds it
+    assert [e["step"] for e in ws.history("mem")] == ["QC"]
+    assert [e["step"] for e in _history.loads_uns(read_h5ad(path))] == ["QC"]
+
+
+def test_save_panel_saves_and_closes_on_success(files, tmp_path):
+    ws = Workspace(files)
+    ws.save_button.click()
+    (panel,) = ws.loader_box.children
+    out = tmp_path / "p.h5ad"
+    out.write_bytes(b"old")
+    panel.path.value = str(out)
+    panel.save_button.click()  # exists: error shown, panel kept
+    assert "exists" in ws.message.value and ws.loader_box.children == (panel,)
+    panel.overwrite.value = True
+    panel.save_button.click()
+    assert "Saved to" in ws.message.value and ws.loader_box.children == ()
+    assert out.stat().st_size > 3
+
+
+def x_compression(path):
+    with h5py.File(path, "r") as f:
+        x = f["X"]
+        return (x["data"] if isinstance(x, h5py.Group) else x).compression
+
+
+def test_save_in_wasm_offers_a_download(files, tmp_path, monkeypatch):
+    monkeypatch.setattr(workspace_module._compat, "IS_WASM", True)
+    ws = Workspace(files, workspace_dir=tmp_path / "ws")
+    sent = []
+    monkeypatch.setattr(ws.download, "save", lambda *a: sent.append(a))
+    ws.save_button.click()
+    (panel,) = ws.loader_box.children  # no path or overwrite, only compression
+    assert panel.compress.value is False
+    panel.save_button.click()
+    ((data, filename, mime),) = sent
+    assert filename == "a.h5ad" and data[:8] == b"\x89HDF\r\n\x1a\n"
+    assert "Downloading" in ws.message.value
+    assert not (tmp_path / "ws").exists() and ws.datasets["a"].cache_path is None
+    assert ws.loader_box.children == ()
+    panel.compress.value = True  # honoured: through the panel and the API
+    ws.save(compression="gzip")
+    assert len(sent[1][0]) < len(data)
+
+
+def test_save_gzip_reads_back_identically(files, tmp_path):
+    ws = Workspace(files)
+    plain = ws.save(path=tmp_path / "plain.h5ad")
+    gz = ws.save(path=tmp_path / "gz.h5ad", compression="gzip")
+    assert x_compression(plain) is None and x_compression(gz) == "gzip"
+    a, b = read_h5ad(plain), read_h5ad(gz)
+    assert abs(a.X - b.X).sum() == 0
+    assert a.obs.equals(b.obs) and a.var.equals(b.var)
+
+
+def test_save_rejects_other_compression(files, tmp_path):
+    ws = Workspace(files)
+    for bad in ("lzf", "zstd", "", True):
+        with pytest.raises(ValueError, match="gzip"):
+            ws.save(path=tmp_path / "x.h5ad", compression=bad)
+    assert not (tmp_path / "x.h5ad").exists()
+
+
+def test_save_panel_compress_is_off_by_default(files, tmp_path):
+    ws = Workspace(files)
+    out = tmp_path / "p.h5ad"
+    ws.save_button.click()
+    (panel,) = ws.loader_box.children
+    assert panel.compress.value is False
+    panel.path.value = str(out)
+    panel.save_button.click()
+    assert x_compression(out) is None
+    ws.save_button.click()
+    (panel,) = ws.loader_box.children
+    panel.path.value = str(out)
+    panel.overwrite.value = panel.compress.value = True
+    panel.save_button.click()
+    assert x_compression(out) == "gzip"
+
+
+def test_workspace_code_unchanged_by_save(files, tmp_path):
+    ws = Workspace(files, workspace_dir=tmp_path / "ws")
+    edit(ws)
+    before = workspace_module.workspace_to_code(ws, "a")
+    ws.save(path=tmp_path / "s.h5ad")
+    assert workspace_module.workspace_to_code(ws, "a") == before
+    ws.unload()  # no dashboard: no step code, but the history is read from the file
+    assert [e["step"] for e in ws.history("a")] == ["load", "QC"]

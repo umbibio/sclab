@@ -8,11 +8,14 @@ frees its AnnData; if it was edited (its step history, pinned views or settings 
 Without a ``workspace_dir`` such a switch is refused. Datasets passed in as
 AnnData objects stay in memory: the caller holds them already.
 
-The top bar has the dataset selector, "+ Load", Rename, Remove, Merge... and
-Unload: :meth:`Workspace.unload` closes the active dashboard like a switch does
-(same checks, same write of edits) but keeps the dataset listed; choose it in the
-selector to show it again. Rename, Remove and Unload are disabled while no
-dataset is active.
+The top bar has the dataset selector, "+ Load", Rename, Remove, Save, Merge...
+and Unload: :meth:`Workspace.unload` closes the active dashboard like a switch
+does (same checks, same write of edits) but keeps the dataset listed; choose it
+in the selector to show it again. :meth:`Workspace.save` writes the active
+dataset, with its history, views and settings, to an ``.h5ad`` file of your
+choice (never over a dataset's source file); under Pyodide it offers a browser
+download instead. Rename, Remove, Save and Unload are disabled while no dataset
+is active.
 
 The history of a dataset read from a file starts with a ``"load"`` entry
 (``source``, ``name``; for a file downloaded in "+ Load", ``source`` is its
@@ -26,6 +29,7 @@ import inspect
 import json
 import os
 import re
+import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from hashlib import sha256
@@ -45,12 +49,14 @@ from ipywidgets.widgets import (
     VBox,
 )
 
+from . import _compat
 from ._io import peek_shape, read_adata
 from ._sclab import DataLoader, SCLabDashboard, _close_tree, _live_widget_ids
 from .dataset.processor import _history
 from .dataset.processor._codegen import _imports, _load_line, history_to_code, literal
 from .dataset.processor._history import UNS_KEY
 from .preprocess import merge_datasets, merge_preview
+from .utils._widgets import Download
 
 
 @dataclass
@@ -136,6 +142,19 @@ def _open_lazy(source: Path) -> tuple[int, int] | None:
         adata.file.close()
 
 
+def _write_h5ad(adata: AnnData, path: Path, compression: str | None = None) -> Path:
+    """Write ``adata`` to ``path`` via a temporary file: a failed write keeps the old file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.stem}.tmp.h5ad"
+    try:
+        adata.write_h5ad(tmp, compression=compression)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return path
+
+
 class Workspace(VBox):
     """Several named datasets with a switcher and one active dashboard.
 
@@ -176,11 +195,13 @@ class Workspace(VBox):
         self.name_text = Text(placeholder="new name", layout=Layout(width="160px"))
         self.rename_button = Button(description="Rename", layout=Layout(width="80px"))
         self.remove_button = Button(description="Remove", layout=Layout(width="80px"))
+        self.save_button = Button(description="Save", layout=Layout(width="80px"))
         self.unload_button = Button(description="Unload", layout=Layout(width="80px"))
         self.merge_button = Button(description="Merge...", layout=Layout(width="90px"))
         self.message = HTML()
         self.loader_box = VBox(layout=Layout(width="100%"))
         self.body = VBox(layout=Layout(width="100%"))
+        self.download = Download()  # Pyodide: Save sends the file to the browser
         bar = HBox(
             [
                 self.selector,
@@ -188,13 +209,14 @@ class Workspace(VBox):
                 self.name_text,
                 self.rename_button,
                 self.remove_button,
+                self.save_button,
                 self.unload_button,
                 self.merge_button,
             ]
         )
         VBox.__init__(
             self,
-            [bar, self.message, self.loader_box, self.body],
+            [bar, self.message, self.loader_box, self.body, self.download],
             layout=Layout(width="100%"),
         )
 
@@ -205,6 +227,7 @@ class Workspace(VBox):
             lambda _: self._ui(self.rename, self.active, self.name_text.value)
         )
         self.remove_button.on_click(lambda _: self._ui(self.remove, self.active))
+        self.save_button.on_click(lambda _: self._on_save_click())
         self.unload_button.on_click(lambda _: self._ui(self.unload))
         self.merge_button.on_click(lambda _: self._show_merge())
 
@@ -267,7 +290,11 @@ class Workspace(VBox):
         """Rename a dataset, its live dashboard and its cache file, if any."""
         entry = self.datasets[name]
         self._check_name(new_name)
-        if entry.cache_path is not None:
+        # a file saved elsewhere is the user's: not renamed with the dataset
+        if (
+            entry.cache_path is not None
+            and entry.cache_path.parent == self.workspace_dir
+        ):
             cache = self.workspace_dir / f"{new_name}.h5ad"
             if cache.exists():
                 raise FileExistsError(f"{cache} exists; remove it or pick another name")
@@ -406,16 +433,68 @@ class Workspace(VBox):
         return entry
 
     def _write(self, entry: DatasetEntry) -> Path:
-        self.workspace_dir.mkdir(parents=True, exist_ok=True)
-        path = self.workspace_dir / f"{entry.name}.h5ad"
-        tmp = self.workspace_dir / f".{entry.name}.tmp.h5ad"
-        try:  # via a temporary file: a failed write keeps the previous cache
-            entry.adata.write_h5ad(tmp)
-            os.replace(tmp, path)
-        except BaseException:
-            tmp.unlink(missing_ok=True)
-            raise
-        return path
+        return _write_h5ad(entry.adata, self.workspace_dir / f"{entry.name}.h5ad")
+
+    def save(
+        self,
+        name: str | None = None,
+        path: str | os.PathLike | None = None,
+        overwrite: bool = False,
+        compression: str | None = None,
+    ) -> Path:
+        """Write dataset ``name`` (default: the active one) to an ``.h5ad`` file.
+
+        ``path`` defaults to ``<workspace_dir or cwd>/<name>.h5ad``. The file
+        holds the data and ``uns["sclab"]`` (history, views, settings). Refused
+        if the file exists and ``overwrite`` is False, always for any dataset's
+        source file, and while a job runs. Afterwards the dataset counts as
+        unmodified; a file-backed or merged one is read back from the saved file
+        when it is next opened (its ``source`` and "load" entry do not change).
+
+        ``compression`` is None or ``"gzip"`` (smaller file, slower write; only
+        gzip, which every HDF5 reader supports).
+
+        Under Pyodide the browser downloads the file instead (nothing is kept).
+        """
+        if compression not in (None, "gzip"):
+            raise ValueError(f"compression must be None or 'gzip', not {compression!r}")
+        self._check_idle()
+        entry = self.datasets[name or self.active]
+        if entry.adata is None:
+            raise ValueError(f"{entry.name!r} is not open: pick it in the menu first")
+        filename = f"{entry.name}.h5ad"
+        if _compat.IS_WASM:  # the virtual filesystem is no use to the user
+            with tempfile.TemporaryDirectory() as tmp:
+                data = _write_h5ad(
+                    entry.adata, Path(tmp) / filename, compression
+                ).read_bytes()
+            # the file's bytes are held once more in memory while it is sent
+            self.download.save(data, filename, "application/x-hdf5")
+            self.message.value = (
+                f"<span style='font-size:12px'>Downloading {escape(filename)}</span>"
+            )
+            return Path(filename)
+        target = Path(path) if path else (self.workspace_dir or Path.cwd()) / filename
+        if target.suffix != ".h5ad":
+            raise ValueError(f"{target} must end in .h5ad")
+        for other in self.datasets.values():
+            if other.source is not None and other.source.resolve() == target.resolve():
+                raise FileExistsError(
+                    f"{target} is the source of {other.name!r}; originals are never "
+                    "overwritten. Pick another path."
+                )
+        if target.exists() and not overwrite:
+            raise FileExistsError(
+                f"{target} exists; tick Overwrite or pick another path"
+            )
+        _write_h5ad(entry.adata, target, compression)
+        entry.base_hash = _state_hash(entry.adata)
+        if entry.source is not None or entry.parents:  # else the caller holds it
+            entry.cache_path = target  # read back instead of rewritten when leaving
+        self.message.value = (
+            f"<span style='font-size:12px'>Saved to {escape(str(target))}</span>"
+        )
+        return target
 
     def _check_name(self, name: str):
         if not name or "/" in name or "\\" in name:
@@ -439,7 +518,12 @@ class Workspace(VBox):
                 (self._label(e), n) for n, e in self.datasets.items()
             ]
             self.selector.value = self.active  # None: a later pick fires a change
-            for b in (self.rename_button, self.remove_button, self.unload_button):
+            for b in (
+                self.rename_button,
+                self.remove_button,
+                self.save_button,
+                self.unload_button,
+            ):
                 b.disabled = self.active is None
         finally:
             self._syncing = False
@@ -506,6 +590,25 @@ class Workspace(VBox):
             _close_tree(old, self._preexisting)
         self.loader_box.children = (panel,) if panel is not None else ()
 
+    def _on_save_click(self):
+        self.message.value = ""
+        # under Pyodide no path to choose: the browser downloads the file
+        default = (self.workspace_dir or Path.cwd()) / f"{self.active}.h5ad"
+        self._show_panel(
+            SaveDialog(None if _compat.IS_WASM else str(default), self._on_save)
+        )
+
+    def _on_save(self, path: str, overwrite: bool, compress: bool):
+        def save():
+            self.save(
+                path=path.strip() or None,
+                overwrite=overwrite,
+                compression="gzip" if compress else None,
+            )
+            self._show_panel()  # only after success: an error keeps the panel
+
+        self._ui(save)
+
     def _show_merge(self):
         self._show_panel(
             MergeDialog(list(self.datasets), self.merge_preview, self._on_merge)
@@ -524,6 +627,41 @@ class Workspace(VBox):
         _close_tree(loader, self._preexisting)
         self.add(name, adata)
         self._ui(self.activate, name)
+
+
+class SaveDialog(VBox):
+    """The Workspace's "Save" panel: the file path and whether to overwrite.
+
+    ``save(path, overwrite, compress)`` is the Workspace's; an empty path means
+    ``default``. Without a ``default`` (Pyodide) only the compression is asked.
+    """
+
+    def __init__(self, default: str, save):
+        self._save = save  # a method: _close_tree skips
+        self.path = Text(
+            value=default or "", description="Path:", layout=Layout(width="600px")
+        )
+        self.overwrite = Checkbox(value=False, description="Overwrite", indent=False)
+        self.compress = Checkbox(
+            value=False, description="Compress (gzip)", indent=False
+        )
+        self.save_button = Button(description="Save", button_style="success")
+        self.save_button.on_click(
+            lambda _: self._save(
+                self.path.value, self.overwrite.value, self.compress.value
+            )
+        )
+        VBox.__init__(
+            self,
+            [
+                HTML("<b>Save dataset as .h5ad</b>"),
+                HBox(
+                    ([self.path, self.overwrite] if default else [])
+                    + [self.compress, self.save_button]
+                ),
+            ],
+            layout=Layout(width="100%"),
+        )
 
 
 class MergeDialog(VBox):
