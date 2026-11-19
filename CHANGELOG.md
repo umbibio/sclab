@@ -83,6 +83,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `check_counts` parameter on `pseudobulk_pylimma()`, `pseudobulk_limma()` and `pseudobulk_edger()` (default `True`) to reject non-count input
 
 ### Changed
+- Dashboard Doublet Detection (doubletdetection) uses scanpy's igraph Leiden backend (`flavor="igraph"`, `n_iterations=2`): about 4× faster, without the leidenalg FutureWarning, and it blocks the plot for much shorter stretches while it runs. Calls on synthetic data were identical; scores correlate at 0.999. Calling `sclab.tools.doublet_detection.doubletdetection()` directly is unchanged (phenograph by default).
+- `cca_integrate_pair` no longer stores a second copy of each group's embedding in `uns[adjusted_basis][<group>]`; the `obsm` embedding and the `"<g1>-<g2>"` sigma entry are unchanged.
+- `cca()` docstring: says it is modelled on Seurat's RunCCA and lists how it differs (per-batch feature scaling, sparse input centred only, no per-cell standardization).
 - Plot: dot size is automatic, shrinking with the number of cells shown (scanpy's 120000/n rule, scaled to the plot area, 1–20 px). The "Marker size" slider is now a multiplier of that size (0.1–5, default 1). Pinned views from earlier versions are converted (old size ÷ 8 as the multiplier; height 600 becomes auto). Clicking a point now enlarges it to 3× area as intended.
 - Plot: 3D is offered only when the data has at least 3 numeric columns. A bool Color on a 1D histogram gives True/False groups instead of numeric bins. Categorical colors are mapped by category code, about 1 s faster per column at 1M cells.
 - Preprocess step: HVGs are optional. With no "HVG methods" selected it runs `preprocess(compute_hvg=False)` instead of refusing to run. HVG columns from an earlier run are left in place. Seurat integration flavors still need `highly_variable`.
@@ -154,6 +157,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ALRA uses a scoped rpy2 converter instead of the deprecated global `numpy2ri.activate()`
 
 ### Fixed
+- `cca(normalize=True)` (and `cca_integrate`): a cell whose canonical-variable row is all zeros stays zero instead of becoming NaN. All other rows are unchanged.
 - Plot: an interactive plot with per-cell dot sizes or continuous colours no longer prints a `ValueError: The truth value of an array ... is ambiguous` traceback from plotly's FigureWidget on every redraw (plotly/plotly.py#4160), which flooded JupyterLab with "IOPub message rate exceeded" and "IOStream.flush timed out".
 - No `FutureWarning` about `anndata.__version__` when sclab imports its bundled scanpy code.
 - Workspace: after Save the dataset reads "saved" (not "modified") until it is edited again, and the label updates right away. The Save panel's path box uses the full width, with Overwrite, Compress and Save side by side.
