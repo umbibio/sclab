@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- N-batch CCA integration: `sclab.preprocess.mcca_integrate(adata, key)` (multiset CCA, Kettenring 1971, weighted by √eigenvalues, low-memory implicit whitening; works on sparse X) and `sclab.preprocess.procrustes_integrate(adata, key, reference_batch=None)` (pairwise CCA spaces aligned by orthogonal Procrustes, Schönemann 1966; with `reference_batch`, only pairs with a reference). Output in `obsm[f"{basis}_mcca"]` / `obsm[f"{basis}_procrustes"]`, parameters in `uns`. Dashboard Integration step: new flavors "mcca" and "procrustes" (on the highly variable genes of X, or on a chosen representation).
 - Dashboard: Doublet Detection has an "Iterations" control for doubletdetection (`n_iters`, default 10, the library default), recorded in history and generated code.
 - Public `sclab.io` module with `read_adata`, `write_web_zarr` and `gene_values`. Generated code loads data with `sclab.io.read_adata(...)`; the old `sclab._io` names keep working.
 - Plot: "Normalize per group" also applies to category counts with a categorical Color: each group's counts become fractions of that group's cells, drawn as side-by-side bars (pinned views and generated code too).
@@ -166,6 +167,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ALRA uses a scoped rpy2 converter instead of the deprecated global `numpy2ri.activate()`
 
 ### Fixed
+- `_rpca.rpca()` (reference PCA projection, not exported): projections are centred on the reference mean, an `obsm` basis no longer crashes, zero rows with `normalize=True` no longer give NaN, `uns` entries are merged instead of overwritten, `n_components` is checked against the reference size; uses scikit-learn PCA instead of scanpy. The old unexported `mcca_integrate` (explicit n×n blocks) is replaced by the public one.
 - `cca(normalize=True)` (and `cca_integrate`): a cell whose canonical-variable row is all zeros stays zero instead of becoming NaN. All other rows are unchanged.
 - Plot: an interactive plot with per-cell dot sizes or continuous colours no longer prints a `ValueError: The truth value of an array ... is ambiguous` traceback from plotly's FigureWidget on every redraw (plotly/plotly.py#4160), which flooded JupyterLab with "IOPub message rate exceeded" and "IOStream.flush timed out".
 - No `FutureWarning` about `anndata.__version__` when sclab imports its bundled scanpy code.
