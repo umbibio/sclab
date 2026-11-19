@@ -1,12 +1,14 @@
 import functools
 import inspect
+from contextlib import nullcontext
 
-from ipywidgets import Checkbox, Dropdown
+from ipywidgets import BoundedIntText, Checkbox, Dropdown
 
 from sclab._compat import missing, requirement
 from sclab.dataset.processor import Processor
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.tools.cluster._leiden import scanpy_leiden_in_subprocess
 from sclab.tools.doublet_detection import (
     doubletdetection,
     scdblfinder,
@@ -71,6 +73,11 @@ class DoubletDetection(ProcessorStepBase):
     ``backend="python"``). A Backend dropdown is shown only when both are
     installed; it defaults to R, as ``backend="auto"`` does.
 
+    doubletdetection: an Iterations control (``n_iters``, default 10, as in
+    the library); its leiden clusterings run in a subprocess (see
+    :func:`sclab.tools.cluster._leiden.scanpy_leiden_in_subprocess`), as
+    leiden holds the GIL, which would stall the dashboard.
+
     Requires at least one of the flavors' packages to be installed
     (e.g. ``pip install scrublet``).
     """
@@ -113,6 +120,9 @@ class DoubletDetection(ProcessorStepBase):
                 description="Flavor",
             ),
             backend=Dropdown(options=backends, description="Backend"),
+            n_iters=BoundedIntText(
+                value=10, min=1, max=1000, description="Iterations"
+            ),
             override_layer=self._override_checkbox,
             layer=self._layer_dropdown,
         )
@@ -126,10 +136,13 @@ class DoubletDetection(ProcessorStepBase):
         self._show_backend()
 
     def _show_backend(self, *_):
-        """The Backend dropdown: for scDblFinder, if both backends are installed."""
-        shown = len(self.scdblfinder_backends) > 1
-        shown = shown and self.variable_controls["flavor"].value == "scDblFinder"
+        """The Backend dropdown: for scDblFinder, if both backends are installed.
+        The Iterations control: for doubletdetection."""
+        flavor = self.variable_controls["flavor"].value
+        shown = len(self.scdblfinder_backends) > 1 and flavor == "scDblFinder"
         self.variable_controls["backend"].layout.display = None if shown else "none"
+        shown = flavor == "doubletdetection"
+        self.variable_controls["n_iters"].layout.display = None if shown else "none"
 
     def _default_backend(self) -> str | None:
         """What ``backend="auto"`` picks here: R if installed."""
@@ -187,6 +200,8 @@ class DoubletDetection(ProcessorStepBase):
             resolved["backend"] = resolved.get("backend") or self._default_backend()
         else:  # only scDblFinder has backends
             resolved.pop("backend", None)
+        if resolved.get("flavor") != "doubletdetection":
+            resolved.pop("n_iters", None)
         return resolved
 
     def to_code(self, params: dict) -> str:
@@ -194,6 +209,8 @@ class DoubletDetection(ProcessorStepBase):
         backend = params.get("backend")
         if backend == "python":  # explicit: backend="auto" would pick R where installed
             extra = {**extra, "backend": backend}
+        if "n_iters" in params:  # absent in histories from before the control
+            extra = {**extra, "n_iters": params["n_iters"]}
         return call(
             f"sclab.tools.doublet_detection.{function}",
             ADATA,
@@ -210,6 +227,7 @@ class DoubletDetection(ProcessorStepBase):
         layer: str | None = None,
         random_state: int | None = None,
         backend: str | None = None,
+        n_iters: int = 10,
     ):
         adata = self.parent.dataset.adata
         if not override_layer:
@@ -221,6 +239,8 @@ class DoubletDetection(ProcessorStepBase):
         if function == "scdblfinder":  # explicit: "auto" would check for R again
             backend = backend or self._default_backend() or "python"
             extra = {**extra, "backend": backend}
+        if function == "doubletdetection":
+            extra = {**extra, "n_iters": n_iters}
         if random_state is None:
             random_state = default_seed(flavor)
         functions = dict(
@@ -238,8 +258,10 @@ class DoubletDetection(ProcessorStepBase):
         )
 
         def work(adata):
+            leiden = function == "doubletdetection"
             with self.broker.jobs.output():
-                detect(adata=adata)
+                with scanpy_leiden_in_subprocess() if leiden else nullcontext():
+                    detect(adata=adata)
 
         self.broker.std_output.clear_output(wait=False)
         if function == "scdblfinder" and backend == "r":

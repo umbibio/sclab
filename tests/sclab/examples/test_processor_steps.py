@@ -863,6 +863,26 @@ class TestDoubletDetection:
         assert entry["params"]["random_state"] == seed  # explicit in the history
         assert f"random_state={seed}" in step.to_code(entry["params"])
 
+    def test_n_iters_control(self, monkeypatch):
+        import sclab.examples.processor_steps._doublet_detection as mod
+
+        d = SCLabDashboard(make_adata(300, 300))
+        step = d.processor.steps["Doublet Detection"]
+        c = step.variable_controls
+        assert c["n_iters"].value == 10  # the library default
+        c["flavor"].value = "scrublet"
+        assert c["n_iters"].layout.display == "none"
+        assert "n_iters" not in step.resolved_params(step._control_params())
+
+        used = []
+        monkeypatch.setattr(mod, "doubletdetection", lambda **kw: used.append(kw))
+        c["n_iters"].value = 3
+        step.run(flavor="doubletdetection")  # the call is faked
+        assert used[-1]["n_iters"] == 3
+        entry = d.processor.step_history[-1]
+        assert entry["status"] == "success" and entry["params"]["n_iters"] == 3
+        assert "n_iters=3," in step.to_code(entry["params"])
+
     def test_layers_change_refresh_keeps_counts_selected(self):
         d = SCLabDashboard(make_adata(300, 300))
         adata = d.dataset.adata

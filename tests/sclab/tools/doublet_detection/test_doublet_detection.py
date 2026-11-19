@@ -342,6 +342,38 @@ class TestDoubletDetection:
         assert "doubletdetection_label" not in adata.obs
         assert adata.obs["dd_score"].std() > 0
 
+    def test_leiden_in_subprocess_matches_inline(self, doublet_data, monkeypatch):
+        from sclab.tools.cluster import _leiden as leiden_mod
+
+        kw = dict(
+            self.KW,
+            pseudocount=1,
+            clustering_algorithm="leiden",  # as the dashboard runs it
+            clustering_kwargs=dict(resolution=5.0, flavor="igraph", n_iterations=2),
+        )
+        inline = doublet_data[0].copy()
+        doubletdetection(inline, **kw)
+
+        executor = leiden_mod._spawn_executor()
+        futures = []
+
+        class Spy:  # keeps the futures, to check that the subprocess ran
+            def submit(self, *args):
+                futures.append(executor.submit(*args))
+                return futures[-1]
+
+            def shutdown(self, **kwargs):
+                executor.shutdown(**kwargs)
+
+        monkeypatch.setattr(leiden_mod, "_spawn_executor", Spy)
+        sub = doublet_data[0].copy()
+        with leiden_mod.scanpy_leiden_in_subprocess():
+            doubletdetection(sub, **kw)
+
+        assert len(futures) == kw["n_iters"]
+        assert all(f.exception() is None for f in futures)
+        pd.testing.assert_frame_equal(inline.obs, sub.obs)
+
 
 class TestScDblFinder:
     def test_unavailable_raises_helpful_error(self, adata):
