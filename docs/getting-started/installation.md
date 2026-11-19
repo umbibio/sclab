@@ -43,10 +43,24 @@ the zoom. Path drawing, custom figures and extra traces still use plotly. The
 | --- | --- | --- |
 | `bbknn` | bbknn | Neighbors with "Group By Batch" (else sclab's native port of bbknn) |
 | `doublets` | scrublet, doubletdetection | Doublet Detection |
+| `scdblfinder-py` | pyscdblfinder, igraph | scDblFinder doublet detection without R (see below) |
 | `de` | pylimma | `pseudobulk_limma` differential expression |
 | `de-edger` | edgepython | `pseudobulk_edger`, and edgeR-style filtering for `pseudobulk_limma` |
 | `lazy` | xarray, dask | lazy loading of large datasets |
 | `r` | rpy2, anndata2ri | the R methods (see below) |
+
+!!! note "`scdblfinder-py` on Linux x86_64: avoid the 197 MB GPU download"
+    PyPI `xgboost` 3 or newer requires `nvidia-nccl-cu13` (about 197 MB) on
+    Linux x86_64, and `pyscdblfinder` pulls it in. For a CPU-only install, use
+    the CPU build of xgboost and skip pyscdblfinder's own dependency on it:
+
+    ```bash
+    pip install sclab xgboost-cpu
+    pip install --no-deps pyscdblfinder
+    ```
+
+    The other dependencies of pyscdblfinder (numpy, scipy, pandas, anndata,
+    scikit-learn, matplotlib, tqdm) and igraph already come with `sclab`.
 
 A step whose optional package is missing still shows in the dashboard, with
 its Run button disabled and the `pip install` command it needs.
