@@ -1393,10 +1393,19 @@ class TestDifferentialExpressionStep:
         c["method"].value = "wilcoxon"
 
     def test_codegen_emits_sclab_tools_de(self, dash):
+        params = de_params(
+            groups=("B", "C"),
+            reference="A",
+            override_layer=True,
+            layer="counts_normt_log1p",
+            name="codegen",  # its own run: the test must not need earlier ones
+        )
+        _, ok = run_step(dash, DE, **params)
+        assert ok
         code = dash.generate_code()
         assert "sclab.tools.de(" in code and "import sclab.tools" in code
         assert "rank_genes_groups" not in code
-        assert 'key_added="differential_expression_ref"' in code
+        assert 'key_added="differential_expression_codegen"' in code
         assert 'condition_group=["B", "C"]' in code
         assert 'reference_group="A"' in code
         assert 'layer="counts_normt_log1p"' in code
