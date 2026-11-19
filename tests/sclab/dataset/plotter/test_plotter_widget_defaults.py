@@ -6,6 +6,7 @@ import sys
 
 import numpy as np
 import plotly.express as px
+import pytest
 
 from sclab.dataset.plotter._figure import FigureWidget
 
@@ -50,6 +51,45 @@ def test_other_overlapping_props_are_still_removed():
     assert "line" not in trace._props["marker"]  # a default equal to the set value
     assert isinstance(trace._props["marker"]["size"], np.ndarray)
     assert any(m and m["remove_trace"] == 0 for m in removed)
+
+
+def _buffer(values):  # the widget's binary form (plotly 5 and 6+)
+    values = values.astype("f4")
+    return dict(dtype="float32", shape=[len(values)], value=memoryview(values))
+
+
+@pytest.mark.parametrize("typed", [_typed, _buffer])
+def test_echoed_arrays_are_not_kept(typed):
+    g, c, s = _widget()
+    trace = g.data[0]
+    x = np.asarray(trace.x)
+    delta = dict(
+        uid=trace.uid,
+        x=typed(x),
+        customdata=typed(x),  # an array the kernel does not hold
+        marker=dict(size=typed(s), color=typed(c), line=dict(color="#444")),
+        hoverlabel=dict(namelength=15),
+    )
+    _send(g, delta)
+
+    assert g._trace_edit_in_process is False
+    assert trace._prop_defaults == dict(
+        uid=trace.uid,
+        marker=dict(line=dict(color="#444")),
+        hoverlabel=dict(namelength=15),
+    )
+    np.testing.assert_equal(trace.x, x)
+    np.testing.assert_equal(trace.marker.size, s + 1)
+    assert trace.customdata is None
+
+
+def test_selections_from_the_frontend_survive_the_echo():
+    g, c, s = _widget()
+    trace = g.data[0]
+    restyle = dict(selectedpoints=[[0, 2]])
+    g._js2py_restyle = dict(style_data=restyle, style_traces=[0], source_view_id="v")
+    _send(g, dict(uid=trace.uid, selectedpoints=_typed(np.array([0.0, 2.0]))))
+    assert list(trace.selectedpoints) == [0, 2]
 
 
 def test_anndata_version_does_not_warn():

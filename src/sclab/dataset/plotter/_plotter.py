@@ -39,7 +39,7 @@ from ._backends import (
 )
 from ._categorical import category_figure, category_frame, is_category
 from ._controls import PlotterControls
-from ._figure import FigureWidget
+from ._figure import FigureWidget, SharedArray
 from ._views import ViewGallery
 from ._utils import (
     COLOR_DISCRETE_SEQUENCE,
@@ -1112,7 +1112,8 @@ class Plotter(GridBox, EventClient):
                 chunk = slice(start, start + step)
                 part = trace if start == 0 else type(trace)(trace, showlegend=False)
                 part.update({k: v[chunk] for k, v in arrays.items()})
-                part.customdata = names[pos[chunk]]
+                # cell ids: an object array, shared, not deep-copied by plotly
+                part.customdata = names[pos[chunk]].view(SharedArray)
                 traces.append(part)
                 trace_rows.append(pos[chunk])
         self._rows, self._trace_rows = rows, trace_rows
