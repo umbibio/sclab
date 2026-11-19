@@ -580,6 +580,78 @@ class TestIntegration:
         finally:
             obs["batch"] = original
 
+    @pytest.mark.parametrize("flavor", ["mcca", "procrustes"])
+    @pytest.mark.parametrize("use_rep", [None, "X_pca"])
+    def test_nbatch_cca(self, dash, flavor, use_rep):
+        from sclab.preprocess import mcca_integrate, procrustes_integrate
+
+        calls = capture(dash, "dset_data_dict_change")
+        reference = "b1" if flavor == "procrustes" else None
+        step, ok = run_step(
+            dash,
+            "Integration",
+            use_rep=use_rep,
+            group_by="batch",
+            flavor=flavor,
+            reference_batch=reference,
+            max_iters=5,
+        )
+        assert ok
+        assert f"{flavor}_integrate" in step.tool({"flavor": flavor})
+        adata = dash.dataset.adata
+        key = f"{use_rep or 'X'}_{flavor}"
+        Z = adata.obsm[key]
+        assert Z.shape == (adata.n_obs, 30) and np.isfinite(Z).all()
+        assert calls and calls[-1][0][1] == key
+        recorded = dash.processor.step_history[-1]["params"]
+        assert recorded["flavor"] == flavor and recorded["use_rep"] == use_rep
+        # the library call the step records gives the same result
+        expected = adata.copy()
+        kwargs = dict(basis=use_rep or "X", adjusted_basis="check")
+        if use_rep is None:  # X: the highly variable genes
+            kwargs["mask_var"] = "highly_variable"
+        if flavor == "procrustes":
+            procrustes_integrate(expected, "batch", reference_batch=reference, **kwargs)
+        else:
+            mcca_integrate(expected, "batch", **kwargs)
+        np.testing.assert_array_equal(expected.obsm["check"], Z)
+
+    def test_nbatch_cca_validation(self, dash, shifted_embedding):
+        step = dash.processor.steps["Integration"]
+        params = dict(
+            use_rep=None,
+            group_by="batch",
+            flavor="mcca",
+            reference_batch=None,
+            max_iters=5,
+            random_state=0,
+        )
+        assert step.validate(params) is None  # X, no 'Use rep.' needed
+        assert step.validate({**params, "reference_batch": "b1"}) == (
+            "MCCA takes no reference batch: clear it or use procrustes"
+        )
+        assert step.validate({**params, "flavor": "procrustes", "use_rep": "X_emb"}) == (
+            "n_components=30 is more than the 5 input features: lower "
+            "n_components or use more features"
+        )
+        obs, original = dash.dataset.adata.obs, dash.dataset.adata.obs["batch"].copy()
+        try:
+            obs["batch"] = pd.Categorical(np.where(np.arange(len(obs)) < 380, "b1", "b2"))
+            assert step.validate(params) == (
+                "Every batch needs more than n_components=30 cells; too small: "
+                "b2 (20 cells)"
+            )
+            hist = len(dash.processor.step_history)
+            with pytest.raises(ValueError, match=r"too small: b2 \(20 cells\)"):
+                step.run(**params)
+            assert len(dash.processor.step_history) == hist  # nothing recorded
+        finally:
+            obs["batch"] = original
+        d = SCLabDashboard(make_adata(120, 40))  # no Preprocess: no HVGs
+        assert "highly variable genes" in d.processor.steps["Integration"].validate(
+            {**params, "flavor": "procrustes"}
+        )
+
     def test_cca_with_reference_batch_is_refused(self, dash, shifted_embedding):
         before = set(dash.dataset.adata.obsm)
         hist = len(dash.processor.step_history)

@@ -3,7 +3,7 @@ import os
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.sparse import issparse
+from scipy.sparse import csr_matrix, diags, issparse
 from scipy.sparse.linalg import LinearOperator, eigsh
 
 logger = logging.getLogger(__name__)
@@ -50,8 +50,35 @@ def _whiten_dense_with_ridge(
     return Xw
 
 
+def _whiten_sparse_with_ridge(
+    X: csr_matrix,
+    ridge: float = 0.0,
+    center: bool = True,
+) -> tuple[csr_matrix, NDArray]:
+    """`_whiten_dense_with_ridge` for a sparse matrix, without densifying it.
+
+    Returns ``(A, mu)``: the whitened data is ``A - 1 mu`` (``mu`` is zero if
+    ``center`` is False), ``A`` the column-scaled sparse input. Columns that are
+    constant within the view are zero after centring, as in the dense case.
+    """
+    X = csr_matrix(X, dtype=float)
+    n = X.shape[0]
+    mean = np.asarray(X.mean(axis=0)).ravel()
+    var = np.asarray(X.multiply(X).mean(axis=0)).ravel() - mean**2
+    var = np.clip(var, 0, None) * n / (n - 1)
+    if ridge > 0:
+        var = var + ridge
+    inv = 1 / (np.sqrt(var) + np.finfo(float).eps)
+    if center:  # E[x^2] - mean^2 can round to a tiny positive for constant columns
+        constant = X.max(axis=0).toarray().ravel() == X.min(axis=0).toarray().ravel()
+        inv[constant] = 0.0
+    A = (X @ diags(inv)).tocsr()
+    mu = mean * inv if center else np.zeros_like(mean)
+    return A, mu
+
+
 def mcca_sample_space_linear(
-    Xs: list[NDArray],
+    Xs: list[NDArray | csr_matrix],
     *,
     n_components: int = 30,
     ridge: float = 0.0,
@@ -64,11 +91,16 @@ def mcca_sample_space_linear(
     """
     Multi-set CCA / SUMCOR-style embedding in sample space using a LinearOperator.
 
+    Same eigenpairs as :func:`sclab.preprocess._mcca.mcca_sample_space`, but
+    the block cross-covariance matrix is applied implicitly, never formed, so
+    memory scales with the inputs instead of with the squared number of cells.
+
     Parameters
     ----------
-    Xs : list of (n_i, p) ndarrays
+    Xs : list of (n_i, p) ndarrays or sparse matrices
         Each element is a view (batch) with the same number of features p.
-        Must be dense for now.
+        Sparse views are whitened implicitly (their centring is applied inside
+        the operator), so they are never densified.
     n_components : int
         Number of leading canonical components.
     ridge : float
@@ -91,28 +123,33 @@ def mcca_sample_space_linear(
         Global cell embeddings, stacked in the same order as Xs.
     eigvals : (n_components,) ndarray
         Leading eigenvalues of the MCCA operator.
+
+    References
+    ----------
+    Kettenring, J. R. (1971). Canonical analysis of several sets of variables.
+    *Biometrika*, 58(3), 433-451. https://doi.org/10.1093/biomet/58.3.433
+    (SUMCOR: the sum of the between-set correlations is maximised).
     """
     m = len(Xs)
     if m < 2:
         raise ValueError("Need at least two views for MCCA.")
 
-    # ensure dense and whiten each view with ridge regularization
-    Xs_proc: list[NDArray] = []
+    # whiten each view with ridge regularization: view i is Xs_proc[i] - 1 mus[i]
+    Xs_proc: list[NDArray | csr_matrix] = []
+    mus: list[NDArray] = []
     n_cells: list[int] = []
     n_features: list[int] = []
 
-    for i, X in enumerate(Xs):
-        if issparse(X):
-            raise ValueError(
-                "mcca_sample_space_linear currently expects dense arrays. "
-                "Consider using a dense basis (e.g. PCA) for MCCA."
-            )
-        X = np.asarray(X, dtype=float)
+    for X in Xs:
         n_i, p_i = X.shape
         n_cells.append(n_i)
         n_features.append(p_i)
-        Xw = _whiten_dense_with_ridge(X, ridge=ridge, center=center)
+        if issparse(X):
+            Xw, mu = _whiten_sparse_with_ridge(X, ridge=ridge, center=center)
+        else:
+            Xw, mu = _whiten_dense_with_ridge(X, ridge=ridge, center=center), 0.0
         Xs_proc.append(Xw)
+        mus.append(np.broadcast_to(mu, (p_i,)))
 
     if len(set(n_features)) != 1:
         raise ValueError("All views must have the same number of features.")
@@ -129,15 +166,18 @@ def mcca_sample_space_linear(
 
     # define matvec for the block operator A
     def matvec(v: NDArray) -> NDArray:
-        if v.ndim != 1 or v.shape[0] != N:
+        v = np.ravel(v)
+        if v.shape[0] != N:
             raise ValueError(f"v must be a 1D array of length {N}.")
 
         # split v into per-view pieces
         v_blocks = [v[offsets[i] : offsets[i + 1]] for i in range(m)]
 
-        # t_j = X_j^T v_j
+        # t_j = X_j^T v_j  (X_j the centred, whitened view)
         # shape: (p,) for each j
-        t_list = [Xs_proc[j].T @ v_blocks[j] for j in range(m)]
+        t_list = [
+            Xs_proc[j].T @ v_blocks[j] - mus[j] * v_blocks[j].sum() for j in range(m)
+        ]
 
         # T = sum_j t_j
         T = np.sum(t_list, axis=0)  # shape (p,)
@@ -145,7 +185,8 @@ def mcca_sample_space_linear(
         # y_i = X_i (T - t_i) / (p - 1)
         y_blocks = []
         for i in range(m):
-            y_i = Xs_proc[i] @ (T - t_list[i])
+            u_i = T - t_list[i]
+            y_i = Xs_proc[i] @ u_i - mus[i] @ u_i
             y_blocks.append(y_i)
 
         y = np.concatenate(y_blocks, axis=0)

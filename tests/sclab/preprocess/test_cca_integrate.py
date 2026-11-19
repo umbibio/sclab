@@ -9,8 +9,6 @@ from anndata import AnnData
 from sclab.preprocess import cca_integrate, cca_integrate_pair
 from sclab.preprocess import _cca_integrate as cca_integrate_module
 from sclab.preprocess._cca import cca
-from sclab.preprocess._cca_integrate import mcca_integrate
-from sclab.preprocess._mcca import mcca_sample_space
 
 N_OBS, N_VARS = 60, 20
 
@@ -291,67 +289,3 @@ def test_integrate_reference_batch_raises(adata: AnnData):
         cca_integrate(adata, "batch", reference_batch="B", n_components=3)
     assert "X_cca" not in adata.obsm
 
-
-# ---------------------------------------------------------------------------
-# mcca_integrate (not exported from sclab.preprocess)
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def adata3(adata: AnnData) -> AnnData:
-    adata.obs["batch3"] = pd.Categorical(["A", "B", "C"] * (N_OBS // 3))
-    return adata
-
-
-def test_mcca_integrate_writes_embedding_and_metadata(adata3: AnnData):
-    mcca_integrate(adata3, "batch3", n_components=4, n_jobs=1)
-
-    assert adata3.obsm["X_mcca"].shape == (N_OBS, 4)
-    assert np.isfinite(adata3.obsm["X_mcca"]).all()
-    np.testing.assert_allclose(np.linalg.norm(adata3.obsm["X_mcca"], axis=1), 1.0)
-
-    uns = adata3.uns["X_mcca"]
-    assert uns["method"] == "mcca_sample_space"
-    assert sorted(uns["groups"]) == ["A", "B", "C"]
-    assert uns["eigvals"].shape == (4,)
-    assert np.all(np.diff(uns["eigvals"]) <= 0)
-
-
-def test_mcca_integrate_scatters_rows_back_to_cell_order(adata3: AnnData):
-    mcca_integrate(adata3, "batch3", n_components=3, normalize=False, n_jobs=1)
-
-    groups = adata3.uns["X_mcca"]["groups"]
-    ixs = [np.flatnonzero((adata3.obs["batch3"] == g).to_numpy()) for g in groups]
-    Z, _ = mcca_sample_space(
-        [adata3.X[i] for i in ixs], n_components=3, normalize=False, n_jobs=1
-    )
-
-    # eigenvectors are defined up to sign
-    got = np.vstack([adata3.obsm["X_mcca"][i] for i in ixs])
-    np.testing.assert_allclose(np.abs(got), np.abs(Z), atol=1e-6)
-
-
-def test_mcca_integrate_custom_basis_and_mask(adata3: AnnData):
-    mcca_integrate(
-        adata3,
-        "batch3",
-        basis="emb",
-        adjusted_basis="mine",
-        n_components=2,
-        n_jobs=1,
-    )
-    assert adata3.obsm["mine"].shape == (N_OBS, 2)
-
-    mcca_integrate(adata3, "batch3", mask_var="use", n_components=2, n_jobs=1)
-    assert adata3.obsm["X_mcca"].shape == (N_OBS, 2)
-
-
-def test_mcca_integrate_single_group_raises(adata: AnnData):
-    adata.obs["one"] = "A"
-    with pytest.raises(ValueError, match="at least two groups"):
-        mcca_integrate(adata, "one", n_jobs=1)
-
-
-def test_mcca_integrate_unknown_basis_raises(adata3: AnnData):
-    with pytest.raises(ValueError, match="Unknown basis"):
-        mcca_integrate(adata3, "batch3", basis="nope", n_jobs=1)

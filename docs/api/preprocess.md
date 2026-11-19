@@ -42,6 +42,14 @@ Low-level preprocessing functions available via `sclab.preprocess`.
 
 ---
 
+::: sclab.preprocess.mcca_integrate
+
+---
+
+::: sclab.preprocess.procrustes_integrate
+
+---
+
 ## Filtering
 
 ::: sclab.preprocess.filter_obs

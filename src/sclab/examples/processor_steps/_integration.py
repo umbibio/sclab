@@ -12,14 +12,16 @@ from sclab.event._jobs import capture
 from sclab.utils import text_or_category_columns
 
 SEURAT = {"rpca": "rpca", "cca_anchors": "cca"}  # flavor: seurat_integrate method
+NBATCH_CCA = ("mcca", "procrustes")  # N-batch CCA flavors, on the HVGs of X by default
 
 
 class Integration(ProcessorStepBase):
     """Batch integration step for multi-sample single-cell data.
 
-    Corrects batch effects in a cell embedding by applying one of three
+    Corrects batch effects in a cell embedding by applying one of these
     integration algorithms: CCA (canonical correlation analysis), Harmony,
-    Seurat's anchors (reciprocal PCA or CCA) or Scanorama. The corrected
+    Seurat's anchors (reciprocal PCA or CCA), multi-set CCA, Procrustes-chained
+    pairwise CCA or Scanorama. The corrected
     embedding is stored under a new
     ``obsm`` key named ``{use_rep}_{flavor}`` and selected in the plotter. The
     anchor flavors also add the ``obs`` column ``{use_rep}_{flavor}_anchor_score``,
@@ -35,10 +37,19 @@ class Integration(ProcessorStepBase):
       :func:`~sclab.preprocess.seurat_integrate` (``method="rpca"``).
     - ``"cca_anchors"`` — Seurat's CCA anchors via
       :func:`~sclab.preprocess.seurat_integrate` (``method="cca"``).
+    - ``"mcca"`` — multi-set CCA of all batches via
+      :func:`~sclab.preprocess.mcca_integrate`.
+    - ``"procrustes"`` — pairwise CCA spaces aligned by orthogonal Procrustes
+      via :func:`~sclab.preprocess.procrustes_integrate` (with a reference
+      batch, only the pairs that include it).
     - ``"scanorama"`` — Scanorama via
       :func:`scanpy.external.pp.scanorama_integrate`; offered only when
       ``scanorama`` and ``scanpy`` are installed. Under Pyodide it is shown
       disabled, with the reason (no annoy or numba there).
+
+    ``"mcca"`` and ``"procrustes"`` build a new embedding from features: with
+    no ``Use rep.`` they use the highly variable genes of ``X`` (key
+    ``X_{flavor}``), otherwise the chosen representation.
     """
 
     parent: Processor
@@ -46,7 +57,7 @@ class Integration(ProcessorStepBase):
     description: str = "Integration"
 
     def __init__(self, parent: Processor) -> None:
-        flavors = ["cca", "harmony", "rpca", "cca_anchors"]
+        flavors = ["cca", "harmony", "rpca", "cca_anchors", *NBATCH_CCA]
         if _compat.IS_WASM or _compat.missing("scanorama") is None:
             flavors.append("scanorama")
         cat_options = {
@@ -136,18 +147,42 @@ class Integration(ProcessorStepBase):
         if flavor == "cca" and len(groups) != 2:
             return f"CCA integrates 2 batches, {group_by!r} has {len(groups)}"
         use_rep = params.get("use_rep")
-        if use_rep is None and flavor != "cca":  # cca can use X
+        adata = self.parent.dataset.adata
+        if use_rep is None and flavor not in ("cca", *NBATCH_CCA):  # these can use X
             return "Choose a 'Use rep.' representation (run PCA first)"
-        if use_rep is not None and use_rep not in self.parent.dataset.adata.obsm:
+        if use_rep is not None and use_rep not in adata.obsm:
             return f"No representation {use_rep!r} in the data"
-        if flavor in SEURAT and "highly_variable" not in self.parent.dataset.adata.var:
+        hvg = "highly_variable" in adata.var
+        if flavor in SEURAT and not hvg:
             return "Run Preprocess first: anchors use the highly variable genes"
+        if flavor in NBATCH_CCA and use_rep is None and not hvg:
+            return (
+                "Run Preprocess first (this uses the highly variable genes) "
+                "or choose a 'Use rep.'"
+            )
         reference = params.get("reference_batch")
         if reference is not None:
             if flavor == "cca":
                 return "CCA does not take a reference batch: clear it or use harmony"
+            if flavor == "mcca":
+                return "MCCA takes no reference batch: clear it or use procrustes"
             if reference not in groups:
                 return f"Reference batch {reference!r} is not in {group_by!r}"
+        if flavor in NBATCH_CCA:  # the library's check
+            from sclab.preprocess import mcca_integrate
+            from sclab.preprocess._cca_integrate import nbatch_problem
+
+            n_features = (
+                adata.var["highly_variable"].sum()
+                if use_rep is None
+                else adata.obsm[use_rep].shape[1]
+            )
+            counts = obs[group_by].value_counts(sort=False)
+            return nbatch_problem(
+                counts[counts > 0].to_dict(),
+                int(n_features),
+                inspect.signature(mcca_integrate).parameters["n_components"].default,
+            )
         if flavor in SEURAT:  # the library's check (k_weight is lowered to fit, with a warning)
             from sclab.preprocess import seurat_integrate
             from sclab.preprocess._seurat_anchors import batch_size_problem
@@ -168,6 +203,9 @@ class Integration(ProcessorStepBase):
             "rpca": "Python · sclab.preprocess.seurat_integrate (Seurat RPCA anchors)",
             "cca_anchors": "Python · sclab.preprocess.seurat_integrate "
             "(Seurat CCA anchors)",
+            "mcca": "Python · sclab.preprocess.mcca_integrate (multi-set CCA)",
+            "procrustes": "Python · sclab.preprocess.procrustes_integrate "
+            "(pairwise CCA + Procrustes)",
             "scanorama": "Python · scanorama (scanpy.external.pp)",
         }.get(params.get("flavor"), "")
 
@@ -191,6 +229,12 @@ class Integration(ProcessorStepBase):
                 reference_batch=reference_batch,
                 random_state=random_state,
             )
+        elif flavor in NBATCH_CCA:
+            if use_rep is None:
+                kwargs.update(mask_var="highly_variable")
+            if flavor == "procrustes":
+                kwargs.update(reference_batch=reference_batch)
+            kwargs.update(random_state=random_state)
         return kwargs
 
     def to_code(self, params: dict) -> str:
@@ -199,6 +243,8 @@ class Integration(ProcessorStepBase):
             "harmony": "sclab.preprocess.harmony_integrate",
             "rpca": "sclab.preprocess.seurat_integrate",
             "cca_anchors": "sclab.preprocess.seurat_integrate",
+            "mcca": "sclab.preprocess.mcca_integrate",
+            "procrustes": "sclab.preprocess.procrustes_integrate",
             "scanorama": "sc.external.pp.scanorama_integrate",
         }
         kwargs = self._kwargs(
@@ -246,6 +292,17 @@ class Integration(ProcessorStepBase):
                         # on every run, not only the first
                         warnings.simplefilter("always")
                         seurat_integrate(adata, **kwargs)
+
+                case "mcca" | "procrustes":
+                    from sclab.preprocess import mcca_integrate, procrustes_integrate
+
+                    integrate = {
+                        "mcca": mcca_integrate,
+                        "procrustes": procrustes_integrate,
+                    }[flavor]
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("always")  # shown on every run
+                        integrate(adata, **kwargs)
 
                 case "scanorama":
                     _compat.require("scanorama")

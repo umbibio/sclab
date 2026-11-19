@@ -1,5 +1,10 @@
 from ._add_metadata import add_metadata
-from ._cca_integrate import cca_integrate, cca_integrate_pair
+from ._cca_integrate import (
+    cca_integrate,
+    cca_integrate_pair,
+    mcca_integrate,
+    procrustes_integrate,
+)
 from ._filter_obs import filter_obs
 from ._harmony_integrate import harmony_integrate
 from ._hvg import highly_variable_genes
@@ -22,6 +27,7 @@ __all__ = [
     "filter_obs",
     "harmony_integrate",
     "highly_variable_genes",
+    "mcca_integrate",
     "merge_datasets",
     "merge_preview",
     "neighbors",
@@ -29,6 +35,7 @@ __all__ = [
     "pca",
     "pool_neighbors",
     "preprocess",
+    "procrustes_integrate",
     "propagate_metadata",
     "qc",
     "seurat_integrate",

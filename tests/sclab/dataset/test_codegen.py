@@ -240,6 +240,24 @@ def test_pipeline_with_selections_roundtrip(n_vertices):
             id="integration-cca-anchors-reference",
         ),
         pytest.param(
+            [*BASE, ("Integration", {"use_rep": None, "flavor": "mcca"})],
+            id="integration-mcca",
+        ),
+        pytest.param(
+            [
+                *BASE,
+                (
+                    "Integration",
+                    {
+                        "use_rep": "X_pca",
+                        "flavor": "procrustes",
+                        "reference_batch": "b1",
+                    },
+                ),
+            ],
+            id="integration-procrustes-reference",
+        ),
+        pytest.param(
             [
                 *BASE,
                 ("Neighbors", {}),
