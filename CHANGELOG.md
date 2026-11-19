@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- Docs: CPU-only install of the `scdblfinder-py` extra on Linux x86_64 (`xgboost-cpu` plus `pip install --no-deps pyscdblfinder`), which avoids the ~197 MB `nvidia-nccl-cu13` download that PyPI `xgboost` 3 requires. The Pyodide smoke test now also runs scDblFinder through pyscdblfinder.
 - Dashboard: a full-screen button (top of the plot controls; hidden where the browser doesn't allow full screen, e.g. some VS Code or Colab setups) and drawers that collapse the steps column and the plot controls to a thin strip. Drawer state is saved with the dashboard settings.
 - Plot height follows the window by default ("auto" toggle next to the height slider; moving the slider switches to manual; full screen fills the screen; minimum 400 px).
 - Plot: categorical metadata columns can go on the axes. Category × number draws violins (one per category, split by a categorical Color, with a box inside); category alone draws cell counts per category (stacked by Color); category × category draws stacked proportions. A 1D histogram with a categorical Color overlays one histogram per group, with a "Normalize per group" option. Violins are computed in Python (binned KDE), so they stay fast at 1M cells (~1 s vs ~70 s for plotly's own violins). Pinned views, thumbnails and generated code support the new plots. A numeric Color is ignored on these plots, and box/lasso selection does nothing on them.
