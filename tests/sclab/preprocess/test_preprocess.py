@@ -7,9 +7,11 @@ from anndata import AnnData
 from scipy.sparse import issparse
 
 import sclab.preprocess
+from sclab.preprocess._scanpy_port import get_pp
 from sclab.utils import layer_keys, unscaled_layer, x_name, x_scaled
 
 from ..test_utils import simple_loop_adata
+from .test_qc import _assert_identical, _counts_adata
 
 
 @pytest.fixture
@@ -197,3 +199,49 @@ def test_scaling_inferred_from_history_of_older_datasets(adata, history, scaled)
     old = _old_style(adata, history)
     assert x_scaled(old) == scaled
     assert unscaled_layer(old) == "X"  # no unscaled layer to use
+
+
+# --- filters: one subset, same results as filtering adata at every step -------
+def _reference_filters(adata, min_genes=5, min_cells=5, backend="native"):
+    """sclab 0.4.3's preprocess up to the HVGs (then X cast to float32)."""
+    pp = get_pp(backend)
+    if "counts" not in adata.layers:
+        adata.layers["counts"] = adata.X.copy()
+    adata.X = adata.layers["counts"].copy()
+    pp.calculate_qc_metrics(adata, percent_top=None, log1p=False, inplace=True)
+    pp.filter_cells(adata, min_genes=min_genes)
+    pp.filter_genes(adata, min_cells=min_cells)
+    pp.calculate_qc_metrics(adata, percent_top=None, log1p=False, inplace=True)
+    adata.X = adata.X.astype(np.float32)
+
+
+@pytest.mark.parametrize("backend", ["native", "scanpy"])
+@pytest.mark.parametrize("explicit_zeros", [False, True])
+@pytest.mark.parametrize("counts_layer", [False, True])
+@pytest.mark.parametrize("kwargs", [{}, dict(min_genes=0, min_cells=0)])
+def test_filters_same_as_filtering_at_every_step(
+    backend, explicit_zeros, counts_layer, kwargs
+):
+    if backend == "scanpy":
+        pytest.importorskip("scanpy")
+    got = _counts_adata(explicit_zeros, counts_layer)
+    expected = _counts_adata(explicit_zeros, counts_layer)
+    sclab.preprocess.preprocess(
+        got,
+        compute_hvg=False,
+        normalization_method="none",
+        log1p=False,
+        scale=False,
+        backend=backend,
+        **kwargs,
+    )
+    got.uns.pop("sclab")
+    _reference_filters(expected, backend=backend, **kwargs)
+    _assert_identical(got, expected)
+
+
+def test_nothing_filtered_keeps_the_counts_layer():
+    adata = _counts_adata(counts_layer=True)
+    counts, other = adata.layers["counts"], adata.layers["other"]
+    sclab.preprocess.preprocess(adata, min_genes=0, min_cells=0)
+    assert adata.layers["counts"] is counts and adata.layers["other"] is other

@@ -8,6 +8,7 @@ from tqdm.auto import tqdm
 from .._citations import record_citations
 from ..utils import set_x_name
 from ._hvg import highly_variable_genes, hvg_citations
+from ._qc import _empty, _qc_counts, _subset_like
 from ._scanpy_port import get_pp
 
 
@@ -144,44 +145,40 @@ def preprocess(
 
     with tqdm(total=100, bar_format="{percentage:3.0f}%|{bar}|") as pbar:
         if counts_layer not in adata.layers:
-            adata.layers[counts_layer] = adata.X.copy()
+            adata.layers[counts_layer] = adata.X  # X is replaced below
         pbar.update(10)
 
-        adata.X = adata.layers[counts_layer].copy()
+        # QC metrics and filters on the counts; adata is subset once below
+        tmp, reuse = _qc_counts(
+            adata, counts_layer, pp, min_genes=min_genes, min_cells=min_cells
+        )
+        pbar.update(10)
+
+        adata.X = _empty(adata)  # the old X is not needed: free it
+        # X: the counts (zeros removed), copied after the HVGs if it is the layer
+        new = {None: tmp.X, counts_layer: tmp.X} if reuse else {None: tmp.X}
+        _subset_like(adata, tmp, new)
+        del tmp, new
         set_x_name(adata, None)  # until it is done
-        pp.calculate_qc_metrics(
-            adata,
-            percent_top=None,
-            log1p=False,
-            inplace=True,
-        )
-        pp.filter_cells(adata, min_genes=min_genes)
-        pp.filter_genes(adata, min_cells=min_cells)
         pbar.update(10)
 
-        pp.calculate_qc_metrics(
-            adata,
-            percent_top=None,
-            log1p=False,
-            inplace=True,
-        )
-        pbar.update(10)
-
-        if compute_hvg:
-            hvg_kwargs = dict(
-                methods=hvg_methods,
-                combine=hvg_combine,
-                counts_layer=counts_layer,
-                n_top_genes=n_top_genes,
-                backend=backend,
-            )
-            # log1p of the counts for the dispersion flavors, computed once for
-            # all groups and not kept (older sclab stored it: then it is used)
-            log1p_layer = f"{counts_layer}_log1p"
-            temporary = log1p_layer not in adata.layers
+        # log1p of the counts for the HVG dispersion flavors, computed once for
+        # all groups and not kept (older sclab stored it: then it is used)
+        log1p_layer = f"{counts_layer}_log1p"
+        temporary = compute_hvg and log1p_layer not in adata.layers
+        try:  # the HVGs read the layers: X can share the counts until done
             if temporary:
-                adata.layers[log1p_layer] = pp.log1p(adata.layers[counts_layer].copy())
-            try:
+                counts = adata.layers[counts_layer]
+                adata.layers[log1p_layer] = pp.log1p(counts.copy())
+                del counts
+            if compute_hvg:
+                hvg_kwargs = dict(
+                    methods=hvg_methods,
+                    combine=hvg_combine,
+                    counts_layer=counts_layer,
+                    n_top_genes=n_top_genes,
+                    backend=backend,
+                )
                 if group_by is not None:
                     adata.var["highly_variable"] = False
                     merged = None
@@ -197,9 +194,11 @@ def preprocess(
                         adata.var[column] = merged[column]
                 else:
                     highly_variable_genes(adata, **hvg_kwargs)
-            finally:
-                if temporary:
-                    del adata.layers[log1p_layer]
+        finally:
+            if temporary:
+                adata.layers.pop(log1p_layer, None)
+            if adata.X is adata.layers[counts_layer]:
+                adata.X = adata.X.copy()  # X is changed in place below
 
         pbar.update(10)
         pbar.update(10)
@@ -260,7 +259,7 @@ def preprocess(
 
         pbar.update(10)
 
-        adata.X = adata.X.astype(np.float32)
+        adata.X = adata.X.astype(np.float32, copy=False)
         set_x_name(adata, new_layer, scaled=scale and (group_by or True))
 
     hvg_keys = hvg_citations(hvg_methods) if compute_hvg else ()

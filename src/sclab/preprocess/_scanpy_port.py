@@ -142,18 +142,24 @@ def calculate_qc_metrics(
     adata.var["total_counts"] = total
 
 
-def filter_cells(adata: AnnData, *, min_genes: int) -> None:
+def filter_cells(adata: AnnData, *, min_genes: int, inplace: bool = True):
     """``scanpy.pp.filter_cells(adata, min_genes=...)``: keep cells with at least
-    ``min_genes`` positive values; adds ``adata.obs["n_genes"]``."""
+    ``min_genes`` positive values; adds ``adata.obs["n_genes"]``.
+    ``inplace=False``: returns the mask of the cells kept and the numbers."""
     number = _sum(adata.X > 0, 1)
+    if not inplace:
+        return number >= min_genes, number
     adata.obs["n_genes"] = number
     adata._inplace_subset_obs(number >= min_genes)
 
 
-def filter_genes(adata: AnnData, *, min_cells: int) -> None:
+def filter_genes(adata: AnnData, *, min_cells: int, inplace: bool = True):
     """``scanpy.pp.filter_genes(adata, min_cells=...)``: keep genes positive in
-    at least ``min_cells`` cells; adds ``adata.var["n_cells"]``."""
+    at least ``min_cells`` cells; adds ``adata.var["n_cells"]``.
+    ``inplace=False``: returns the mask of the genes kept and the numbers."""
     number = _sum(adata.X > 0, 0)
+    if not inplace:
+        return number >= min_cells, number
     adata.var["n_cells"] = number
     adata._inplace_subset_var(number >= min_cells)
 
@@ -567,11 +573,11 @@ def _clip_square_sum(x, clip_val: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     m = x.shape[1]
     if issparse(x):
         x = x.tocsr()
-        v = np.minimum(x.data.astype(np.float64), clip_val[x.indices])
-        return (
-            np.bincount(x.indices, weights=v * v, minlength=m),
-            np.bincount(x.indices, weights=v, minlength=m),
-        )
+        v = x.data.astype(np.float64)
+        np.minimum(v, clip_val[x.indices], out=v)
+        s = np.bincount(x.indices, weights=v, minlength=m)
+        v *= v  # in place: one nnz-sized float64 array fewer
+        return np.bincount(x.indices, weights=v, minlength=m), s
     sq, s = np.zeros(m), np.zeros(m)
     for i in range(0, x.shape[0], _CHUNK):
         c = np.minimum(np.asarray(x[i : i + _CHUNK], dtype=np.float64), clip_val)
@@ -599,7 +605,7 @@ def _hvg_seurat_v3(
         batch_info = adata.obs[batch_key].to_numpy()
     norm_gene_vars = []
     for b in np.unique(batch_info):
-        data_batch = data[batch_info == b]
+        data_batch = data if batch_key is None else data[batch_info == b]  # no copy
         if batch_key is None:
             mean, var = df["means"].to_numpy(), df["variances"].to_numpy()
         else:
