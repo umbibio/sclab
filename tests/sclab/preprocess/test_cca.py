@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 
+from sclab.preprocess import _cca
 from sclab.preprocess._cca import (
     _cross_covariance_dense,
     _cross_covariance_sparse,
@@ -262,3 +263,34 @@ def test_cca_implicit_matches_old_dense_computation(sparse, solver, shape, norma
     np.testing.assert_allclose(s, s0, rtol=1e-10)
     np.testing.assert_allclose(U * sign, U0, atol=1e-10)
     np.testing.assert_allclose(V * sign, V0, atol=1e-10)
+
+
+def test_cca_normalize_matches_plain_l2_for_nonzero_rows(data):
+    X, Y = data
+    U0, s0, V0 = cca(X, Y, n_components=3, svd_solver="full")
+    U, s, V = cca(X, Y, n_components=3, svd_solver="full", normalize=True)
+
+    np.testing.assert_array_equal(s, s0)
+    np.testing.assert_array_equal(U, U0 / np.linalg.norm(U0, axis=1, keepdims=True))
+    np.testing.assert_array_equal(V, V0 / np.linalg.norm(V0, axis=1, keepdims=True))
+
+
+def test_cca_normalize_keeps_all_zero_rows_zero(data, monkeypatch):
+    X, Y = data
+    svd_decomposition = _cca._svd_decomposition
+
+    def with_zero_rows(*args):
+        Uc, s, Vct = svd_decomposition(*args)
+        Uc, Vct = Uc.copy(), Vct.copy()
+        Uc[4] = 0  # exact zeros, e.g. a cell with no signal in a sparse input
+        Vct[:, 7] = 0
+        return Uc, s, Vct
+
+    monkeypatch.setattr(_cca, "_svd_decomposition", with_zero_rows)
+    U, _, V = cca(X, Y, n_components=3, svd_solver="full", normalize=True)
+
+    assert np.isfinite(U).all() and np.isfinite(V).all()
+    np.testing.assert_array_equal(U[4], 0)
+    np.testing.assert_array_equal(V[7], 0)
+    np.testing.assert_allclose(np.linalg.norm(np.delete(U, 4, axis=0), axis=1), 1)
+    np.testing.assert_allclose(np.linalg.norm(np.delete(V, 7, axis=0), axis=1), 1)

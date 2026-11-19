@@ -121,12 +121,16 @@ def cca(
 
     if normalize:
         logger.info("Normalizing canonical variables...")
-        U = U / np.linalg.norm(U, axis=1, keepdims=True)
-        V = V / np.linalg.norm(V, axis=1, keepdims=True)
+        U, V = _l2_rows(U), _l2_rows(V)
 
     logger.info("Done.")
 
     return U, s, V
+
+
+def _l2_rows(A: NDArray) -> NDArray:
+    norm = np.linalg.norm(A, axis=1, keepdims=True)
+    return A / np.where(norm == 0, 1, norm)  # all-zero rows stay zero, not NaN
 
 
 def _svd_decomposition(
