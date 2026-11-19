@@ -1,4 +1,5 @@
 import inspect
+import warnings
 
 from ipywidgets import Dropdown, IntText
 
@@ -240,7 +241,11 @@ class Integration(ProcessorStepBase):
                 case "rpca" | "cca_anchors":
                     from sclab.preprocess import seurat_integrate
 
-                    seurat_integrate(adata, **kwargs)
+                    with warnings.catch_warnings():
+                        # the lowered-k_weight warning shows in the step output
+                        # on every run, not only the first
+                        warnings.simplefilter("always")
+                        seurat_integrate(adata, **kwargs)
 
                 case "scanorama":
                     _compat.require("scanorama")

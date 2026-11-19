@@ -129,6 +129,9 @@ def seurat_integrate(
         (no filtering), as ``IntegrateLayers``.
     k_weight : int, optional
         Seurat's ``k.weight``: anchors used to correct each cell. Default 100.
+        If a merge has fewer anchor cells than that, ``k_weight`` is lowered
+        to their number for it, with a warning; the lowest value used is
+        recorded as ``k_weight_used`` in the ``adata.uns`` params.
     sd_weight : float, optional
         Seurat's ``sd.weight``: bandwidth of the anchor weights. Default 1.
     preserve_order : bool, optional
@@ -293,7 +296,7 @@ def seurat_integrate(
     )
 
     E = np.array(adata.obsm[basis], dtype=np.float64)
-    merges, tree = [], None
+    merges, tree, k_used = [], None, []
     run = dict(k_weight=k_weight, sd_weight=sd_weight)
     if len(refs) > 1:  # PairwiseIntegrateReference
         similarity = n_anchors * 2 / np.minimum.outer(sizes, sizes)  # CountAnchors
@@ -308,13 +311,21 @@ def seurat_integrate(
             if not preserve_order and n2 > n1:
                 g1, g2 = g2, g1
                 tree[row] = tree[row, ::-1]
-            _run_integration(E, cells, anchors, g1, g2, **run)
+            k_used.append(_run_integration(E, cells, anchors, g1, g2, **run))
             merges.append(_merge_text(batches, g2, g1))
             groups[row + 1] = g1 + g2
     for q in (b for b in range(len(batches)) if b not in refs):  # MapQueryData
-        _run_integration(E, cells, anchors, refs, [q], **run)
+        k_used.append(_run_integration(E, cells, anchors, refs, [q], **run))
         merges.append(_merge_text(batches, [q], refs))
 
+    k_lowest = min(k_used)
+    if k_lowest < k_weight:
+        warnings.warn(
+            f"Some merges have fewer than k_weight={k_weight} anchor cells: "
+            f"k_weight was lowered to {k_lowest} for them. Increase k_anchor "
+            f"or use more similar batches to keep k_weight={k_weight}.",
+            stacklevel=2,
+        )
     adata.obsm[adjusted_basis] = E
     anchor_score_key = anchor_score_key or f"{adjusted_basis}_anchor_score"
     adata.obs[anchor_score_key] = cell_score.astype(np.float32)
@@ -329,6 +340,7 @@ def seurat_integrate(
         k_score=k_score,
         max_features=max_features,
         k_weight=k_weight,
+        k_weight_used=k_lowest if k_lowest < k_weight else None,  # None: dropped
         sd_weight=sd_weight,
         preserve_order=preserve_order,
         random_state=random_state,
@@ -635,26 +647,25 @@ def _run_integration(
 ):
     """``RunIntegration`` on the embedding ``E``, in place: correct the query
     cells by the weighted anchor vectors (``FindIntegrationMatrix``,
-    ``FindWeights``, ``FindWeightsC``, ``IntegrateDataC``)."""
+    ``FindWeights``, ``FindWeightsC``, ``IntegrateDataC``). Returns the
+    ``k_weight`` used: lowered to the number of anchor cells if fewer."""
     a1, a2, score, d1, d2 = anchors
     use = np.isin(d1, ref_batches) & np.isin(d2, query_batches)
     a1, a2, score = a1[use], a2[use], score[use]
     if len(a1) == 0:
         raise ValueError("No anchors between the batches to merge: cannot correct")
-    k = k_weight
-    if len(a1) < k:
-        warnings.warn("Number of anchors is less than k_weight. Lowering k_weight.")
-        k = len(a1)
     query = np.concatenate([cells[b] for b in query_batches])
     M = E[a2] - E[a1]  # integration matrix: one row per anchor
     unique, first, inverse = np.unique(a2, return_index=True, return_inverse=True)
     by_first = np.argsort(first)  # anchor cells in order of first appearance
     anchor_cells = unique[by_first]
     owner = np.argsort(by_first)[inverse.ravel()]  # anchor -> its anchor cell
-    if len(anchor_cells) < k:
+    # the weights come from k anchor cells: lower k to the ones there are
+    k = min(k_weight, len(anchor_cells))
+    if len(anchor_cells) < 2:  # the farthest of k gets weight 0: one has none to give
         raise ValueError(
-            f"Number of anchor cells is less than k_weight. Consider lowering "
-            f"k_weight to less than {len(anchor_cells)} or increase k_anchor."
+            "Fewer than 2 anchor cells between the batches to merge: cannot "
+            "correct; increase k_anchor"
         )
     dist, nbr = _knn(E[anchor_cells], E[query], k)
     sim = 1 - dist / dist[:, -1:]
@@ -672,3 +683,4 @@ def _run_integration(
     W = csr_matrix((w, (q, anchor)), shape=(len(query), len(a1)))
     W = csr_matrix(W.multiply(1 / np.asarray(W.sum(axis=1))))
     E[query] -= W @ M
+    return k

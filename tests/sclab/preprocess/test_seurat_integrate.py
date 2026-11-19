@@ -230,17 +230,44 @@ def test_input_validation(adata3, kwargs, error, match):
     assert "X_pca_rpca" not in adata.obsm
 
 
-def test_too_few_anchor_cells_is_an_error():
+def test_one_anchor_cell_is_an_error():
     E = np.arange(12.0).reshape(6, 2)
     cells = [np.arange(3), np.arange(3, 6)]
-    # three anchors, all on query cell 3: k_weight 2 > 1 anchor cell
+    # three anchors, all on query cell 3: nothing to weight
     anchors = tuple(
         map(np.array, ([0, 1, 2], [3, 3, 3], [1.0, 1, 1], [0, 0, 0], [1, 1, 1]))
     )
-    with pytest.raises(
-        ValueError, match="Number of anchor cells is less than k_weight"
-    ):
+    with pytest.raises(ValueError, match="Fewer than 2 anchor cells"):
         _run_integration(E, cells, anchors, [0], [1], k_weight=2, sd_weight=1)
+
+
+def test_run_integration_lowers_k_weight_to_the_anchor_cells():
+    E = np.arange(12.0).reshape(6, 2)
+    cells = [np.arange(3), np.arange(3, 6)]
+    anchors = tuple(  # two anchor cells (3 and 4), three anchors
+        map(np.array, ([0, 1, 2], [3, 4, 4], [1.0, 1, 1], [0, 0, 0], [1, 1, 1]))
+    )
+    k = _run_integration(E, cells, anchors, [0], [1], k_weight=100, sd_weight=1)
+    assert k == 2 and np.isfinite(E).all()
+
+
+def test_small_anchor_sets_lower_k_weight_with_one_warning():
+    """Few anchor cells between unbalanced batches used to raise ("Number of
+    anchor cells is less than k_weight"); now k_weight is lowered, once."""
+    adata = make_adata((120, 400), seed=1)
+    with pytest.warns(UserWarning, match="k_weight was lowered to 88") as caught:
+        seurat_integrate(adata, "batch", method="rpca")  # 88 anchor cells
+    assert len(caught) == 1
+    params = adata.uns["X_pca_rpca"]["params"]
+    assert params["k_weight"] == 100 and params["k_weight_used"] == 88
+    assert np.isfinite(adata.obsm["X_pca_rpca"]).all()
+
+
+def test_k_weight_unchanged_when_valid(adata3, recwarn):
+    adata = adata3.copy()
+    seurat_integrate(adata, "batch", method="rpca")
+    assert not [w for w in recwarn if "k_weight" in str(w.message)]
+    assert "k_weight_used" not in adata.uns["X_pca_rpca"]["params"]
 
 
 # --------------------------------------------------------------------------

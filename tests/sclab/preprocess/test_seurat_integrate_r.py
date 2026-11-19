@@ -105,8 +105,7 @@ def test_matches_seurat(tmp_path, monkeypatch, method, sizes, reference, k_filte
         _seurat_anchors,
         "_run_integration",
         lambda E, cells, anchors, *a, **kw: (
-            seen.append(anchors),
-            run(E, cells, anchors, *a, **kw),
+            seen.append(anchors) or run(E, cells, anchors, *a, **kw)  # keeps k
         ),
     )
     seurat_integrate(
