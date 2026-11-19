@@ -1,7 +1,6 @@
 """sclab.tools.cluster.leiden: native port vs scanpy.tl.leiden(flavor="igraph")."""
 
 import random
-import sys
 from importlib.metadata import version
 
 import numpy as np
@@ -9,6 +8,8 @@ import pandas as pd
 import pytest
 from anndata import AnnData
 from packaging.version import Version
+
+from sclab import _compat
 
 from sclab._citations import CITATIONS_KEY, UNS_KEY
 from sclab.preprocess import neighbors
@@ -111,7 +112,7 @@ def test_in_subprocess_falls_back_inline(monkeypatch):
     a = make_graph()
     b = a.copy()
     leiden(a, backend="native")
-    monkeypatch.setattr(sys, "platform", "emscripten")
+    monkeypatch.setattr(_compat, "IS_WASM", True)
     leiden_mod.leiden_in_subprocess(leiden, b, backend="native")
     pd.testing.assert_series_equal(a.obs["leiden"], b.obs["leiden"])
     no_graph = AnnData(np.zeros((10, 1)))

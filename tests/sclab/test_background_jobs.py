@@ -14,6 +14,7 @@ import pytest
 import scanpy
 import scipy.sparse
 
+import sclab.tools.cluster._leiden as _leiden_mod
 from sclab import SCLabDashboard
 from sclab._workspace import Workspace
 from sclab.dataset.plotter import Plotter
@@ -101,6 +102,8 @@ def leiden(monkeypatch):
 
     fake = Fake()
     monkeypatch.setattr(scanpy.tl, "leiden", fake)
+    # the fake lives in this process: keep the Cluster step from spawning one
+    monkeypatch.setattr(_leiden_mod, "_spawn_executor", lambda: None)
     return fake
 
 

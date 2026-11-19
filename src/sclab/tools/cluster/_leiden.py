@@ -12,13 +12,13 @@ itself is igraph's ``community_leiden`` (Traag, Waltman & van Eck 2019).
 
 import functools
 import random
-import sys
 from contextlib import contextmanager
 
 import numpy as np
 import pandas as pd
 from anndata import AnnData
 
+from ... import _compat
 from ..._citations import _adata_keys, record_citations
 from ...preprocess._scanpy_port import resolve_backend
 
@@ -214,7 +214,7 @@ def leiden_in_subprocess(fn, adata: AnnData, /, executor=None, **kwargs) -> None
 def _spawn_executor():
     """A one-worker spawn-context ``ProcessPoolExecutor``, or None where there
     are no subprocesses (Pyodide) or it cannot be made."""
-    if sys.platform == "emscripten":
+    if _compat.IS_WASM:
         return None
     try:
         from concurrent.futures import ProcessPoolExecutor

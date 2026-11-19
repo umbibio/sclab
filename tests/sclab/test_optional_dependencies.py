@@ -281,7 +281,7 @@ def flavors(d):
 
 def test_scanorama_offered_only_when_installed(monkeypatch):
     monkeypatch.setitem(sys.modules, "scanorama", None)
-    assert flavors(SCLabDashboard(make_adata())) == ("cca", "harmony", "rpca", "cca_anchors")
+    assert flavors(SCLabDashboard(make_adata())) == ("cca", "harmony", "rpca", "cca_anchors", "mcca", "procrustes")
 
     with monkeypatch.context() as m:
         m.setattr(_compat, "missing", lambda feature: None)
