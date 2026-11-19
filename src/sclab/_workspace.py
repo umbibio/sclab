@@ -67,6 +67,7 @@ class DatasetEntry:
     dash: SCLabDashboard | None = None  # only the active dataset has one
     cache_path: Path | None = None  # where its edits were written on leaving it
     parents: list[str] = field(default_factory=list)  # datasets it was made from
+    saved: bool = False  # its state is in a file the user saved (``Workspace.save``)
     base_hash: str | None = None  # _state_hash when loaded: differs once edited
     shape: tuple[int, int] | None = None  # (n_obs, n_vars); None until known
     batch_key: str | None = None  # its dashboard's batch_key (a merge's label)
@@ -357,6 +358,7 @@ class Workspace(VBox):
         if (entry.source is not None or entry.parents) and self.is_dirty(entry.name):
             if self.workspace_dir is not None:
                 entry.cache_path = self._write(entry)  # raises: switch refused
+                entry.saved = False  # the newest edits are only in the cache copy
             elif entry.source is not None:
                 raise RuntimeError(
                     f"Dataset {entry.name!r} has unsaved edits. Create the "
@@ -489,11 +491,13 @@ class Workspace(VBox):
             )
         _write_h5ad(entry.adata, target, compression)
         entry.base_hash = _state_hash(entry.adata)
+        entry.saved = True
         if entry.source is not None or entry.parents:  # else the caller holds it
             entry.cache_path = target  # read back instead of rewritten when leaving
         self.message.value = (
             f"<span style='font-size:12px'>Saved to {escape(str(target))}</span>"
         )
+        self._refresh()
         return target
 
     def _check_name(self, name: str):
@@ -508,8 +512,13 @@ class Workspace(VBox):
             state = "in memory"
         else:
             state = "cached" if entry.cache_path else "on disk"
-        edited = entry.cache_path is not None or self.is_dirty(entry.name)
-        return f"{entry.name} · {shape} · {state} · {'modified' if edited else 'clean'}"
+        if self.is_dirty(entry.name):
+            edit = "modified"
+        elif entry.saved:
+            edit = "saved"
+        else:
+            edit = "modified" if entry.cache_path is not None else "clean"
+        return f"{entry.name} · {shape} · {state} · {edit}"
 
     def _refresh(self):
         self._syncing = True

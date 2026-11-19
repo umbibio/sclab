@@ -368,6 +368,23 @@ def test_save_default_path_in_workspace_dir(files, tmp_path):
     assert [v["id"] for v in ws.dash.plotter.views.views] == [view_id]
 
 
+def test_label_reads_saved_after_save_and_modified_after_new_edits(files, tmp_path):
+    ws = Workspace(files, workspace_dir=tmp_path / "ws")
+    a = ws.datasets["a"]
+    assert "clean" in ws._label(a)
+    run_step(ws.dash, "QC")
+    assert "modified" in ws._label(a)
+    ws.save()
+    assert "saved" in ws._label(a) and "saved" in ws.selector.options[0][0]
+    ws.activate("b")  # clean since the save: still "saved", read back from it
+    assert "saved" in ws._label(a)
+    ws.activate("a")
+    ws.dash.plotter.views.pin("v2")
+    assert "modified" in ws._label(a)
+    ws.activate("b")  # edits written to the workspace cache copy
+    assert "modified" in ws._label(a) and not a.saved
+
+
 def test_save_default_path_is_cwd_without_workspace_dir(files, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     ws = Workspace(files)
