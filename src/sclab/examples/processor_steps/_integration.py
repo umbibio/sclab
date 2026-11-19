@@ -148,7 +148,7 @@ class Integration(ProcessorStepBase):
                 return "CCA does not take a reference batch: clear it or use harmony"
             if reference not in groups:
                 return f"Reference batch {reference!r} is not in {group_by!r}"
-        if flavor in SEURAT:  # the library's check, with the defaults it will use
+        if flavor in SEURAT:  # the library's check (k_weight is lowered to fit, with a warning)
             from sclab.preprocess import seurat_integrate
             from sclab.preprocess._seurat_anchors import batch_size_problem
 
@@ -157,7 +157,7 @@ class Integration(ProcessorStepBase):
             return batch_size_problem(
                 counts[counts > 0].to_dict(),
                 default["dims"].default,
-                default["k_weight"].default,
+                max(default["k_anchor"].default, default["k_score"].default),
             )
         return None
 

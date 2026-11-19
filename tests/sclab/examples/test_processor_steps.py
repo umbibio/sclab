@@ -566,9 +566,11 @@ class TestIntegration:
         try:
             obs["batch"] = pd.Categorical(np.where(np.arange(n) < 380, "b1", "b2"))
             assert step.validate(params) == (
-                "Every batch needs at least 100 cells (more than dims=30 and at "
-                "least k_weight=100); too small: b2 (20 cells)"
+                "Every batch needs at least 31 cells (more than dims=30 and more "
+                "than the 30 neighbours of k_anchor/k_score); too small: b2 (20 cells)"
             )
+            obs["batch"] = pd.Categorical(np.where(np.arange(n) < 340, "b1", "b2"))
+            assert step.validate(params) is None  # 60 cells: k_weight is lowered
             obs["batch"] = pd.Categorical(np.where(np.arange(n) < 30, "b2", "b1"))
             assert "too small: b2 (30 cells)" in step.validate(params)
             hist = len(dash.processor.step_history)

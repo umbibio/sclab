@@ -196,12 +196,25 @@ def test_cca_filter_drops_anchors(adata3):
 def test_batch_size_problem_names_the_small_batches():
     from sclab.preprocess._seurat_anchors import batch_size_problem
 
-    assert batch_size_problem({"a": 100, "b": 250}, 30, 100) is None
-    assert batch_size_problem({"a": 30, "b": 99, "c": 250}, 30, 100) == (
-        "Every batch needs at least 100 cells (more than dims=30 and at least "
-        "k_weight=100); too small: a (30 cells), b (99 cells)"
+    assert batch_size_problem({"a": 31, "b": 250}, 30, 30) is None  # k_weight: no limit
+    assert batch_size_problem({"a": 30, "b": 31, "c": 250}, 30, 30) == (
+        "Every batch needs at least 31 cells (more than dims=30 and more than "
+        "the 30 neighbours of k_anchor/k_score); too small: a (30 cells)"
     )
     assert "at least 51 cells" in batch_size_problem({"a": 50}, 50, 20)
+    assert "at least 41 cells" in batch_size_problem({"a": 40}, 10, 40)
+
+
+@pytest.mark.parametrize("method", ["rpca", "cca"])
+def test_small_batch_lowers_k_weight(method):
+    """A batch under k_weight=100 cells (but over dims and k_score) is fine."""
+    adata = make_adata((40, 300), seed=1)
+    with pytest.warns(UserWarning, match="k_weight was lowered to") as caught:
+        seurat_integrate(adata, "batch", method=method)
+    assert len([w for w in caught if "k_weight" in str(w.message)]) == 1
+    params = adata.uns[OUT[method]]["params"]
+    assert params["k_weight"] == 100 and params["k_weight_used"] <= 40
+    assert np.isfinite(adata.obsm[OUT[method]]).all()
 
 
 @pytest.mark.parametrize(
@@ -213,7 +226,7 @@ def test_batch_size_problem_names_the_small_batches():
         (dict(basis="X_nope"), KeyError, "No embedding 'X_nope'"),
         (dict(reference_batch="b9"), ValueError, r"\['b9'\] not in 'batch'"),
         (dict(dims=200), ValueError, "more than dims=200 and"),
-        (dict(k_weight=500), ValueError, "at least k_weight=500"),
+        (dict(k_score=500), ValueError, "more than the 500 neighbours"),
         (dict(key="one"), ValueError, "'one' has 1 batch"),
         (dict(key="holes"), ValueError, "missing values"),
     ],

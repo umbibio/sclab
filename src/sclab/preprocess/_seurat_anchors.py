@@ -129,8 +129,8 @@ def seurat_integrate(
         (no filtering), as ``IntegrateLayers``.
     k_weight : int, optional
         Seurat's ``k.weight``: anchors used to correct each cell. Default 100.
-        If a merge has fewer anchor cells than that, ``k_weight`` is lowered
-        to their number for it, with a warning; the lowest value used is
+        If a merge has fewer anchor cells than that (small or very different
+        batches), ``k_weight`` is lowered to their number for it, with a warning; the lowest value used is
         recorded as ``k_weight_used`` in the ``adata.uns`` params.
     sd_weight : float, optional
         Seurat's ``sd.weight``: bandwidth of the anchor weights. Default 1.
@@ -225,8 +225,9 @@ def seurat_integrate(
     codes = pd.Categorical(labels, categories=batches).codes
     cells = [np.flatnonzero(codes == b) for b in range(len(batches))]
     sizes = [len(c) for c in cells]
-    if problem := batch_size_problem(dict(zip(batches, sizes)), dims, k_weight):
-        raise ValueError(f"{problem}; lower dims or k_weight")
+    k_nn = max(k_anchor, k_score)
+    if problem := batch_size_problem(dict(zip(batches, sizes)), dims, k_nn):
+        raise ValueError(f"{problem}; lower dims, k_anchor or k_score")
     if reference_batch is None:
         refs = list(range(len(batches)))
     else:
@@ -364,20 +365,21 @@ def seurat_integrate(
     record_citations(adata, *papers)
 
 
-def batch_size_problem(sizes: dict, dims: int, k_weight: int) -> str | None:
+def batch_size_problem(sizes: dict, dims: int, k_nn: int) -> str | None:
     """The message if a batch is too small for ``seurat_integrate``, else None.
 
     ``sizes`` maps each batch to its number of cells. Every batch (reference
     or not) needs more than ``dims`` cells (the per-batch PCA and the CCA) and
-    at least ``k_weight`` (the anchors' weights are taken from that many
-    neighbours)."""
-    small = {b: n for b, n in sizes.items() if n <= dims or n < k_weight}
+    more than ``k_nn = max(k_anchor, k_score)`` (its nearest neighbours are
+    looked up within it). ``k_weight`` is no limit: it is lowered to fit."""
+    need = max(dims, k_nn) + 1
+    small = {b: n for b, n in sizes.items() if n < need}
     if not small:
         return None
     listed = ", ".join(f"{b} ({n} cells)" for b, n in small.items())
     return (
-        f"Every batch needs at least {max(dims + 1, k_weight)} cells (more than "
-        f"dims={dims} and at least k_weight={k_weight}); too small: {listed}"
+        f"Every batch needs at least {need} cells (more than dims={dims} and "
+        f"more than the {k_nn} neighbours of k_anchor/k_score); too small: {listed}"
     )
 
 
