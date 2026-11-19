@@ -216,7 +216,7 @@ def test_url_download_into_workspace_dir(root, tmp_path, server):
     (load,) = ws.history("remote")
     assert load["params"] == {"source": url, "name": "remote", "path": str(path)}
     code = workspace_to_code(ws, "remote")
-    assert "sclab._io.read_adata(" in code and f'"{url}"' in code
+    assert "sclab.io.read_adata(" in code and f'"{url}"' in code
     ws.activate("remote")  # read from the downloaded file; the script downloads
     assert ws.dash.ds.adata.shape == (30, 20)
     code = ws.dash.processor.generate_code()
@@ -299,7 +299,7 @@ def test_upload_is_saved_and_has_a_load_line(root, tmp_path):
     entry = ws.datasets["up"]
     assert entry.source == path and entry.uploaded and ws.active == "up"
     code = ws.dash.processor.generate_code()
-    load = code[code.index("adata = sclab._io.read_adata(") :].split("\n\n")[0]
+    load = code[code.index("adata = sclab.io.read_adata(") :].split("\n\n")[0]
     assert f'"{path}"' in load
     assert load.endswith("# uploaded through the dashboard and saved to this file")
     assert "large uploads" not in loader.upload_info.value

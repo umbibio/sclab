@@ -122,7 +122,7 @@ def _load_line(source: str | None, history: list[dict] = ()) -> str:
     """The script's load line; ``history``'s "load" entry may add a comment."""
     if source is None:
         return LOAD_PLACEHOLDER
-    line = f"adata = {call('sclab._io.read_adata', str(source))}"  # paths and URLs
+    line = f"adata = {call('sclab.io.read_adata', str(source))}"  # paths and URLs
     if (
         history
         and history[0]["step"] == "load"

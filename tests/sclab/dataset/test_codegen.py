@@ -304,9 +304,9 @@ def test_load_line_from_path(tmp_path):
     dash = SCLabDashboard(str(path))
     run_steps(dash, BASE)
     code = dash.generate_code()
-    assert "adata = sclab._io.read_adata(" in code
+    assert "adata = sclab.io.read_adata(" in code
     assert f'"{path}"' in code
-    assert "import sclab._io" in code
+    assert "import sclab.io" in code
     namespace = {}
     exec(code, namespace)
     assert_same_adata(dash.dataset.adata, namespace["adata"])

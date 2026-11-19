@@ -1,0 +1,13 @@
+# IO
+
+Reading and writing data via `sclab.io`.
+
+::: sclab.io.read_adata
+
+---
+
+::: sclab.io.write_web_zarr
+
+---
+
+::: sclab.io.gene_values

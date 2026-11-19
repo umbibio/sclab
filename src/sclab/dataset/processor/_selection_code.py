@@ -117,7 +117,7 @@ def _lit(value) -> str:
 def _saved_selection(key: str, field: str) -> str:
     """Read a stored polygon / mask from the adata the dashboard saved."""
     return (
-        f"sclab._io.read_adata({_lit(SELECTIONS_FILE)}).uns[{_lit(UNS_KEY)}]"
+        f"sclab.io.read_adata({_lit(SELECTIONS_FILE)}).uns[{_lit(UNS_KEY)}]"
         f"[{_lit(SELECTIONS_KEY)}][{_lit(key)}][{_lit(field)}]"
     )
 
