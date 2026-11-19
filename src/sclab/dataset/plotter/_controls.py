@@ -278,7 +278,7 @@ class PlotterControls(EventClient, VBox):
         self.histogram_normalize: Checkbox = Checkbox(
             description="Normalize per group",
             value=False,
-            tooltip="Each histogram as fractions of its cells, e.g. per color group",
+            tooltip="Each histogram, or each color group's category counts, as fractions of its cells",
         )
         self.color: Dropdown = Dropdown(
             description="Color",

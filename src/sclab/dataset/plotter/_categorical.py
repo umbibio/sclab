@@ -68,9 +68,12 @@ def _box(values: np.ndarray) -> dict:
     )
 
 
-def category_frame(df, col_x, col_y, colorby, palette=None) -> dict:
+def category_frame(df, col_x, col_y, colorby, palette=None, normalize=False) -> dict:
     """What to draw for ``df``'s columns ``col_x`` and ``col_y`` (None: 1D), at
     least one categorical; ``colorby`` groups only if categorical.
+
+    ``normalize`` (1D with groups): each group's counts as fractions of the
+    group's cells, drawn side by side instead of stacked.
 
     Returns ``{"kind": "violin", "horizontal", "categories", "violins", "width",
     ...}`` or ``{"kind": "bar", "table", ...}``, both with ``colors`` (of the
@@ -85,13 +88,20 @@ def category_frame(df, col_x, col_y, colorby, palette=None) -> dict:
     groupable = col_y is None or not (cat_x and cat_y)
     if colorby and groupable and is_category(df[colorby]):
         groups, g_colors = _labels(df[colorby], palette)
-    frame = {"ignored_color": colorby if colorby and groups is None else None}
+    frame = {
+        "ignored_color": colorby if colorby and groups is None else None,
+        "normalize": False,
+    }
 
     if col_y is None or (cat_x and cat_y):
         if col_y is None:  # cells per category, stacked by group
             segments, colors = (x, x_colors) if groups is None else (groups, g_colors)
             table = pd.crosstab(x, segments)
             y_title = "cells"
+            if normalize and groups is not None:
+                table = table / table.sum().replace(0, 1)
+                y_title = f"fraction of cells in each {colorby} group"
+                frame["normalize"] = True
         else:
             segments, colors = _labels(df[col_y], palette)
             table = pd.crosstab(x, segments, normalize="index")
@@ -159,7 +169,7 @@ def category_figure(frame: dict) -> go.Figure:
                     marker_color=frame["colors"][segment],
                 )
             )
-        fig.update_layout(barmode="stack")
+        fig.update_layout(barmode="group" if frame["normalize"] else "stack")
         fig.update_xaxes(title_text=frame["x_title"], type="category")
         fig.update_yaxes(title_text=frame["y_title"])
         return fig
@@ -249,11 +259,15 @@ def render_category_png(
     if frame["kind"] == "bar":
         table, bottom = frame["table"], np.zeros(len(frame["table"]))
         positions = np.arange(len(table))
-        for segment in table.columns:
+        side = frame["normalize"]  # side by side, else stacked
+        w = 0.8 / len(table.columns) if side else 0.8
+        for i, segment in enumerate(table.columns):
             heights = table[segment].to_numpy(dtype=float)
             color = frame["colors"][segment]
-            ax.bar(positions, heights, bottom=bottom, color=color, label=segment)
-            bottom += heights
+            x = positions + (i - (len(table.columns) - 1) / 2) * w if side else positions
+            ax.bar(x, heights, w, bottom=bottom, color=color, label=segment)
+            if not side:
+                bottom += heights
         ticks, labels = positions, table.index
     else:
         fill = ax.fill_between if horizontal else ax.fill_betweenx

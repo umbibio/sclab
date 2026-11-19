@@ -1056,7 +1056,14 @@ class Plotter(GridBox, EventClient):
     def _draw_categorical(self, df, rows, col_x, col_y, colorby):
         """Violins or bars of categorical axes (see _categorical) for the cells
         of ``df``; they select no cells."""
-        frame = category_frame(df, col_x, col_y, colorby, self.palette)
+        frame = category_frame(
+            df,
+            col_x,
+            col_y,
+            colorby,
+            self.palette,
+            self.controls.histogram_normalize.value,
+        )
         self._note(COLOR_NOTE, frame["ignored_color"] is not None)
         fig = category_figure(frame)
         data_key = self.dataset._selected_data_key

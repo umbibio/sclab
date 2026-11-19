@@ -347,7 +347,13 @@ def view_frame(plotter, spec: dict, max_cells: int | None = None) -> dict:
         df = df.iloc[np.sort(keep)]
     c, ndims = spec["controls"], len(axes)
     if ndims < 3 and any(is_category(df[a]) for a in axes):
-        frame = category_frame(df, axes[0], axes[1] if ndims == 2 else None, colorby)
+        frame = category_frame(
+            df,
+            axes[0],
+            axes[1] if ndims == 2 else None,
+            colorby,
+            normalize=c.get("histogram_normalize", False),
+        )
         frame.update(width=c["plot_width"], height=c["plot_height"])
         return {**frame, "title": c["data_key"]}
     frame = make_frame(
@@ -584,6 +590,9 @@ def view_code(dataset, spec: dict) -> str:
             kwargs.update(barmode="overlay", opacity=0.6)
         if c.get("histogram_normalize"):
             kwargs["histnorm"] = "probability"
+    elif ndims == 1 and c.get("histogram_normalize") and colors is not None:
+        # category counts of each group as fractions of the group, side by side
+        kwargs.update(histnorm="probability", barmode="group")
     elif c["marker_opacity"] < 1 and not cat_axes:
         kwargs["opacity"] = c["marker_opacity"]
     if ndims == 2 and not cat_axes:

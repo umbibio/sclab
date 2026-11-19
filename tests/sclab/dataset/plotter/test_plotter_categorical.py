@@ -129,6 +129,29 @@ def test_cell_counts_per_category_and_stacked_groups(dash):
     assert np.sum([t.y for t in dash.plotter.g.data]) == 50
 
 
+def test_normalized_counts_are_fractions_of_each_color_group(dash):
+    metadata = dash.dataset.metadata
+    dash.plotter.controls.histogram_normalize.value = True
+    g = plot(dash, "quadrant", color="batch")
+    assert g.layout.barmode == "group"
+    assert [t.name for t in g.data] == ["b1", "b2"]
+    assert np.allclose([sum(t.y) for t in g.data], 1.0)  # per group, not per bar
+    expected = pd.crosstab(
+        labels(metadata["quadrant"]), metadata["batch"], normalize="columns"
+    )
+    assert np.allclose(g.data[1].y, expected.loc[list(g.data[1].x), "b2"])
+    assert g.layout.yaxis.title.text == "fraction of cells in each batch group"
+
+    g = plot(dash, "quadrant")  # no groups: nothing to normalize
+    assert g.layout.barmode == "stack" and g.layout.yaxis.title.text == "cells"
+    g = plot(dash, "quadrant", color="poisson")  # numeric color: ignored
+    assert g.layout.barmode == "stack"
+
+    frame = category_frame(metadata, "quadrant", None, "batch", normalize=True)
+    png = render_category_png({**frame, "width": 600, "height": 300, "title": ""})
+    assert png.startswith(b"\x89PNG")
+
+
 def test_proportions_of_one_category_within_another(dash):
     metadata = dash.dataset.metadata
     g = plot(dash, "quadrant", "batch", color="late")
@@ -218,13 +241,15 @@ def test_switching_back_to_a_scatter_keeps_selections_working(dash):
         ("quadrant", "time", "late", "violin"),
         ("time", "quadrant", None, "violin"),
         ("quadrant", None, "batch", "bar"),
+        ("quadrant", None, "batch", "bar-normalized"),
         ("quadrant", "batch", None, "bar"),
         ("time", None, "quadrant", "histogram"),
     ],
 )
 def test_pins_restore_draw_and_code_categorical_views(dash, x, y, color, kind):
     p, c = dash.plotter, dash.plotter.controls
-    c.histogram_normalize.value = kind == "histogram"
+    c.histogram_normalize.value = kind in ("histogram", "bar-normalized")
+    kind = kind.removesuffix("-normalized")
     plot(dash, x, y, color)
     expected = {k: w.value for k, w in c.dict.items() if hasattr(w, "value")}
     traces = [(t.type, t.name) for t in p.g.data]
@@ -249,6 +274,9 @@ def test_pins_restore_draw_and_code_categorical_views(dash, x, y, color, kind):
     assert {t.type for t in fig.data} == {"histogram" if y is None else kind}
     if kind == "bar" and y:  # proportions
         assert np.allclose(np.sum([t.y for t in fig.data], axis=0), 1.0)
+    if kind == "bar" and c.histogram_normalize.value:
+        assert fig.layout.barmode == "group"
+        assert {t.histnorm for t in fig.data} == {"probability"}
     if kind == "histogram":
         assert fig.layout.barmode == "overlay"
         assert {t.histnorm for t in fig.data} == {"probability"}
