@@ -52,11 +52,9 @@ def test_pair_writes_default_keys(adata: AnnData):
     assert not np.isnan(adata.obsm["X_cca"]).any()
 
     uns = adata.uns["X_cca"]
-    assert set(uns) == {"A-B", "A", "B"}
+    assert set(uns) == {"A-B"}  # no per-group copies of the obsm embedding
     assert uns["A-B"]["sigma"].shape == (5,)
     assert np.all(np.diff(uns["A-B"]["sigma"]) <= 0)
-    assert uns["A"].shape == (N_OBS // 2, 5)
-    assert uns["B"].shape == (N_OBS // 2, 5)
 
 
 def test_pair_default_basis_name_follows_basis(adata: AnnData):
@@ -185,7 +183,7 @@ def test_pair_leaves_other_groups_nan(adata: AnnData):
     in_pair = adata.obs["batch3"].isin(["A", "B"]).to_numpy()
     assert np.isnan(adata.obsm["e"][~in_pair]).all()
     assert np.isfinite(adata.obsm["e"][in_pair]).all()
-    assert set(adata.uns["e"]) == {"A-B", "A", "B"}
+    assert set(adata.uns["e"]) == {"A-B"}
 
 
 def test_pair_reuses_existing_embedding_of_same_width(adata: AnnData):
@@ -199,7 +197,7 @@ def test_pair_reuses_existing_embedding_of_same_width(adata: AnnData):
     a = (adata.obs["batch3"] == "A").to_numpy()
     np.testing.assert_array_equal(adata.obsm["e"][a], first[a])
     assert np.isfinite(adata.obsm["e"]).all()
-    assert {"A-B", "B-C"} <= set(adata.uns["e"])
+    assert set(adata.uns["e"]) == {"A-B", "B-C"}
 
 
 def test_pair_replaces_embedding_with_different_width(adata: AnnData):

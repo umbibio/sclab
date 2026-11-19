@@ -34,6 +34,11 @@ def cca_integrate(
     symmetric, so passing one raises ``ValueError``. ``random_state`` seeds the
     randomized and partial SVD solvers (default 0, as the dashboard's step).
 
+    ``adata.uns[adjusted_basis]`` holds only ``"{group1}-{group2}"`` with the
+    singular values (``sigma``). Earlier versions also stored a copy of each
+    group's embedding under ``uns[adjusted_basis][<group>]``; those duplicated
+    ``obsm[adjusted_basis]`` and are no longer written.
+
     References
     ----------
     Stuart et al. (2019). Comprehensive Integration of Single-Cell Data.
@@ -80,6 +85,11 @@ def cca_integrate_pair(
     normalize: bool = True,
     random_state: int | None = 0,
 ):
+    """CCA-integrate ``group1`` and ``group2``; see :func:`cca_integrate`.
+
+    Writes the embedding to ``obsm[adjusted_basis]`` (NaN for other groups) and
+    ``{"sigma": ...}`` to ``uns[adjusted_basis]["{group1}-{group2}"]``.
+    """
     if basis is None:
         basis = "X"
 
@@ -121,7 +131,6 @@ def cca_integrate_pair(
         idx = adata.obs_names.get_indexer(obs_names)
         if gr in Ys:
             adata.obsm[adjusted_basis][idx] = Ys[gr]
-            uns[gr] = Ys[gr]
 
 
 def mcca_integrate(
