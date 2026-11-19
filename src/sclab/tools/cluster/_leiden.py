@@ -10,14 +10,16 @@ so the same graph, arguments and seeding give the same labels. The clustering
 itself is igraph's ``community_leiden`` (Traag, Waltman & van Eck 2019).
 """
 
+import functools
 import random
+import sys
 from contextlib import contextmanager
 
 import numpy as np
 import pandas as pd
 from anndata import AnnData
 
-from ..._citations import record_citations
+from ..._citations import _adata_keys, record_citations
 from ...preprocess._scanpy_port import resolve_backend
 
 
@@ -170,3 +172,89 @@ def _igraph_random_state(random_state: int):
         yield
     finally:
         igraph.set_random_number_generator(random)
+
+
+def leiden_in_subprocess(fn, adata: AnnData, /, executor=None, **kwargs) -> None:
+    """``fn(adata, **kwargs)``, a leiden function, run in a spawned subprocess.
+
+    Leiden (igraph and leidenalg) holds the GIL for the whole clustering, which
+    stalls the dashboard's main thread while a step runs it in a worker thread.
+    Here only the neighbor graph goes to the subprocess, ``fn`` runs there on
+    it, and what ``fn`` adds comes back: ``obs[key_added]``,
+    ``uns[key_added]`` and its citations. Same arguments, same labels. Runs
+    ``fn`` inline under Pyodide, without a neighbor graph (so ``fn`` raises its
+    own error), or when the subprocess fails. ``executor``: one from
+    :func:`_spawn_executor` to reuse (default: a new one for this call).
+    """
+    neighbors = adata.uns.get("neighbors")
+    own = executor is None and neighbors is not None
+    if own:
+        executor = _spawn_executor()
+    if executor is not None and neighbors is not None:
+        key = neighbors.get("connectivities_key", "connectivities")
+        try:
+            labels, uns, citations = executor.submit(
+                _leiden_child, fn, adata.obsp[key], kwargs
+            ).result()
+        except Exception:  # spawn, pickling or the run failed: run it here
+            pass
+        else:
+            key_added = kwargs.get("key_added", "leiden")
+            adata.obs[key_added] = labels
+            adata.uns[key_added] = uns
+            if citations:
+                record_citations(adata, *citations)
+            return
+        finally:
+            if own:
+                executor.shutdown(wait=False, cancel_futures=True)
+    fn(adata, **kwargs)
+
+
+def _spawn_executor():
+    """A one-worker spawn-context ``ProcessPoolExecutor``, or None where there
+    are no subprocesses (Pyodide) or it cannot be made."""
+    if sys.platform == "emscripten":
+        return None
+    try:
+        from concurrent.futures import ProcessPoolExecutor
+        from multiprocessing import get_context
+
+        return ProcessPoolExecutor(1, mp_context=get_context("spawn"))
+    except Exception:  # e.g. no working multiprocessing
+        return None
+
+
+def _leiden_child(fn, adjacency, kwargs: dict):
+    """In the subprocess: ``fn`` on an AnnData holding only ``adjacency``."""
+    adata = AnnData(
+        shape=(adjacency.shape[0], 0),
+        obsp={"connectivities": adjacency},
+        uns={"neighbors": {"connectivities_key": "connectivities"}},
+    )
+    fn(adata, **kwargs)
+    key_added = kwargs.get("key_added", "leiden")
+    return adata.obs[key_added].values, adata.uns[key_added], _adata_keys(adata)
+
+
+@contextmanager
+def scanpy_leiden_in_subprocess():
+    """Within: ``scanpy.tl.leiden`` runs via :func:`leiden_in_subprocess`, all
+    calls in one subprocess (spawned once: importing scanpy there is slow).
+    For packages that call it, e.g. doubletdetection."""
+    try:
+        import scanpy as sc
+    except ImportError:  # nothing to route
+        executor = None
+    else:
+        executor = _spawn_executor()
+    if executor is not None:
+        inline = sc.tl.leiden
+        routed = functools.partial(leiden_in_subprocess, inline, executor=executor)
+        sc.tl.leiden = routed
+    try:
+        yield
+    finally:
+        if executor is not None:
+            sc.tl.leiden = inline
+            executor.shutdown(wait=False, cancel_futures=True)

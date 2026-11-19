@@ -1,6 +1,7 @@
 """sclab.tools.cluster.leiden: native port vs scanpy.tl.leiden(flavor="igraph")."""
 
 import random
+import sys
 from importlib.metadata import version
 
 import numpy as np
@@ -11,6 +12,7 @@ from packaging.version import Version
 
 from sclab._citations import CITATIONS_KEY, UNS_KEY
 from sclab.preprocess import neighbors
+from sclab.tools.cluster import _leiden as leiden_mod
 from sclab.tools.cluster import leiden
 
 
@@ -68,3 +70,66 @@ def test_needs_a_graph():
     adata = AnnData(np.zeros((10, 1), dtype=np.float32))
     with pytest.raises(ValueError, match="neighbor"):
         leiden(adata, backend="native")
+
+
+class SpyExecutor:
+    """A spawn executor that keeps the futures of what it ran."""
+
+    def __init__(self):
+        self.executor = leiden_mod._spawn_executor()
+        self.futures = []
+
+    def submit(self, *args):
+        self.futures.append(self.executor.submit(*args))
+        return self.futures[-1]
+
+    def shutdown(self, **kwargs):
+        self.executor.shutdown(**kwargs)
+
+    def ran(self) -> bool:
+        return bool(self.futures) and all(f.exception() is None for f in self.futures)
+
+
+@pytest.mark.parametrize("backend", ["native", "scanpy"])
+def test_in_subprocess_matches_inline(backend, monkeypatch):
+    if backend == "scanpy":
+        pytest.importorskip("scanpy")
+    a = make_graph(n_obs=1500)
+    b = a.copy()
+    kwargs = dict(resolution=0.5, random_state=3, key_added="cl", backend=backend)
+    leiden(a, **kwargs)
+    spy = SpyExecutor()
+    monkeypatch.setattr(leiden_mod, "_spawn_executor", lambda: spy)
+    leiden_mod.leiden_in_subprocess(leiden, b, **kwargs)
+    assert spy.ran()
+    pd.testing.assert_series_equal(a.obs["cl"], b.obs["cl"])
+    assert a.uns["cl"] == b.uns["cl"]
+    assert a.uns[UNS_KEY] == b.uns[UNS_KEY]  # citations
+
+
+def test_in_subprocess_falls_back_inline(monkeypatch):
+    a = make_graph()
+    b = a.copy()
+    leiden(a, backend="native")
+    monkeypatch.setattr(sys, "platform", "emscripten")
+    leiden_mod.leiden_in_subprocess(leiden, b, backend="native")
+    pd.testing.assert_series_equal(a.obs["leiden"], b.obs["leiden"])
+    no_graph = AnnData(np.zeros((10, 1)))
+    with pytest.raises(ValueError, match="neighbor"):  # inline: fn's own error
+        leiden_mod.leiden_in_subprocess(leiden, no_graph, backend="native")
+
+
+def test_scanpy_leiden_in_subprocess(monkeypatch):
+    sc = pytest.importorskip("scanpy")
+    a = make_graph(n_obs=1500)
+    b = a.copy()
+    kwargs = dict(resolution=2.0, flavor="igraph", n_iterations=2, random_state=1)
+    sc.tl.leiden(a, **kwargs)
+    inline = sc.tl.leiden
+    spy = SpyExecutor()
+    monkeypatch.setattr(leiden_mod, "_spawn_executor", lambda: spy)
+    with leiden_mod.scanpy_leiden_in_subprocess():
+        sc.tl.leiden(b, **kwargs)
+    assert sc.tl.leiden is inline and spy.ran()
+    pd.testing.assert_series_equal(a.obs["leiden"], b.obs["leiden"])
+    assert a.uns["leiden"] == b.uns["leiden"]

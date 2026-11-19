@@ -1,3 +1,5 @@
+import functools
+
 from ipywidgets import FloatSlider
 
 from sclab.dataset.processor import Processor
@@ -5,6 +7,7 @@ from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess._scanpy_port import native_backend, resolve_backend
 from sclab.tools.cluster import leiden
+from sclab.tools.cluster._leiden import leiden_in_subprocess
 
 from ._neighbors import missing_neighbors
 
@@ -19,7 +22,10 @@ class Cluster(ProcessorStepBase):
 
     Uses scanpy if it is installed, else sclab's native port of
     :func:`scanpy.tl.leiden` (``backend="auto"``; the same igraph call and
-    seeding, so the same labels); the history records which ran.
+    seeding, so the same labels); the history records which ran. The
+    clustering runs in a subprocess (see
+    :func:`sclab.tools.cluster._leiden.leiden_in_subprocess`): leiden holds
+    the GIL, which would stall the dashboard.
     """
 
     parent: Processor
@@ -65,7 +71,7 @@ class Cluster(ProcessorStepBase):
     ):
         dataset = self.parent.dataset
         yield from self.compute(
-            leiden,
+            functools.partial(leiden_in_subprocess, leiden),
             resolution=resolution,
             random_state=random_state,
             backend=backend,
