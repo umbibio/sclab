@@ -648,7 +648,7 @@ class SaveDialog(VBox):
     def __init__(self, default: str, save):
         self._save = save  # a method: _close_tree skips
         self.path = Text(
-            value=default or "", description="Path:", layout=Layout(width="600px")
+            value=default or "", description="Path:", layout=Layout(flex="1 1 auto")
         )
         self.overwrite = Checkbox(value=False, description="Overwrite", indent=False)
         self.compress = Checkbox(
@@ -665,7 +665,11 @@ class SaveDialog(VBox):
             [
                 HTML("<b>Save dataset as .h5ad</b>"),
                 HBox(
-                    ([self.path, self.overwrite] if default else [])
+                    [self.path] if default else [],
+                    layout=Layout(width="100%"),
+                ),
+                HBox(
+                    ([self.overwrite] if default else [])
                     + [self.compress, self.save_button]
                 ),
             ],

@@ -11,7 +11,7 @@ from ipywidgets import Widget
 import sclab._sclab as sclab_module
 import sclab._workspace as workspace_module
 from sclab import SCLabDashboard, Workspace
-from sclab._workspace import _open_lazy
+from sclab._workspace import SaveDialog, _open_lazy
 from sclab.dataset.processor import _history
 
 from .test_utils import live_widget_ids, run_step, simple_loop_adata
@@ -489,6 +489,13 @@ def x_compression(path):
     with h5py.File(path, "r") as f:
         x = f["X"]
         return (x["data"] if isinstance(x, h5py.Group) else x).compression
+
+
+def test_save_panel_layout_path_flexes_and_checkboxes_adjacent():
+    panel = SaveDialog("/x/a.h5ad", lambda *a: None)
+    assert panel.path.layout.flex == "1 1 auto" and panel.path.layout.width is None
+    row = panel.children[-1].children
+    assert row.index(panel.compress) == row.index(panel.overwrite) + 1
 
 
 def test_save_in_wasm_offers_a_download(files, tmp_path, monkeypatch):
