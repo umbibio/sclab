@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from enum import Enum
+from importlib.metadata import version
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING
 
@@ -13,7 +14,7 @@ import numpy as np
 import pandas as pd
 from packaging.version import Version
 
-if Version(anndata.__version__) >= Version("0.11.0rc2"):
+if Version(version("anndata")) >= Version("0.11.0rc2"):
     from anndata.io import (
         read_csv,
         read_excel,

@@ -39,6 +39,7 @@ from ._backends import (
 )
 from ._categorical import category_figure, category_frame, is_category
 from ._controls import PlotterControls
+from ._figure import FigureWidget
 from ._views import ViewGallery
 from ._utils import (
     COLOR_DISCRETE_SEQUENCE,
@@ -535,7 +536,7 @@ class Plotter(GridBox, EventClient):
         return size_factors(df, colorby, sizeby, emphasize, self.min_size_input.value)
 
     def _init_figure(self):
-        self.g = go.FigureWidget(
+        self.g = FigureWidget(
             dict(
                 layout=dict(
                     xaxis_title="",

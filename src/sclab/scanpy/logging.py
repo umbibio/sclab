@@ -7,6 +7,7 @@ import sys
 import warnings
 from datetime import datetime, timedelta, timezone
 from functools import partial, update_wrapper
+from importlib.metadata import PackageNotFoundError, version
 from logging import CRITICAL, DEBUG, ERROR, INFO, WARNING
 from typing import TYPE_CHECKING
 
@@ -148,7 +149,10 @@ def _versions_dependencies(dependencies):
         mod_name, dist_name = mod if isinstance(mod, tuple) else (mod, mod)
         try:
             imp = __import__(mod_name)
-            yield dist_name, imp.__version__
+            try:  # not imp.__version__ first: deprecated in anndata
+                yield dist_name, version(dist_name)
+            except PackageNotFoundError:  # import name != distribution name
+                yield dist_name, imp.__version__
         except (ImportError, AttributeError):
             pass
 
