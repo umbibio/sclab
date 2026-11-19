@@ -55,12 +55,27 @@ def cca(
 
     Notes
     -----
-    Follows Seurat's ``RunCCA`` (Butler et al. 2018; Stuart et al. 2019): the
-    canonical vectors are the leading singular vectors of the cell-by-cell
-    cross-covariance ``Xc @ Yc.T / (p - 1)``. Dense inputs are z-scored per
-    feature, sparse inputs are only centred. For the 'partial' and 'randomized'
-    solvers that matrix is applied implicitly (:func:`_cross_covariance_operator`)
-    and never formed, so memory scales with the inputs, not with ``n1 * n2``.
+    Modelled on Seurat's ``RunCCA`` (Butler et al. 2018; Stuart et al. 2019):
+    the canonical vectors are the leading singular vectors of the cell-by-cell
+    cross-covariance ``Xc @ Yc.T / (p - 1)``. For the 'partial' and
+    'randomized' solvers that matrix is applied implicitly
+    (:func:`_cross_covariance_operator`) and never formed, so memory scales
+    with the inputs, not with ``n1 * n2``.
+
+    It is not a port of ``RunCCA`` and differs from it in these ways:
+
+    - Dense inputs are z-scored per feature *within each of the two matrices*
+      (then centred); Seurat uses features scaled once over all cells
+      (``ScaleData``), shared by both datasets.
+    - Sparse inputs are only centred, not scaled, so features with large
+      variance weigh more than in the dense case.
+    - Seurat's per-cell standardization (``standardize=TRUE``: each cell's
+      feature vector centred and scaled to unit variance) is not applied.
+    - ``normalize=True`` L2-normalizes the rows of the canonical variables,
+      as Seurat's later ``L2Dim`` step does; the singular values are those of
+      the matrix divided by ``p - 1``.
+
+    Pass inputs already scaled the way you want if you need otherwise.
 
     References
     ----------
