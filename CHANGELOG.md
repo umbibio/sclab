@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- Dashboard: Doublet Detection has an "Iterations" control for doubletdetection (`n_iters`, default 10, the library default), recorded in history and generated code.
 - Public `sclab.io` module with `read_adata`, `write_web_zarr` and `gene_values`. Generated code loads data with `sclab.io.read_adata(...)`; the old `sclab._io` names keep working.
 - Plot: "Normalize per group" also applies to category counts with a categorical Color: each group's counts become fractions of that group's cells, drawn as side-by-side bars (pinned views and generated code too).
 - Docs: CPU-only install of the `scdblfinder-py` extra on Linux x86_64 (`xgboost-cpu` plus `pip install --no-deps pyscdblfinder`), which avoids the ~197 MB `nvidia-nccl-cu13` download that PyPI `xgboost` 3 requires. The Pyodide smoke test now also runs scDblFinder through pyscdblfinder.
@@ -86,6 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `check_counts` parameter on `pseudobulk_pylimma()`, `pseudobulk_limma()` and `pseudobulk_edger()` (default `True`) to reject non-count input
 
 ### Changed
+- Dashboard: the Cluster step and doubletdetection's internal clustering run Leiden in a separate process, so the plot and widgets stay responsive while it runs (longest UI stall at 50k cells: 33 s → 0.3 s). Labels are identical; each run pays a one-off process start. Falls back to running inline in Pyodide or if the process can't start. The library functions are unchanged.
 - QC and Preprocess use about half the peak memory (QC ~6x → ~3x the counts matrix, native Preprocess ~5x → ~3.5x) and QC runs about twice as fast: cells and genes are filtered in one pass on the counts only, X and layers are not copied when nothing is filtered, and the native seurat_v3 HVG no longer copies the data without a batch key. Results are identical.
 - Minimum versions for the core dependencies, verified with a full test run at those versions: anndata>=0.11, scipy>=1.13, scikit-learn>=1.6, numpy>=1.26.4, pandas>=2.1.1, plotly>=5.10, ipywidgets>=8.0.2, itables>=2.1, matplotlib>=3.8, anywidget>=0.9, igraph>=0.10.8, xlsxwriter>=3.0.5, requests>=2.31, svgpathtools>=1.6.1, tqdm>=4.60; extras jupyter-scatter>=0.21, xarray/dask>=2023.1. No upper bounds. `write_excel` names the xlsxwriter engine explicitly.
 - `seurat_integrate` (rpca and cca): when `k_weight` is larger than a batch or than the anchor cells of a merge, it is lowered to what fits, with one warning, instead of raising; the value used is recorded as `params["k_weight_used"]`. Results are unchanged when `k_weight` was valid. A batch now has to be larger only than `dims` and `max(k_anchor, k_score)` (previously a cryptic scikit-learn error). The dashboard Integration step no longer blocks small batches and shows the warning.
