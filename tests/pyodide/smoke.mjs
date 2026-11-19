@@ -7,6 +7,7 @@
 //      PYODIDE_CACHE  directory for downloaded Pyodide packages (optional)
 //      SCLAB_WHEEL  a prebuilt sclab wheel (default: built with `uv build`)
 import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -30,6 +31,30 @@ const py = await loadPyodide(options);
 py.FS.mkdirTree("/wheels");
 py.FS.writeFile(`/wheels/${basename(wheel)}`, readFileSync(wheel));
 await py.loadPackage("micropip", { messageCallback: () => {} });
+
+// Serves Pyodide's file system over HTTP (GET, HEAD, one byte range), for
+// driver.py's read_adata/gene_values URL checks: http://127.0.0.1:<port>/srv/...
+const server = createServer((req, res) => {
+  let data;
+  try {
+    data = py.FS.readFile(decodeURIComponent(new URL(req.url, "http://x").pathname));
+  } catch {
+    res.writeHead(404).end();
+    return;
+  }
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+  if (!m) {
+    res.writeHead(200, { "Content-Length": data.length }).end(data);
+    return;
+  }
+  const [start, end] = m[1] === ""
+    ? [data.length - Number(m[2]), data.length]
+    : [Number(m[1]), m[2] === "" ? data.length : Number(m[2]) + 1];
+  res.writeHead(206, { "Content-Range": `bytes ${start}-${end - 1}/${data.length}` });
+  res.end(data.subarray(start, end));
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+py.runPython(`import os; os.environ["SCLAB_SMOKE_HTTP"] = "http://127.0.0.1:${server.address().port}"`);
 
 const t0 = Date.now();
 try {
@@ -56,4 +81,6 @@ await micropip.install("pyscdblfinder", deps=False)
   console.error(String(e.message ?? e));
   console.error("SMOKE TEST FAILED");
   process.exit(1);
+} finally {
+  server.close();
 }

@@ -216,11 +216,11 @@ def test_url_download_into_workspace_dir(root, tmp_path, server):
     (load,) = ws.history("remote")
     assert load["params"] == {"source": url, "name": "remote", "path": str(path)}
     code = workspace_to_code(ws, "remote")
-    assert "sclab._io.load_adata_from_url(" in code and f'"{url}"' in code
+    assert "sclab._io.read_adata(" in code and f'"{url}"' in code
     ws.activate("remote")  # read from the downloaded file; the script downloads
     assert ws.dash.ds.adata.shape == (30, 20)
     code = ws.dash.processor.generate_code()
-    assert "load_adata_from_url(" in code and f'"{url}"' in code
+    assert "read_adata(" in code and f'"{url}"' in code
 
     loader = open_loader(ws)  # the same URL again: a new file, a new name
     loader.url.value = url

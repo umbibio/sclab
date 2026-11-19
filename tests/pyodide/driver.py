@@ -3,10 +3,12 @@
 Builds the dashboard without scanpy and runs the steps that work natively
 (QC through Neighbors, also with Group By Batch, Cluster and UMAP), pseudobulk
 limma and edgeR (edgepython without numba), scrublet (installed without
-its annoy, umap-learn and numba dependencies) and scDblFinder (pyscdblfinder).
+its annoy, umap-learn and numba dependencies), scDblFinder (pyscdblfinder), and
+read_adata/write_web_zarr/gene_values from paths and URLs served by smoke.mjs.
 Any failed assertion fails the smoke test.
 """
 
+import os
 import sys
 import time
 from importlib.util import find_spec
@@ -19,6 +21,7 @@ import scipy.sparse as sp
 import sclab
 import sclab.tools.cluster
 from sclab import SCLabDashboard, _compat
+from sclab._io import gene_values, read_adata, write_web_zarr
 from sclab.tools.differential_expression import _edgepython_kernels, _pseudobulk_pylimma
 
 
@@ -261,6 +264,25 @@ elapsed = run("Attach Metadata")
 obs = d.dataset.adata.obs
 assert (obs["site"].astype(str) == obs["batch"].astype(str).str.replace("b", "s")).all()
 ok("Attach Metadata", elapsed)
+
+# read_adata from a path and URLs (smoke.mjs serves the file system), write_web_zarr
+base = os.environ["SCLAB_SMOKE_HTTP"]
+os.makedirs("/srv", exist_ok=True)
+web = ad.AnnData(
+    sp.csr_matrix(rng.poisson(1.0, (300, 50)).astype(np.float32)),
+    var=pd.DataFrame(index=[f"g{i}" for i in range(50)]),
+)
+write_web_zarr(web, "/srv/web.zarr")
+web.write_h5ad("/srv/gz.h5ad", compression="gzip")
+for src in ["/srv/web.zarr", f"{base}/srv/web.zarr", f"{base}/srv/gz.h5ad"]:
+    t0 = time.perf_counter()
+    back = read_adata(src)
+    assert back.shape == web.shape and (back.X != web.X).nnz == 0, src
+    ok(f"read_adata {src.removeprefix(base)}", f"({time.perf_counter() - t0:.2f} s)")
+for src in ["/srv/web.zarr", f"{base}/srv/web.zarr"]:
+    values = gene_values(src, "g3")
+    assert np.array_equal(values, web.X[:, 3].toarray().ravel()), src
+ok("gene_values from a path and a URL")
 
 lognorm = adata.copy()
 lognorm.X = lognorm.X.log1p()

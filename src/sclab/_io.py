@@ -1,12 +1,16 @@
 import gzip
 import hashlib
 import os
+import sys
 import tempfile
+import warnings
 from collections.abc import Callable
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+import numpy as np
+import pandas as pd
 import requests
 from anndata import AnnData, read_h5ad
 from tqdm.auto import tqdm
@@ -23,18 +27,27 @@ def suffix_of(name: str | Path) -> str:
 
 
 def read_adata(path: str | Path, var_names: str = "gene_ids") -> AnnData:
-    """Read an AnnData object from a local file.
+    """Read an AnnData object from a local file or an http(s) URL.
 
-    Supports 10x Genomics HDF5 (.h5), AnnData HDF5 (.h5ad), and 10x MTX
-    folders. If a column named ``var_names`` exists in ``adata.var``, it is
-    promoted to the index.
+    Supports 10x Genomics HDF5 (.h5), AnnData HDF5 (.h5ad, also with gzip
+    compression), AnnData Zarr (.zarr) and 10x MTX folders. If a column named
+    ``var_names`` exists in ``adata.var``, it is promoted to the index.
+
+    A URL to a ``.h5``/``.h5ad`` file is downloaded to a temporary file, read
+    and the file removed. In Pyodide the download goes through JavaScript's
+    ``fetch`` into the in-memory file system, so the bytes stay outside wasm
+    memory. A ``.zarr`` URL is read in place: through zarr's fsspec support
+    (needs ``fsspec`` and ``aiohttp``), or in Pyodide through
+    :class:`sclab._fetchstore.FetchStore` (needs consolidated metadata). URLs
+    in Pyodide need JSPI (``pyodide.ffi.can_run_sync()``).
 
     Parameters
     ----------
     path : str or Path
-        Path to a ``.h5`` file (10x HDF5), a ``.h5ad`` file, or a directory
-        containing 10x MTX files (``matrix.mtx``, ``barcodes.tsv``,
-        ``features.tsv``).
+        Path to a ``.h5`` file (10x HDF5), a ``.h5ad`` file, a ``.zarr``
+        store, or a directory containing 10x MTX files (``matrix.mtx``,
+        ``barcodes.tsv``, ``features.tsv``); or an ``http://``/``https://``
+        URL to a ``.h5``, ``.h5ad`` or ``.zarr``.
     var_names : str, optional
         Column in ``adata.var`` to use as the variable index. Default is
         ``"gene_ids"``.
@@ -47,30 +60,110 @@ def read_adata(path: str | Path, var_names: str = "gene_ids") -> AnnData:
     Raises
     ------
     ValueError
-        If the file extension is not ``.h5``, ``.h5ad``, or an empty string
-        (directory).
+        If the file extension is not ``.h5``, ``.h5ad``, ``.zarr``, or an
+        empty string (directory).
     """
+    from anndata import read_zarr
+
     from .scanpy.readwrite import read_10x_h5, read_10x_mtx
 
-    path = Path(path)
+    if _is_http(path):
+        suffix = Path(urlparse(path).path).suffix
+        if suffix in _URL_SUFFIXES:  # download to a temporary file and read that
+            with tempfile.TemporaryDirectory() as tmpdir:
+                return read_adata(_download_url(path, tmpdir), var_names)
+        if suffix != ".zarr":
+            supported = ", ".join((*_URL_SUFFIXES, ".zarr"))
+            raise ValueError(
+                f"Unsupported file type {suffix!r} in URL; supported types: {supported}"
+            )
+    else:
+        path = Path(path)
+        # an mtx folder, whatever its name
+        suffix = "" if is_mtx_dir(path) else path.suffix
 
-    match "" if is_mtx_dir(path) else path.suffix:  # an mtx folder, whatever its name
+    match suffix:
         case ".h5":
             adata = read_10x_h5(path)
         case ".h5ad":
             adata = read_h5ad(path)
+        case ".zarr":
+            adata = read_zarr(_zarr_group(path))
         case "":
             assert path.is_dir()
             adata = read_10x_mtx(path)
         case _:
             raise ValueError(
-                "Input file must be a 10x h5, h5ad or a folder of 10x mtx files"
+                "Input file must be a 10x h5, h5ad, zarr or a folder of 10x mtx files"
             )
 
     if var_names in adata.var:
         adata.var = adata.var.set_index(var_names)
 
     return adata
+
+
+def _is_http(path) -> bool:
+    return isinstance(path, str) and urlparse(path).scheme in ("http", "https")
+
+
+def _require_run_sync() -> None:
+    """Pyodide: synchronous reads over the network need JSPI (``run_sync``)."""
+    try:
+        from pyodide.ffi import can_run_sync
+    except ImportError:  # an older Pyodide
+        can_run_sync = None
+    if can_run_sync is None or not can_run_sync():
+        raise RuntimeError(
+            "Reading a URL in Pyodide needs JSPI (WebAssembly JavaScript Promise "
+            "Integration) and code run through runPythonAsync: "
+            "pyodide.ffi.can_run_sync() is False here. Fetch the file from "
+            "JavaScript into the Pyodide file system and read its path instead."
+        )
+
+
+def _download_url(url: str, dest_dir: str | Path) -> Path:
+    """Download ``url`` into ``dest_dir``; in Pyodide via JS ``fetch`` into MEMFS.
+
+    In Pyodide the file's bytes stay in the JavaScript heap (MEMFS) rather than
+    being copied into wasm memory, as ``pyfetch().bytes()`` would.
+    """
+    if sys.platform != "emscripten":
+        return download(url, dest_dir)
+    from js import Uint8Array, fetch
+    from pyodide.ffi import run_sync
+    from pyodide_js import FS
+
+    _require_run_sync()
+
+    async def get():
+        response = await fetch(url)
+        if not response.ok:
+            raise OSError(f"GET {url}: HTTP {response.status}")
+        return await response.arrayBuffer()
+
+    path = Path(dest_dir) / Path(unquote(urlparse(url).path)).name
+    FS.writeFile(str(path), Uint8Array.new(run_sync(get())))
+    return path
+
+
+def _zarr_group(path: str | Path):
+    """The zarr group at a local path or an http(s) URL, opened read-only."""
+    import zarr
+
+    if not _is_http(path):
+        return zarr.open_group(path, mode="r")
+    if sys.platform == "emscripten":
+        from ._fetchstore import FetchStore
+
+        _require_run_sync()
+        return zarr.open_group(FetchStore(path), mode="r")
+    try:
+        return zarr.open_group(path, mode="r")  # zarr's fsspec HTTP store
+    except ImportError as e:
+        raise ImportError(
+            "Reading a .zarr URL needs fsspec and aiohttp: pip install fsspec aiohttp"
+        ) from e
 
 
 def is_mtx_dir(path: str | Path) -> bool:
@@ -372,3 +465,110 @@ def get_file_hash(file_path, algorithm="sha256") -> str:
         digest = hashlib.file_digest(f, algorithm)
 
     return digest.hexdigest()
+
+
+# ~64 MB shards: in the web data-path spike a 1 GB shard request (anndata's
+# default) aborted in Pyodide.
+_WEB_SHARD_BYTES = 64_000_000
+
+
+def write_web_zarr(adata: AnnData, path: str | Path) -> None:
+    """Write ``adata`` to a ``.zarr`` store laid out for reading over HTTP.
+
+    ``anndata.read_zarr`` and :func:`read_adata` read the store as usual. The
+    layout follows sclab's web data-path spike (Pyodide reading AnnData from
+    S3-compatible buckets; branch ``worktree-agent-adbe36657cf8ab1cd``,
+    ``spikes/web-s3/results.md``):
+
+    - Zarr v3 with consolidated metadata, so opening the store is one GET.
+    - Every array is zstd-compressed (zarr's default codec) and sharded at
+      about 64 MB rather than anndata's 1 GB: one object (request) per shard.
+    - ``X`` is CSR (a dense or CSC ``X`` is converted) with the smallest
+      unsigned index dtype that fits ``n_vars`` (uint16 below 65,536 genes)
+      and anndata's default chunks.
+    - ``X/csc`` is a gene-major copy of X: the same matrix as an anndata
+      ``csc_matrix`` group (``data``, ``indices`` with the smallest unsigned
+      dtype that fits ``n_obs``, ``indptr``) in chunks of about the mean
+      number of non-zeros per gene (a power of two, 4,096 to 1,048,576
+      elements), so one gene reads about three chunks. Gene ``j`` is
+      ``data[a:b]`` and ``indices[a:b]`` (its cells) with
+      ``a, b = indptr[j:j + 2]``; :func:`gene_values` reads it. anndata reads
+      only ``X/data``, ``X/indices`` and ``X/indptr`` and ignores this group
+      (checked with anndata 0.13: ``read_zarr``, ``read_lazy``,
+      ``sparse_dataset``); a top-level group would make ``read_zarr`` fail,
+      and one under ``uns`` would be loaded with it.
+    - obs, var, obsm and the rest are written as ``anndata.write_zarr``
+      writes them.
+
+    X is never densified; building the CSC copy holds about one more X in
+    memory while it is written.
+
+    Parameters
+    ----------
+    adata : AnnData
+        The data. ``adata.X`` must be set.
+    path : str or Path
+        The ``.zarr`` folder to write; replaced if it exists.
+    """
+    import anndata as ad
+    import scipy.sparse as sp
+    import zarr
+    from anndata.experimental import write_dispatched
+
+    if adata.X is None:
+        raise ValueError("write_web_zarr needs adata.X")
+    X = adata.X
+    if not (sp.issparse(X) and X.format == "csr"):
+        X = sp.csr_matrix(X)
+    per_gene = max(X.nnz / max(X.shape[1], 1), 1)
+    chunk = int(np.clip(2 ** np.ceil(np.log2(per_gene)), 4096, 1 << 20))
+
+    def callback(write, group, key, elem, *, dataset_kwargs, iospec):
+        if key.lstrip("/") != "X":
+            return write(group, key, elem, dataset_kwargs=dataset_kwargs)
+        ad.io.write_elem(group, "X", X, dataset_kwargs=dataset_kwargs)
+        csc_kwargs = {**dataset_kwargs, "chunks": (chunk,)}
+        ad.io.write_elem(group["X"], "csc", X.tocsc(), dataset_kwargs=csc_kwargs)
+
+    with (
+        ad.settings.override(write_csr_csc_indices_with_min_possible_dtype=True),
+        zarr.config.set({"array.target_shard_size_bytes": _WEB_SHARD_BYTES}),
+    ):
+        root = zarr.open_group(path, mode="w", zarr_format=3)
+        write_dispatched(root, "/", adata, callback=callback)
+    with warnings.catch_warnings():  # as anndata.write_zarr: not yet in the v3 spec
+        warnings.filterwarnings("ignore", r".*[Cc]onsolidated metadata.*")
+        zarr.consolidate_metadata(root.store)
+
+
+def gene_values(store, gene: str | int) -> np.ndarray:
+    """One gene's values in every cell, from a :func:`write_web_zarr` store.
+
+    Reads only ``X/csc/indptr[j:j + 2]`` and that gene's ``data``/``indices``
+    range (plus ``var``'s index when ``gene`` is a name), so over HTTP it
+    costs a few small Range requests whatever the size of X.
+
+    Parameters
+    ----------
+    store : str, Path or zarr.Group
+        The store: a local path or an http(s) URL (opened as
+        :func:`read_adata` opens it), or an open zarr group.
+    gene : str or int
+        A name in ``var_names`` (as written) or a column position.
+
+    Returns
+    -------
+    numpy.ndarray
+        The gene's column of X, length ``n_obs``, X's dtype.
+    """
+    import zarr
+    from anndata.io import read_elem, sparse_dataset
+
+    group = store if isinstance(store, zarr.Group) else _zarr_group(store)
+    if isinstance(gene, str):
+        var = group["var"]
+        names = pd.Index(read_elem(var[var.attrs["_index"]]))
+        gene = names.get_loc(gene)
+    # a slice, not [gene]: list indexing reads all of X (web data-path spike)
+    column = sparse_dataset(group["X/csc"])[:, gene : gene + 1]
+    return column.toarray().ravel()

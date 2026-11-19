@@ -120,12 +120,9 @@ def _entry_code(entry: dict, steps: dict, variables: dict, used: set) -> str | N
 
 def _load_line(source: str | None, history: list[dict] = ()) -> str:
     """The script's load line; ``history``'s "load" entry may add a comment."""
-    from ..._io import is_valid_url
-
     if source is None:
         return LOAD_PLACEHOLDER
-    func = "load_adata_from_url" if is_valid_url(source) else "read_adata"
-    line = f"adata = {call(f'sclab._io.{func}', str(source))}"
+    line = f"adata = {call('sclab._io.read_adata', str(source))}"  # paths and URLs
     if (
         history
         and history[0]["step"] == "load"
