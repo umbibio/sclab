@@ -12,9 +12,10 @@ import numpy as np
 import pandas as pd
 import pytest
 import scipy.sparse as sp
-import zarr
 
 from sclab._io import gene_values, read_adata, write_web_zarr
+
+zarr = pytest.importorskip("zarr")  # not a dependency of old anndata
 
 
 class _RangeHandler(SimpleHTTPRequestHandler):
