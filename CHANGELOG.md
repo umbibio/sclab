@@ -154,6 +154,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ALRA uses a scoped rpy2 converter instead of the deprecated global `numpy2ri.activate()`
 
 ### Fixed
+- Plot: an interactive plot with per-cell dot sizes or continuous colours no longer prints a `ValueError: The truth value of an array ... is ambiguous` traceback from plotly's FigureWidget on every redraw (plotly/plotly.py#4160), which flooded JupyterLab with "IOPub message rate exceeded" and "IOStream.flush timed out".
+- No `FutureWarning` about `anndata.__version__` when sclab imports its bundled scanpy code.
 - Workspace: after Save the dataset reads "saved" (not "modified") until it is edited again, and the label updates right away. The Save panel's path box uses the full width, with Overwrite, Compress and Save side by side.
 - Static plot backend: the image no longer overflows its box by 4 px (which could show a horizontal scrollbar).
 - Plot: entering full screen no longer switches the auto plot height off (the slider echoed a rounded value back as if moved by hand); auto heights now land on the slider's step.
