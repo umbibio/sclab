@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- Plot: "Normalize per group" also applies to category counts with a categorical Color: each group's counts become fractions of that group's cells, drawn as side-by-side bars (pinned views and generated code too).
 - Docs: CPU-only install of the `scdblfinder-py` extra on Linux x86_64 (`xgboost-cpu` plus `pip install --no-deps pyscdblfinder`), which avoids the ~197 MB `nvidia-nccl-cu13` download that PyPI `xgboost` 3 requires. The Pyodide smoke test now also runs scDblFinder through pyscdblfinder.
 - Dashboard: a full-screen button (top of the plot controls; hidden where the browser doesn't allow full screen, e.g. some VS Code or Colab setups) and drawers that collapse the steps column and the plot controls to a thin strip. Drawer state is saved with the dashboard settings.
 - Plot height follows the window by default ("auto" toggle next to the height slider; moving the slider switches to manual; full screen fills the screen; minimum 400 px).
@@ -153,6 +154,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ALRA uses a scoped rpy2 converter instead of the deprecated global `numpy2ri.activate()`
 
 ### Fixed
+- Workspace: after Save the dataset reads "saved" (not "modified") until it is edited again, and the label updates right away. The Save panel's path box uses the full width, with Overwrite, Compress and Save side by side.
+- Static plot backend: the image no longer overflows its box by 4 px (which could show a horizontal scrollbar).
 - Plot: entering full screen no longer switches the auto plot height off (the slider echoed a rounded value back as if moved by hand); auto heights now land on the slider's step.
 - Plot: auto height fits the visible height of the scrolling notebook panel, so in JupyterLab the plot's bottom edge is visible when the dashboard is scrolled to its top.
 - Plot: the static backend draws its image at the plot's width, filling the area when drawers are collapsed.
