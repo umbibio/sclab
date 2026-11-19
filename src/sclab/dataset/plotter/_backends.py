@@ -370,7 +370,8 @@ class StaticView:
     def __init__(self, plotter):
         self.plotter = plotter
         self.frame: dict | None = None
-        self.widget = Image(format="png", layout=Layout(max_width="100%"))
+        # margin 0: ipywidgets' default 2px margin would overflow its full-width box by 4px
+        self.widget = Image(format="png", layout=Layout(max_width="100%", margin="0"))
 
     def draw(self, frame: dict):
         self.frame = frame

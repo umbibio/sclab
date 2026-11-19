@@ -49,6 +49,7 @@ def test_settings_tab_switches_the_2d_backend():
 
     p.backend_dropdown.value = "static"  # as in the Settings tab
     assert p.backend == "static" and isinstance(shown(dash), Image)
+    assert shown(dash).layout.margin == "0"  # the default 2px would overflow its box
     assert not p.g.data  # the hidden plotly traces are freed
 
     p.backend = "plotly"  # from Python
