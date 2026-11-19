@@ -12,8 +12,9 @@ differential expression (wilcoxon,
 t-test, logreg: sclab's port of `scanpy.tl.rank_genes_groups`), pseudobulk
 limma differential expression (function and dashboard step), Attach Metadata
 (a per-batch .csv table), pseudobulk edgeR
-(edgepython installed without numba) and scrublet doublet detection (installed
-without annoy, umap-learn and numba).
+(edgepython installed without numba), scrublet doublet detection (installed
+without annoy, umap-learn and numba) and scDblFinder doublet detection
+(pyscdblfinder with Pyodide's own xgboost build).
 
 It is not part of the pytest run. It needs node, [uv](https://docs.astral.sh/uv/)
 (to build the wheel) and network access to the Pyodide CDN (cdn.jsdelivr.net)

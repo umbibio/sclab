@@ -2,8 +2,8 @@
 
 Builds the dashboard without scanpy and runs the steps that work natively
 (QC through Neighbors, also with Group By Batch, Cluster and UMAP), pseudobulk
-limma and edgeR (edgepython without numba), and scrublet (installed without
-its annoy, umap-learn and numba dependencies).
+limma and edgeR (edgepython without numba), scrublet (installed without
+its annoy, umap-learn and numba dependencies) and scDblFinder (pyscdblfinder).
 Any failed assertion fails the smoke test.
 """
 
@@ -169,7 +169,7 @@ assert not any(find_spec(m) for m in ("annoy", "umap", "numba"))
 X2 = sp.csr_matrix(rng.negative_binomial(2, 0.5, (n_obs, 1000)).astype(np.float32))
 d2 = SCLabDashboard(ad.AnnData(X2, layers={"counts": X2.copy()}), counts_layer="counts")
 doublets = d2.processor.steps["Doublet Detection"]
-assert doublets.variable_controls["flavor"].options == ("scrublet",)
+assert doublets.variable_controls["flavor"].options == ("scDblFinder", "scrublet")
 scores = []
 for _ in range(2):
     t0 = time.perf_counter()
@@ -200,6 +200,17 @@ assert (adata2.obs["doublet_label"] == "singlet").all()
 assert d2.processor.step_history[-1]["step"] == "filter_rows"
 assert 'adata.obs["doublet_label"].isin(["doublet"])' in d2.generate_code()
 ok("Combine Doublet Calls + Drop doublets", f"({n_doublets} cells dropped)")
+
+# scDblFinder, Python backend (pyscdblfinder + Pyodide's xgboost), on the cells left
+adata2.obs["leiden"] = pd.Categorical(rng.choice(["0", "1", "2"], adata2.n_obs))
+t0 = time.perf_counter()
+doublets.run(flavor="scDblFinder")
+assert d2.broker.exceptions_log == [], d2.broker.exceptions_log
+assert doublets.run_button.button_style == "success", doublets.status.value
+obs2 = d2.dataset.adata.obs
+assert set(obs2["scDblFinder_label"].unique()) <= {"singlet", "doublet"}
+assert ((0 <= obs2["scDblFinder_score"]) & (obs2["scDblFinder_score"] <= 1)).all()
+ok("Doublet Detection scDblFinder (pyscdblfinder)", f"({time.perf_counter() - t0:.2f} s)")
 
 de_kw = dict(reference_group="A", layer="counts", replicas_per_group=3, random_state=0)
 assert find_spec("edgepython") is not None and find_spec("numba") is None
