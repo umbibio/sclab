@@ -61,7 +61,10 @@ def doubletdetection(
         ``clustering_algorithm``) clusters with a Louvain binary that takes
         no seed, so its scores vary from run to run; use
         ``clustering_algorithm="leiden"`` (as the dashboard does) for
-        reproducible results.
+        reproducible results. With scanpy >= 1.10, also pass
+        ``clustering_kwargs=dict(resolution=5.0, flavor="igraph",
+        n_iterations=2)`` to use the much faster igraph backend instead of
+        the default leidenalg one.
     """
     require("doubletdetection")
     from doubletdetection.doubletdetection import BoostClassifier

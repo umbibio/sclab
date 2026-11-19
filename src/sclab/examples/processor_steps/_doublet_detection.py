@@ -30,7 +30,8 @@ FLAVORS = {
         dict(
             pseudocount=1,
             clustering_algorithm="leiden",
-            clustering_kwargs=dict(resolution=5.0),
+            # igraph flavor: orders of magnitude faster than the leidenalg default
+            clustering_kwargs=dict(resolution=5.0, flavor="igraph", n_iterations=2),
         ),
     ),
     "scrublet": ("scrublet", {}),
