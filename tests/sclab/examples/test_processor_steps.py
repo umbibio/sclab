@@ -581,10 +581,13 @@ class TestIntegration:
             obs["batch"] = original
 
     @pytest.mark.parametrize("flavor", ["mcca", "procrustes"])
-    @pytest.mark.parametrize("use_rep", [None, "X_pca"])
+    @pytest.mark.parametrize("use_rep", [None, "X_wide"])
     def test_nbatch_cca(self, dash, flavor, use_rep):
         from sclab.preprocess import mcca_integrate, procrustes_integrate
 
+        adata = dash.dataset.adata
+        # more dims than n_components=30 (other tests may shrink X_pca)
+        adata.obsm["X_wide"] = np.random.default_rng(0).normal(size=(adata.n_obs, 40))
         calls = capture(dash, "dset_data_dict_change")
         reference = "b1" if flavor == "procrustes" else None
         step, ok = run_step(
@@ -598,7 +601,6 @@ class TestIntegration:
         )
         assert ok
         assert f"{flavor}_integrate" in step.tool({"flavor": flavor})
-        adata = dash.dataset.adata
         key = f"{use_rep or 'X'}_{flavor}"
         Z = adata.obsm[key]
         assert Z.shape == (adata.n_obs, 30) and np.isfinite(Z).all()
