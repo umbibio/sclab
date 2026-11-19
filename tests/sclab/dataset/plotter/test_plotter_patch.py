@@ -13,6 +13,14 @@ from sclab.dataset.plotter import _plotter
 from ...test_utils import simple_loop_adata
 
 
+def _has_pyarrow() -> bool:
+    try:
+        import pyarrow  # noqa: F401
+    except ImportError:  # absent, or built for another numpy
+        return False
+    return True
+
+
 @pytest.fixture
 def dash() -> SCLabDashboard:
     d = SCLabDashboard(simple_loop_adata(n_obs=300))
@@ -72,10 +80,12 @@ def test_missing_categories_are_drawn_as_na(dash, ndims):
     p.controls.n_dimensions.value = ndims
     missing = dash.dataset.metadata["quadrant"].isna()
     assert missing.sum() == 150
-    # pandas 3's str dtype (pandas 2: future.infer_string) keeps NaN in astype(str)
+    # pandas 3's str dtype (pandas 2: future.infer_string, needs pyarrow) keeps NaN
+    # in astype(str)
     infer_string = (
         contextlib.nullcontext()
         if int(pd.__version__.split(".")[0]) >= 3
+        or not _has_pyarrow()
         else pd.option_context("future.infer_string", True)
     )
     with infer_string:

@@ -1,12 +1,14 @@
 """Workspace: switching datasets keeps edits safe and frees what it can."""
 
 import threading
+from importlib.metadata import version
 from types import SimpleNamespace
 
 import h5py
 import pytest
 from anndata import AnnData, read_h5ad
 from ipywidgets import Widget
+from packaging.version import Version
 
 import sclab._sclab as sclab_module
 import sclab._workspace as workspace_module
@@ -179,6 +181,10 @@ def test_lazy_listing_uses_read_lazy(files, monkeypatch):
     assert seen == [True]
 
 
+@pytest.mark.skipif(
+    Version(version("anndata")) < Version("0.12"),
+    reason="anndata.experimental.read_lazy needs anndata >= 0.12",
+)
 def test_read_lazy_shape(files):
     pytest.importorskip("xarray")
     pytest.importorskip("dask")

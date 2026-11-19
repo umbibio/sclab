@@ -105,7 +105,7 @@ def write_excel(
         print(f"File {file_path} is not writable. Please make sure it's not in use.")
         return
 
-    with pd.ExcelWriter(file_path) as writer:
+    with pd.ExcelWriter(file_path, engine="xlsxwriter") as writer:
         for sheet_name, df in dataframes.items():
             df = df.reset_index()
 

@@ -269,7 +269,8 @@ def test_seed_round_trips_through_h5ad(tmp_path, seed, stored):
     path = tmp_path / "a.h5ad"
     adata.write_h5ad(path)
     back = anndata.read_h5ad(path)
-    assert back.uns["sclab"]["settings"]["random_state"] == stored
+    # anndata < 0.12 drops None on the round trip: a missing key reads as None
+    assert back.uns["sclab"]["settings"].get("random_state") == stored
 
     dash = SCLabDashboard(back)
     assert dash.seed_input.value == seed

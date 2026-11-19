@@ -1,11 +1,13 @@
 """sclab.tools.cluster.leiden: native port vs scanpy.tl.leiden(flavor="igraph")."""
 
 import random
+from importlib.metadata import version
 
 import numpy as np
 import pandas as pd
 import pytest
 from anndata import AnnData
+from packaging.version import Version
 
 from sclab._citations import CITATIONS_KEY, UNS_KEY
 from sclab.preprocess import neighbors
@@ -44,6 +46,8 @@ def test_native_labels():
 @pytest.mark.parametrize("resolution, seed", [(1.0, 0), (0.3, 1), (3.0, 42)])
 def test_native_matches_scanpy(resolution, seed):
     sc = pytest.importorskip("scanpy")
+    if Version(version("scanpy")) < Version("1.12"):  # no "modularity" in uns
+        pytest.skip("parity is with scanpy >= 1.12")
     a = make_graph(n_obs=1500)
     b = a.copy()
     sc.tl.leiden(

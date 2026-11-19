@@ -6,12 +6,14 @@ reached on scanpy 1.12.x; most results are bit-identical.
 """
 
 import sys
+from importlib.metadata import version
 
 import numpy as np
 import pandas as pd
 import pytest
 import scipy.sparse as sp
 from anndata import AnnData
+from packaging.version import Version
 
 from sclab.preprocess import _scanpy_port as native
 from sclab.preprocess import highly_variable_genes, pca, preprocess, qc
@@ -21,6 +23,12 @@ pytest.importorskip("skmisc")
 
 RTOL = 1e-5  # float32 rounding: observed differences are 0 or ~1e-7
 ATOL = 1e-6
+
+# scanpy < 1.12 differs: PCA signs and dtype on sparse input, regress_out's output
+parity = pytest.mark.skipif(
+    Version(version("scanpy")) < Version("1.12"),
+    reason="bit-level parity is with scanpy >= 1.12",
+)
 
 
 def make_counts(n_obs=900, n_vars=700, sparse=True, seed=0) -> AnnData:
@@ -142,6 +150,7 @@ def test_hvg_inplace_writes_what_scanpy_writes(lognorm):
     assert a.uns["hvg"] == b.uns["hvg"]
 
 
+@parity
 def test_regress_out_and_scale(lognorm):
     a, b = lognorm.copy(), lognorm.copy()
     sc.pp.regress_out(a, keys=["n_genes"], n_jobs=1)
@@ -194,6 +203,7 @@ def test_scale_zero_center_is_not_ported(lognorm):
         native.scale(lognorm, zero_center=True)
 
 
+@parity
 @pytest.mark.parametrize("mask_var", [None, "hvg"])
 @pytest.mark.parametrize("zero_center", [True, False])
 def test_pca(lognorm, mask_var, zero_center):
@@ -217,6 +227,7 @@ def test_pca(lognorm, mask_var, zero_center):
     assert a.uns["pca"]["params"] == b.uns["pca"]["params"]
 
 
+@parity
 def test_pca_default_mask_is_highly_variable(lognorm):
     lognorm.var["highly_variable"] = np.arange(lognorm.n_vars) % 2 == 0
     a, b = lognorm.copy(), lognorm.copy()
@@ -265,6 +276,7 @@ PIPELINES = {
 }
 
 
+@parity
 @pytest.mark.parametrize("sparse", [True, False], ids=["csr", "dense"])
 @pytest.mark.parametrize("pipeline", list(PIPELINES))
 def test_library_backends_agree(sparse, pipeline):

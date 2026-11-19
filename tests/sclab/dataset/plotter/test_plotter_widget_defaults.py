@@ -54,7 +54,9 @@ def test_other_overlapping_props_are_still_removed():
 
 def test_anndata_version_does_not_warn():
     code = (
-        "import warnings; warnings.simplefilter('error');"
+        "import warnings;"
+        # only anndata's: older plotly/matplotlib raise unrelated numpy/pyparsing ones
+        "warnings.filterwarnings('error', message='.*(anndata|__version__).*');"
         "import sclab.scanpy.readwrite;"
         "from sclab.scanpy.logging import _versions_dependencies;"
         "assert dict(_versions_dependencies(['anndata']))"
