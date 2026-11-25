@@ -1,4 +1,4 @@
-from ipywidgets import Button, Dropdown, SelectMultiple
+from ipywidgets import HTML, Button, Dropdown, SelectMultiple
 
 from sclab.dataset.processor import Processor
 from sclab.dataset.processor._codegen import ADATA, call
@@ -15,7 +15,14 @@ LABEL = f"{KEY}_label"
 
 
 class CombineDoublets(ProcessorStepBase):
-    """Combine the doublet calls of the detection methods that were run.
+    """The "Combine calls" area of the Doublet Detection step.
+
+    A hidden step: not in the step list, its controls are shown below the
+    Doublet Detection step's Run button (see :class:`DoubletDetection`), which
+    also runs it after each successful detection run. It stays a step of its
+    own, "Combine Doublet Calls", so that each combine is its own history
+    entry and ``combine_doublets(...)`` call, and histories saved when it was
+    a standalone step replay unchanged.
 
     Adds ``doublet_label`` (``"singlet"`` / ``"doublet"``) and
     ``doublet_n_calls`` (in how many of the selected methods the cell is a
@@ -24,14 +31,16 @@ class CombineDoublets(ProcessorStepBase):
 
     "Drop doublets" removes the cells with ``doublet_label == "doublet"``
     through the same ``filter_rows`` step as the "Drop Selected" button, so
-    it is recorded in the step history and in the generated code. It needs
-    the combined column: click "Combine calls" first.
+    it is recorded in the step history and in the generated code.
+
+    Its controls are disabled, with the reason shown, until a detection
+    method has run (a ``{method}_label`` column exists).
     """
 
     parent: Processor
     name: str = "combine_doublets"
     description: str = "Combine Doublet Calls"
-    run_button_description = "Combine calls"
+    run_button_description = "Combine"
 
     def __init__(self, parent: Processor) -> None:
         available = tuple(available_doublet_calls(parent.dataset.adata))
@@ -54,10 +63,11 @@ class CombineDoublets(ProcessorStepBase):
         # below the Combine button; the base adds the button to the locked controls
         at = self.controls_list.index(self.run_button) + 1
         self.controls_list.insert(at, self.drop_button)
+        self.controls_list.insert(0, HTML("<b>Combine calls</b>"))
         super().make_controls()
 
-    def dset_metadata_change_callback(self, *args, **kwargs):
-        """New methods are selected; the selection of the others is kept."""
+    def sync_methods(self):
+        """Methods options: those run. New ones are selected, the others kept."""
         control = self.variable_controls["methods"]
         available = tuple(available_doublet_calls(self.parent.dataset.adata))
         if available == control.options:
@@ -71,7 +81,7 @@ class CombineDoublets(ProcessorStepBase):
         obs = self.parent.dataset.adata.obs
         methods = params.get("methods") or ()
         if not available_doublet_calls(self.parent.dataset.adata):
-            return "Run a Doublet Detection method first"
+            return "Run a detection method first"
         if not methods:
             return "Choose at least one method"
         if missing := [m for m in methods if f"{m}_label" not in obs]:
@@ -79,7 +89,11 @@ class CombineDoublets(ProcessorStepBase):
         return None
 
     def _refresh(self, *_, **__):
+        self.sync_methods()  # also after a reload or a dropped column
         super()._refresh()
+        none_run = not self.variable_controls["methods"].options
+        for control in self.variable_controls.values():
+            self.broker.jobs.set_disabled(control, none_run)
         obs = self.parent.dataset.adata.obs
         n = int((obs[LABEL] == "doublet").sum()) if LABEL in obs else 0
         button = self.drop_button
@@ -88,7 +102,7 @@ class CombineDoublets(ProcessorStepBase):
             if n
             else f"No doublets: no {LABEL!r} column yet or no cell is called one"
         )
-        self.broker.jobs.set_disabled(button, n == 0)
+        self.broker.jobs.set_disabled(button, n == 0 or none_run)
 
     def _drop(self, *_):
         adata = self.parent.dataset.adata
@@ -97,6 +111,19 @@ class CombineDoublets(ProcessorStepBase):
         self.parent.steps["filter_rows"].run(
             filters={LABEL: {"isin": ["doublet"]}}, n=n, drop=True
         )
+
+    def run_after_detection(self):
+        """Combine with the current rule and methods; skipped if they are invalid.
+
+        Called by the Doublet Detection step when its run ends, on the main
+        thread and inside its batch: one render for both. :meth:`run` would be
+        refused while the detection's background job ends, so this drives the
+        run itself; it yields no work, combining inline.
+        """
+        self.sync_methods()  # its refresh, which adds the new method, is deferred
+        if self.validate(self._control_params()) is None:
+            for _ in self._run({}):
+                pass
 
     def to_code(self, params: dict) -> str:
         return call(

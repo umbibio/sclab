@@ -294,9 +294,22 @@ def test_step_roundtrip(steps):
 
 @pytest.mark.skipif(not scrublet_is_available(), reason="scrublet not installed")
 def test_doublet_detection_roundtrip():
-    code, *_ = roundtrip([("Doublet Detection", {"flavor": "scrublet"})])
+    adata = make_adata()
+    dash = SCLabDashboard(adata.copy())
+    dash.processor.steps["Doublet Detection"].run(flavor="scrublet")
+    steps = [(e["step"], e["status"]) for e in dash.processor.step_history]
+    # the calls are combined after the run: an entry and a call of its own
+    assert steps == [
+        ("Doublet Detection", "success"),
+        ("Combine Doublet Calls", "success"),
+    ]
+    code = dash.generate_code()
+    assert_readable(code)
+    assert_same_adata(dash.dataset.adata, exec_code(code, adata.copy()))
     assert "sclab.tools.doublet_detection.scrublet(" in code
     assert "layer=counts_layer" in code
+    combine = "# Combine Doublet Calls\nsclab.tools.doublet_detection.combine_doublets("
+    assert combine in code
 
 
 def test_differential_expression_records_the_key_it_added():

@@ -47,8 +47,9 @@ def run_step(dash: SCLabDashboard, step_name: str, **params):
     step.run(**params)
     ok = step.run_button.button_style == "success"
     if ok:
-        assert len(dash.processor.step_history) == n_hist + 1
-        assert dash.processor.step_history[-1]["step"] == name
+        new = [e["step"] for e in dash.processor.step_history[n_hist:]]
+        # Doublet Detection combines the calls after a run: an entry of its own
+        assert new in ([name], [name, "Combine Doublet Calls"])
     return step, ok
 
 
@@ -834,7 +835,7 @@ class TestDoubletDetection:
         assert step.run_button.button_style == "success", step.status.value
         assert calls[-1][0] == "python"
         assert calls[-1][1] is not threading.main_thread()
-        entry = d.processor.step_history[-1]
+        entry = d.processor.step_history[-2]  # [-1]: the combine after it
         assert entry["params"]["backend"] == "python"
         assert 'backend="python"' in step.to_code(entry["params"])
 
@@ -842,7 +843,7 @@ class TestDoubletDetection:
         step.run_button.click()
         assert not d.broker.jobs.busy  # R: synchronous, on the main thread
         assert calls[-1] == ("r", threading.main_thread())
-        entry = d.processor.step_history[-1]
+        entry = d.processor.step_history[-2]
         assert entry["status"] == "success" and entry["params"]["backend"] == "r"
         assert "backend=" not in step.to_code(entry["params"])  # the default
 

@@ -24,6 +24,8 @@ from sclab.tools.doublet_detection._scdblfinder import (
 from sclab.tools.doublet_detection._scrublet import scrublet_is_available
 from sclab.utils import layer_keys
 
+from ._combine_doublets import CombineDoublets
+
 # flavor -> (sclab.tools.doublet_detection function name, its extra kwargs)
 FLAVORS = {
     "scDblFinder": ("scdblfinder", dict(clusters_col="leiden")),
@@ -78,6 +80,13 @@ class DoubletDetection(ProcessorStepBase):
     :func:`sclab.tools.cluster._leiden.scanpy_leiden_in_subprocess`), as
     leiden holds the GIL, which would stall the dashboard.
 
+    Below the Run button, a "Combine calls" area (the hidden step
+    :class:`CombineDoublets`, "Combine Doublet Calls"): combine the calls of
+    the methods that were run into ``doublet_label``, and drop the doublets.
+    It combines after each successful run (not while a history replays,
+    which has the combine entries), with the current rule and methods, the
+    new method added.
+
     Requires at least one of the flavors' packages to be installed
     (e.g. ``pip install scrublet``).
     """
@@ -127,6 +136,10 @@ class DoubletDetection(ProcessorStepBase):
             layer=self._layer_dropdown,
         )
 
+        # its own step, for its history entries, but shown in this panel
+        self.combine = CombineDoublets(parent)
+        parent.add_step_object(self.combine)
+        self.combine.refresh()
         super().__init__(
             parent=parent,
             fixed_params={},
@@ -134,6 +147,17 @@ class DoubletDetection(ProcessorStepBase):
         )
         variable_controls["flavor"].observe(self._show_backend, names="value")
         self._show_backend()
+
+    def make_controls(self):
+        # the "Combine calls" area below Run, as PCA's Plot Variance Ratio button
+        at = self.controls_list.index(self.status) + 1
+        self.controls_list.insert(at, self.combine.controls)
+        super().make_controls()
+
+    def step_doublet_detection_ended_callback(self, status=None, **_):
+        """After a successful run, combine: published before the run's render."""
+        if status == "success" and self.parent._replaying is None:
+            self.combine.run_after_detection()
 
     def _show_backend(self, *_):
         """The Backend dropdown: for scDblFinder, if both backends are installed.
