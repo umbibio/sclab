@@ -167,6 +167,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ALRA uses a scoped rpy2 converter instead of the deprecated global `numpy2ri.activate()`
 
 ### Fixed
+- Plot hover: the cell id no longer disappears ("-" or a literal `%{hovertext}`) after changing "Size by"; on gene plots the hover names the gene with its value instead of showing it under the Color column's name.
 - `_rpca.rpca()` (reference PCA projection, not exported): projections are centred on the reference mean, an `obsm` basis no longer crashes, zero rows with `normalize=True` no longer give NaN, `uns` entries are merged instead of overwritten, `n_components` is checked against the reference size; uses scikit-learn PCA instead of scanpy. The old unexported `mcca_integrate` (explicit n×n blocks) is replaced by the public one.
 - `cca(normalize=True)` (and `cca_integrate`): a cell whose canonical-variable row is all zeros stays zero instead of becoming NaN. All other rows are unchanged.
 - Plot: an interactive plot with per-cell dot sizes or continuous colours no longer prints a `ValueError: The truth value of an array ... is ambiguous` traceback from plotly's FigureWidget on every redraw (plotly/plotly.py#4160), which flooded JupyterLab with "IOPub message rate exceeded" and "IOStream.flush timed out".
