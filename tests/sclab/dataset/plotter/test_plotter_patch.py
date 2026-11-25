@@ -74,6 +74,69 @@ def test_index_map_and_hover_ids(dash):
         assert np.asarray(trace.x).dtype == np.float32
 
 
+def test_hover_keeps_the_cell_id_after_size_by(dash):
+    p = dash.plotter
+    p.controls.color.value = "quadrant"
+    for trace in p.g.data:  # plotly.js echoes the trace defaults: hovertext ''
+        trace._prop_defaults["hovertext"] = ""
+    assert all(t.hovertext == "" for t in p.g.data)
+
+    for sizeby in ["poisson", None]:
+        p.controls.sizeby.value = sizeby
+        for trace, rows in zip(p.g.data, p._trace_rows):
+            assert trace.hovertemplate.startswith("<b>%{customdata}</b>")
+            assert list(trace.customdata) == list(p._rows[rows])
+    p.controls.enable_hover_info.value = False
+    p.controls.enable_hover_info.value = True
+    assert all(t.hovertemplate.startswith("<b>%{customdata}</b>") for t in p.g.data)
+
+    # custom (px) figures name their cells by hovertext, an array
+    import plotly.express as px
+
+    md = dash.dataset.metadata
+    fig = px.scatter(md, x="time", y="poisson", hover_name=md.index)
+    dash.broker.publish("dplt_plot_figure_request", figure=fig)
+    p.controls.sizeby.value = "poisson"
+    (trace,) = p.g.data
+    assert trace.hovertemplate.startswith("<b>%{hovertext}</b>")
+    assert list(trace.hovertext) == list(md.index)
+    assert not dash.broker.exceptions_log
+
+
+@pytest.mark.parametrize("color", [None, "time", "poisson"])
+def test_gene_hover_labels_show_their_own_values(dash, color):
+    p = dash.plotter
+    p.controls.color.value = color
+    p.controls.sizeby.value = "poisson"
+    gene = np.arange(300.0)
+    metadata = dash.dataset.metadata.assign(gene5=gene)
+    dash.broker.publish("dplt_plot_figure_request", metadata=metadata, colorby="gene5")
+
+    def check():
+        for trace, rows in zip(p.g.data, p._trace_rows):
+            head, extra = trace.hovertemplate.split("<extra>")
+            assert head == (
+                "<b>%{customdata}</b><br>"
+                "gene5 = %{marker.color}<br>poisson = %{marker.size}"
+            )
+            assert "gene5" not in extra and "poisson" not in extra
+            cells = p._rows[rows]
+            assert list(trace.customdata) == list(cells)
+            np.testing.assert_allclose(trace.marker.color, metadata.loc[cells, "gene5"])
+            np.testing.assert_allclose(
+                trace.marker.size, metadata.loc[cells, "poisson"], rtol=1e-6
+            )
+
+    check()
+    p.controls.sizeby.value = None
+    p.controls.sizeby.value = "poisson"  # a Size by change keeps the gene's labels
+    check()
+    p.controls.enable_hover_info.value = False
+    p.controls.enable_hover_info.value = True
+    check()
+    assert not dash.broker.exceptions_log
+
+
 @pytest.mark.parametrize("ndims", ["1D", "2D"])
 def test_missing_categories_are_drawn_as_na(dash, ndims):
     p = dash.plotter

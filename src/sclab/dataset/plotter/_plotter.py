@@ -1227,6 +1227,7 @@ class Plotter(GridBox, EventClient):
                 show_size=not active_selection,
                 label=self._label(trace),
                 metadata=df,
+                colorby=colorby,
             )
 
             marker: Marker2D | Marker3D = trace.marker
@@ -1238,8 +1239,11 @@ class Plotter(GridBox, EventClient):
 
     @staticmethod
     def _label(trace) -> str:
-        # cell ids: customdata on our traces, hovertext on custom (px) figures
-        return "%{customdata}" if trace.hovertext is None else "%{hovertext}"
+        # cell ids: customdata on our traces, hovertext (an array) on custom (px)
+        # figures. plotly.js echoes the trace defaults: hovertext reads back as ''
+        text = trace.hovertext
+        empty = text is None or isinstance(text, str) and not text
+        return "%{customdata}" if empty else "%{hovertext}"
 
     def get_hovertemplate(
         self,
@@ -1247,19 +1251,23 @@ class Plotter(GridBox, EventClient):
         show_size: bool = True,
         label: str = "%{customdata}",
         metadata: pd.DataFrame | None = None,  # default: the dataset's (O(cells))
+        colorby: str | None = None,  # the drawn color, e.g. a gene; default: control
     ) -> str:
         ndims = self.controls.n_dimensions.value
         x_axis = self.controls.selected_axes.children[0].value
         y_axis = self.controls.selected_axes.children[1].value
         z_axis = self.controls.selected_axes.children[2].value
-        marker_color: str | None = self.controls.color.value
+        marker_color: str | None = colorby or self.controls.color.value
         marker_size: str | None = self.controls.sizeby.value
 
         if marker_color is not None:
             if metadata is None:
                 metadata = self.dataset.metadata
-            series = metadata[marker_color]
-            marker_color_is_cat = isinstance(series.dtype, pd.CategoricalDtype)
+            # a gene's column is only in the metadata it was drawn with: numeric
+            series = metadata.get(marker_color)
+            marker_color_is_cat = isinstance(
+                getattr(series, "dtype", None), pd.CategoricalDtype
+            )
         else:
             marker_color_is_cat = False
 
@@ -1438,14 +1446,17 @@ class Plotter(GridBox, EventClient):
             self.make_new_figure(**self._last_call)
             return
         if new_value:
-            colorby = self.controls.color.value
-            metadata = self.dataset.metadata
+            # as update_marker_sizes: a gene's plot keeps its color and metadata
+            last = {} if self.state.get("source") == "custom" else self._last_call
+            colorby = last.get("colorby") or self.controls.color.value
+            metadata = last.get("metadata")
             for trace in self.g.data:
                 trace.hoverinfo = "all"
                 trace.hovertemplate = self.get_hovertemplate(
                     info={colorby: trace.name},
                     label=self._label(trace),
                     metadata=metadata,
+                    colorby=colorby,
                 )
         else:
             self.g.update_traces(hoverinfo="skip", hovertemplate=None)
