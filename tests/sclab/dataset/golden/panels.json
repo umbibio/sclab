@@ -267,7 +267,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Counts",
+      "description": "Min counts",
       "value": 50,
       "step": 1,
       "disabled": false,
@@ -276,7 +276,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Genes",
+      "description": "Min genes",
       "value": 5,
       "step": 1,
       "disabled": false,
@@ -285,7 +285,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Cells",
+      "description": "Min cells",
       "value": 0,
       "step": 1,
       "disabled": false,
@@ -294,7 +294,7 @@
      },
      {
       "type": "IntText",
-      "description": "Max. Rank",
+      "description": "Max rank",
       "value": 0,
       "step": 1,
       "disabled": false,
@@ -346,7 +346,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "GroupBy",
+      "description": "Group by",
       "disabled": false,
       "options": [
        [
@@ -370,14 +370,14 @@
      },
      {
       "type": "Checkbox",
-      "description": "Regr. out total counts",
+      "description": "Regress out total counts",
       "value": false,
       "disabled": false,
       "width": "98%"
      },
      {
       "type": "Checkbox",
-      "description": "Regr. out n genes",
+      "description": "Regress out n genes",
       "value": false,
       "disabled": false,
       "width": "98%"
@@ -440,7 +440,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Norm. method",
+      "description": "Normalization method",
       "value": "Library size",
       "disabled": false,
       "options": [
@@ -505,7 +505,7 @@
     "children": [
      {
       "type": "IntText",
-      "description": "N comps.",
+      "description": "N components",
       "value": 30,
       "step": 1,
       "disabled": false,
@@ -526,7 +526,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Reference Batch",
+      "description": "Reference batch",
       "disabled": false,
       "options": [
        [
@@ -567,7 +567,7 @@
      },
      {
       "type": "Button",
-      "description": "Plot Variance Ratio",
+      "description": "Plot variance ratio",
       "disabled": true,
       "button_style": "info",
       "width": "98%"
@@ -590,7 +590,7 @@
     "children": [
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "disabled": false,
       "options": [
        [
@@ -618,7 +618,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "GroupBy",
+      "description": "Group by",
       "value": "batch",
       "disabled": false,
       "options": [
@@ -643,7 +643,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Reference Batch",
+      "description": "Reference batch",
       "disabled": false,
       "options": [
        [
@@ -696,7 +696,7 @@
      },
      {
       "type": "IntText",
-      "description": "Max iters",
+      "description": "Max iterations",
       "value": 20,
       "step": 1,
       "disabled": false,
@@ -735,7 +735,7 @@
     "children": [
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "disabled": false,
       "options": [
        [
@@ -799,7 +799,7 @@
      },
      {
       "type": "Checkbox",
-      "description": "Group By Batch",
+      "description": "Group by batch",
       "value": true,
       "disabled": false,
       "width": "98%"
@@ -821,7 +821,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use rep.' representation (run PCA first)</span>",
+      "value": "<span style='color:#b26a00'>Choose a 'Use representation' (run PCA first)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -970,7 +970,7 @@
     "children": [
      {
       "type": "IntText",
-      "description": "N comp.",
+      "description": "N components",
       "value": 2,
       "step": 1,
       "disabled": false,
@@ -1052,7 +1052,7 @@
      }
     ]
    },
-   "Doublet Detection": {
+   "Doublet detection": {
     "type": "VBox",
     "children": [
      {
@@ -1204,7 +1204,7 @@
    }
   },
   "Analysis": {
-   "Gene Expression": {
+   "Gene expression": {
     "type": "VBox",
     "children": [
      {
@@ -1235,7 +1235,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Horiz. axis",
+      "description": "Horizontal axis",
       "disabled": false,
       "options": [
        [
@@ -1275,7 +1275,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Col. scale",
+      "description": "Color scale",
       "value": "Oryel",
       "disabled": false,
       "options": [
@@ -1812,7 +1812,7 @@
      },
      {
       "type": "Button",
-      "description": "Plot Expression",
+      "description": "Plot expression",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -1830,7 +1830,7 @@
      }
     ]
    },
-   "Differential Expression": {
+   "Differential expression": {
     "type": "VBox",
     "children": [
      {
@@ -2374,7 +2374,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Counts",
+      "description": "Min counts",
       "value": 50,
       "step": 1,
       "disabled": false,
@@ -2383,7 +2383,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Genes",
+      "description": "Min genes",
       "value": 5,
       "step": 1,
       "disabled": false,
@@ -2392,7 +2392,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Cells",
+      "description": "Min cells",
       "value": 0,
       "step": 1,
       "disabled": false,
@@ -2401,7 +2401,7 @@
      },
      {
       "type": "IntText",
-      "description": "Max. Rank",
+      "description": "Max rank",
       "value": 0,
       "step": 1,
       "disabled": false,
@@ -2453,7 +2453,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "GroupBy",
+      "description": "Group by",
       "disabled": false,
       "options": [
        [
@@ -2477,14 +2477,14 @@
      },
      {
       "type": "Checkbox",
-      "description": "Regr. out total counts",
+      "description": "Regress out total counts",
       "value": false,
       "disabled": false,
       "width": "98%"
      },
      {
       "type": "Checkbox",
-      "description": "Regr. out n genes",
+      "description": "Regress out n genes",
       "value": false,
       "disabled": false,
       "width": "98%"
@@ -2547,7 +2547,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Norm. method",
+      "description": "Normalization method",
       "value": "Library size",
       "disabled": false,
       "options": [
@@ -2612,7 +2612,7 @@
     "children": [
      {
       "type": "IntText",
-      "description": "N comps.",
+      "description": "N components",
       "value": 30,
       "step": 1,
       "disabled": false,
@@ -2645,7 +2645,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Reference Batch",
+      "description": "Reference batch",
       "disabled": false,
       "options": [
        [
@@ -2686,7 +2686,7 @@
      },
      {
       "type": "Button",
-      "description": "Plot Variance Ratio",
+      "description": "Plot variance ratio",
       "disabled": false,
       "button_style": "info",
       "width": "98%"
@@ -2709,7 +2709,7 @@
     "children": [
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "disabled": false,
       "options": [
        [
@@ -2741,7 +2741,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "GroupBy",
+      "description": "Group by",
       "value": "batch",
       "disabled": false,
       "options": [
@@ -2766,7 +2766,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Reference Batch",
+      "description": "Reference batch",
       "disabled": false,
       "options": [
        [
@@ -2819,7 +2819,7 @@
      },
      {
       "type": "IntText",
-      "description": "Max iters",
+      "description": "Max iterations",
       "value": 20,
       "step": 1,
       "disabled": false,
@@ -2858,7 +2858,7 @@
     "children": [
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "value": "X_pca",
       "disabled": false,
       "options": [
@@ -2927,7 +2927,7 @@
      },
      {
       "type": "Checkbox",
-      "description": "Group By Batch",
+      "description": "Group by batch",
       "value": true,
       "disabled": false,
       "width": "98%"
@@ -3114,7 +3114,7 @@
     "children": [
      {
       "type": "IntText",
-      "description": "N comp.",
+      "description": "N components",
       "value": 2,
       "step": 1,
       "disabled": false,
@@ -3196,7 +3196,7 @@
      }
     ]
    },
-   "Doublet Detection": {
+   "Doublet detection": {
     "type": "VBox",
     "children": [
      {
@@ -3352,7 +3352,7 @@
    }
   },
   "Analysis": {
-   "Gene Expression": {
+   "Gene expression": {
     "type": "VBox",
     "children": [
      {
@@ -3388,7 +3388,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Horiz. axis",
+      "description": "Horizontal axis",
       "disabled": false,
       "options": [
        [
@@ -3440,7 +3440,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Col. scale",
+      "description": "Color scale",
       "value": "Oryel",
       "disabled": false,
       "options": [
@@ -3977,7 +3977,7 @@
      },
      {
       "type": "Button",
-      "description": "Plot Expression",
+      "description": "Plot expression",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -3995,7 +3995,7 @@
      }
     ]
    },
-   "Differential Expression": {
+   "Differential expression": {
     "type": "VBox",
     "children": [
      {
@@ -4556,7 +4556,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Counts",
+      "description": "Min counts",
       "value": 50,
       "step": 1,
       "disabled": false,
@@ -4565,7 +4565,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Genes",
+      "description": "Min genes",
       "value": 5,
       "step": 1,
       "disabled": false,
@@ -4574,7 +4574,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Cells",
+      "description": "Min cells",
       "value": 0,
       "step": 1,
       "disabled": false,
@@ -4583,7 +4583,7 @@
      },
      {
       "type": "IntText",
-      "description": "Max. Rank",
+      "description": "Max rank",
       "value": 0,
       "step": 1,
       "disabled": false,
@@ -4635,7 +4635,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "GroupBy",
+      "description": "Group by",
       "disabled": false,
       "options": [
        [
@@ -4663,14 +4663,14 @@
      },
      {
       "type": "Checkbox",
-      "description": "Regr. out total counts",
+      "description": "Regress out total counts",
       "value": false,
       "disabled": false,
       "width": "98%"
      },
      {
       "type": "Checkbox",
-      "description": "Regr. out n genes",
+      "description": "Regress out n genes",
       "value": false,
       "disabled": false,
       "width": "98%"
@@ -4733,7 +4733,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Norm. method",
+      "description": "Normalization method",
       "value": "Library size",
       "disabled": false,
       "options": [
@@ -4798,7 +4798,7 @@
     "children": [
      {
       "type": "IntText",
-      "description": "N comps.",
+      "description": "N components",
       "value": 30,
       "step": 1,
       "disabled": false,
@@ -4831,7 +4831,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Reference Batch",
+      "description": "Reference batch",
       "disabled": false,
       "options": [
        [
@@ -4872,7 +4872,7 @@
      },
      {
       "type": "Button",
-      "description": "Plot Variance Ratio",
+      "description": "Plot variance ratio",
       "disabled": false,
       "button_style": "info",
       "width": "98%"
@@ -4895,7 +4895,7 @@
     "children": [
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "disabled": false,
       "options": [
        [
@@ -4927,7 +4927,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "GroupBy",
+      "description": "Group by",
       "value": "batch",
       "disabled": false,
       "options": [
@@ -4956,7 +4956,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Reference Batch",
+      "description": "Reference batch",
       "disabled": false,
       "options": [
        [
@@ -5009,7 +5009,7 @@
      },
      {
       "type": "IntText",
-      "description": "Max iters",
+      "description": "Max iterations",
       "value": 20,
       "step": 1,
       "disabled": false,
@@ -5048,7 +5048,7 @@
     "children": [
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "value": "X_pca",
       "disabled": false,
       "options": [
@@ -5117,7 +5117,7 @@
      },
      {
       "type": "Checkbox",
-      "description": "Group By Batch",
+      "description": "Group by batch",
       "value": true,
       "disabled": false,
       "width": "98%"
@@ -5312,7 +5312,7 @@
     "children": [
      {
       "type": "IntText",
-      "description": "N comp.",
+      "description": "N components",
       "value": 2,
       "step": 1,
       "disabled": false,
@@ -5394,7 +5394,7 @@
      }
     ]
    },
-   "Doublet Detection": {
+   "Doublet detection": {
     "type": "VBox",
     "children": [
      {
@@ -5557,7 +5557,7 @@
    }
   },
   "Analysis": {
-   "Gene Expression": {
+   "Gene expression": {
     "type": "VBox",
     "children": [
      {
@@ -5593,7 +5593,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Horiz. axis",
+      "description": "Horizontal axis",
       "disabled": false,
       "options": [
        [
@@ -5649,7 +5649,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Col. scale",
+      "description": "Color scale",
       "value": "Oryel",
       "disabled": false,
       "options": [
@@ -6186,7 +6186,7 @@
      },
      {
       "type": "Button",
-      "description": "Plot Expression",
+      "description": "Plot expression",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -6204,7 +6204,7 @@
      }
     ]
    },
-   "Differential Expression": {
+   "Differential expression": {
     "type": "VBox",
     "children": [
      {
@@ -6773,7 +6773,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Counts",
+      "description": "Min counts",
       "value": 50,
       "step": 1,
       "disabled": false,
@@ -6782,7 +6782,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Genes",
+      "description": "Min genes",
       "value": 5,
       "step": 1,
       "disabled": false,
@@ -6791,7 +6791,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Cells",
+      "description": "Min cells",
       "value": 0,
       "step": 1,
       "disabled": false,
@@ -6800,7 +6800,7 @@
      },
      {
       "type": "IntText",
-      "description": "Max. Rank",
+      "description": "Max rank",
       "value": 0,
       "step": 1,
       "disabled": false,
@@ -6856,7 +6856,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "GroupBy",
+      "description": "Group by",
       "disabled": false,
       "options": [
        [
@@ -6880,14 +6880,14 @@
      },
      {
       "type": "Checkbox",
-      "description": "Regr. out total counts",
+      "description": "Regress out total counts",
       "value": false,
       "disabled": false,
       "width": "98%"
      },
      {
       "type": "Checkbox",
-      "description": "Regr. out n genes",
+      "description": "Regress out n genes",
       "value": false,
       "disabled": false,
       "width": "98%"
@@ -6950,7 +6950,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Norm. method",
+      "description": "Normalization method",
       "value": "Library size",
       "disabled": false,
       "options": [
@@ -7015,7 +7015,7 @@
     "children": [
      {
       "type": "IntText",
-      "description": "N comps.",
+      "description": "N components",
       "value": 30,
       "step": 1,
       "disabled": false,
@@ -7069,7 +7069,7 @@
      },
      {
       "type": "Button",
-      "description": "Plot Variance Ratio",
+      "description": "Plot variance ratio",
       "disabled": false,
       "button_style": "info",
       "width": "98%"
@@ -7092,7 +7092,7 @@
     "children": [
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "disabled": false,
       "options": [
        [
@@ -7124,7 +7124,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "GroupBy",
+      "description": "Group by",
       "disabled": false,
       "options": [
        [
@@ -7148,7 +7148,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Reference Batch",
+      "description": "Reference batch",
       "disabled": false,
       "options": [
        [
@@ -7193,7 +7193,7 @@
      },
      {
       "type": "IntText",
-      "description": "Max iters",
+      "description": "Max iterations",
       "value": 20,
       "step": 1,
       "disabled": false,
@@ -7217,7 +7217,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'GroupBy' column with at least 2 batches</span>",
+      "value": "<span style='color:#b26a00'>Choose a 'Group by' column with at least 2 batches</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -7232,7 +7232,7 @@
     "children": [
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "value": "X_pca",
       "disabled": false,
       "options": [
@@ -7481,7 +7481,7 @@
     "children": [
      {
       "type": "IntText",
-      "description": "N comp.",
+      "description": "N components",
       "value": 2,
       "step": 1,
       "disabled": false,
@@ -7563,7 +7563,7 @@
      }
     ]
    },
-   "Doublet Detection": {
+   "Doublet detection": {
     "type": "VBox",
     "children": [
      {
@@ -7730,7 +7730,7 @@
    }
   },
   "Analysis": {
-   "Gene Expression": {
+   "Gene expression": {
     "type": "VBox",
     "children": [
      {
@@ -7770,7 +7770,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Horiz. axis",
+      "description": "Horizontal axis",
       "disabled": false,
       "options": [
        [
@@ -7826,7 +7826,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Col. scale",
+      "description": "Color scale",
       "value": "Oryel",
       "disabled": false,
       "options": [
@@ -8363,7 +8363,7 @@
      },
      {
       "type": "Button",
-      "description": "Plot Expression",
+      "description": "Plot expression",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -8381,7 +8381,7 @@
      }
     ]
    },
-   "Differential Expression": {
+   "Differential expression": {
     "type": "VBox",
     "children": [
      {
@@ -8933,7 +8933,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Counts",
+      "description": "Min counts",
       "value": 50,
       "step": 1,
       "disabled": false,
@@ -8942,7 +8942,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Genes",
+      "description": "Min genes",
       "value": 5,
       "step": 1,
       "disabled": false,
@@ -8951,7 +8951,7 @@
      },
      {
       "type": "IntText",
-      "description": "Min. Cells",
+      "description": "Min cells",
       "value": 0,
       "step": 1,
       "disabled": false,
@@ -8960,7 +8960,7 @@
      },
      {
       "type": "IntText",
-      "description": "Max. Rank",
+      "description": "Max rank",
       "value": 0,
       "step": 1,
       "disabled": false,
@@ -9016,7 +9016,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "GroupBy",
+      "description": "Group by",
       "disabled": false,
       "options": [
        [
@@ -9040,14 +9040,14 @@
      },
      {
       "type": "Checkbox",
-      "description": "Regr. out total counts",
+      "description": "Regress out total counts",
       "value": false,
       "disabled": false,
       "width": "98%"
      },
      {
       "type": "Checkbox",
-      "description": "Regr. out n genes",
+      "description": "Regress out n genes",
       "value": false,
       "disabled": false,
       "width": "98%"
@@ -9110,7 +9110,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Norm. method",
+      "description": "Normalization method",
       "value": "Library size",
       "disabled": false,
       "options": [
@@ -9175,7 +9175,7 @@
     "children": [
      {
       "type": "IntText",
-      "description": "N comps.",
+      "description": "N components",
       "value": 30,
       "step": 1,
       "disabled": false,
@@ -9229,7 +9229,7 @@
      },
      {
       "type": "Button",
-      "description": "Plot Variance Ratio",
+      "description": "Plot variance ratio",
       "disabled": false,
       "button_style": "info",
       "width": "98%"
@@ -9252,7 +9252,7 @@
     "children": [
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "disabled": false,
       "options": [
        [
@@ -9284,7 +9284,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "GroupBy",
+      "description": "Group by",
       "disabled": false,
       "options": [
        [
@@ -9308,7 +9308,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Reference Batch",
+      "description": "Reference batch",
       "disabled": false,
       "options": [
        [
@@ -9353,7 +9353,7 @@
      },
      {
       "type": "IntText",
-      "description": "Max iters",
+      "description": "Max iterations",
       "value": 20,
       "step": 1,
       "disabled": false,
@@ -9377,7 +9377,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'GroupBy' column with at least 2 batches</span>",
+      "value": "<span style='color:#b26a00'>Choose a 'Group by' column with at least 2 batches</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -9392,7 +9392,7 @@
     "children": [
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "value": "X_pca",
       "disabled": false,
       "options": [
@@ -9641,7 +9641,7 @@
     "children": [
      {
       "type": "IntText",
-      "description": "N comp.",
+      "description": "N components",
       "value": 2,
       "step": 1,
       "disabled": false,
@@ -9723,7 +9723,7 @@
      }
     ]
    },
-   "Doublet Detection": {
+   "Doublet detection": {
     "type": "VBox",
     "children": [
      {
@@ -9890,7 +9890,7 @@
    }
   },
   "Analysis": {
-   "Gene Expression": {
+   "Gene expression": {
     "type": "VBox",
     "children": [
      {
@@ -9930,7 +9930,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Horiz. axis",
+      "description": "Horizontal axis",
       "disabled": false,
       "options": [
        [
@@ -9986,7 +9986,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Col. scale",
+      "description": "Color scale",
       "value": "Oryel",
       "disabled": false,
       "options": [
@@ -10523,7 +10523,7 @@
      },
      {
       "type": "Button",
-      "description": "Plot Expression",
+      "description": "Plot expression",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -10541,7 +10541,7 @@
      }
     ]
    },
-   "Differential Expression": {
+   "Differential expression": {
     "type": "VBox",
     "children": [
      {

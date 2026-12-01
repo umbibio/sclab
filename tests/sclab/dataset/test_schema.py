@@ -205,7 +205,7 @@ def test_registered_steps_metadata():
         "UMAP",
         "Cluster",
     ]
-    assert all(len(c.short_label or c.description) <= 14 for c in steps)
+    assert all(len(c.short_label or s.step_title(c)) <= 14 for c in steps)
 
 
 def test_variable_controls_and_params_are_exclusive(dash):
@@ -253,3 +253,12 @@ def test_transfer_metadata_shows_periodic_controls_for_numeric_columns(dash):
     assert {k for k, w in c.items() if w.layout.display == "none"} == hidden
     c["group_key"].value = "grp"
     assert list(c["source_group"].options) == ["", "A", "B", "C"]
+
+
+def test_title_is_shown_but_description_keys_the_step(dash):
+    # users index steps[...] and saved histories name steps by description
+    step = dash.processor.steps["Differential Expression"]
+    assert s.step_schema(type(step))["label"] == "Differential expression"
+    analysis = dash.processor.step_groups["Analysis"]
+    assert "Differential expression" in analysis.titles
+    assert "Differential Expression" not in analysis.titles

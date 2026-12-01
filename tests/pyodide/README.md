@@ -4,7 +4,7 @@ Checks that sclab installs and works in [Pyodide](https://pyodide.org)
 (JupyterLite, browser apps) without scanpy: it builds the sclab wheel, installs
 it with micropip in Pyodide under node, builds `SCLabDashboard` on a small
 synthetic AnnData and runs QC, Preprocess (two HVG methods, union), PCA,
-Neighbors (also with Group By Batch: sclab's port of bbknn), Cluster and UMAP
+Neighbors (also with Group by batch: sclab's port of bbknn), Cluster and UMAP
 (sclab's native ports of the scanpy, bbknn and umap-learn functions; it also
 times neighbors, Leiden and the bbknn port on 10,000 cells), CCA, Harmony and
 Seurat anchor (rpca, cca_anchors) integration, Gene Expression, cell-level

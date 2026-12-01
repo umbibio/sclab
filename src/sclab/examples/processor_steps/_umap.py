@@ -25,7 +25,7 @@ class UMAP(ProcessorStepBase):
     description: str = "UMAP"
     background = True
     params = [
-        schema.Int("n_components", "N comp.", 2),
+        schema.Int("n_components", "N components", 2),
         schema.Bool("zero_center", "Zero center", False),
     ]
 

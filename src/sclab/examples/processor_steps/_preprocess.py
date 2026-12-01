@@ -48,9 +48,9 @@ class Preprocess(ProcessorStepBase):
             schema.Layers(exclude_log1p=True),
             schema.CountsLayer(),
         ),
-        schema.Choice("group_by", "GroupBy", schema.ObsColumns()),
-        schema.Bool("regress_total_counts", "Regr. out total counts"),
-        schema.Bool("regress_n_genes", "Regr. out n genes"),
+        schema.Choice("group_by", "Group by", schema.ObsColumns()),
+        schema.Bool("regress_total_counts", "Regress out total counts"),
+        schema.Bool("regress_n_genes", "Regress out n genes"),
         schema.Choice(
             "hvg_methods",
             "HVG methods",
@@ -64,7 +64,7 @@ class Preprocess(ProcessorStepBase):
         schema.Text("n_top_genes", "N top genes", "", placeholder="method default"),
         schema.Choice(
             "normalization_method",
-            "Norm. method",
+            "Normalization method",
             tuple(NORMALIZATION_METHODS),
             "Library size",
         ),

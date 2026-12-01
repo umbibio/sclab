@@ -31,8 +31,9 @@ class GeneExpression(ProcessorStepBase):
     plot_only = True  # see Processor.data_hash
     name: str = "gene_expression"
     description: str = "Gene Expression"
+    title = "Gene expression"
 
-    run_button_description = "Plot Expression"
+    run_button_description = "Plot expression"
 
     @staticmethod
     def _gene_options(adata) -> tuple[str, ...]:
@@ -73,10 +74,10 @@ class GeneExpression(ProcessorStepBase):
             time_key=Dropdown(
                 options=axis_key_options,
                 value=None,
-                description="Horiz. axis",
+                description="Horizontal axis",
             ),
             colorscale=Dropdown(
-                options=colorscales, value="Oryel", description="Col. scale"
+                options=colorscales, value="Oryel", description="Color scale"
             ),
         )
 

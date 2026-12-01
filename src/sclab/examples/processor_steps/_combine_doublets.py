@@ -56,6 +56,7 @@ class CombineDoublets(ProcessorStepBase):
     parent: Processor
     name: str = "combine_doublets"
     description: str = "Combine Doublet Calls"
+    title = "Combine doublet calls"
     run_button_description = "Combine"
     params = [
         schema.Choice("rule", "Rule", RULES, "any", enabled=_any_calls),

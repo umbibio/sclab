@@ -96,7 +96,11 @@ class ProcessorStepBase(EventClient):
     Subclasses must define the following class attributes:
 
     - ``name`` (str): Unique step identifier (e.g. ``"my_step"``).
-    - ``description`` (str): Human-readable label shown in the UI.
+    - ``description`` (str): Name of the step: the key of ``Processor.steps`` and
+      of the history entries, so it stays stable.
+
+    Subclasses may set ``title`` (str), the name shown in the UI (accordion,
+    job panel) when it should read differently from ``description``.
 
     Subclasses must override:
 
@@ -132,7 +136,10 @@ class ProcessorStepBase(EventClient):
     name : str
         Step identifier. Must be set as a class variable in subclasses.
     description : str
-        Human-readable step name. Must be set as a class variable.
+        Step name, the key of ``Processor.steps`` and of the history. Must be
+        set as a class variable.
+    title : str or None
+        The name shown in the UI; None: ``description``.
     params : list of schema.Param or None
         The step's parameters as data (see
         :mod:`sclab.dataset.processor.schema`); the panel's widgets are built
@@ -142,7 +149,7 @@ class ProcessorStepBase(EventClient):
         Buttons shown next to Run, each calling the step's method of its name.
     short_label : str or None
         At most 14 characters, for a compact list of steps; None: the
-        description.
+        title.
     pipeline : bool
         A step of the core pipeline (QC to clustering), which a UI may show as
         a strip, sorted by ``order``. Default is False.
@@ -175,6 +182,7 @@ class ProcessorStepBase(EventClient):
     parent: Processor
     name: str = None
     description: str = None
+    title: str | None = None
     fixed_params: dict[str, Any]
     variable_controls: dict[str, DescriptionWidget | ValueWidget]
     output: Output
@@ -476,7 +484,7 @@ class ProcessorStepBase(EventClient):
                 return
             self._check(self._control_params())
             lock = self.parent.lockable_controls()
-            self.broker.jobs.start(self._run({}), self.description, lock=lock)
+            self.broker.jobs.start(self._run({}), schema.step_title(self), lock=lock)
         except Exception as e:  # not runnable now, e.g. another job runs
             self.broker._log_exception(e)
             self.show_error(e)

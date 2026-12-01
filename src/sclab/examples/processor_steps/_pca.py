@@ -15,7 +15,7 @@ class PCA(ProcessorStepBase):
     Fits PCA on all cells or on a reference batch, then projects all cells
     onto the resulting principal components. Stores the embedding in
     ``adata.obsm["X_pca"]``. Optionally zero-centers the embedding. A
-    "Plot Variance Ratio" button, enabled once ``adata.uns["pca"]`` holds the
+    "Plot variance ratio" button, enabled once ``adata.uns["pca"]`` holds the
     variance ratios (after the step runs), plots the explained variance per
     component. The Reference Batch dropdown is shown when the dashboard has a
     batch key.
@@ -35,11 +35,11 @@ class PCA(ProcessorStepBase):
     _checked_X = None  # the adata.X last checked by validate, and the result
     _X_is_raw = False
     params = [
-        schema.Int("n_comps", "N comps.", 30),
+        schema.Int("n_comps", "N components", 30),
         schema.Choice("mask_var", "Genes mask", schema.VarColumns("bool")),
         schema.Choice(
             "reference_batch",
-            "Reference Batch",
+            "Reference batch",
             schema.BatchValues(),
             visible=schema.has_batch_key,
             omit_hidden=True,  # without a batch key, no reference batch
@@ -49,7 +49,7 @@ class PCA(ProcessorStepBase):
     actions = [
         schema.Action(
             "plot_variance_ratio",
-            "Plot Variance Ratio",
+            "Plot variance ratio",
             enabled=lambda step, params: (
                 "variance_ratio" in step.parent.dataset.adata.uns.get("pca", {})
             ),

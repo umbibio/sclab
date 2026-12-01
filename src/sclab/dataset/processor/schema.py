@@ -49,6 +49,7 @@ __all__ = [
     "option_pairs",
     "resolve",
     "step_schema",
+    "step_title",
 ]
 
 _MISSING = object()
@@ -317,6 +318,12 @@ def _describe(x):
     return x
 
 
+def step_title(step) -> str:
+    """The name a UI shows for a step (class or object): its ``title``, else its
+    ``description``, which stays the key of ``Processor.steps`` and of the history."""
+    return getattr(step, "title", None) or step.description
+
+
 def step_schema(step_cls) -> dict:
     """A step class's schema as plain data (JSON-able), for another UI.
 
@@ -335,8 +342,8 @@ def step_schema(step_cls) -> dict:
 
     return {
         "name": step_cls.name,
-        "label": step_cls.description,
-        "short_label": step_cls.short_label or step_cls.description,
+        "label": step_title(step_cls),
+        "short_label": step_cls.short_label or step_title(step_cls),
         "pipeline": step_cls.pipeline,
         "order": step_cls.order,
         "background": step_cls.background,

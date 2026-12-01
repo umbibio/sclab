@@ -92,6 +92,7 @@ class DoubletDetection(ProcessorStepBase):
     parent: Processor
     name: str = "doublet_detection"
     description: str = "Doublet Detection"
+    title = "Doublet detection"
     background = True  # but not scDblFinder in R: rpy2 runs on the main thread
     params = [
         schema.Choice(
@@ -152,7 +153,7 @@ class DoubletDetection(ProcessorStepBase):
         super().__init__(parent)
 
     def make_controls(self):
-        # the "Combine calls" area below Run, as PCA's Plot Variance Ratio button
+        # the "Combine calls" area below Run, as PCA's Plot variance ratio button
         at = self.controls_list.index(self.status) + 1
         self.controls_list.insert(at, self.combine.controls)
         super().make_controls()

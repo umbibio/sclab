@@ -294,6 +294,7 @@ class DifferentialExpression(ProcessorStepBase):
     results: DifferentialExpressionResults
     name: str = "differential_expression"
     description: str = "Differential Expression"
+    title = "Differential expression"
     background = True
 
     def __init__(self, parent: Processor) -> None:

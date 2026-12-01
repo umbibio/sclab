@@ -46,7 +46,7 @@ from ...utils import (
 )
 from .._dataset import SCLabDataset
 from ..plotter import Plotter
-from . import _codegen, _history
+from . import _codegen, _history, schema
 from ._citations_panel import CitationsPanel
 from ._results_panel import ResultsPanel
 from ._selection_code import selection_mask, store_selection, stored_selections
@@ -87,6 +87,7 @@ class _UnavailableStep:
 
     def __init__(self, step: type, error: ImportError):
         self.name, self.description = step.name, step.description
+        self.title = getattr(step, "title", None)
         self.error = error
         reason = str(error) or f"Needs {error.name or 'a missing package'}"
         self.controls = VBox(
@@ -381,7 +382,7 @@ class Processor(EventClient):
         # we add the new steps
         group_steps_dict: dict[str, _ProcessorStep]
         for step_group_name, steps_list in steps.items():
-            group_steps_dict = {step.description: step for step in steps_list}
+            group_steps_dict = {schema.step_title(step): step for step in steps_list}
 
             if step_group_name in self.step_groups:
                 # update the existing step group
@@ -421,7 +422,7 @@ class Processor(EventClient):
         self.steps[step.description] = step
 
         if accordion is not None:
-            self.append_to_accordion(accordion, step.controls, step.description)
+            self.append_to_accordion(accordion, step.controls, schema.step_title(step))
 
     def lockable_controls(self) -> list:
         """Widgets disabled while a background step runs: those changing the data."""

@@ -35,7 +35,7 @@ class Neighbors(ProcessorStepBase):
     params = [
         schema.Choice(
             "use_rep",
-            "Use rep.",
+            "Use representation",
             schema.ObsmKeys(),
             schema.ObsmKeys(prefer="X_pca"),
         ),
@@ -50,7 +50,7 @@ class Neighbors(ProcessorStepBase):
         schema.Choice("metric", "Metric", ("euclidean", "cosine"), "euclidean"),
         schema.Bool(
             "group_by_batch",
-            "Group By Batch",
+            "Group by batch",
             True,
             visible=schema.has_batch_key,
             omit_hidden=True,  # without a batch key, no BBKNN
@@ -70,7 +70,7 @@ class Neighbors(ProcessorStepBase):
     def validate(self, params: dict) -> str | None:
         adata = self.parent.dataset.adata
         if params.get("use_rep") not in adata.obsm:
-            return "Choose a 'Use rep.' representation (run PCA first)"
+            return "Choose a 'Use representation' (run PCA first)"
         return None
 
     def tool(self, params: dict) -> str:

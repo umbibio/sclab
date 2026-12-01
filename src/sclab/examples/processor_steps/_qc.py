@@ -29,10 +29,10 @@ class QC(ProcessorStepBase):
             schema.Layers(exclude_log1p=True),
             schema.CountsLayer(),
         ),
-        schema.Int("min_counts", "Min. Counts", 50),
-        schema.Int("min_genes", "Min. Genes", 5),
-        schema.Int("min_cells", "Min. Cells", 0),
-        schema.Int("max_rank", "Max. Rank", 0),
+        schema.Int("min_counts", "Min counts", 50),
+        schema.Int("min_genes", "Min genes", 5),
+        schema.Int("min_cells", "Min cells", 0),
+        schema.Int("max_rank", "Max rank", 0),
     ]
 
     def validate(self, params: dict) -> str | None:

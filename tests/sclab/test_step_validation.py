@@ -35,8 +35,8 @@ def assert_refused(dash, step_name: str, reason: str, **params):
     "step_name, reason",
     [
         ("PCA", "Run the Preprocess step first"),
-        ("Integration", "Choose a 'GroupBy' column with at least 2 batches"),
-        ("Neighbors", "Choose a 'Use rep.' representation"),
+        ("Integration", "Choose a 'Group by' column with at least 2 batches"),
+        ("Neighbors", "Choose a 'Use representation'"),
         ("UMAP", "Run the Neighbors step first"),
         ("Cluster", "Run the Neighbors step first"),
         ("Transfer Metadata", "Choose a 'Group Key'"),
@@ -183,7 +183,7 @@ def test_integration_from_the_report(raw):
     assert step.status.value == ""
 
     c["flavor"].value = "harmony"
-    assert "Choose a 'Use rep.'" in step.status.value
+    assert "Choose a 'Use representation'" in step.status.value
     adata.obsm["X_emb"] = np.random.default_rng(0).normal(size=(adata.n_obs, 3))
     raw.broker.publish("dset_data_dict_change", raw.dataset.data_dict)
     c["use_rep"].value = "X_emb"

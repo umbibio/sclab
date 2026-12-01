@@ -650,7 +650,7 @@ class TestIntegration:
             max_iters=5,
             random_state=0,
         )
-        assert step.validate(params) is None  # X, no 'Use rep.' needed
+        assert step.validate(params) is None  # X, no 'Use representation' needed
         assert step.validate({**params, "reference_batch": "b1"}) == (
             "MCCA takes no reference batch: clear it or use procrustes"
         )

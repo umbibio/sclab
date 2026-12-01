@@ -56,19 +56,19 @@ class Integration(ProcessorStepBase):
         # None (the default): X, the highly variable genes of X
         schema.Choice(
             "use_rep",
-            "Use rep.",
+            "Use representation",
             lambda step, params: {
                 "X (HVGs)": None,
                 **{k: k for k in schema.ObsmKeys()(step, params)},
             },
         ),
         # the dashboard's batch key ("batch" if there is such a column)
-        schema.Choice("group_by", "GroupBy", schema.ObsColumns(), schema.BatchKey()),
+        schema.Choice("group_by", "Group by", schema.ObsColumns(), schema.BatchKey()),
         schema.Choice(
-            "reference_batch", "Reference Batch", schema.ObsValues("group_by")
+            "reference_batch", "Reference batch", schema.ObsValues("group_by")
         ),
         schema.Choice("flavor", "Flavor", lambda step, params: step.flavors, "cca"),
-        schema.Int("max_iters", "Max iters", 20),
+        schema.Int("max_iters", "Max iterations", 20),
     ]
 
     def __init__(self, parent: Processor) -> None:
@@ -88,7 +88,7 @@ class Integration(ProcessorStepBase):
         if reason := self.unavailable(params):
             return reason
         if group_by is None:
-            return "Choose a 'GroupBy' column with at least 2 batches"
+            return "Choose a 'Group by' column with at least 2 batches"
         if group_by not in obs:
             return f"No column {group_by!r} in the data"
         groups = obs[group_by].dropna().unique()
@@ -99,7 +99,7 @@ class Integration(ProcessorStepBase):
         use_rep = params.get("use_rep")
         adata = self.parent.dataset.adata
         if use_rep is None and flavor not in ("cca", *NBATCH_CCA):  # these can use X
-            return "Choose a 'Use rep.' representation (run PCA first)"
+            return "Choose a 'Use representation' (run PCA first)"
         if use_rep is not None and use_rep not in adata.obsm:
             return f"No representation {use_rep!r} in the data"
         hvg = "highly_variable" in adata.var

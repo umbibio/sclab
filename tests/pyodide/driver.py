@@ -1,7 +1,7 @@
 """Run by smoke.mjs inside Pyodide, after sclab and its dependencies are installed.
 
 Builds the dashboard without scanpy and runs the steps that work natively
-(QC through Neighbors, also with Group By Batch, Cluster and UMAP), pseudobulk
+(QC through Neighbors, also with Group by batch, Cluster and UMAP), pseudobulk
 limma and edgeR (edgepython without numba), scrublet (installed without
 its annoy, umap-learn and numba dependencies), scDblFinder (pyscdblfinder), and
 read_adata/write_web_zarr/gene_values from paths and URLs served by smoke.mjs.
@@ -87,7 +87,7 @@ elapsed = run("Neighbors", **neighbors_kw)
 params = d.dataset.adata.uns["neighbors"]["params"]
 assert params["n_neighbors"] == 10 and params["bbknn"]["batch_key"] == "batch"
 assert d.dataset.adata.obsp["connectivities"].nnz > 0
-ok("Neighbors Group By Batch (sclab's port of bbknn)", elapsed)
+ok("Neighbors Group by batch (sclab's port of bbknn)", elapsed)
 neighbors_kw = dict(use_rep="X_pca", dims=(1, 10), n_neighbors=15, group_by_batch=False)
 elapsed = run("Neighbors", **neighbors_kw)
 assert d.dataset.adata.obsp["connectivities"].nnz > 0

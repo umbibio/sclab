@@ -68,7 +68,7 @@ def test_dashboard_builds_without_optional_packages(without_optional):
         assert steps[name]._reason == "Needs scanpy: pip install 'sclab[scanpy]'"
         assert "sclab[scanpy]" in steps[name].status.value
     assert steps["QC"]._reason is steps["Preprocess"]._reason is None
-    assert steps["Neighbors"]._reason.startswith("Choose a 'Use rep.'")
+    assert steps["Neighbors"]._reason.startswith("Choose a 'Use representation'")
     assert steps["Cluster"]._reason == "Run the Neighbors step first"
     assert steps["PCA"]._reason.endswith("Run the Preprocess step first")
     assert steps["UMAP"]._reason == "Run the Neighbors step first"  # sclab's port
@@ -78,7 +78,7 @@ def test_dashboard_builds_without_optional_packages(without_optional):
     assert isinstance(dd, _UnavailableStep)
     assert "sclab[doublets]" in dd.controls.children[0].value
     processing = d.processor.step_groups["Processing"]
-    assert "Doublet Detection" in processing.titles
+    assert "Doublet detection" in processing.titles
     with pytest.raises(ImportError, match="sclab\\[doublets\\]"):
         dd.run()
 
@@ -150,7 +150,7 @@ def test_neighbors_cluster_run_without_scanpy(without_optional):
 
 
 def test_neighbors_group_by_batch_runs_without_bbknn(without_optional):
-    d = SCLabDashboard(make_adata(), batch_key="grp")  # Group By Batch: on
+    d = SCLabDashboard(make_adata(), batch_key="grp")  # Group by batch: on
     step = d.processor.steps["Neighbors"]
     step.variable_controls["use_rep"].value = "Y_array8"
     assert step._reason is None
