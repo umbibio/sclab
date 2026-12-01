@@ -1,6 +1,4 @@
-from ipywidgets import Dropdown, IntText
-
-from sclab.dataset.processor import Processor
+from sclab.dataset.processor import Processor, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess import qc
@@ -24,35 +22,18 @@ class QC(ProcessorStepBase):
     parent: Processor
     name: str = "qc"
     description: str = "QC"
-
-    def __init__(self, parent: Processor) -> None:
-        variable_controls = dict(
-            layer=Dropdown(
-                options=tuple(layer_keys(parent.dataset.adata)),
-                value=parent.dataset.counts_layer,
-                description="Layer",
-            ),
-            min_counts=IntText(value=50, description="Min. Counts"),
-            min_genes=IntText(value=5, description="Min. Genes"),
-            min_cells=IntText(value=0, description="Min. Cells"),
-            max_rank=IntText(value=0, description="Max. Rank"),
-        )
-
-        def filter_layers(change: dict):
-            new_options: tuple[str] = change["new"]
-            if any(s.endswith("log1p") for s in new_options):
-                new_options = tuple(
-                    filter(lambda y: not y.endswith("log1p"), new_options)
-                )
-                variable_controls["layer"].options = new_options
-
-        variable_controls["layer"].observe(filter_layers, "options", "change")
-
-        super().__init__(
-            parent=parent,
-            fixed_params={},
-            variable_controls=variable_controls,
-        )
+    params = [
+        schema.Choice(
+            "layer",
+            "Layer",
+            schema.Layers(exclude_log1p=True),
+            schema.CountsLayer(),
+        ),
+        schema.Int("min_counts", "Min. Counts", 50),
+        schema.Int("min_genes", "Min. Genes", 5),
+        schema.Int("min_cells", "Min. Cells", 0),
+        schema.Int("max_rank", "Max. Rank", 0),
+    ]
 
     def validate(self, params: dict) -> str | None:
         dataset = self.parent.dataset
@@ -69,11 +50,6 @@ class QC(ProcessorStepBase):
             else "sclab (port of scanpy.pp)"
         )
         return f"Python · {pp}: calculate_qc_metrics, filter_cells, filter_genes"
-
-    def dset_counts_layer_change_callback(self, old: str, new: str):
-        layer = self.variable_controls["layer"]
-        if layer.value == old and new in layer.options:  # else chosen by the user
-            layer.value = new
 
     def resolved_params(self, params: dict) -> dict:
         resolved = super().resolved_params(params)
