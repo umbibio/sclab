@@ -206,6 +206,12 @@ def test_registered_steps_metadata():
         "Cluster",
     ]
     assert all(len(c.short_label or s.step_title(c)) <= 14 for c in steps)
+    short = {c.description: s.step_schema(c)["short_label"] for c in steps}
+    assert short["Gene Expression"] == "Expression"
+    assert short["Differential Expression"] == "DE"
+    from sclab.examples.processor_steps import CombineDoublets
+
+    assert len(s.step_schema(CombineDoublets)["short_label"]) <= 14
 
 
 def test_variable_controls_and_params_are_exclusive(dash):

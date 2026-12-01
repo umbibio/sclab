@@ -44,6 +44,6 @@ register_sclab_method("Processing", order=60, pipeline=True)(Cluster)
 # without a backend its panel says what to install (checked when the step is built)
 register_sclab_method("Processing", order=70, short_label="Doublets")(DoubletDetection)
 
-register_sclab_method("Analysis", short_label="Gene Expr.")(GeneExpression)
-register_sclab_method("Analysis", short_label="Diff. Expr.")(DifferentialExpression)
+register_sclab_method("Analysis", short_label="Expression")(GeneExpression)
+register_sclab_method("Analysis", short_label="DE")(DifferentialExpression)
 register_sclab_method("Analysis", short_label="Pseudotime")(GuidedPseudotime)
