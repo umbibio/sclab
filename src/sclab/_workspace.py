@@ -595,7 +595,7 @@ class Workspace(VBox):
         entry.url, entry.uploaded = url, uploaded
         entry.max_barcodes = max_barcodes
         if max_barcodes and entry.shape and entry.shape[0] > max_barcodes:
-            entry.shape = None  # ties at the cut-off: known once read
+            entry.shape = (max_barcodes, entry.shape[1])  # a hard cap
         self._show_panel()
         if self.active is None:
             self._ui(self.activate, name)

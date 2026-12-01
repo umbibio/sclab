@@ -58,10 +58,11 @@ def read_adata(
         ``"gene_ids"``.
     max_barcodes : int, optional
         10x ``.h5`` only: if the file has more barcodes, read only the
-        ``max_barcodes`` with the most counts ("Gene Expression" features),
-        plus any tied with the last of them, so there can be more. The totals
-        are summed in chunks and only the kept columns are read: the full
-        matrix is never in memory. The kept barcodes stay in file order.
+        ``max_barcodes`` with the most counts ("Gene Expression" features):
+        exactly that many; among barcodes tied at the cut-off, the earliest
+        in the file. The totals are summed in chunks and only the kept
+        columns are read: the full matrix is never in memory. The kept
+        barcodes stay in file order.
         ``adata.uns["sclab"]["top_barcodes"]`` then holds
         ``n_barcodes_in_file``, ``max_barcodes``, ``min_total_kept`` (the
         cut-off) and ``totals``: the counts of all barcodes in the file,
@@ -143,7 +144,10 @@ def _read_10x_h5(path: Path, max_barcodes: int | None) -> AnnData:
     totals = barcode_totals(path)
     n = len(totals)
     cutoff = np.partition(totals, n - max_barcodes)[n - max_barcodes]
-    adata = read_10x_h5(path, barcodes=totals >= cutoff)  # ties at the cut-off too
+    keep = totals > cutoff
+    tied = np.flatnonzero(totals == cutoff)  # in file order: the earliest win
+    keep[tied[: max_barcodes - keep.sum()]] = True
+    adata = read_10x_h5(path, barcodes=keep)
     adata.uns[UNS_KEY] = {
         TOP_BARCODES_KEY: {
             "n_barcodes_in_file": n,

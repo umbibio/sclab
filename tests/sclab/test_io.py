@@ -122,22 +122,27 @@ TOP_TOTALS = [5, 0, 9, 3, 3, 7, 1, 3, 0]
 
 class TestMaxBarcodes:
     @pytest.mark.parametrize("chunk", [1 << 20, 1, 2, 3])
-    def test_top_barcodes_with_ties_in_file_order(self, tmp_path, monkeypatch, chunk):
+    @pytest.mark.parametrize(
+        "n,kept",  # 9 7 5, then 3 3 3 at barcodes 3, 4, 7: the earliest win
+        [(4, [0, 2, 3, 5]), (5, [0, 2, 3, 4, 5]), (6, [0, 2, 3, 4, 5, 7])],
+    )
+    def test_exactly_n_ties_broken_by_file_order(
+        self, tmp_path, monkeypatch, chunk, n, kept
+    ):
         from sclab.scanpy import readwrite
 
         monkeypatch.setattr(readwrite, "_CHUNK", chunk)  # columns span chunks
         p = tx.write_10x_h5_v3(tmp_path / "raw.h5", counts_gxc=TOP_COUNTS)
         full = read_adata(p)
-        adata = read_adata(p, max_barcodes=4)
-        # 9 7 5 3 | 3 3: the ties at the cut-off are kept too, in file order
-        kept = [0, 2, 3, 4, 5, 7]
+        adata = read_adata(p, max_barcodes=n)
+        assert adata.n_obs == n
         assert adata.obs_names.tolist() == full.obs_names[kept].tolist()
         assert adata.var_names.tolist() == full.var_names.tolist()  # GEX only
         np.testing.assert_array_equal(_dense(adata), _dense(full)[kept])
         assert adata.X.dtype == full.X.dtype
         top = adata.uns["sclab"]["top_barcodes"]
         assert top["n_barcodes_in_file"] == 9
-        assert top["max_barcodes"] == 4
+        assert top["max_barcodes"] == n
         assert top["min_total_kept"] == 3.0
         assert top["totals"].dtype == np.float32
         np.testing.assert_array_equal(top["totals"], sorted(TOP_TOTALS, reverse=True))
@@ -163,7 +168,8 @@ class TestMaxBarcodes:
         from sclab.preprocess import qc
 
         p = tx.write_10x_h5_v3(tmp_path / "raw.h5", counts_gxc=TOP_COUNTS)
-        full, top = read_adata(p), read_adata(p, max_barcodes=4)
+        # a cut-off that splits a tie (4, 5) changes the tied barcodes' ranks
+        full, top = read_adata(p), read_adata(p, max_barcodes=6)
         for adata in (full, top):
             qc(adata, min_counts=1, min_genes=1, min_cells=0, backend="native")
         np.testing.assert_array_equal(

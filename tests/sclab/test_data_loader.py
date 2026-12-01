@@ -381,7 +381,7 @@ def test_table_picker_lists_and_downloads_tables(root, tmp_path, server):
     assert picked == [(path, {"url": f"{base}/meta.csv", "uploaded": False})]
 
 
-# 9 barcodes, top 4 by "Gene Expression" counts plus ties: 6 (see test_io)
+# 9 barcodes with "Gene Expression" totals 5 0 9 3 3 7 1 3 0 (see test_io)
 def _write_raw_h5(path):
     from .test_io import TOP_COUNTS
 
@@ -434,7 +434,7 @@ def test_plain_dashboard_load_line_has_max_barcodes(root):
     loader.max_barcodes.value = 4
     loader.add_button.click()
     adata = dash.ds.adata
-    assert adata.n_obs == 6 and adata.uns["sclab"]["top_barcodes"]["max_barcodes"] == 4
+    assert adata.n_obs == 4 and adata.uns["sclab"]["top_barcodes"]["max_barcodes"] == 4
     code = dash.processor.generate_code()
     assert _load_call(code) == ("raw.h5", 4)
     namespace = {}
@@ -449,7 +449,7 @@ def test_workspace_load_entry_has_max_barcodes(root, tmp_path):
     loader.files.value = root / "raw.h5"
     loader.max_barcodes.value = 4
     loader.add_button.click()
-    assert ws.active == "raw" and ws.dash.ds.adata.n_obs == 6
+    assert ws.active == "raw" and ws.dash.ds.adata.n_obs == 4
     load = ws.history("raw")[0]
     assert load["params"]["max_barcodes"] == 4
     assert _load_call(workspace_to_code(ws, "raw")) == ("raw.h5", 4)
@@ -460,11 +460,12 @@ def test_workspace_load_entry_has_max_barcodes(root, tmp_path):
     loader.add_button.click()
     assert ws.datasets["v3"].max_barcodes == 500_000
     assert _load_call(workspace_to_code(ws, "v3")) == ("v3.h5", 500_000)
-    loader = open_loader(ws)  # over the cap: the shape is known once read
+    loader = open_loader(ws)  # over the cap: exactly the cap, known unread
     loader.files.value = root / "raw.h5"
     loader.max_barcodes.value = 4
     loader.add_button.click()
-    assert "Added raw 2 (?×?)" in ws.message.value
+    assert "Added raw 2 (4×2)" in ws.message.value
+    assert ws.datasets["raw 2"].adata is None
     loader = open_loader(ws)  # 0: no cap
     loader.files.value = root / "raw.h5"
     loader.max_barcodes.value = 0
