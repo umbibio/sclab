@@ -13,6 +13,7 @@ from ipywidgets.widgets.widget_description import DescriptionWidget
 
 from ....event import EventClient
 from .._processor import Processor
+from ._param_widgets import set_label_width
 from ._processor_step_base import error_html
 
 
@@ -88,6 +89,7 @@ class BasicProcessorStep(EventClient):
         controls = []
         for control in self.variable_controls.values():
             control.layout.width = "98%"
+            set_label_width(control)
             self.parent.all_controls_list.append(control)
             controls.append(control)
 

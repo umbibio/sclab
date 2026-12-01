@@ -134,6 +134,7 @@ class GuidedPseudotime(ProcessorStepBase):
         self.auto_drawing_button = Button(
             description="Automatic drawing", button_style="primary"
         )
+        self.auto_drawing_button.layout.width = "auto"  # the text needs 143 px
         self.auto_drawing_button.on_click(
             self.guarded(self._automatic_periodic_path_drawing)
         )

@@ -440,7 +440,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Normalization method",
+      "description": "Normalization",
       "value": "Library size",
       "disabled": false,
       "options": [
@@ -1979,7 +1979,8 @@
         "type": "Button",
         "description": "Automatic drawing",
         "disabled": false,
-        "button_style": "primary"
+        "button_style": "primary",
+        "width": "auto"
        },
        {
         "type": "Button",
@@ -2547,7 +2548,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Normalization method",
+      "description": "Normalization",
       "value": "Library size",
       "disabled": false,
       "options": [
@@ -4144,7 +4145,8 @@
         "type": "Button",
         "description": "Automatic drawing",
         "disabled": false,
-        "button_style": "primary"
+        "button_style": "primary",
+        "width": "auto"
        },
        {
         "type": "Button",
@@ -4733,7 +4735,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Normalization method",
+      "description": "Normalization",
       "value": "Library size",
       "disabled": false,
       "options": [
@@ -6361,7 +6363,8 @@
         "type": "Button",
         "description": "Automatic drawing",
         "disabled": false,
-        "button_style": "primary"
+        "button_style": "primary",
+        "width": "auto"
        },
        {
         "type": "Button",
@@ -6950,7 +6953,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Normalization method",
+      "description": "Normalization",
       "value": "Library size",
       "disabled": false,
       "options": [
@@ -8530,7 +8533,8 @@
         "type": "Button",
         "description": "Automatic drawing",
         "disabled": false,
-        "button_style": "primary"
+        "button_style": "primary",
+        "width": "auto"
        },
        {
         "type": "Button",
@@ -9110,7 +9114,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Normalization method",
+      "description": "Normalization",
       "value": "Library size",
       "disabled": false,
       "options": [
@@ -10690,7 +10694,8 @@
         "type": "Button",
         "description": "Automatic drawing",
         "disabled": false,
-        "button_style": "primary"
+        "button_style": "primary",
+        "width": "auto"
        },
        {
         "type": "Button",

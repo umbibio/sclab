@@ -15,6 +15,18 @@ from ipywidgets import (
 
 from .. import schema
 
+# the label column of the step controls: the longest labels ("Normalization",
+# "Use representation") fit, the input keeps the rest of the 346 px steps column
+LABEL_WIDTH = "130px"
+
+
+def set_label_width(control: Widget) -> None:
+    """Widen the label column of a step control, unless it set its own."""
+    style = getattr(control, "style", None)
+    if style is not None and style.has_trait("description_width"):
+        if not style.description_width:  # ipywidgets' 80px default
+            style.description_width = LABEL_WIDTH
+
 
 def make_widget(p: schema.Param, state: dict) -> Widget:
     """The control of ``p``, in its resolved ``state`` (see :func:`schema.resolve`)."""

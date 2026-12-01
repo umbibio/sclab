@@ -421,6 +421,7 @@ class PlotterControls(EventClient, VBox):
         self.marker_size.layout.width = "95%"
         self.marker_opacity.layout.width = "95%"
         self.histogram_nbins.layout.width = "95%"
+        self.histogram_nbins.style.description_width = "100px"
         self.histogram_normalize.layout.width = "95%"
         self.aspect_equal.layout.width = "95%"
         self.enable_hover_info.layout.width = "95%"
@@ -433,15 +434,15 @@ class PlotterControls(EventClient, VBox):
         self.density_contours.layout.width = "95%"
 
         self.data_key.layout.width = "95%"
-        self.data_key.style.description_width = "15%"
+        self.data_key.style.description_width = "60px"
         self.color.layout.width = "95%"
-        self.color.style.description_width = "15%"
+        self.color.style.description_width = "60px"
         self.sizeby.layout.width = "95%"
-        self.sizeby.style.description_width = "15%"
+        self.sizeby.style.description_width = "60px"
 
         self.n_dimensions.layout.width = "auto"
         self.n_dimensions.style.button_width = "30%"
-        self.n_dimensions.layout.padding = "0px 0px 0px 17%"
+        self.n_dimensions.layout.padding = "0px 0px 0px 64px"  # past the labels
 
         self.selected_axes.layout.width = "95%"
         self.log_axes.layout.width = "95%"

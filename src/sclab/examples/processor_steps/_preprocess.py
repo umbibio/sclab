@@ -64,7 +64,7 @@ class Preprocess(ProcessorStepBase):
         schema.Text("n_top_genes", "N top genes", "", placeholder="method default"),
         schema.Choice(
             "normalization_method",
-            "Normalization method",
+            "Normalization",
             tuple(NORMALIZATION_METHODS),
             "Library size",
         ),

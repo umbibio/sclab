@@ -16,7 +16,7 @@ from ....event import EventClient, StepCancelled
 from .. import schema
 from .._processor import Processor
 from .._results_panel import _Results
-from ._param_widgets import apply_state, make_widget
+from ._param_widgets import apply_state, make_widget, set_label_width
 
 _ENTRIES = ("obsm", "varm", "obsp", "varp", "layers", "uns")
 _MISSING = object()
@@ -222,6 +222,8 @@ class ProcessorStepBase(EventClient):
                 p.name: make_widget(p, state[p.name]) for p in self.params
             }
         self.variable_controls = variable_controls
+        for control in variable_controls.values():
+            set_label_width(control)
 
         self.events = [
             f"step_{self.name}_started",
