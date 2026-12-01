@@ -16,7 +16,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<b>agent-a1792119c6ee5748e</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
             "placeholder": "\u200b"
            },
            {
@@ -24,32 +24,7 @@
             "description": "",
             "rows": 10,
             "disabled": false,
-            "options": [
-             [
-              "benchmarks/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/benchmarks"
-             ],
-             [
-              "conductor/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/conductor"
-             ],
-             [
-              "docs/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/docs"
-             ],
-             [
-              "jupyterlite/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/jupyterlite"
-             ],
-             [
-              "src/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/src"
-             ],
-             [
-              "tests/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/tests"
-             ]
-            ],
+            "options": [],
             "width": "100%"
            },
            {
@@ -114,7 +89,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in /home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/downloads.</span>",
+            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
             "placeholder": "\u200b"
            },
            {
@@ -139,7 +114,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in /home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/uploads.</span>",
+            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
             "placeholder": "\u200b"
            }
           ]
@@ -2136,7 +2111,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<b>agent-a1792119c6ee5748e</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
             "placeholder": "\u200b"
            },
            {
@@ -2144,32 +2119,7 @@
             "description": "",
             "rows": 10,
             "disabled": false,
-            "options": [
-             [
-              "benchmarks/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/benchmarks"
-             ],
-             [
-              "conductor/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/conductor"
-             ],
-             [
-              "docs/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/docs"
-             ],
-             [
-              "jupyterlite/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/jupyterlite"
-             ],
-             [
-              "src/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/src"
-             ],
-             [
-              "tests/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/tests"
-             ]
-            ],
+            "options": [],
             "width": "100%"
            },
            {
@@ -2234,7 +2184,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in /home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/downloads.</span>",
+            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
             "placeholder": "\u200b"
            },
            {
@@ -2259,7 +2209,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in /home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/uploads.</span>",
+            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
             "placeholder": "\u200b"
            }
           ]
@@ -4336,7 +4286,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<b>agent-a1792119c6ee5748e</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
             "placeholder": "\u200b"
            },
            {
@@ -4344,32 +4294,7 @@
             "description": "",
             "rows": 10,
             "disabled": false,
-            "options": [
-             [
-              "benchmarks/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/benchmarks"
-             ],
-             [
-              "conductor/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/conductor"
-             ],
-             [
-              "docs/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/docs"
-             ],
-             [
-              "jupyterlite/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/jupyterlite"
-             ],
-             [
-              "src/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/src"
-             ],
-             [
-              "tests/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/tests"
-             ]
-            ],
+            "options": [],
             "width": "100%"
            },
            {
@@ -4434,7 +4359,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in /home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/downloads.</span>",
+            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
             "placeholder": "\u200b"
            },
            {
@@ -4459,7 +4384,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in /home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/uploads.</span>",
+            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
             "placeholder": "\u200b"
            }
           ]
@@ -6575,7 +6500,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<b>agent-a1792119c6ee5748e</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
             "placeholder": "\u200b"
            },
            {
@@ -6583,32 +6508,7 @@
             "description": "",
             "rows": 10,
             "disabled": false,
-            "options": [
-             [
-              "benchmarks/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/benchmarks"
-             ],
-             [
-              "conductor/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/conductor"
-             ],
-             [
-              "docs/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/docs"
-             ],
-             [
-              "jupyterlite/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/jupyterlite"
-             ],
-             [
-              "src/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/src"
-             ],
-             [
-              "tests/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/tests"
-             ]
-            ],
+            "options": [],
             "width": "100%"
            },
            {
@@ -6673,7 +6573,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in /home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/downloads.</span>",
+            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
             "placeholder": "\u200b"
            },
            {
@@ -6698,7 +6598,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in /home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/uploads.</span>",
+            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
             "placeholder": "\u200b"
            }
           ]
@@ -8757,7 +8657,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<b>agent-a1792119c6ee5748e</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
             "placeholder": "\u200b"
            },
            {
@@ -8765,32 +8665,7 @@
             "description": "",
             "rows": 10,
             "disabled": false,
-            "options": [
-             [
-              "benchmarks/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/benchmarks"
-             ],
-             [
-              "conductor/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/conductor"
-             ],
-             [
-              "docs/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/docs"
-             ],
-             [
-              "jupyterlite/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/jupyterlite"
-             ],
-             [
-              "src/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/src"
-             ],
-             [
-              "tests/",
-              "/home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/tests"
-             ]
-            ],
+            "options": [],
             "width": "100%"
            },
            {
@@ -8855,7 +8730,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in /home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/downloads.</span>",
+            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
             "placeholder": "\u200b"
            },
            {
@@ -8880,7 +8755,7 @@
            {
             "type": "HTML",
             "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in /home/agent/workspaces/sclab-paper/code/sclab/.claude/worktrees/agent-a1792119c6ee5748e/uploads.</span>",
+            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
             "placeholder": "\u200b"
            }
           ]

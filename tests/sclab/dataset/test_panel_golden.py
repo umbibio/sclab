@@ -51,7 +51,11 @@ def _plain(value):
         return {str(k): _plain(v) for k, v in value.items()}
     if isinstance(value, np.generic):
         return value.item()
-    if value is None or isinstance(value, (bool, int, float, str)):
+    if isinstance(value, str):  # absolute paths of the (temporary) working directory
+        return value.replace(str(Path.cwd().resolve()), "<cwd>").replace(
+            str(Path.cwd()), "<cwd>"
+        )
+    if value is None or isinstance(value, (bool, int, float)):
         return value
     return str(value)
 
@@ -100,7 +104,10 @@ def snapshot(dash: SCLabDashboard) -> dict:
 
 
 @pytest.fixture
-def pinned(monkeypatch):
+def pinned(monkeypatch, tmp_path):
+    # the file browsers show the working directory's name and listing
+    (tmp_path / "workspace").mkdir()
+    monkeypatch.chdir(tmp_path / "workspace")
     for name in (
         "_r_available",
         "_pyscdblfinder_available",
