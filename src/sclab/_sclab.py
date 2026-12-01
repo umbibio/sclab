@@ -300,7 +300,7 @@ class SCLabDashboard(GridBox):
             value=dataset.counts_layer,
             description="Counts layer",
             tooltip="Raw counts: the default layer of QC, Preprocess, PCA, "
-            "Doublet Detection and pseudobulk DE",
+            "Doublet detection and pseudobulk DE",
         )
         self.batch_key_dropdown = Dropdown(
             options=self._batch_key_options(),

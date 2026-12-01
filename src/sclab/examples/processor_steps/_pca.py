@@ -17,7 +17,7 @@ class PCA(ProcessorStepBase):
     ``adata.obsm["X_pca"]``. Optionally zero-centers the embedding. A
     "Plot variance ratio" button, enabled once ``adata.uns["pca"]`` holds the
     variance ratios (after the step runs), plots the explained variance per
-    component. The Reference Batch dropdown is shown when the dashboard has a
+    component. The Reference batch dropdown is shown when the dashboard has a
     batch key.
 
     Expects preprocessed (normalized) data in ``adata.X``; raises

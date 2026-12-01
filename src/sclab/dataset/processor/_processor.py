@@ -247,7 +247,7 @@ class Processor(EventClient):
                 self.selection_controls_container,
             ],
             titles=[
-                "Selection Controls",
+                "Selection controls",
             ],
         )
         self.steps = {}
@@ -497,7 +497,7 @@ class Processor(EventClient):
         """
 
         clear_selection_button = Button(
-            description="Clear Selection",
+            description="Clear selection",
             button_style="primary",
             layout=dict(width="98%"),
         )
@@ -506,14 +506,14 @@ class Processor(EventClient):
         )
 
         keep_selected_button = Button(
-            description="Keep Selected", button_style="danger"
+            description="Keep selected", button_style="danger"
         )
         keep_selected_button.on_click(
             self.button_click_event_publisher("dspr", "keep_selected")
         )
 
         drop_selected_button = Button(
-            description="Drop Selected", button_style="danger"
+            description="Drop selected", button_style="danger"
         )
         drop_selected_button.on_click(
             self.button_click_event_publisher("dspr", "drop_selected")
@@ -805,8 +805,8 @@ class Processor(EventClient):
 
         self.selection_controls_container.children = tuple(
             [
-                Accordion([selection_criteria], titles=["Selection Criteria"]),
-                Accordion([selection_actions], titles=["Selection Actions"]),
+                Accordion([selection_criteria], titles=["Selection criteria"]),
+                Accordion([selection_actions], titles=["Selection actions"]),
                 self.selection_buttons_dict["clear_selection"],
             ]
         )
@@ -1232,7 +1232,7 @@ class Processor(EventClient):
     def set_batch_key(self, batch_key: str | None):
         """Set ``batch_key`` (None or "": none); steps update their defaults.
 
-        Controls made only with a batch key (e.g. Neighbors' "Group By Batch")
+        Controls made only with a batch key (e.g. Neighbors' "Group by batch")
         appear when the dashboard is built with one.
         """
         old, self.batch_key = self.batch_key, batch_key or None
@@ -1246,7 +1246,7 @@ class Processor(EventClient):
         if self.batch_key != old:
             self.broker.publish("dspr_batch_key_change", old, self.batch_key)
 
-    def make_selectbatch_drowpdown(self, description="Select Batch"):
+    def make_selectbatch_drowpdown(self, description="Select batch"):
         control = dict()
         if self.batch_key:
             control_key = description.lower().replace(" ", "_")
@@ -1258,7 +1258,7 @@ class Processor(EventClient):
             self._batch_dropdowns.append(control[control_key])
         return control
 
-    def make_groupbybatch_checkbox(self, description="Group By Batch"):
+    def make_groupbybatch_checkbox(self, description="Group by batch"):
         control = dict()
         if self.batch_key:
             control["group_by_batch"] = Checkbox(
@@ -1429,7 +1429,7 @@ class Processor(EventClient):
                 values = options.values() if isinstance(options, dict) else options
                 control.value = current_value if current_value in values else None
 
-            if description.lower().strip(" :.") == "use rep":
+            if description.lower().strip(" :.") == "use representation":
                 current_value = control.value
                 control.options = {**layers, **obsm_options}
                 if current_value not in control.options:
@@ -1447,7 +1447,7 @@ class Processor(EventClient):
             if not isinstance(control, Dropdown) or _from_schema(control):
                 continue
             description: str = control.description
-            if description.lower().strip(" :.") == "use rep":
+            if description.lower().strip(" :.") == "use representation":
                 current_value = control.value
                 control.options = options
                 if current_value is None and "X_pca" in control.options:

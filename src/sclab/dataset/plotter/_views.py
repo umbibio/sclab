@@ -14,7 +14,7 @@ A view spec is a JSON dict, independent of the plotting backend::
         "backend": "plotly",
         "history_hash": "<sha256 of the steps that changed the data>",
         "n_obs": 1000,
-        # the Settings tab's "Min. size"; the marker diameter drawn, in px
+        # the Settings tab's "Min size"; the marker diameter drawn, in px
         "settings": {"min_size": 0.3, "marker_px": 7.2},
         "gene": {"gene": "CD3E", "layer": "counts", "colorscale": "Oryel"},
     }

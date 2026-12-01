@@ -46,7 +46,7 @@ class CombineDoublets(ProcessorStepBase):
     all of the selected methods called it one.
 
     "Drop doublets" removes the cells with ``doublet_label == "doublet"``
-    through the same ``filter_rows`` step as the "Drop Selected" button, so
+    through the same ``filter_rows`` step as the "Drop selected" button, so
     it is recorded in the step history and in the generated code.
 
     Its controls are disabled, with the reason shown, until a detection
@@ -109,7 +109,7 @@ class CombineDoublets(ProcessorStepBase):
 
     def drop_doublets(self):
         n = _n_doublets(self)
-        # as "Drop Selected" with a column filter, so it replays and emits code
+        # as "Drop selected" with a column filter, so it replays and emits code
         self.parent.steps["filter_rows"].run(
             filters={LABEL: {"isin": ["doublet"]}}, n=n, drop=True
         )

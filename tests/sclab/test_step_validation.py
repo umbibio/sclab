@@ -39,11 +39,11 @@ def assert_refused(dash, step_name: str, reason: str, **params):
         ("Neighbors", "Choose a 'Use representation'"),
         ("UMAP", "Run the Neighbors step first"),
         ("Cluster", "Run the Neighbors step first"),
-        ("Transfer Metadata", "Choose a 'Group Key'"),
+        ("Transfer Metadata", "Choose a 'Group by'"),
         ("Attach Metadata", "Pick a table file"),
         ("Differential Expression", "Choose a 'Group by' column"),
         ("Gene Expression", "Choose a gene"),
-        ("Guided Pseudotime", "Choose a 'Use rep.' representation"),
+        ("Guided Pseudotime", "Choose a 'Use representation'"),
     ],
 )
 def test_missing_inputs_disable_the_step(raw, step_name, reason):

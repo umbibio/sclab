@@ -245,7 +245,7 @@ class PlotterControls(EventClient, VBox):
         )
         self.plot_height_auto: ToggleButton = ToggleButton(
             value=True,
-            description="auto",
+            description="Auto",
             tooltip="Fit the plot height to the window; moving the slider turns it off",
             layout=Layout(width="56px"),
         )
@@ -269,7 +269,7 @@ class PlotterControls(EventClient, VBox):
         self.histogram_nbins: IntSlider = IntSlider(
             min=5,
             max=200,
-            description="Histo. bins",
+            description="Histogram bins",
             value=100,
             step=5,
             continuous_update=True,
@@ -410,7 +410,7 @@ class PlotterControls(EventClient, VBox):
                 plot_settings_grid,
                 visual_settings,
             ],
-            titles=["Plot Settings", "Visual Settings"],
+            titles=["Plot settings", "Visual settings"],
             selected_index=0,
             layout=dict(width="auto"),
         )

@@ -17,13 +17,16 @@ from sclab.event._jobs import capture
 
 
 _2PI = 2 * np.pi
+# the buttons' labels tell whether a path is being drawn / a signal plot is open
+START_DRAWING = "Start drawing"
+PLOT_SIGNAL = "Plot signal"
 
 
 class GuidedPseudotime(ProcessorStepBase):
     """Interactive pseudotime inference guided by a user-drawn path.
 
     Enables the user to draw a trajectory directly on the scatter plot by
-    clicking "Start Drawing" and tracing a path with the mouse. The drawn
+    clicking "Start drawing" and tracing a path with the mouse. The drawn
     path is projected onto the selected cell embedding to assign a
     pseudotime value (0–1) to each cell. An SNR (signal-to-noise ratio)
     threshold filters embedding dimensions used for fitting.
@@ -31,14 +34,14 @@ class GuidedPseudotime(ProcessorStepBase):
     Workflow
     --------
     1. Select an embedding (``use_rep``) from the dropdown.
-    2. Click **Start Drawing** and draw a path on the scatter plot.
+    2. Click **Start drawing** and draw a path on the scatter plot.
        Click again to finish drawing.
-    3. (Optional) Click **Plot Signal** to inspect the per-dimension fit.
-    4. Click **Compute Pseudotime** to run the pseudotime inference.
+    3. (Optional) Click **Plot signal** to inspect the per-dimension fit.
+    4. Click **Compute pseudotime** to run the pseudotime inference.
     5. For periodic (circular) trajectories, click
        **Estimate Pseudotime Start** to align the start of the cycle.
 
-    Alternatively, click **Automatic Drawing** to infer a circular path
+    Alternatively, click **Automatic drawing** to infer a circular path
     automatically from the 2D layout.
 
     Results are stored in ``adata.obs[key_added]`` and the fitted path
@@ -48,8 +51,9 @@ class GuidedPseudotime(ProcessorStepBase):
     parent: Processor
     name: str = "guided_pseudotime"
     description: str = "Guided Pseudotime"
+    title = "Guided pseudotime"
 
-    run_button_description = "Compute Pseudotime"
+    run_button_description = "Compute pseudotime"
 
     def __init__(self, parent: Processor) -> None:
         variable_controls = dict(
@@ -57,13 +61,13 @@ class GuidedPseudotime(ProcessorStepBase):
                 value=1,
                 min=-3,
                 max=0,
-                description="Filter by Dist.",
+                description="Filter by distance",
                 continuous_update=True,
             ),
             use_rep=Dropdown(
                 options=tuple(parent.dataset.adata.obsm.keys()),
                 value=None,
-                description="Use rep.",
+                description="Use representation",
             ),
             roughness=FloatSlider(
                 value=0,
@@ -124,28 +128,28 @@ class GuidedPseudotime(ProcessorStepBase):
 
     def make_controls(self):
         self.start_drawing_button = Button(
-            description="Start Drawing", button_style="primary"
+            description=START_DRAWING, button_style="primary"
         )
 
         self.auto_drawing_button = Button(
-            description="Automatic Drawing", button_style="primary"
+            description="Automatic drawing", button_style="primary"
         )
         self.auto_drawing_button.on_click(
             self.guarded(self._automatic_periodic_path_drawing)
         )
 
         self.plot_signal = Button(
-            description="Plot Signal", button_style="info", disabled=True
+            description=PLOT_SIGNAL, button_style="info", disabled=True
         )
 
         self.estimate_start_time_button = Button(
-            description="Estimate Pseudotime Start",
+            description="Estimate pseudotime start",
             button_style="",
             disabled=True,
         )
 
         self.plot_fitted_pseudotime_curve = Button(
-            description="Plot Fitted Pseudotime Curve",
+            description="Plot fitted pseudotime curve",
             button_style="info",
             disabled=True,
         )
@@ -165,16 +169,16 @@ class GuidedPseudotime(ProcessorStepBase):
     def validate(self, params: dict) -> str | None:
         adata = self.parent.dataset.adata
         if params.get("use_rep") not in adata.obsm:
-            return "Choose a 'Use rep.' representation"
-        if self.start_drawing_button.description != "Start Drawing":
+            return "Choose a 'Use representation'"
+        if self.start_drawing_button.description != START_DRAWING:
             return "Finish drawing first"
         if "drawn_path" not in adata.uns or "drawn_path" not in adata.obs:
-            return "Draw a path first (Start Drawing or Automatic Drawing)"
+            return "Draw a path first (Start drawing or Automatic drawing)"
         return None
 
     def update_buttons_state(self, *args, **kwargs):
         self.refresh()  # the Run button: see validate
-        drawing = self.start_drawing_button.description != "Start Drawing"
+        drawing = self.start_drawing_button.description != START_DRAWING
         if self.variable_controls["use_rep"].value is None or drawing:
             self.run_button.button_style = ""
 
@@ -200,10 +204,10 @@ class GuidedPseudotime(ProcessorStepBase):
         self.plot_fitted_pseudotime_curve.button_style = "info"
 
     def toggle_drawing_callback(self, _: Button | None = None):
-        if self.start_drawing_button.description == "Start Drawing":
+        if self.start_drawing_button.description == START_DRAWING:
             self.start_drawing_button.disabled = False
             self.start_drawing_button.button_style = "warning"
-            self.start_drawing_button.description = "--> click here when ready <--"
+            self.start_drawing_button.description = "Finish drawing"
 
             self.update_buttons_state()
 
@@ -212,7 +216,7 @@ class GuidedPseudotime(ProcessorStepBase):
         else:
             self.start_drawing_button.disabled = False
             self.start_drawing_button.button_style = "primary"
-            self.start_drawing_button.description = "Start Drawing"
+            self.start_drawing_button.description = START_DRAWING
 
             self.update_buttons_state()
 
@@ -238,7 +242,7 @@ class GuidedPseudotime(ProcessorStepBase):
     def send_signal_plot(self, _: Button | None = None):
         from ...tools.cellflow.utils.interpolate import NDBSpline
 
-        if self.plot_signal.description == "Plot Signal":
+        if self.plot_signal.description == PLOT_SIGNAL:
             adata = self.parent.dataset.adata
             use_rep = self.variable_controls["use_rep"].value
             roughness = self.variable_controls["roughness"].value
@@ -315,22 +319,22 @@ class GuidedPseudotime(ProcessorStepBase):
                 )
                 fig.add_trace(line, row=row, col=col)
 
-            fig.update_layout(showlegend=False, title=f"{use_rep} Signal Plot")
-            self.plot_signal.description = "Close Signal Plot"
+            fig.update_layout(showlegend=False, title=f"{use_rep} signal plot")
+            self.plot_signal.description = "Close signal plot"
             self.plot_signal.button_style = "warning"
 
         else:
             fig = None
-            self.plot_signal.description = "Plot Signal"
+            self.plot_signal.description = PLOT_SIGNAL
             self.plot_signal.button_style = "info"
 
         self.broker.publish("dplt_plot_figure_request", figure=fig)
 
     def close_signal_plot(self, *args, **kwargs):
-        if self.plot_signal.description == "Plot Signal":
+        if self.plot_signal.description == PLOT_SIGNAL:
             return  # no signal plot open: nothing to close or redraw
 
-        self.plot_signal.description = "Plot Signal"
+        self.plot_signal.description = PLOT_SIGNAL
         self.plot_signal.button_style = "info"
         self.broker.publish("dplt_plot_figure_request", figure=None)
 
@@ -373,7 +377,7 @@ class GuidedPseudotime(ProcessorStepBase):
     ):
         from ...tools.cellflow import pseudotime
 
-        self.plot_signal.description = "Plot Signal"
+        self.plot_signal.description = PLOT_SIGNAL
         self.plot_signal.button_style = "info"
 
         periodic = self.parent.dataset.adata.uns["drawn_path"]["path_is_closed"]

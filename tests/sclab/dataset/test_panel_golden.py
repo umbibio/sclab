@@ -93,7 +93,7 @@ def snapshot(dash: SCLabDashboard) -> dict:
     groups = dict(
         zip(processor.main_accordion.titles, processor.main_accordion.children)
     )
-    groups.pop("Selection Controls")
+    groups.pop("Selection controls")
     return {
         group: {
             title: record(panel)

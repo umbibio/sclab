@@ -252,7 +252,7 @@ class Plotter(GridBox, EventClient):
             min=0.0,
             max=1.0,
             step=0.05,
-            description="Min. size",
+            description="Min size",
             tooltip="Emphasize values: size of zero or missing values, relative to "
             "the marker size",
         )
@@ -272,8 +272,8 @@ class Plotter(GridBox, EventClient):
         self.colorscale_dropdown = Dropdown(
             options=px.colors.named_colorscales(),
             value="viridis",  # simple_white's
-            description="Col. scale",
-            tooltip="Colors of numeric values (Gene Expression has its own)",
+            description="Color scale",
+            tooltip="Colors of numeric values (Gene expression has its own)",
         )
         self.palette_dropdown = Dropdown(
             options=["sclab", *(n for n in PALETTES if not n.endswith("_r"))],
@@ -528,7 +528,7 @@ class Plotter(GridBox, EventClient):
 
         "Emphasize values": for a numeric color column, cells with values > 0 are
         drawn larger, by rank, and zero or missing values small (the Settings
-        tab's "Min. size"), see ``value_size_factors``. Sizes follow the first of:
+        tab's "Min size"), see ``value_size_factors``. Sizes follow the first of:
         a selection (selected cells large, the others small), the "Size by"
         column, then these factors. 1D histograms ignore sizes.
         """

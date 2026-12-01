@@ -62,7 +62,7 @@ class EventBroker:
                 self.exceptions_output,
             ],
             titles=[
-                "Standard Output",
+                "Standard output",
                 "Events",
                 "Exceptions",
             ],

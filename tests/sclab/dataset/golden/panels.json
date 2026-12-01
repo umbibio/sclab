@@ -1,7 +1,7 @@
 {
  "raw": {
   "Processing": {
-   "Attach Metadata": {
+   "Attach metadata": {
     "type": "VBox",
     "children": [
      {
@@ -224,7 +224,7 @@
      },
      {
       "type": "Button",
-      "description": "Attach Metadata",
+      "description": "Attach metadata",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -831,12 +831,12 @@
      }
     ]
    },
-   "Transfer Metadata": {
+   "Transfer metadata": {
     "type": "VBox",
     "children": [
      {
       "type": "Dropdown",
-      "description": "Group Key",
+      "description": "Group by",
       "disabled": false,
       "options": [
        [
@@ -860,7 +860,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Source Group",
+      "description": "Source group",
       "disabled": false,
       "options": [
        [
@@ -908,7 +908,7 @@
      },
      {
       "type": "BoundedIntText",
-      "description": "Min Neighs",
+      "description": "Min neighbors",
       "value": 5,
       "min": 3,
       "max": 100,
@@ -919,7 +919,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Weight By",
+      "description": "Weight by",
       "value": "connectivity",
       "disabled": false,
       "options": [
@@ -940,7 +940,7 @@
      },
      {
       "type": "Button",
-      "description": "Transfer Metadata",
+      "description": "Transfer metadata",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -955,7 +955,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Group Key'</span>",
+      "value": "<span style='color:#b26a00'>Choose a 'Group by'</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -1969,7 +1969,7 @@
      }
     ]
    },
-   "Guided Pseudotime": {
+   "Guided pseudotime": {
     "type": "VBox",
     "children": [
      {
@@ -1977,13 +1977,13 @@
       "children": [
        {
         "type": "Button",
-        "description": "Automatic Drawing",
+        "description": "Automatic drawing",
         "disabled": false,
         "button_style": "primary"
        },
        {
         "type": "Button",
-        "description": "Start Drawing",
+        "description": "Start drawing",
         "disabled": false,
         "button_style": "primary"
        }
@@ -1991,7 +1991,7 @@
      },
      {
       "type": "FloatLogSlider",
-      "description": "Filter by Dist.",
+      "description": "Filter by distance",
       "value": 1.0,
       "min": -3.0,
       "max": 0.0,
@@ -2002,7 +2002,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "disabled": false,
       "options": [
        [
@@ -2057,14 +2057,14 @@
      },
      {
       "type": "Button",
-      "description": "Plot Signal",
+      "description": "Plot signal",
       "disabled": true,
       "button_style": "info",
       "width": "98%"
      },
      {
       "type": "Button",
-      "description": "Compute Pseudotime",
+      "description": "Compute pseudotime",
       "disabled": true,
       "button_style": "",
       "width": "98%"
@@ -2079,13 +2079,13 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use rep.' representation</span>",
+      "value": "<span style='color:#b26a00'>Choose a 'Use representation'</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
      {
       "type": "Button",
-      "description": "Plot Fitted Pseudotime Curve",
+      "description": "Plot fitted pseudotime curve",
       "disabled": true,
       "button_style": "info",
       "width": "98%"
@@ -2100,7 +2100,7 @@
  },
  "processed": {
   "Processing": {
-   "Attach Metadata": {
+   "Attach metadata": {
     "type": "VBox",
     "children": [
      {
@@ -2331,7 +2331,7 @@
      },
      {
       "type": "Button",
-      "description": "Attach Metadata",
+      "description": "Attach metadata",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -2959,12 +2959,12 @@
      }
     ]
    },
-   "Transfer Metadata": {
+   "Transfer metadata": {
     "type": "VBox",
     "children": [
      {
       "type": "Dropdown",
-      "description": "Group Key",
+      "description": "Group by",
       "disabled": false,
       "options": [
        [
@@ -2988,7 +2988,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Source Group",
+      "description": "Source group",
       "disabled": false,
       "options": [
        [
@@ -3052,7 +3052,7 @@
      },
      {
       "type": "BoundedIntText",
-      "description": "Min Neighs",
+      "description": "Min neighbors",
       "value": 5,
       "min": 3,
       "max": 100,
@@ -3063,7 +3063,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Weight By",
+      "description": "Weight by",
       "value": "connectivity",
       "disabled": false,
       "options": [
@@ -3084,7 +3084,7 @@
      },
      {
       "type": "Button",
-      "description": "Transfer Metadata",
+      "description": "Transfer metadata",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -3099,7 +3099,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Group Key'</span>",
+      "value": "<span style='color:#b26a00'>Choose a 'Group by'</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -4134,7 +4134,7 @@
      }
     ]
    },
-   "Guided Pseudotime": {
+   "Guided pseudotime": {
     "type": "VBox",
     "children": [
      {
@@ -4142,13 +4142,13 @@
       "children": [
        {
         "type": "Button",
-        "description": "Automatic Drawing",
+        "description": "Automatic drawing",
         "disabled": false,
         "button_style": "primary"
        },
        {
         "type": "Button",
-        "description": "Start Drawing",
+        "description": "Start drawing",
         "disabled": false,
         "button_style": "primary"
        }
@@ -4156,7 +4156,7 @@
      },
      {
       "type": "FloatLogSlider",
-      "description": "Filter by Dist.",
+      "description": "Filter by distance",
       "value": 1.0,
       "min": -3.0,
       "max": 0.0,
@@ -4167,7 +4167,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "value": "X_pca",
       "disabled": false,
       "options": [
@@ -4235,14 +4235,14 @@
      },
      {
       "type": "Button",
-      "description": "Plot Signal",
+      "description": "Plot signal",
       "disabled": false,
       "button_style": "info",
       "width": "98%"
      },
      {
       "type": "Button",
-      "description": "Compute Pseudotime",
+      "description": "Compute pseudotime",
       "disabled": false,
       "button_style": "primary",
       "width": "98%"
@@ -4263,7 +4263,7 @@
      },
      {
       "type": "Button",
-      "description": "Plot Fitted Pseudotime Curve",
+      "description": "Plot fitted pseudotime curve",
       "disabled": false,
       "button_style": "info",
       "width": "98%"
@@ -4278,7 +4278,7 @@
  },
  "doublet_calls": {
   "Processing": {
-   "Attach Metadata": {
+   "Attach metadata": {
     "type": "VBox",
     "children": [
      {
@@ -4513,7 +4513,7 @@
      },
      {
       "type": "Button",
-      "description": "Attach Metadata",
+      "description": "Attach metadata",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -5149,12 +5149,12 @@
      }
     ]
    },
-   "Transfer Metadata": {
+   "Transfer metadata": {
     "type": "VBox",
     "children": [
      {
       "type": "Dropdown",
-      "description": "Group Key",
+      "description": "Group by",
       "disabled": false,
       "options": [
        [
@@ -5182,7 +5182,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Source Group",
+      "description": "Source group",
       "disabled": false,
       "options": [
        [
@@ -5250,7 +5250,7 @@
      },
      {
       "type": "BoundedIntText",
-      "description": "Min Neighs",
+      "description": "Min neighbors",
       "value": 5,
       "min": 3,
       "max": 100,
@@ -5261,7 +5261,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Weight By",
+      "description": "Weight by",
       "value": "connectivity",
       "disabled": false,
       "options": [
@@ -5282,7 +5282,7 @@
      },
      {
       "type": "Button",
-      "description": "Transfer Metadata",
+      "description": "Transfer metadata",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -5297,7 +5297,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Group Key'</span>",
+      "value": "<span style='color:#b26a00'>Choose a 'Group by'</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -6351,7 +6351,7 @@
      }
     ]
    },
-   "Guided Pseudotime": {
+   "Guided pseudotime": {
     "type": "VBox",
     "children": [
      {
@@ -6359,13 +6359,13 @@
       "children": [
        {
         "type": "Button",
-        "description": "Automatic Drawing",
+        "description": "Automatic drawing",
         "disabled": false,
         "button_style": "primary"
        },
        {
         "type": "Button",
-        "description": "Start Drawing",
+        "description": "Start drawing",
         "disabled": false,
         "button_style": "primary"
        }
@@ -6373,7 +6373,7 @@
      },
      {
       "type": "FloatLogSlider",
-      "description": "Filter by Dist.",
+      "description": "Filter by distance",
       "value": 1.0,
       "min": -3.0,
       "max": 0.0,
@@ -6384,7 +6384,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "value": "X_pca",
       "disabled": false,
       "options": [
@@ -6452,14 +6452,14 @@
      },
      {
       "type": "Button",
-      "description": "Plot Signal",
+      "description": "Plot signal",
       "disabled": false,
       "button_style": "info",
       "width": "98%"
      },
      {
       "type": "Button",
-      "description": "Compute Pseudotime",
+      "description": "Compute pseudotime",
       "disabled": false,
       "button_style": "primary",
       "width": "98%"
@@ -6480,7 +6480,7 @@
      },
      {
       "type": "Button",
-      "description": "Plot Fitted Pseudotime Curve",
+      "description": "Plot fitted pseudotime curve",
       "disabled": false,
       "button_style": "info",
       "width": "98%"
@@ -6495,7 +6495,7 @@
  },
  "reloaded": {
   "Processing": {
-   "Attach Metadata": {
+   "Attach metadata": {
     "type": "VBox",
     "children": [
      {
@@ -6726,7 +6726,7 @@
      },
      {
       "type": "Button",
-      "description": "Attach Metadata",
+      "description": "Attach metadata",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -7326,12 +7326,12 @@
      }
     ]
    },
-   "Transfer Metadata": {
+   "Transfer metadata": {
     "type": "VBox",
     "children": [
      {
       "type": "Dropdown",
-      "description": "Group Key",
+      "description": "Group by",
       "disabled": false,
       "options": [
        [
@@ -7355,7 +7355,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Source Group",
+      "description": "Source group",
       "disabled": false,
       "options": [
        [
@@ -7419,7 +7419,7 @@
      },
      {
       "type": "BoundedIntText",
-      "description": "Min Neighs",
+      "description": "Min neighbors",
       "value": 5,
       "min": 3,
       "max": 100,
@@ -7430,7 +7430,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Weight By",
+      "description": "Weight by",
       "value": "connectivity",
       "disabled": false,
       "options": [
@@ -7451,7 +7451,7 @@
      },
      {
       "type": "Button",
-      "description": "Transfer Metadata",
+      "description": "Transfer metadata",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -7466,7 +7466,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Group Key'</span>",
+      "value": "<span style='color:#b26a00'>Choose a 'Group by'</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -8520,7 +8520,7 @@
      }
     ]
    },
-   "Guided Pseudotime": {
+   "Guided pseudotime": {
     "type": "VBox",
     "children": [
      {
@@ -8528,13 +8528,13 @@
       "children": [
        {
         "type": "Button",
-        "description": "Automatic Drawing",
+        "description": "Automatic drawing",
         "disabled": false,
         "button_style": "primary"
        },
        {
         "type": "Button",
-        "description": "Start Drawing",
+        "description": "Start drawing",
         "disabled": false,
         "button_style": "primary"
        }
@@ -8542,7 +8542,7 @@
      },
      {
       "type": "FloatLogSlider",
-      "description": "Filter by Dist.",
+      "description": "Filter by distance",
       "value": 1.0,
       "min": -3.0,
       "max": 0.0,
@@ -8553,7 +8553,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "disabled": false,
       "options": [
        [
@@ -8612,14 +8612,14 @@
      },
      {
       "type": "Button",
-      "description": "Plot Signal",
+      "description": "Plot signal",
       "disabled": true,
       "button_style": "info",
       "width": "98%"
      },
      {
       "type": "Button",
-      "description": "Compute Pseudotime",
+      "description": "Compute pseudotime",
       "disabled": true,
       "button_style": "",
       "width": "98%"
@@ -8634,13 +8634,13 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use rep.' representation</span>",
+      "value": "<span style='color:#b26a00'>Choose a 'Use representation'</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
      {
       "type": "Button",
-      "description": "Plot Fitted Pseudotime Curve",
+      "description": "Plot fitted pseudotime curve",
       "disabled": true,
       "button_style": "info",
       "width": "98%"
@@ -8655,7 +8655,7 @@
  },
  "counts_layer_changed": {
   "Processing": {
-   "Attach Metadata": {
+   "Attach metadata": {
     "type": "VBox",
     "children": [
      {
@@ -8886,7 +8886,7 @@
      },
      {
       "type": "Button",
-      "description": "Attach Metadata",
+      "description": "Attach metadata",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -9486,12 +9486,12 @@
      }
     ]
    },
-   "Transfer Metadata": {
+   "Transfer metadata": {
     "type": "VBox",
     "children": [
      {
       "type": "Dropdown",
-      "description": "Group Key",
+      "description": "Group by",
       "disabled": false,
       "options": [
        [
@@ -9515,7 +9515,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Source Group",
+      "description": "Source group",
       "disabled": false,
       "options": [
        [
@@ -9579,7 +9579,7 @@
      },
      {
       "type": "BoundedIntText",
-      "description": "Min Neighs",
+      "description": "Min neighbors",
       "value": 5,
       "min": 3,
       "max": 100,
@@ -9590,7 +9590,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Weight By",
+      "description": "Weight by",
       "value": "connectivity",
       "disabled": false,
       "options": [
@@ -9611,7 +9611,7 @@
      },
      {
       "type": "Button",
-      "description": "Transfer Metadata",
+      "description": "Transfer metadata",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -9626,7 +9626,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Group Key'</span>",
+      "value": "<span style='color:#b26a00'>Choose a 'Group by'</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -10680,7 +10680,7 @@
      }
     ]
    },
-   "Guided Pseudotime": {
+   "Guided pseudotime": {
     "type": "VBox",
     "children": [
      {
@@ -10688,13 +10688,13 @@
       "children": [
        {
         "type": "Button",
-        "description": "Automatic Drawing",
+        "description": "Automatic drawing",
         "disabled": false,
         "button_style": "primary"
        },
        {
         "type": "Button",
-        "description": "Start Drawing",
+        "description": "Start drawing",
         "disabled": false,
         "button_style": "primary"
        }
@@ -10702,7 +10702,7 @@
      },
      {
       "type": "FloatLogSlider",
-      "description": "Filter by Dist.",
+      "description": "Filter by distance",
       "value": 1.0,
       "min": -3.0,
       "max": 0.0,
@@ -10713,7 +10713,7 @@
      },
      {
       "type": "Dropdown",
-      "description": "Use rep.",
+      "description": "Use representation",
       "disabled": false,
       "options": [
        [
@@ -10772,14 +10772,14 @@
      },
      {
       "type": "Button",
-      "description": "Plot Signal",
+      "description": "Plot signal",
       "disabled": true,
       "button_style": "info",
       "width": "98%"
      },
      {
       "type": "Button",
-      "description": "Compute Pseudotime",
+      "description": "Compute pseudotime",
       "disabled": true,
       "button_style": "",
       "width": "98%"
@@ -10794,13 +10794,13 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use rep.' representation</span>",
+      "value": "<span style='color:#b26a00'>Choose a 'Use representation'</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
      {
       "type": "Button",
-      "description": "Plot Fitted Pseudotime Curve",
+      "description": "Plot fitted pseudotime curve",
       "disabled": true,
       "button_style": "info",
       "width": "98%"

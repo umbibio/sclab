@@ -23,7 +23,7 @@ not displayed), a timer on the kernel's IOLoop resumes the job instead.
 The work must not touch widgets: comm messages from other threads are unsafe
 in ipykernel. Its ``broker.publish`` calls are queued and replayed on the main
 thread, in the batch of the job's next main-thread part, and its prints go to
-the Logs tab's Standard Output (its last line shows in the job panel).
+the Logs tab's Standard output (its last line shows in the job panel).
 
 Cancel (:meth:`JobRunner.cancel`) sets a flag checked at checkpoints:
 :meth:`JobRunner.progress`, each write of the work to stdout/stderr (e.g. by
@@ -221,7 +221,7 @@ class JobRunner:
         return self._thread is not None and threading.current_thread() is self._thread
 
     def output(self):
-        """Context for the work's printed output: the Logs tab's Standard Output.
+        """Context for the work's printed output: the Logs tab's Standard output.
 
         On the main thread (:meth:`run`) the Output widget itself; in the
         worker nothing, as the runner already collects what it prints.

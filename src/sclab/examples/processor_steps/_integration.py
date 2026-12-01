@@ -45,7 +45,7 @@ class Integration(ProcessorStepBase):
       disabled, with the reason (no annoy or numba there).
 
     ``"mcca"`` and ``"procrustes"`` build a new embedding from features: with
-    no ``Use rep.`` they use the highly variable genes of ``X`` (key
+    no ``Use representation`` they use the highly variable genes of ``X`` (key
     ``X_{flavor}``), otherwise the chosen representation.
     """
 
@@ -108,7 +108,7 @@ class Integration(ProcessorStepBase):
         if flavor in NBATCH_CCA and use_rep is None and not hvg:
             return (
                 "Run Preprocess first (this uses the highly variable genes) "
-                "or choose a 'Use rep.'"
+                "or choose a 'Use representation'"
             )
         reference = params.get("reference_batch")
         if reference is not None:

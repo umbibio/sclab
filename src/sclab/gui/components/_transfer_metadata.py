@@ -34,13 +34,14 @@ class TransferMetadata(ProcessorStepBase):
     parent: Processor
     name: str = "transfer_metadata"
     description: str = "Transfer Metadata"
+    title = "Transfer metadata"
 
-    run_button_description = "Transfer Metadata"
+    run_button_description = "Transfer metadata"
     params = [
         schema.Choice(
-            "group_key", "Group Key", schema.ObsColumns(include=("category",))
+            "group_key", "Group by", schema.ObsColumns(include=("category",))
         ),
-        schema.Choice("source_group", "Source Group", schema.ObsValues("group_key")),
+        schema.Choice("source_group", "Source group", schema.ObsValues("group_key")),
         schema.Choice(
             "column",
             "Column",
@@ -59,10 +60,10 @@ class TransferMetadata(ProcessorStepBase):
             1.0,
             visible=lambda step, p: _numeric(step, p) and p["periodic"],
         ),
-        schema.Int("min_neighs", "Min Neighs", 5, min=3, max=100),
+        schema.Int("min_neighs", "Min neighbors", 5, min=3, max=100),
         schema.Choice(
             "weight_by",
-            "Weight By",
+            "Weight by",
             ("connectivity", "distance", "constant"),
             "connectivity",
         ),
@@ -70,8 +71,8 @@ class TransferMetadata(ProcessorStepBase):
 
     def validate(self, params: dict) -> str | None:
         for key, label in [
-            ("group_key", "Group Key"),
-            ("source_group", "Source Group"),
+            ("group_key", "Group by"),
+            ("source_group", "Source group"),
             ("column", "Column"),
         ]:
             if params.get(key) in (None, ""):

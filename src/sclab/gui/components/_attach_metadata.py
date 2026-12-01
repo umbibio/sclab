@@ -34,8 +34,9 @@ class AttachMetadata(ProcessorStepBase):
     parent: Processor
     name: str = "attach_metadata"
     description: str = "Attach Metadata"
+    title = "Attach metadata"
 
-    run_button_description = "Attach Metadata"
+    run_button_description = "Attach metadata"
 
     def __init__(self, parent: Processor) -> None:
         from sclab._sclab import DataLoader  # not at import: _sclab imports the steps

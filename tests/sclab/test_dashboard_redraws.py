@@ -100,7 +100,7 @@ def test_use_rep_update_without_open_signal_plot_requests_no_figure():
     assert gp.variable_controls["use_rep"].value == "X_pca"
     assert requests == []
 
-    gp.plot_signal.description = "Close Signal Plot"  # as if a signal plot is open
+    gp.plot_signal.description = "Close signal plot"  # as if a signal plot is open
     gp.variable_controls["roughness"].value = 2
     assert requests == [{"figure": None}]
-    assert gp.plot_signal.description == "Plot Signal"
+    assert gp.plot_signal.description == "Plot signal"
