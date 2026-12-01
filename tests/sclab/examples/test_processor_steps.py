@@ -400,12 +400,12 @@ class TestPCA:
         step = dash.processor.steps["PCA"]
         adata = dash.dataset.adata
         adata.var["my_flag"] = adata.var["highly_variable"]
-        step.dset_var_dataframe_change_callback()
+        dash.broker.publish("dset_var_dataframe_change", adata.var)
         control = step.variable_controls["mask_var"]
         assert "my_flag" in control.options and "highly_variable" in control.options
         control.value = "my_flag"
         del adata.var["my_flag"]
-        step.dset_var_dataframe_change_callback()
+        dash.broker.publish("dset_var_dataframe_change", adata.var)
         assert "my_flag" not in control.options
         assert control.value is None
 

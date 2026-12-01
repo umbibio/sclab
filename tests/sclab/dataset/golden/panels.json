@@ -7177,7 +7177,7 @@
      {
       "type": "Button",
       "description": "Plot Variance Ratio",
-      "disabled": true,
+      "disabled": false,
       "button_style": "info",
       "width": "98%"
      },
@@ -9352,7 +9352,7 @@
      {
       "type": "Button",
       "description": "Plot Variance Ratio",
-      "disabled": true,
+      "disabled": false,
       "button_style": "info",
       "width": "98%"
      },

@@ -1,9 +1,7 @@
 import pandas as pd
 import plotly.express as px
-from ipywidgets import Button, Checkbox, Dropdown, IntText
-
 from sclab._compat import missing, requirement
-from sclab.dataset.processor import Processor
+from sclab.dataset.processor import Processor, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess import pca
@@ -17,8 +15,10 @@ class PCA(ProcessorStepBase):
     Fits PCA on all cells or on a reference batch, then projects all cells
     onto the resulting principal components. Stores the embedding in
     ``adata.obsm["X_pca"]``. Optionally zero-centers the embedding. A
-    "Plot Variance Ratio" button is enabled after the step runs to inspect
-    the explained variance per component.
+    "Plot Variance Ratio" button, enabled once ``adata.uns["pca"]`` holds the
+    variance ratios (after the step runs), plots the explained variance per
+    component. The Reference Batch dropdown is shown when the dashboard has a
+    batch key.
 
     Expects preprocessed (normalized) data in ``adata.X``; raises
     ``ValueError`` if ``adata.X`` looks like raw counts.
@@ -34,45 +34,32 @@ class PCA(ProcessorStepBase):
     background = True
     _checked_X = None  # the adata.X last checked by validate, and the result
     _X_is_raw = False
-
-    def __init__(self, parent: Processor) -> None:
-        bool_var_df = parent.dataset.adata.var.select_dtypes(include=bool)
-        mask_var_options = {
-            "": None,
-            **{col: col for col in bool_var_df.columns},
-        }
-        variable_controls = dict(
-            n_comps=IntText(value=30, description="N comps."),
-            mask_var=Dropdown(options=mask_var_options, description="Genes mask"),
-            **parent.make_selectbatch_drowpdown(description="Reference Batch"),
-            zero_center=Checkbox(value=False, description="Zero center"),
+    params = [
+        schema.Int("n_comps", "N comps.", 30),
+        schema.Choice("mask_var", "Genes mask", schema.VarColumns("bool")),
+        schema.Choice(
+            "reference_batch",
+            "Reference Batch",
+            schema.BatchValues(),
+            visible=schema.has_batch_key,
+            omit_hidden=True,  # without a batch key, no reference batch
+        ),
+        schema.Bool("zero_center", "Zero center", False),
+    ]
+    actions = [
+        schema.Action(
+            "plot_variance_ratio",
+            "Plot Variance Ratio",
+            enabled=lambda step, params: (
+                "variance_ratio" in step.parent.dataset.adata.uns.get("pca", {})
+            ),
+            style="info",
         )
+    ]
 
-        super().__init__(
-            parent=parent,
-            fixed_params={},
-            variable_controls=variable_controls,
-        )
-
-    def make_controls(self):
-        self.plot_variance_ratio_button = Button(
-            description="Plot Variance Ratio",
-            layout={"width": "auto"},
-            button_style="info",
-            disabled=True,
-        )
-        self.plot_variance_ratio_button.on_click(
-            self.guarded(self.plot_variance_ratio_callback)
-        )
-
-        self.controls_list = [
-            *self.variable_controls.values(),
-            self.run_button,
-            self.plot_variance_ratio_button,
-            self.status,
-            self.output,
-        ]
-        return super().make_controls()
+    @property
+    def plot_variance_ratio_button(self):
+        return self.action_buttons["plot_variance_ratio"]
 
     def unavailable(self, params: dict) -> str | None:
         hvg = params.get("reference_batch") and params.get("mask_var") == (
@@ -140,12 +127,11 @@ class PCA(ProcessorStepBase):
             backend=backend,
         )
 
-        self.plot_variance_ratio_button.disabled = False
         self.broker.publish(
             "dset_data_dict_change", self.parent.dataset.data_dict, "X_pca"
         )
 
-    def plot_variance_ratio_callback(self, *args, **kwargs):
+    def plot_variance_ratio(self, *args, **kwargs):
         adata = self.parent.dataset.adata
         n = len(adata.uns["pca"]["variance_ratio"])
 
@@ -157,15 +143,4 @@ class PCA(ProcessorStepBase):
         fig = px.scatter(df, y="variance_ratio")
         self.broker.publish("dplt_plot_figure_request", figure=fig)
 
-    def dset_var_dataframe_change_callback(self, *args, **kwargs):
-        var_df = self.parent.dataset.adata.var
-        df = var_df.select_dtypes(include=["bool"])
-        options = {"": None, **{c: c for c in df.columns}}
-
-        control: Dropdown = self.variable_controls["mask_var"]
-        current_value = control.value
-        control.options = options
-        if current_value not in control.options:
-            control.value = None
-        else:
-            control.value = current_value
+    plot_variance_ratio_callback = plot_variance_ratio
