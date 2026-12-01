@@ -1,4 +1,131 @@
 # Custom Processor Steps
 
-!!! note "Work in progress"
-    This page is being written.
+A processor step is a panel of the dashboard with a Run button. To add your
+own, subclass `ProcessorStepBase`, declare its parameters in `params`, and
+write `function`, which gets the parameter values as keyword arguments.
+
+```python
+from sclab import SCLabDashboard
+from sclab.dataset.processor import schema
+from sclab.dataset.processor.step import ProcessorStepBase
+
+
+class ScaleCounts(ProcessorStepBase):
+    name = "scale_counts"  # unique identifier
+    description = "Scale Counts"  # the panel's title
+    params = [
+        schema.Choice("layer", "Layer", schema.Layers(), schema.CountsLayer()),
+        schema.Float("factor", "Factor", 1.0, min=0.1, max=10.0, step=0.1),
+        schema.Bool("log", "Log1p", True, help="Log-transform after scaling"),
+    ]
+
+    def validate(self, params):
+        if params["layer"] is None:
+            return "Choose a 'Layer'"  # disables Run and shows the reason
+        return None
+
+    def function(self, layer, factor, log):
+        adata = self.parent.dataset.adata
+        ...  # your analysis
+        self.broker.publish("dset_anndata_layers_change")  # refresh the dashboard
+
+
+dash = SCLabDashboard(adata)
+dash.processor.add_steps(ScaleCounts, "My steps")
+```
+
+The dashboard builds the widgets from `params`, keeps their options up to date
+as the data change, and records each run in the step history.
+
+## Parameters
+
+Each parameter takes a name (the keyword passed to `function`), a label, a
+default, and optionally `help` (a short tooltip).
+
+| Parameter | Shown as |
+|---|---|
+| `Int(name, label, default, min=None, max=None)` | a number field (bounded if `min` or `max` is given) |
+| `Float(name, label, default, min=None, max=None, step=None)` | a number field, or a slider with both `min` and `max` |
+| `Bool(name, label, default)` | a checkbox |
+| `Text(name, label, default, placeholder="")` | a text field |
+| `Choice(name, label, options, default, multiple=False)` | a dropdown, or a list to select several values |
+| `IntRange(name, label, default, min, max)` | a range slider |
+
+`options` is a list of values, a list of `(label, value)` pairs, or a
+`{label: value}` dict.
+
+## Options and defaults from the data
+
+Options, defaults and bounds can come from the dataset. They are re-evaluated
+whenever the data or the step's parameters change:
+
+| Source | Value |
+|---|---|
+| `Layers(exclude_log1p=False)` | the layer names |
+| `ObsColumns(include=None)` | obs columns (text and categorical, or of the dtypes in `include`), after an empty choice |
+| `ObsValues("param")` | the values of the obs column chosen in another parameter |
+| `ObsmKeys()`, `ObsmKeys(prefer="X_pca")` | the obsm keys; as a default, the preferred key if present |
+| `ObsmWidth("param", otherwise=30)` | the number of columns of the chosen obsm entry |
+| `VarColumns("bool")` | var columns of a dtype, after an empty choice |
+| `BatchValues()`, `BatchKey()` | the batch values and the batch key of the dashboard |
+| `CountsLayer()` | the counts layer of the dashboard |
+
+A parameter whose default comes from the data follows it until the user picks
+another value. Your own function of `(step, params)` works as well.
+
+## Showing and enabling controls
+
+`visible` and `enabled` take a function of `(step, params)`, where `params`
+holds the current values:
+
+```python
+schema.Bool("override", "Override layer", False),
+schema.Choice(
+    "layer", "Layer", schema.Layers(), schema.CountsLayer(),
+    enabled=lambda step, p: p["override"],
+),
+```
+
+A hidden parameter is still passed to `function`. With `omit_hidden=True` it is
+left out, so `function` uses its own default.
+
+## Extra buttons
+
+`actions` adds buttons below Run. Each calls the step's method of the same
+name:
+
+```python
+actions = [
+    schema.Action(
+        "plot_summary",
+        "Plot summary",
+        enabled=lambda step, p: "summary" in step.parent.dataset.adata.uns,
+    )
+]
+
+def plot_summary(self):
+    ...
+```
+
+## Registering a step
+
+Steps registered with `register_sclab_method` are added to every dashboard
+built afterwards:
+
+```python
+from sclab.methods import register_sclab_method
+
+register_sclab_method("Processing", order=25)(ScaleCounts)
+```
+
+`order` sorts the steps. sclab's core pipeline uses multiples of 10 (QC 10,
+Preprocess 20, PCA 30, Integration 35, Neighbors 40, UMAP 50, Cluster 60), so a
+step can go between two of them. `pipeline=True` marks a step of the core
+pipeline, and `short_label` gives a label of up to 14 characters for compact
+lists of steps.
+
+## Steps that build their own widgets
+
+A step can also build its ipywidgets itself and pass them to
+`super().__init__(parent, fixed_params, variable_controls)`. This still works,
+but such a step only runs in the Jupyter dashboard. Prefer `params`.
