@@ -156,7 +156,7 @@ class TestAddSteps:
 
 
 # --------------------------------------------------------------------------
-# step run behaviour (success / failure bookkeeping)
+# step run behavior (success / failure bookkeeping)
 # --------------------------------------------------------------------------
 class TestStepRun:
     def test_failure_is_logged_not_raised_and_recorded_as_failed(self, proc, dash):
@@ -203,7 +203,7 @@ class TestStepHistory:
             "column": "lab",
             "label": "x",
         }
-        json.dumps(proc.step_history)  # serialisable
+        json.dumps(proc.step_history)  # serializable
 
     def test_hash_is_deterministic_and_history_sensitive(self, proc):
         h0 = proc.step_history_hash

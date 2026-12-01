@@ -2,11 +2,11 @@
 
 A port of Seurat's anchor-based integration as run by ``IntegrateLayers``
 with ``RPCAIntegration`` or ``CCAIntegration`` (Seurat v5): anchors are found
-between every pair of batches (mutual nearest neighbours in a reciprocal PCA
+between every pair of batches (mutual nearest neighbors in a reciprocal PCA
 or a CCA space), optionally filtered, scored, and then used to correct the
 joint PCA embedding (``IntegrateEmbeddings``), merging batches along a guide
 tree or mapping them onto reference batches. Only the corrected embedding is
-computed, not a corrected expression matrix. Exact nearest neighbours
+computed, not a corrected expression matrix. Exact nearest neighbors
 (scikit-learn) replace Seurat's approximate (annoy) search.
 
 Ported from Seurat 6.0.0 (https://github.com/satijalab/seurat; CRAN source
@@ -80,9 +80,9 @@ def seurat_integrate(
 
     Python port of Seurat 6.0.0's ``IntegrateLayers(method = RPCAIntegration)``
     and ``IntegrateLayers(method = CCAIntegration)``: anchors (mutual nearest
-    neighbours between two batches) are found in a reciprocal PCA space
+    neighbors between two batches) are found in a reciprocal PCA space
     (``method="rpca"``) or a CCA space (``method="cca"``), scored by their
-    shared neighbourhoods, and used to correct the joint embedding
+    shared neighborhoods, and used to correct the joint embedding
     ``adata.obsm[basis]`` (``IntegrateEmbeddings``). Without
     ``reference_batch`` the batches are merged pairwise along Seurat's guide
     tree (complete-linkage clustering of 1 / anchor density); with it, the
@@ -123,7 +123,7 @@ def seurat_integrate(
         Seurat's ``k.anchor`` (5), ``k.score`` (30), ``max.features`` (200).
     k_filter : int or None, optional
         Seurat's ``k.filter``: keep an anchor only if its query cell is among
-        the ``k_filter`` nearest neighbours of its reference cell in the
+        the ``k_filter`` nearest neighbors of its reference cell in the
         (log-normalized, cell-L2-normalized) expression of the top CCA
         loading features. CCA only (Seurat ignores it for rpca). Default None
         (no filtering), as ``IntegrateLayers``.
@@ -161,7 +161,7 @@ def seurat_integrate(
     the anchors it is part of, over all the pairs of batches (either side of
     an anchor; after filtering); 0 for cells without any. The score of an
     anchor is the one ``FindWeights`` multiplies into the correction weights:
-    its shared-neighbour count rescaled between the 1% and 90% quantiles and
+    its shared-neighbor count rescaled between the 1% and 90% quantiles and
     clipped to [0, 1] (``ScoreAnchors``). It is a diagnostic, not a Seurat
     output: low or zero values mean the correction of the cell is
     extrapolated or comes from weak matches (a population present in only
@@ -169,7 +169,7 @@ def seurat_integrate(
     scores). It is a cheap stand-in for the full anchor table, which is not
     stored.
 
-    Input data: Seurat finds anchors on the scaled data (centred, unit
+    Input data: Seurat finds anchors on the scaled data (centered, unit
     variance, values capped at 10) of the features. ``rpca`` z-scores
     ``adata.X`` within each batch, as ``RPCAIntegration`` runs ``ScaleData``
     on each layer: this equals Seurat whenever ``X`` is the log-normalized
@@ -183,7 +183,7 @@ def seurat_integrate(
     the log-normalized data from the layer :func:`sclab.utils.unscaled_layer`
     names.
 
-    Differences from Seurat: nearest neighbours are exact (Seurat's default
+    Differences from Seurat: nearest neighbors are exact (Seurat's default
     is annoy, approximate, and ``FindWeights`` always uses annoy); the CCA's
     leading singular vectors come from ARPACK (Seurat: irlba, or RSpectra
     from 10^6 cell pairs), so both agree up to the solvers' tolerance; dims
@@ -370,7 +370,7 @@ def batch_size_problem(sizes: dict, dims: int, k_nn: int) -> str | None:
 
     ``sizes`` maps each batch to its number of cells. Every batch (reference
     or not) needs more than ``dims`` cells (the per-batch PCA and the CCA) and
-    more than ``k_nn = max(k_anchor, k_score)`` (its nearest neighbours are
+    more than ``k_nn = max(k_anchor, k_score)`` (its nearest neighbors are
     looked up within it). ``k_weight`` is no limit: it is lowered to fit."""
     need = max(dims, k_nn) + 1
     small = {b: n for b, n in sizes.items() if n < need}
@@ -379,7 +379,7 @@ def batch_size_problem(sizes: dict, dims: int, k_nn: int) -> str | None:
     listed = ", ".join(f"{b} ({n} cells)" for b, n in small.items())
     return (
         f"Every batch needs at least {need} cells (more than dims={dims} and "
-        f"more than the {k_nn} neighbours of k_anchor/k_score); too small: {listed}"
+        f"more than the {k_nn} neighbors of k_anchor/k_score); too small: {listed}"
     )
 
 
@@ -482,7 +482,7 @@ def _cca_anchors(
 
 
 def _scaler(X, labels):
-    """``ScaleData`` (centre, unit variance with n - 1, cap at 10, zero for
+    """``ScaleData`` (center, unit variance with n - 1, cap at 10, zero for
     constant features) within each label, returned as ``rows -> dense``."""
     n_labels = labels.max() + 1
     mean = np.zeros((n_labels, X.shape[1]))
@@ -561,15 +561,15 @@ def _l2_rows(E):
 
 
 def _knn(data, query, k):
-    """Exact Euclidean k nearest neighbours of ``query`` rows among ``data``
-    rows (a point is its own first neighbour), as ``(distances, indices)``."""
+    """Exact Euclidean k nearest neighbors of ``query`` rows among ``data``
+    rows (a point is its own first neighbor), as ``(distances, indices)``."""
     return NearestNeighbors(n_neighbors=k).fit(data).kneighbors(query)
 
 
 def _anchor_pairs(nnab, nnba, k_anchor):
-    """``FindAnchorPairs``: mutual ``k_anchor`` nearest neighbours, in
+    """``FindAnchorPairs``: mutual ``k_anchor`` nearest neighbors, in
     Seurat's order (by cell 1, then by the rank of cell 1 among cell 2's
-    neighbours)."""
+    neighbors)."""
     k = min(k_anchor, nnab.shape[1], nnba.shape[1])
     c1 = np.repeat(np.arange(len(nnab)), k)
     pos = np.tile(np.arange(k), len(nnab))
@@ -582,8 +582,8 @@ def _anchor_pairs(nnab, nnba, k_anchor):
 
 
 def _score_anchors(c1, c2, nnaa, nnab, nnba, nnbb, k_score):
-    """``ScoreAnchors`` (``CountAnchorSharedNeighbors``): shared neighbours
-    of the two anchor cells among their ``k_score`` neighbours in both
+    """``ScoreAnchors`` (``CountAnchorSharedNeighbors``): shared neighbors
+    of the two anchor cells among their ``k_score`` neighbors in both
     batches, rescaled between the 1% and 90% quantiles and clipped to [0, 1]."""
     n1, n = len(nnaa), len(nnaa) + len(nnbb)
     row = np.arange(len(c1))[:, None] * n

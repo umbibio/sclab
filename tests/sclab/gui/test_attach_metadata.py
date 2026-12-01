@@ -62,7 +62,7 @@ def test_per_sample_table_from_the_file_browser(nb):
         run_step(dash, "Attach Metadata")
     obs = dash.dataset.adata.obs
     assert obs["donor"].tolist() == ["x"] * 20 + ["y"] * 20 + [np.nan] * 20
-    assert "donor" in dash.plotter.controls.color.options  # colour menu updated
+    assert "donor" in dash.plotter.controls.color.options  # color menu updated
     assert "donor" in c["key"].options  # the new column can be a key too
 
     code = dash.generate_code()

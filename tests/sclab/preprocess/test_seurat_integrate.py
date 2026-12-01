@@ -17,8 +17,8 @@ from ._seurat_data import make_adata
 OUT = {"rpca": "X_pca_rpca", "cca": "X_pca_cca_anchors"}
 
 
-def neighbourhoods(adata, Z, k=20):
-    """Mean fraction of each cell's k nearest neighbours in its own batch and
+def neighborhoods(adata, Z, k=20):
+    """Mean fraction of each cell's k nearest neighbors in its own batch and
     in its own cell type."""
     _, idx = NearestNeighbors(n_neighbors=k + 1).fit(Z).kneighbors(Z)
     idx = idx[:, 1:]
@@ -35,11 +35,11 @@ def adata3():
 @pytest.mark.parametrize("method", ["rpca", "cca"])
 def test_removes_batch_keeps_cell_types(adata3, method, tmp_path):
     adata = adata3.copy()
-    batch0, type0 = neighbourhoods(adata, adata.obsm["X_pca"])
+    batch0, type0 = neighborhoods(adata, adata.obsm["X_pca"])
     seurat_integrate(adata, "batch", method=method)
     Z = adata.obsm[OUT[method]]
     assert Z.shape == adata.obsm["X_pca"].shape and np.isfinite(Z).all()
-    batch1, type1 = neighbourhoods(adata, Z)
+    batch1, type1 = neighborhoods(adata, Z)
     assert batch0 > 0.95  # batches separate before
     assert batch1 < 0.6  # ~0.36 if fully mixed
     assert type1 > 0.95 and type0 > 0.95
@@ -68,7 +68,7 @@ def test_removes_batch_keeps_cell_types(adata3, method, tmp_path):
 def test_any_number_of_batches(method, n_batches):
     adata = make_adata((120, 140, 160, 180)[:n_batches], seed=n_batches)
     seurat_integrate(adata, "batch", method=method, k_weight=50)
-    batch, ctype = neighbourhoods(adata, adata.obsm[OUT[method]])
+    batch, ctype = neighborhoods(adata, adata.obsm[OUT[method]])
     assert batch < 0.6 + 0.2 * (n_batches == 2) and ctype > 0.9
     info = adata.uns[OUT[method]]
     assert info["sample_tree"].shape == (n_batches - 1, 2)
@@ -166,7 +166,7 @@ def test_anchor_score_per_cell(adata3, method, monkeypatch):
 
 def test_population_in_one_batch_has_low_anchor_scores(adata3):
     """Cells of a type present only in batch b1 have mostly weak anchors: they
-    get mutual-nearest-neighbour anchors to the wrong cell type, but Seurat
+    get mutual-nearest-neighbor anchors to the wrong cell type, but Seurat
     scores those low (a plain anchor count separated them far less)."""
     only_b1 = (adata3.obs["ctype"] == 3) & (adata3.obs["batch"] != "b1")
     adata = adata3[~only_b1.to_numpy()].copy()
@@ -199,7 +199,7 @@ def test_batch_size_problem_names_the_small_batches():
     assert batch_size_problem({"a": 31, "b": 250}, 30, 30) is None  # k_weight: no limit
     assert batch_size_problem({"a": 30, "b": 31, "c": 250}, 30, 30) == (
         "Every batch needs at least 31 cells (more than dims=30 and more than "
-        "the 30 neighbours of k_anchor/k_score); too small: a (30 cells)"
+        "the 30 neighbors of k_anchor/k_score); too small: a (30 cells)"
     )
     assert "at least 51 cells" in batch_size_problem({"a": 50}, 50, 20)
     assert "at least 41 cells" in batch_size_problem({"a": 40}, 10, 40)
@@ -226,7 +226,7 @@ def test_small_batch_lowers_k_weight(method):
         (dict(basis="X_nope"), KeyError, "No embedding 'X_nope'"),
         (dict(reference_batch="b9"), ValueError, r"\['b9'\] not in 'batch'"),
         (dict(dims=200), ValueError, "more than dims=200 and"),
-        (dict(k_score=500), ValueError, "more than the 500 neighbours"),
+        (dict(k_score=500), ValueError, "more than the 500 neighbors"),
         (dict(key="one"), ValueError, "'one' has 1 batch"),
         (dict(key="holes"), ValueError, "missing values"),
     ],
@@ -287,8 +287,8 @@ def test_k_weight_unchanged_when_valid(adata3, recwarn):
 # helpers against hand-made cases
 # --------------------------------------------------------------------------
 def test_anchor_pairs_are_mutual_in_seurat_order():
-    nnab = np.array([[0, 1], [1, 0]])  # neighbours in batch 2 of batch-1 cells
-    nnba = np.array([[1, 0], [0, 1]])  # neighbours in batch 1 of batch-2 cells
+    nnab = np.array([[0, 1], [1, 0]])  # neighbors in batch 2 of batch-1 cells
+    nnba = np.array([[1, 0], [0, 1]])  # neighbors in batch 1 of batch-2 cells
     c1, c2 = _anchor_pairs(nnab, nnba, 2)
     # cell 0 is 2nd in b0's list, 1st in b1's: b1 first; cell 1: b0 first
     assert list(zip(c1, c2)) == [(0, 1), (0, 0), (1, 0), (1, 1)]
@@ -296,7 +296,7 @@ def test_anchor_pairs_are_mutual_in_seurat_order():
     assert list(zip(c1, c2)) == []
 
 
-def test_score_counts_shared_neighbours():
+def test_score_counts_shared_neighbors():
     nnaa = nnbb = np.array([[0, 1], [1, 0]])
     nnab = nnba = np.array([[0, 1], [1, 0]])
     c1, c2 = np.array([0, 1, 0]), np.array([0, 1, 1])

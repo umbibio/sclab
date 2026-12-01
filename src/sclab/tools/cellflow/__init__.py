@@ -5,7 +5,7 @@ analyses in single-cell data, including:
 
 - :func:`pseudotime` — compute pseudotime from a low-dimensional embedding.
 - :func:`density_dynamics` — detect density peaks/valleys along pseudotime.
-- :func:`real_time` — convert pseudotime to real time via density normalisation.
+- :func:`real_time` — convert pseudotime to real time via density normalization.
 - :func:`expression_dynamics` — compute per-cell gene turnover from expression.
 - :func:`periodic_genes` — detect periodic genes (cosinor or periodogram).
 - :func:`piecewise_rescale` — rescale pseudotime to real time using known phase

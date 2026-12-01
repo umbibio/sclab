@@ -1,6 +1,6 @@
 """Drive the example processor steps through a real SCLabDashboard.
 
-``ProcessorStepBase.run`` swallows exceptions (it only colours the run button
+``ProcessorStepBase.run`` swallows exceptions (it only colors the run button
 and logs the traceback), so every test here asserts on ``run_button.button_style``
 and on the resulting ``adata`` state instead of relying on "did not raise".
 """
@@ -100,7 +100,7 @@ def test_layer_dropdown_options_never_include_none(dash):
     assert seen
 
 
-def test_x_is_labelled_with_what_it_holds():
+def test_x_is_labeled_with_what_it_holds():
     d = SCLabDashboard(make_adata(300, 300))
     gene_layer = d.processor.steps["Gene Expression"].variable_controls["layer"]
     de = d.processor.steps["Differential Expression"].variable_controls
@@ -589,7 +589,7 @@ class TestIntegration:
             obs["batch"] = pd.Categorical(np.where(np.arange(n) < 380, "b1", "b2"))
             assert step.validate(params) == (
                 "Every batch needs at least 31 cells (more than dims=30 and more "
-                "than the 30 neighbours of k_anchor/k_score); too small: b2 (20 cells)"
+                "than the 30 neighbors of k_anchor/k_score); too small: b2 (20 cells)"
             )
             obs["batch"] = pd.Categorical(np.where(np.arange(n) < 340, "b1", "b2"))
             assert step.validate(params) is None  # 60 cells: k_weight is lowered

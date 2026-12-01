@@ -21,7 +21,7 @@ def fastcluster(
 ) -> np.ndarray:
     """Fast two-step clustering of cells, as scDblFinder's ``clusters=TRUE``.
 
-    Log-normalises the counts (library-size factors, ``log2(x / sf + 1)``),
+    Log-normalizes the counts (library-size factors, ``log2(x / sf + 1)``),
     runs a PCA of the ``nfeatures`` most variable genes, groups cells into
     ``k`` k-means meta-cells (only above 1000 cells), builds a kNN graph of
     the meta-cells and clusters it with Louvain. Defaults are those
@@ -78,7 +78,7 @@ def fastcluster(
     X = sparse.diags(lib.mean() / lib) @ X
     X.data = np.log2(X.data + 1)
 
-    # scater::runPCA(ntop=nfeatures): top genes by variance, centred, unscaled
+    # scater::runPCA(ntop=nfeatures): top genes by variance, centered, unscaled
     mean = np.asarray(X.mean(axis=0)).ravel()
     var = np.asarray(X.multiply(X).mean(axis=0)).ravel() - mean**2
     top = np.argsort(-var, kind="stable")[: min(nfeatures, X.shape[1])]

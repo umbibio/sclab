@@ -95,6 +95,6 @@ def x_label(adata: AnnData) -> str:
 
 
 def layer_options(adata: AnnData) -> dict[str, str]:
-    """Dropdown options, label to value: ``"X"`` (labelled by :func:`x_label`)
+    """Dropdown options, label to value: ``"X"`` (labeled by :func:`x_label`)
     and the layers."""
     return {x_label(adata): "X", **{k: k for k in layer_keys(adata)}}

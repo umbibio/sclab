@@ -24,8 +24,8 @@ def adata() -> AnnData:
     return adata
 
 
-def test_reference_cells_get_their_pca_scores_centred(adata):
-    """The projection is centred on the reference mean (it was not)."""
+def test_reference_cells_get_their_pca_scores_centered(adata):
+    """The projection is centered on the reference mean (it was not)."""
     rpca(adata, "batch", reference_batch="A", n_components=5, normalize=False)
     P = adata.obsm["X_rpca_A"]
     scores = PCA(5, svd_solver="arpack", random_state=0).fit_transform(adata.X[:30])

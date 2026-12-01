@@ -1,6 +1,6 @@
 """seurat_integrate against R Seurat's IntegrateLayers (RPCAIntegration,
 CCAIntegration), on the same counts, features and PCA, with exact nearest
-neighbours on both sides (see seurat_integrate.R).
+neighbors on both sides (see seurat_integrate.R).
 
 Runs Rscript in a subprocess; skipped unless Seurat loads. R's library path:
 ``R_LIBS`` from the environment, plus ``Rlib/`` at the repository root (or at

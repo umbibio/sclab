@@ -244,7 +244,7 @@ class TestDensityHeatmap:
 
 
 # --------------------------------------------------------------------------
-# colour sequence
+# color sequence
 # --------------------------------------------------------------------------
 class TestColorSequence:
     def test_sequence_is_nonempty_unique_rgb_strings(self):

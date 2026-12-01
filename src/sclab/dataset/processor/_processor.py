@@ -1412,7 +1412,7 @@ class Processor(EventClient):
 
     def dset_anndata_layers_change_callback(self, *args, **kwargs):
         layers = {key: key for key in layer_keys(self.dataset.adata)}
-        with_x = layer_options(self.dataset.adata)  # X labelled with what it holds
+        with_x = layer_options(self.dataset.adata)  # X labeled with what it holds
         obsm_options = {key: key for key in self.dataset.adata.obsm.keys()}
 
         for control in self.all_controls_list:

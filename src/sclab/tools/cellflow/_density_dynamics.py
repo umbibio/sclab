@@ -219,7 +219,7 @@ def density_dynamics(
     max_grid_size : int, optional
         Number of grid points for KDE evaluation. Default is ``2**8 + 1``.
     derivative : int, optional
-        Order of the B-spline derivative to analyse. ``0`` analyses the
+        Order of the B-spline derivative to analyze. ``0`` analyzes the
         density itself; ``1`` analyses its rate of change, etc.
         Default is ``0``.
     mode : {"peaks", "valleys"}, optional
@@ -399,11 +399,11 @@ def real_time(
     plot_histogram: bool = False,
     histogram_nbins: int = 50,
 ):
-    """Convert pseudotime to real time by normalising for cell-cycle density.
+    """Convert pseudotime to real time by normalizing for cell-cycle density.
 
     Fits a density profile along pseudotime (via :func:`density`) and then
     maps each cell's pseudotime to a real-time value by integrating the
-    inverse of the density curve (area-under-curve normalisation). This
+    inverse of the density curve (area-under-curve normalization). This
     corrects for non-uniform sampling across the trajectory so that equal
     real-time intervals contain proportionally equal numbers of cells.
 
@@ -527,7 +527,7 @@ def _area_under_curve(
     """Compute cumulative area under a density B-spline up to each pseudotime.
 
     Integrates the density B-spline from the origin to each pseudotime value
-    using :func:`scipy.integrate.cumulative_trapezoid`, then normalises so
+    using :func:`scipy.integrate.cumulative_trapezoid`, then normalizes so
     that the total integral equals *tmax*. This maps pseudotime to real time.
 
     Parameters
@@ -535,7 +535,7 @@ def _area_under_curve(
     pseudotimes : NDArray[floating]
         Pseudotime values at which the cumulative integral is evaluated.
     tmax : float
-        Total real time; the integral is normalised to this value so the
+        Total real time; the integral is normalized to this value so the
         output lies in ``[0, tmax]``.
     tck_dict : dict
         B-spline representation of the density curve as returned by

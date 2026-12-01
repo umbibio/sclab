@@ -3,7 +3,7 @@
 #        <k.filter: NA or integer> [<nn.method: rann> [<svd.method: rspectra>]]
 # Reads <dir>/counts.mtx (genes x cells), genes.txt, cells.csv (cell, batch),
 # features.txt; writes pca.csv, integrated.csv, anchors.csv, tree.csv.
-# By default exact nearest neighbours everywhere (nn.method = "rann";
+# By default exact nearest neighbors everywhere (nn.method = "rann";
 # FindWeights, which does not take nn.method, is patched to use it) and
 # RSpectra for the CCA; "annoy" and "irlba" give Seurat's defaults.
 suppressPackageStartupMessages({

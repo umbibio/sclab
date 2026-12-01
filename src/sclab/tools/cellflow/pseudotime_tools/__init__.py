@@ -18,7 +18,7 @@ class PseudotimeResult(NamedTuple):
     Attributes
     ----------
     pseudotime : NDArray[floating]
-        Arc-length pseudotime for each cell, normalised to ``[0, 1]``.
+        Arc-length pseudotime for each cell, normalized to ``[0, 1]``.
     residues : NDArray[floating]
         Euclidean distance from each cell to its closest point on the
         fitted curve, shape ``(n_cells,)``.
@@ -28,7 +28,7 @@ class PseudotimeResult(NamedTuple):
     F : NDFourier or NDBSpline
         Fitted N-dimensional curve (full dimensionality, before SNR masking).
     SNR : NDArray[floating]
-        Per-dimension signal-to-noise ratio, normalised to ``[0, 1]``.
+        Per-dimension signal-to-noise ratio, normalized to ``[0, 1]``.
     snr_mask : NDArray[bool_]
         Boolean mask selecting dimensions that passed the ``min_snr``
         threshold.
@@ -107,7 +107,7 @@ def _compute_pseudotime(
         Maximum number of dimensions of *X* to use when fitting the curve.
         Default is ``10``.
     min_snr : float, optional
-        Minimum normalised SNR for a dimension to be included in the
+        Minimum normalized SNR for a dimension to be included in the
         closest-point projection. Default is ``0.25``.
     periodic : bool, optional
         Whether the trajectory is periodic (e.g. cell cycle). When *True*,

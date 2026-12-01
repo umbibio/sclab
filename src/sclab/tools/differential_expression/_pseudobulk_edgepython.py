@@ -123,7 +123,7 @@ def pseudobulk_edgepython(
     slightly.
 
     Without numba (e.g. in Pyodide) edgepython's compiled kernels are replaced
-    by sclab's vectorised NumPy ports of them (same results to rounding error,
+    by sclab's vectorized NumPy ports of them (same results to rounding error,
     about 10 to 15 times slower than numba once compiled).
 
     References

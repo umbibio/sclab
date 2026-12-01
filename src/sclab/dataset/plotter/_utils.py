@@ -122,7 +122,7 @@ def _density_binned_2d(
     m = (grid_size - 1) * k + 1  # fine grid nodes per axis
     f = u * (m - 1)
     i = np.clip(np.floor(f).astype(np.int64), 0, m - 2)
-    w = f - i  # weight of the upper neighbour, per axis
+    w = f - i  # weight of the upper neighbor, per axis
     counts = np.zeros(m * m)
     for di, wx in ((0, 1 - w[:, 0]), (1, w[:, 0])):
         for dj, wy in ((0, 1 - w[:, 1]), (1, w[:, 1])):

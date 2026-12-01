@@ -4,7 +4,7 @@
 # code of edgeR 5.0 (Bioconductor, GPL >= 2: glm.c, compute_nbdev.c,
 # ql_weights.c, ql_glm.c, compute_adj_profile_ll, fmm_spline from R's
 # splines.c) and of limma's weighted_lowess.c (GPL >= 2). Modified by sclab:
-# vectorised over genes with NumPy instead of numba loops, same results to
+# vectorized over genes with NumPy instead of numba loops, same results to
 # rounding error.
 """NumPy versions of the numba kernels of edgePython that pseudobulk edgeR reaches.
 
@@ -25,7 +25,7 @@ The kernels follow, loop for loop, the edgeR C code that edgePython ports:
   Newton-Raphson) and deviances: McCarthy, Chen & Smyth (2012),
   https://doi.org/10.1093/nar/gks042; Robinson, McCarthy & Smyth (2010),
   https://doi.org/10.1093/bioinformatics/btp616.
-- Cox-Reid adjusted profile likelihood and its spline maximisation
+- Cox-Reid adjusted profile likelihood and its spline maximization
   (``estimateDisp``): McCarthy, Chen & Smyth (2012).
 - Quasi-likelihood adjusted deviances and degrees of freedom (``glmQLFit``,
   edgeR v4): Chen, Chen, Lun, Baldoni & Smyth (2025),
@@ -415,7 +415,7 @@ def _maximize_interpolant_kernel(x, y_mat, ngenes, npts, result):
 
     As edgepython.dispersion_lowlevel._maximize_interpolant_kernel: the grid
     maximum, refined by the stationary points of the spline on the two
-    neighbouring segments.
+    neighboring segments.
     """
     x = np.asarray(x, dtype=np.float64)
     y = np.asarray(y_mat, dtype=np.float64)[:ngenes, :npts]
@@ -745,7 +745,7 @@ def _find_limits(seed_idx, nseeds, xs, ws, n, span_weight):
     """Span window and its half-width around each seed (weighted_lowess.c find_limits).
 
     As edgepython.weighted_lowess._find_limits: the window grows by the nearer
-    neighbour (the right one on ties) until it holds span_weight, then extends
+    neighbor (the right one on ties) until it holds span_weight, then extends
     to ties. The growth order is a stable sort of the right and left distances.
     """
     frame_start = np.empty(nseeds, dtype=np.intp)

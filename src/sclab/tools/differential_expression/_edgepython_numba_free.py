@@ -4,7 +4,7 @@ edgePython compiles its per-gene loops with numba, which has no WebAssembly
 build. Without numba, :func:`import_edgepython` puts a stand-in ``numba``
 module in ``sys.modules`` (``njit`` returns the function unchanged), imports
 edgePython, and replaces the kernels that the pseudobulk pipeline reaches with
-the vectorised NumPy versions in :mod:`._edgepython_kernels` (plain-Python
+the vectorized NumPy versions in :mod:`._edgepython_kernels` (plain-Python
 loops over genes would take hours). With numba installed nothing is changed.
 """
 

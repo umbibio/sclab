@@ -342,7 +342,7 @@ class TestWriteExcel:
         assert fmts[4] == {"num_format": "0.00E+00"}  # scientific
         assert fmts[5]["font_name"] == "Monospace"  # boolean
         assert ws.columns[1][0] == int(np.ceil(len("gamma-long-name") * 1.4))
-        # boolean column gets a cell-colour rule over rows 0..n
+        # boolean column gets a cell-color rule over rows 0..n
         bool_rules = [c for c in ws.conditional if c[1] == 5]
         assert len(bool_rules) == 1
         assert (
@@ -425,7 +425,7 @@ class TestWriteExcel:
         t = next(c[4] for c in ws.conditional if c[1] == 4)
         assert t["type"] == "2_color_scale"
         assert (t["min_value"], t["max_value"]) == (0, 2)
-        # _desc: white at the low end, colour at the high end
+        # _desc: white at the low end, color at the high end
         assert t["min_color"] == we._color("White") and t["max_color"] == we._color(
             "Green"
         )

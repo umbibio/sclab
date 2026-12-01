@@ -297,7 +297,7 @@ def procrustes_integrate(
     batch-specific populations, partial overlap) the weights kept
     batch-specific populations apart better than unweighted pair spaces, and
     it scored close to :func:`mcca_integrate`. Sparse input is column-scaled
-    and centred implicitly, not densified.
+    and centered implicitly, not densified.
 
     References
     ----------
@@ -439,7 +439,7 @@ def _features(adata: AnnData, basis: str, mask_var: str | None):
 
 def _unit_sd(X):
     """Sparse ``X`` with each column scaled to unit sd (constant ones zeroed),
-    so that ``cca``, which only centres sparse input, z-scores it; dense ``X``
+    so that ``cca``, which only centers sparse input, z-scores it; dense ``X``
     as is (``cca`` z-scores it)."""
     return _whiten_sparse_with_ridge(X)[0] if issparse(X) else X
 

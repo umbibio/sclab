@@ -572,7 +572,7 @@ class TestScDblFinderR:
     def test_known_doublets_column_survives(self, result):
         adata, _ = result
         assert adata.obs["kd"].sum() == 5
-        # with knownDoublets R returns the class as a factor; all cells labelled
+        # with knownDoublets R returns the class as a factor; all cells labeled
         assert adata.obs["scDblFinder_label"].notna().all()
 
     def test_warning_matches_installed_versions(self, result):

@@ -51,7 +51,7 @@ def test_polygon_implicitly_closed_nan_excluded(adata):
 
 
 def test_polygon_self_intersecting_uses_even_odd():
-    # pentagram drawn in one stroke: its centre is covered twice, so outside
+    # pentagram drawn in one stroke: its center is covered twice, so outside
     angles = np.deg2rad(90 + 144 * np.arange(5))
     star = np.column_stack([np.cos(angles), np.sin(angles)])
     a = AnnData(np.zeros((3, 1)))

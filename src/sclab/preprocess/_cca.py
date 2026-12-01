@@ -55,7 +55,7 @@ def cca(
 
     Notes
     -----
-    Modelled on Seurat's ``RunCCA`` (Butler et al. 2018; Stuart et al. 2019):
+    Modeled on Seurat's ``RunCCA`` (Butler et al. 2018; Stuart et al. 2019):
     the canonical vectors are the leading singular vectors of the cell-by-cell
     cross-covariance ``Xc @ Yc.T / (p - 1)``. For the 'partial' and
     'randomized' solvers that matrix is applied implicitly
@@ -65,12 +65,12 @@ def cca(
     It is not a port of ``RunCCA`` and differs from it in these ways:
 
     - Dense inputs are z-scored per feature *within each of the two matrices*
-      (then centred); Seurat uses features scaled once over all cells
+      (then centered); Seurat uses features scaled once over all cells
       (``ScaleData``), shared by both datasets.
-    - Sparse inputs are only centred, not scaled, so features with large
+    - Sparse inputs are only centered, not scaled, so features with large
       variance weigh more than in the dense case.
     - Seurat's per-cell standardization (``standardize=TRUE``: each cell's
-      feature vector centred and scaled to unit variance) is not applied.
+      feature vector centered and scaled to unit variance) is not applied.
     - ``normalize=True`` L2-normalizes the rows of the canonical variables,
       as Seurat's later ``L2Dim`` step does; the singular values are those of
       the matrix divided by ``p - 1``.
@@ -208,7 +208,7 @@ def _cross_covariance_operator(X, Y) -> LinearOperator:
     Applies ``C = (X - 1 mx)(Y - 1 my).T / (p - 1)`` as ``X @ (Y.T @ v)`` plus
     rank-one mean corrections, so sparse inputs stay sparse. Matches
     `_cross_covariance_dense` (z-scored) and `_cross_covariance_sparse`
-    (centred only) for dense and sparse ``X`` respectively.
+    (centered only) for dense and sparse ``X`` respectively.
     """
     p = X.shape[1]
     if p != Y.shape[1]:

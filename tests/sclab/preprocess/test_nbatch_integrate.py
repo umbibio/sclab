@@ -43,8 +43,8 @@ def three_batches(seed=0, sizes=(150, 250, 350), n_genes=200, n_types=4) -> AnnD
 
 
 def knn_scores(Z, obs, k=15):
-    """Same-type fraction of each cell's k nearest neighbours in the other
-    batches, and other-batch fraction of its k nearest neighbours overall."""
+    """Same-type fraction of each cell's k nearest neighbors in the other
+    batches, and other-batch fraction of its k nearest neighbors overall."""
     b, t = obs["batch"].to_numpy(), obs["ctype"].to_numpy()
     same_type, other_batch = [], []
     for batch in np.unique(b):

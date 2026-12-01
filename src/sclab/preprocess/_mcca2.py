@@ -128,7 +128,7 @@ def mcca_sample_space_linear(
     ----------
     Kettenring, J. R. (1971). Canonical analysis of several sets of variables.
     *Biometrika*, 58(3), 433-451. https://doi.org/10.1093/biomet/58.3.433
-    (SUMCOR: the sum of the between-set correlations is maximised).
+    (SUMCOR: the sum of the between-set correlations is maximized).
     """
     m = len(Xs)
     if m < 2:
@@ -173,7 +173,7 @@ def mcca_sample_space_linear(
         # split v into per-view pieces
         v_blocks = [v[offsets[i] : offsets[i + 1]] for i in range(m)]
 
-        # t_j = X_j^T v_j  (X_j the centred, whitened view)
+        # t_j = X_j^T v_j  (X_j the centered, whitened view)
         # shape: (p,) for each j
         t_list = [
             Xs_proc[j].T @ v_blocks[j] - mus[j] * v_blocks[j].sum() for j in range(m)

@@ -14,7 +14,7 @@ from sclab.tools.cellflow.utils.periodic_genes import (
 PERIOD = 24.0
 N_BINS = 12
 # antiphase pairs with equal amplitude keep the total library size constant, so
-# that per-bin normalisation does not induce artefacts in the null genes
+# that per-bin normalization does not induce artifacts in the null genes
 PEAKS = {
     "per_2": 2.0,
     "per_14": 14.0,

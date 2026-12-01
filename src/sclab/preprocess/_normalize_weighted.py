@@ -43,7 +43,7 @@ def normalize_weighted(
         Updates ``adata.X`` in-place with the normalized count matrix.
     """
     X = adata.X
-    if X.dtype.kind in "biu":  # normalised values would be truncated to integers
+    if X.dtype.kind in "biu":  # normalized values would be truncated to integers
         X = X.astype(np.float64 if X.dtype.itemsize >= 8 else np.float32)
     if issparse(X):
         normalize_fn = _normalize_weighted_sparse

@@ -29,7 +29,7 @@ def pseudotime(
     Fits either a Fourier series or smoothing spline to a reduced-dimensional
     representation of the data, then projects each cell onto the nearest point
     along the fitted curve. The arc-length along that curve is used as the
-    pseudotime coordinate, normalised to the range [0, 1].
+    pseudotime coordinate, normalized to the range [0, 1].
 
     Parameters
     ----------
@@ -42,7 +42,7 @@ def pseudotime(
     t_key : str
         Key in ``adata.obs`` that holds an initial continuous ordering of
         cells (e.g. a coarse time label or an existing pseudotime estimate)
-        used to initialise the curve fit.
+        used to initialize the curve fit.
     t_range : tuple[float, float]
         ``(t_min, t_max)`` interval of ``t_key`` values to consider. Cells
         outside this range are excluded from fitting and their pseudotime is
@@ -89,14 +89,14 @@ def pseudotime(
         A named tuple with the following fields:
 
         - ``pseudotime`` -- arc-length pseudotime values for cells within
-          ``t_range``, normalised to [0, 1].
+          ``t_range``, normalized to [0, 1].
         - ``residues`` -- Euclidean residuals between each cell and its
           nearest curve point.
         - ``phi`` -- raw parameter values (in the original ``t_key`` units)
           of the nearest curve point for each cell.
         - ``F`` -- fitted curve object (``NDBSpline`` or ``NDFourier``)
           defined over the full embedding dimensionality.
-        - ``SNR`` -- per-dimension signal-to-noise ratios, normalised so
+        - ``SNR`` -- per-dimension signal-to-noise ratios, normalized so
           the maximum is 1.
         - ``snr_mask`` -- boolean mask indicating which dimensions passed
           the ``min_snr`` threshold.
@@ -198,7 +198,7 @@ def estimate_periodic_pseudotime_start(
         values yield a finer-grained density estimate. Default is ``1/64``.
     show_plot : bool, optional
         If ``True``, display a diagnostic plot showing the pseudotime
-        histogram, the KDE, the normalised sparsity, its derivative, and the
+        histogram, the KDE, the normalized sparsity, its derivative, and the
         selected start point. Default is ``False``.
     nth_root : int, optional
         Which inflection point (ranked by ascending sparsity-derivative

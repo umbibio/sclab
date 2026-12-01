@@ -27,14 +27,14 @@ def rpca(
     """Reference PCA projection: project all cells onto a reference batch's PCs.
 
     For each reference batch, a PCA is fitted on the reference cells only
-    (centred on their mean) and every cell, of every batch, is projected onto
+    (centered on their mean) and every cell, of every batch, is projected onto
     its components: ``(x - mean_ref) @ PCs.T``, so the reference cells get
     their own PCA scores. Components explaining no more than
     ``min_variance_ratio`` of the reference's variance are dropped.
 
     This is not Seurat's reciprocal PCA (``seurat_integrate(method="rpca")``):
     Seurat projects each batch onto the other's PCs only to find anchors
-    (mutual nearest neighbours), then corrects a joint embedding with them.
+    (mutual nearest neighbors), then corrects a joint embedding with them.
     Here the projection itself is the result: nothing is corrected, the
     batches are only put in the coordinates of the reference, so differences
     between batches along the reference's PCs remain. For batch integration
@@ -138,7 +138,7 @@ def pca_projection(
     normalize: bool = False,
     random_state: int | None = 0,
 ) -> tuple[NDArray, NDArray, NDArray, NDArray]:
-    """PCA of ``X_reference``, and ``X`` projected onto it (centred on the
+    """PCA of ``X_reference``, and ``X`` projected onto it (centered on the
     reference mean). Dense or sparse input; sparse is not densified.
 
     Returns the projection, the components kept (``(k, n_features)``), and
@@ -150,7 +150,7 @@ def pca_projection(
     keep = pca.explained_variance_ratio_ > min_variance_ratio
     components = pca.components_[keep]
 
-    if issparse(X):  # centred implicitly, not densified
+    if issparse(X):  # centered implicitly, not densified
         X_pca = np.asarray(X @ components.T) - pca.mean_ @ components.T
     else:  # exact zeros for cells at the reference mean
         X_pca = (np.asarray(X) - pca.mean_) @ components.T

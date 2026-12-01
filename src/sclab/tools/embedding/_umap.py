@@ -28,7 +28,7 @@ def umap(
     n_components : int, optional
         Number of dimensions. Default is 2.
     zero_center : bool, optional
-        If True, subtract the mean so the embedding is centred at the origin.
+        If True, subtract the mean so the embedding is centered at the origin.
         Default is False.
     random_state : int, optional
         Seed of the layout. Default is 0.

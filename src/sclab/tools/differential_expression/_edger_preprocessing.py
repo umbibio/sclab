@@ -3,7 +3,7 @@
 # normalization.py (calc_norm_factors, TMM), themselves ports of edgeR 5.0's
 # filterByExpr() and calcNormFactors() (Bioconductor, GPL >= 2). Reduced by
 # sclab to the defaults sclab uses (design matrix, TMM, no DGEList).
-"""edgeR's ``filterByExpr`` and TMM normalisation, for limma-voom without edgePython.
+"""edgeR's ``filterByExpr`` and TMM normalization, for limma-voom without edgePython.
 
 :func:`pseudobulk_pylimma` uses edgePython's own functions when it is
 installed, and these otherwise; they give the same results.
@@ -79,7 +79,7 @@ def _tmm_factor(obs, ref, n_obs, n_ref, logratio_trim=0.3, sum_trim=0.05):
 
 
 def calc_norm_factors(counts):
-    """TMM normalisation factors of the columns of ``counts`` (edgeR's normLibSizes).
+    """TMM normalization factors of the columns of ``counts`` (edgeR's normLibSizes).
 
     The reference library is the one whose upper quartile is closest to the
     mean upper quartile; the factors are scaled to multiply to one.

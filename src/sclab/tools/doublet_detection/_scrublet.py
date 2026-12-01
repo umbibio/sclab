@@ -78,7 +78,7 @@ def scrublet(
 
     Simulates synthetic doublets from the observed count matrix and uses
     a k-NN classifier to assign each cell a doublet score. Cells are then
-    labelled as ``"singlet"`` or ``"doublet"``.
+    labeled as ``"singlet"`` or ``"doublet"``.
 
     Requires ``scrublet`` to be installed (``pip install scrublet``).
     Without ``annoy`` (e.g. under Pyodide, where scrublet is installed with

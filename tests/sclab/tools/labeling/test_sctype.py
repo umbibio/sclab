@@ -136,7 +136,7 @@ class TestClassifyCells:
         assert "classified as Unknown" in caplog.text
 
     def test_mixed_cluster_takes_majority(self, adata, markers):
-        # a cluster with 2/3 T and 1/3 B cells is labelled T. Genes are z-scored
+        # a cluster with 2/3 T and 1/3 B cells is labeled T. Genes are z-scored
         # over all cells, so the mixed cluster must be scored within the full data
         # (z-scores over the cluster alone sum to zero and carry no signal).
         obs = adata.obs
@@ -271,7 +271,7 @@ class TestClassifyCells:
         assert _accuracy(with_neighbors, "cell_type_noNA") > 0.9
 
     def test_neighbor_pooling_scores(self, with_neighbors, markers):
-        # pooled scores scale with the neighbourhood size for thresholding
+        # pooled scores scale with the neighborhood size for thresholding
         classify_cells(
             with_neighbors,
             markers,

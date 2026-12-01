@@ -44,7 +44,7 @@ def pca(
         is None (fit PCA on all cells).
     zero_center : bool, optional
         If True, subtract the mean of the PC coordinates so that the
-        embedding is centred at the origin. Default is False.
+        embedding is centered at the origin. Default is False.
     counts_layer : str, optional
         Layer with raw counts. Only used when ``reference_batch`` is set and
         ``mask_var="highly_variable"``: highly variable genes are then
