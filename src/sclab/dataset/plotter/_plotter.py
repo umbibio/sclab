@@ -195,7 +195,7 @@ class Plotter(GridBox, EventClient):
             value=False,
             icon="angle-double-right",
             tooltip="Hide the plot controls",
-            layout=Layout(width="32px"),
+            layout=Layout(width="48px"),
         )
         self.fullscreen_button = FullscreenButton()
         self._drawer_header = Box([self.controls_toggle, self.fullscreen_button])

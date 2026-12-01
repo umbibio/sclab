@@ -256,7 +256,7 @@ class SCLabDashboard(GridBox):
             value=False,
             icon="angle-double-left",
             tooltip="Hide the steps",
-            layout=Layout(width="32px"),
+            layout=Layout(width="48px"),
         )
         self._steps_body = VBox([self.broker.jobs.panel, self.processor.main_accordion])
         self.steps_toggle.observe(lambda c: self._hide_steps(c["new"]), "value")

@@ -199,7 +199,7 @@ class FullscreenButton(anywidget.AnyWidget):
         }
         const b = document.createElement("button");
         b.className = "jupyter-button widget-button";
-        b.style.width = "32px";
+        b.style.width = "48px"; // the icon plus the button padding
         const sync = () => {
           const on = !!document.fullscreenElement;
           b.title = on ? "Exit full screen (Esc)" : "Full screen";
