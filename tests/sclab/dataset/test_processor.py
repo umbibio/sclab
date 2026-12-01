@@ -773,11 +773,17 @@ class TestControlRefreshCallbacks:
         assert {"counts", "X_pca"} <= set(control.options)
 
     def test_data_dict_change_selects_x_pca_in_schema_steps(self, proc, dash):
-        control = proc.steps["Integration"].variable_controls["use_rep"]
         dash.dataset.adata.obsm["X_pca"] = np.zeros((40, 2))
         dash.broker.publish("dset_data_dict_change", dash.dataset.data_dict)
-        assert control.value == "X_pca"
-        assert set(control.options) == set(dash.dataset.adata.obsm)
+        neighbors = proc.steps["Neighbors"].variable_controls["use_rep"]
+        assert neighbors.value == "X_pca"
+        assert set(neighbors.options) == set(dash.dataset.adata.obsm)
+        # Integration keeps X (HVGs): pairwise CCA runs on X by default
+        integration = proc.steps["Integration"].variable_controls["use_rep"]
+        assert integration.value is None
+        options = dict(integration.options)
+        assert options["X (HVGs)"] is None
+        assert set(options) - {"X (HVGs)"} == set(dash.dataset.adata.obsm)
 
     def test_second_data_dict_change_keeps_neighbors_use_rep(self, proc, dash):
         dash.dataset.adata.obsm["X_pca"] = np.zeros((40, 4))
