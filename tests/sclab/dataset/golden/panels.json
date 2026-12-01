@@ -2755,14 +2755,6 @@
       "disabled": false,
       "options": [
        [
-        "counts",
-        "counts"
-       ],
-       [
-        "counts_normt_log1p",
-        "counts_normt_log1p"
-       ],
-       [
         "Y_array2",
         "Y_array2"
        ],
@@ -4965,14 +4957,6 @@
       "value": "X_pca",
       "disabled": false,
       "options": [
-       [
-        "counts",
-        "counts"
-       ],
-       [
-        "counts_normt_log1p",
-        "counts_normt_log1p"
-       ],
        [
         "Y_array2",
         "Y_array2"
@@ -7184,6 +7168,7 @@
      {
       "type": "Dropdown",
       "description": "Use rep.",
+      "value": "X_pca",
       "disabled": false,
       "options": [
        [
@@ -9360,6 +9345,7 @@
      {
       "type": "Dropdown",
       "description": "Use rep.",
+      "value": "X_pca",
       "disabled": false,
       "options": [
        [

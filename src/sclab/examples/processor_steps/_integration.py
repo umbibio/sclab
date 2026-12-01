@@ -1,15 +1,12 @@
 import inspect
 import warnings
 
-from ipywidgets import Dropdown, IntText
-
 from sclab._citations import record_citations
 from sclab import _compat
-from sclab.dataset.processor import Processor
+from sclab.dataset.processor import Processor, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
-from sclab.utils import text_or_category_columns
 
 SEURAT = {"rpca": "rpca", "cca_anchors": "cca"}  # flavor: seurat_integrate method
 NBATCH_CCA = ("mcca", "procrustes")  # N-batch CCA flavors, on the HVGs of X by default
@@ -55,77 +52,25 @@ class Integration(ProcessorStepBase):
     parent: Processor
     name: str = "integration"
     description: str = "Integration"
+    params = [
+        schema.Choice(
+            "use_rep",
+            "Use rep.",
+            schema.ObsmKeys(),
+            schema.ObsmKeys(prefer="X_pca"),
+        ),
+        # the dashboard's batch key ("batch" if there is such a column)
+        schema.Choice("group_by", "GroupBy", schema.ObsColumns(), schema.BatchKey()),
+        schema.Choice("reference_batch", "Reference Batch", schema.ObsValues("group_by")),
+        schema.Choice("flavor", "Flavor", lambda step, params: step.flavors, "cca"),
+        schema.Int("max_iters", "Max iters", 20),
+    ]
 
     def __init__(self, parent: Processor) -> None:
-        flavors = ["cca", "harmony", "rpca", "cca_anchors", *NBATCH_CCA]
+        self.flavors = ["cca", "harmony", "rpca", "cca_anchors", *NBATCH_CCA]
         if _compat.IS_WASM or _compat.missing("scanorama") is None:
-            flavors.append("scanorama")
-        cat_options = {
-            "": None,
-            **{c: c for c in text_or_category_columns(parent.dataset._metadata)},
-        }
-
-        variable_controls = dict(
-            use_rep=Dropdown(
-                options=tuple(parent.dataset.adata.obsm.keys()),
-                value=None,
-                description="Use rep.",
-            ),
-            group_by=Dropdown(
-                options=cat_options,
-                # the dashboard's batch key ("batch" if there is such a column)
-                value=parent.batch_key if parent.batch_key in cat_options else None,
-                description="GroupBy",
-            ),
-            reference_batch=Dropdown(
-                description="Reference Batch",
-            ),
-            flavor=Dropdown(
-                options=flavors,
-                value="cca",
-                description="Flavor",
-            ),
-            max_iters=IntText(
-                value=20,
-                description="Max iters",
-            ),
-        )
-
-        def update_reference_batch(*args, **kwargs):
-            group_by = variable_controls["group_by"].value
-            if (
-                group_by is None
-                or group_by not in self.parent.dataset.adata.obs.columns
-            ):
-                variable_controls["reference_batch"].options = {"": None}
-                return
-
-            options = {
-                "": None,
-                **{
-                    c: c
-                    for c in self.parent.dataset.adata.obs[group_by]
-                    .sort_values()
-                    .unique()
-                },
-            }
-            variable_controls["reference_batch"].options = options
-
-        super().__init__(
-            parent=parent,
-            fixed_params={},
-            variable_controls=variable_controls,
-        )
-
-        variable_controls["group_by"].observe(
-            self.guarded(update_reference_batch), names="value"
-        )
-        update_reference_batch()
-
-    def dspr_batch_key_change_callback(self, old: str | None, new: str | None):
-        group_by = self.variable_controls["group_by"]
-        if group_by.value == old and new in group_by.options.values():  # not chosen
-            group_by.value = new
+            self.flavors.append("scanorama")
+        super().__init__(parent)
 
     def unavailable(self, params: dict) -> str | None:
         if params.get("flavor") == "scanorama":

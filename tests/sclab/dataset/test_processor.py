@@ -765,11 +765,19 @@ class TestControlRefreshCallbacks:
         assert "fancy" in control.options
 
     def test_data_dict_change_selects_x_pca_by_default(self, proc, dash):
-        control = proc.steps["Integration"].variable_controls["use_rep"]
+        # a step without params: matched by its description
+        control = proc.steps["Guided Pseudotime"].variable_controls["use_rep"]
         dash.dataset.adata.obsm["X_pca"] = np.zeros((40, 2))
         proc.dset_data_dict_change_callback()
         assert control.value == "X_pca"
         assert {"counts", "X_pca"} <= set(control.options)
+
+    def test_data_dict_change_selects_x_pca_in_schema_steps(self, proc, dash):
+        control = proc.steps["Integration"].variable_controls["use_rep"]
+        dash.dataset.adata.obsm["X_pca"] = np.zeros((40, 2))
+        dash.broker.publish("dset_data_dict_change", dash.dataset.data_dict)
+        assert control.value == "X_pca"
+        assert set(control.options) == set(dash.dataset.adata.obsm)
 
     def test_second_data_dict_change_keeps_neighbors_use_rep(self, proc, dash):
         dash.dataset.adata.obsm["X_pca"] = np.zeros((40, 4))
