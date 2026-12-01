@@ -379,3 +379,97 @@ def test_table_picker_lists_and_downloads_tables(root, tmp_path, server):
     loader.load_button.click()
     path = tmp_path / "ws" / "downloads" / "meta.csv"
     assert picked == [(path, {"url": f"{base}/meta.csv", "uploaded": False})]
+
+
+# 9 barcodes, top 4 by "Gene Expression" counts plus ties: 6 (see test_io)
+def _write_raw_h5(path):
+    from .test_io import TOP_COUNTS
+
+    return tx.write_10x_h5_v3(path, counts_gxc=TOP_COUNTS)
+
+
+def _load_call(code: str) -> tuple[str, int | None]:
+    """The file name and max_barcodes of the script's read_adata call."""
+    import ast
+
+    call = next(
+        n
+        for n in ast.walk(ast.parse(code))
+        if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "read_adata"
+    )
+    kwargs = {k.arg: ast.literal_eval(k.value) for k in call.keywords}
+    path = ast.literal_eval(call.args[0])
+    return path.rsplit("/", 1)[-1], kwargs.get("max_barcodes")
+
+
+def test_max_barcodes_control_shows_only_for_10x_h5(root):
+    loader = make_loader()
+    row = loader.max_barcodes_row
+    assert loader.max_barcodes.value == 500_000 and row.layout.display == "none"
+    loader.files.value = root / "v3.h5"
+    assert row.layout.display is None
+    assert "4 barcodes in file<" in loader.barcodes_note.value
+    loader.max_barcodes.value = 2
+    assert "4 barcodes in file · loading top 2<" in loader.barcodes_note.value
+    for other in ("a.h5ad", "mtx"):
+        loader.files.value = root / other
+        assert row.layout.display == "none" and loader.barcodes_note.value == ""
+    loader.files.value = root / "v3.h5"
+    loader.files.value = root / "sub"  # a new listing hides it
+    assert row.layout.display == "none"
+    tables = sclab_module.DataLoader(
+        None, on_file=print, dest_dir=root, suffixes=(".csv",)
+    )
+    tables._show_max_barcodes(root / "v3.h5")
+    assert tables.max_barcodes_row.layout.display == "none"
+
+
+def test_plain_dashboard_load_line_has_max_barcodes(root):
+    _write_raw_h5(root / "raw.h5")
+    dash = SCLabDashboard()
+    loader = dash.data_loader
+    loader._cd(root)
+    loader.files.value = root / "raw.h5"
+    assert "9 barcodes in file<" in loader.barcodes_note.value
+    loader.max_barcodes.value = 4
+    loader.add_button.click()
+    adata = dash.ds.adata
+    assert adata.n_obs == 6 and adata.uns["sclab"]["top_barcodes"]["max_barcodes"] == 4
+    code = dash.processor.generate_code()
+    assert _load_call(code) == ("raw.h5", 4)
+    namespace = {}
+    exec(code, namespace)  # replay: the same cells
+    assert namespace["adata"].obs_names.tolist() == adata.obs_names.tolist()
+
+
+def test_workspace_load_entry_has_max_barcodes(root, tmp_path):
+    _write_raw_h5(root / "raw.h5")
+    ws = Workspace(workspace_dir=tmp_path / "ws")
+    loader = open_loader(ws)
+    loader.files.value = root / "raw.h5"
+    loader.max_barcodes.value = 4
+    loader.add_button.click()
+    assert ws.active == "raw" and ws.dash.ds.adata.n_obs == 6
+    load = ws.history("raw")[0]
+    assert load["params"]["max_barcodes"] == 4
+    assert _load_call(workspace_to_code(ws, "raw")) == ("raw.h5", 4)
+    assert _load_call(ws.dash.processor.generate_code()) == ("raw.h5", 4)
+
+    loader = open_loader(ws)  # the default cap; the file is below it
+    loader.files.value = root / "v3.h5"
+    loader.add_button.click()
+    assert ws.datasets["v3"].max_barcodes == 500_000
+    assert _load_call(workspace_to_code(ws, "v3")) == ("v3.h5", 500_000)
+    loader = open_loader(ws)  # over the cap: the shape is known once read
+    loader.files.value = root / "raw.h5"
+    loader.max_barcodes.value = 4
+    loader.add_button.click()
+    assert "Added raw 2 (?×?)" in ws.message.value
+    loader = open_loader(ws)  # 0: no cap
+    loader.files.value = root / "raw.h5"
+    loader.max_barcodes.value = 0
+    loader.add_button.click()
+    assert ws.datasets["raw 3"].max_barcodes is None
+    assert "max_barcodes" not in workspace_to_code(ws, "raw 3")
+    ws.activate("raw 3")
+    assert ws.dash.ds.adata.n_obs == 9

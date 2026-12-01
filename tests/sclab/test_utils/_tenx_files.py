@@ -24,18 +24,20 @@ def write_10x_h5_v3(
     path: Path,
     feature_types=("Gene Expression", "Gene Expression", "Antibody Capture"),
     genomes=("hg", "hg", "hg"),
+    counts_gxc=COUNTS_GXC,  # 3 genes x any number of cells
 ):
     # 10x stores the matrix genes x cells in CSC layout
     from scipy.sparse import csc_matrix
 
-    m = csc_matrix(COUNTS_GXC)
+    m = csc_matrix(counts_gxc)
+    barcodes = BARCODES if m.shape[1] == 4 else [f"BC{i}-1" for i in range(m.shape[1])]
     with h5py.File(path, "w") as f:
         g = f.create_group("matrix")
         g.create_dataset("data", data=m.data.astype(np.int32))
         g.create_dataset("indices", data=m.indices.astype(np.int64))
         g.create_dataset("indptr", data=m.indptr.astype(np.int64))
         g.create_dataset("shape", data=np.array(m.shape, dtype=np.int32))
-        g.create_dataset("barcodes", data=np.array(BARCODES, dtype="S"))
+        g.create_dataset("barcodes", data=np.array(barcodes, dtype="S"))
         feat = g.create_group("features")
         feat.create_dataset("id", data=np.array(GENE_IDS, dtype="S"))
         feat.create_dataset("name", data=np.array(GENE_NAMES, dtype="S"))

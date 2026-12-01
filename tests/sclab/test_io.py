@@ -105,6 +105,86 @@ class TestReadAdata:
 
 
 # --------------------------------------------------------------------------
+# read_adata(max_barcodes=...)
+# --------------------------------------------------------------------------
+# genes x 9 barcodes: 2 Gene Expression (totals 5 0 9 3 3 7 1 3 0) and
+# 1 Antibody Capture, high on barcodes 1 and 6 (not counted); barcode 8 empty
+TOP_COUNTS = np.array(
+    [
+        [5, 0, 4, 1, 3, 7, 0, 0, 0],
+        [0, 0, 5, 2, 0, 0, 1, 3, 0],
+        [0, 100, 0, 0, 0, 0, 50, 0, 0],
+    ],
+    dtype=np.int32,
+)
+TOP_TOTALS = [5, 0, 9, 3, 3, 7, 1, 3, 0]
+
+
+class TestMaxBarcodes:
+    @pytest.mark.parametrize("chunk", [1 << 20, 1, 2, 3])
+    def test_top_barcodes_with_ties_in_file_order(self, tmp_path, monkeypatch, chunk):
+        from sclab.scanpy import readwrite
+
+        monkeypatch.setattr(readwrite, "_CHUNK", chunk)  # columns span chunks
+        p = tx.write_10x_h5_v3(tmp_path / "raw.h5", counts_gxc=TOP_COUNTS)
+        full = read_adata(p)
+        adata = read_adata(p, max_barcodes=4)
+        # 9 7 5 3 | 3 3: the ties at the cut-off are kept too, in file order
+        kept = [0, 2, 3, 4, 5, 7]
+        assert adata.obs_names.tolist() == full.obs_names[kept].tolist()
+        assert adata.var_names.tolist() == full.var_names.tolist()  # GEX only
+        np.testing.assert_array_equal(_dense(adata), _dense(full)[kept])
+        assert adata.X.dtype == full.X.dtype
+        top = adata.uns["sclab"]["top_barcodes"]
+        assert top["n_barcodes_in_file"] == 9
+        assert top["max_barcodes"] == 4
+        assert top["min_total_kept"] == 3.0
+        assert top["totals"].dtype == np.float32
+        np.testing.assert_array_equal(top["totals"], sorted(TOP_TOTALS, reverse=True))
+
+    @pytest.mark.parametrize("n", [9, 100])
+    def test_at_most_max_barcodes_reads_all(self, tmp_path, n):
+        p = tx.write_10x_h5_v3(tmp_path / "raw.h5", counts_gxc=TOP_COUNTS)
+        adata = read_adata(p, max_barcodes=n)
+        assert adata.shape == (9, 2)
+        np.testing.assert_array_equal(_dense(adata), _dense(read_adata(p)))
+        assert "sclab" not in adata.uns
+
+    def test_legacy_h5_and_h5ad_round_trip(self, tmp_path):
+        p = tx.write_10x_h5_legacy(tmp_path / "old.h5")  # totals 6 3 2 10
+        adata = read_adata(p, max_barcodes=2)
+        assert adata.obs_names.tolist() == [tx.BARCODES[0], tx.BARCODES[3]]
+        np.testing.assert_array_equal(_dense(adata), tx.counts_cxg()[[0, 3]])
+        adata.write_h5ad(tmp_path / "top.h5ad")
+        top = read_adata(tmp_path / "top.h5ad").uns["sclab"]["top_barcodes"]
+        np.testing.assert_array_equal(top["totals"], [10, 6, 3, 2])
+
+    def test_barcode_rank_matches_the_full_file(self, tmp_path):
+        from sclab.preprocess import qc
+
+        p = tx.write_10x_h5_v3(tmp_path / "raw.h5", counts_gxc=TOP_COUNTS)
+        full, top = read_adata(p), read_adata(p, max_barcodes=4)
+        for adata in (full, top):
+            qc(adata, min_counts=1, min_genes=1, min_cells=0, backend="native")
+        np.testing.assert_array_equal(
+            top.obs["barcode_rank"], full.obs.loc[top.obs_names, "barcode_rank"]
+        )
+
+    @pytest.mark.parametrize("n", [0, -1, 2.5, True, "10"])
+    def test_invalid_max_barcodes(self, tmp_path, n):
+        p = tx.write_10x_h5_v3(tmp_path / "raw.h5")
+        with pytest.raises(ValueError, match="positive integer"):
+            read_adata(p, max_barcodes=n)
+
+    def test_other_formats_refuse_max_barcodes(self, tmp_path):
+        AnnData(np.ones((2, 2), dtype=np.float32)).write_h5ad(tmp_path / "a.h5ad")
+        tx.write_10x_mtx_v3(tmp_path / "mtx")
+        for p in (tmp_path / "a.h5ad", tmp_path / "mtx"):
+            with pytest.raises(ValueError, match="10x .h5 files only"):
+                read_adata(p, max_barcodes=1)
+
+
+# --------------------------------------------------------------------------
 # vendored scanpy readers used by sclab
 # --------------------------------------------------------------------------
 class TestVendoredReaders:

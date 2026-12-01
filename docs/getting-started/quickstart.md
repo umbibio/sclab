@@ -49,6 +49,20 @@ SCLab accepts an AnnData object, a local file path, or a URL:
 
     SCLab will show a widget listing any AnnData objects already defined in your notebook, so you can pick one interactively.
 
+### Raw (unfiltered) 10x matrices
+
+A raw 10x `.h5` matrix can hold millions of barcodes, most of them empty droplets. Load only the barcodes with the most counts:
+
+```python
+import sclab
+
+adata = sclab.io.read_adata("raw_feature_bc_matrix.h5", max_barcodes=50_000)
+```
+
+Barcodes tied with the last one kept are kept too, so you can get a few more than `max_barcodes`. They stay in file order. The full matrix is never loaded. `adata.uns["sclab"]["top_barcodes"]` records the number of barcodes in the file, the cut-off (`min_total_kept`) and the totals of every barcode in the file, sorted descending, for a barcode-rank plot.
+
+The dashboard loader and the Workspace's "+ Load" cap 10x `.h5` files at 500,000 barcodes. Pick a `.h5` file in Files to see its barcode count and change the cap in "Max barcodes" (0: no cap). The generated script's load line includes the cap, so a replay loads the same cells.
+
 ---
 
 ## Run the standard workflow

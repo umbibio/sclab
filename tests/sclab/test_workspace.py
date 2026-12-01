@@ -85,7 +85,9 @@ def test_clean_file_dataset_is_freed_and_reread(files, monkeypatch):
     reads = []
     read_adata = workspace_module.read_adata
     monkeypatch.setattr(
-        workspace_module, "read_adata", lambda p: reads.append(p) or read_adata(p)
+        workspace_module,
+        "read_adata",
+        lambda p, **kw: reads.append(p) or read_adata(p, **kw),
     )
     ws = Workspace(files)
     ws.activate("b")
