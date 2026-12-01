@@ -1,0 +1,438 @@
+"""A processor step without widgets: its parameters as data and its logic.
+
+:class:`Step` is the base of :class:`~._processor_step_base.ProcessorStepBase`,
+which adds the dashboard's widgets. A step reaches the dataset through its
+``parent``, the step context: ``parent.dataset.adata``,
+``parent.dataset.counts_layer``, ``parent.batch_key`` and ``parent.broker``
+(``publish``), which both :class:`~.._core.ProcessorCore` (headless) and the
+dashboard's :class:`~.._processor.Processor` provide.
+"""
+
+import functools
+import inspect
+import traceback
+from typing import Any
+
+from anndata import AnnData
+
+from ...._compat import missing
+from ....event import EventClient, StepCancelled
+from ....event._broker import NullOutput
+from .. import schema
+
+_ENTRIES = ("obsm", "varm", "obsp", "varp", "layers", "uns")
+_MISSING = object()
+# dataset events after which a step's inputs may have become (in)valid
+_DATASET_EVENTS = (
+    "dset_metadata_change",
+    "dset_data_dict_change",
+    "dset_anndata_layers_change",
+    "dset_anndata_neighbors_change",
+    "dset_total_rows_change",
+    "dset_total_vars_change",
+    "dset_var_dataframe_change",
+    "dset_state_change",  # after every step run
+    "dset_counts_layer_change",
+    "dspr_batch_key_change",
+)
+
+
+def error_text(error: BaseException | str) -> str:
+    """A failure as shown in a step's panel, plain text: its first line."""
+    if isinstance(error, BaseException):
+        error = f"{type(error).__name__}: {error}"
+    return error.strip().split("\n")[0][:200]
+
+
+def _shallow_copy(adata: AnnData) -> tuple[AnnData, dict]:
+    """An AnnData sharing ``adata``'s arrays, and its entries for :func:`_apply_changes`.
+
+    Setting or deleting entries (or obs/var columns) of the copy leaves
+    ``adata`` unchanged; modifying shared arrays in place does not.
+    """
+    entries = {key: dict(getattr(adata, key)) for key in _ENTRIES}
+    obs, var = adata.obs.copy(), adata.var.copy()
+    # copies: AnnData may keep the dicts it is given as its own
+    copies = {key: dict(value) for key, value in entries.items()}
+    work = AnnData(X=adata.X, obs=obs, var=var, raw=adata.raw, **copies)
+    return work, entries
+
+
+def _apply_changes(adata: AnnData, work: AnnData, entries: dict):
+    """Set in ``adata`` what ``work`` (from :func:`_shallow_copy`) set or deleted."""
+    if work.X is not adata.X:
+        adata.X = work.X
+    for key, before in entries.items():
+        old, new = getattr(adata, key), getattr(work, key)
+        for k in before.keys() - new.keys():
+            old.pop(k, None)
+        for k, v in new.items():
+            if before.get(k, _MISSING) is not v:
+                old[k] = v
+    for key in ("obs", "var"):
+        old, new = getattr(adata, key), getattr(work, key)
+        old.drop(columns=old.columns.difference(new.columns), inplace=True)
+        for c in new.columns:
+            if (
+                c not in old
+                or new[c].dtype != old[c].dtype
+                or not new[c].equals(old[c])
+            ):
+                old[c] = new[c]
+
+
+class Step(EventClient):
+    """A processor step without widgets: its schema and its logic.
+
+    The headless base of
+    :class:`~sclab.dataset.processor.step.ProcessorStepBase`, whose
+    docstring describes the class attributes and the methods to override.
+    Here the panel's values are ``values`` (a dict by param name, empty:
+    the defaults) instead of widgets, and a background step runs
+    synchronously.
+
+    Parameters
+    ----------
+    parent : ProcessorCore
+        The step context (see the module docstring).
+    fixed_params : dict, optional
+        Parameters passed to :meth:`function` at runtime, not shown.
+    """
+
+    events: list[str] = None
+    name: str = None
+    description: str = None
+    title: str | None = None
+    fixed_params: dict[str, Any]
+    order: int = 1000
+    background: bool = False
+    params: list[schema.Param] | None = None
+    actions: list[schema.Action] = []
+    short_label: str | None = None
+    pipeline: bool = False
+    _widgets = False  # ProcessorStepBase built its widgets
+
+    run_button_description = "Run"
+
+    def __init__(self, parent, fixed_params: dict[str, Any] | None = None):
+        self._init_state(parent, fixed_params)
+        super().__init__(parent.broker)
+
+    def _init_state(self, parent, fixed_params: dict[str, Any] | None):
+        assert self.name
+        assert self.description
+
+        self.parent = parent
+        self.fixed_params = {} if fixed_params is None else fixed_params
+        self.values: dict[str, Any] = {}  # the panel's values, without widgets
+        self._syncing = False  # applying the resolved params to the widgets
+        self._omitted: set[str] = set()  # hidden params not passed (omit_hidden)
+        self.events = [
+            f"step_{self.name}_started",
+            f"step_{self.name}_ended",
+        ]
+        self.output = NullOutput()
+        self._running = False
+        self._reason: str | None = None
+        self._warning: str | None = None
+        self._error: tuple[str, dict] | None = None  # (text, control params)
+
+    def _omitted_params(self, state: dict) -> set[str]:
+        return {
+            p.name
+            for p in self.params
+            if p.omit_hidden and not state[p.name]["visible"]
+        }
+
+    def _current_values(self) -> dict:
+        """The panel's values by name: ``values`` (the widgets' in the dashboard)."""
+        return dict(self.values)
+
+    def _sync_params(self):
+        """Resolve ``params`` (see :func:`schema.resolve`) into ``values``."""
+        state = schema.resolve(self, self._current_values())
+        self.values = {k: s["value"] for k, s in state.items()}
+        self._omitted = self._omitted_params(state)
+
+    def _action_state(self, action: schema.Action, params: dict) -> dict:
+        enabled = action.enabled is None or bool(action.enabled(self, params))
+        tooltip = action.tooltip
+        if callable(tooltip):
+            tooltip = tooltip(self, params)
+        return {"enabled": enabled, "tooltip": tooltip or action.help}
+
+    def panel_state(self, params: dict | None = None) -> dict:
+        """The panel of a step declaring ``params``, as plain data.
+
+        ``params``: the values to resolve, by name (default: the panel's).
+        Returns ``{"params": {name: {"value", "visible", "enabled", and
+        "options" ([label, value] pairs) or "min"/"max"}}, "reason",
+        "warning", "error", "tool", "running", "actions": {name: {"enabled",
+        "tooltip"}}}``. The texts are plain text (not HTML); ``reason`` (why
+        it cannot run), ``warning`` and ``error`` are None when there is none.
+        """
+        if self.params is None:
+            raise TypeError(f"Step {self.description!r} declares no params")
+        if params is None:
+            params = self._current_values()
+        state = schema.resolve(self, params)
+        omitted = self._omitted_params(state)
+        run = {
+            **self.fixed_params,
+            **{k: s["value"] for k, s in state.items() if k not in omitted},
+        }
+        reason = self.validate(run)
+        for s in state.values():
+            if "options" in s:
+                s["options"] = [list(o) for o in schema.option_pairs(s["options"])]
+        return {
+            "params": state,
+            "reason": reason,
+            "warning": None if reason is not None else self.warning(run),
+            "error": None if self._error is None else self._error[0],
+            "tool": self.tool(run),
+            "running": self._running,
+            "actions": {a.name: self._action_state(a, run) for a in self.actions},
+        }
+
+    @property
+    def variable_params(self):
+        """The params the panel passes to :meth:`function` (hidden ones omitted)."""
+        if self.params is None:
+            return {}
+        state = schema.resolve(self, self._current_values())
+        omitted = self._omitted_params(state)
+        return {k: s["value"] for k, s in state.items() if k not in omitted}
+
+    def _control_params(self) -> dict:
+        return {**self.fixed_params, **self.variable_params}
+
+    def validate(self, params: dict) -> str | None:
+        """Why the step cannot run with ``params``, or None if it can.
+
+        ``params`` are the merged params :meth:`function` would get. Override
+        to check the inputs the step needs, e.g. a chosen column or a computed
+        neighbor graph, returning a short reason for the user ("Choose a
+        'Group by' column"). While it returns a reason the Run button is
+        disabled and shows it, and :meth:`run` raises ``ValueError``. It is
+        re-checked when the step's controls or the dataset change, so it must
+        be cheap. Leave rarer cases to the library's own errors.
+        """
+        return None
+
+    def warning(self, params: dict) -> str | None:
+        """A caveat about a run with ``params`` that does not block it, or None.
+
+        Shown below the Run button (prefixed "Warning:") while :meth:`validate`
+        gives no reason; re-checked with it, so it must be cheap. The default
+        is None.
+        """
+        return None
+
+    def unavailable(self, params: dict) -> str | None:
+        """Why a run with ``params`` cannot happen here for lack of a package.
+
+        None if it can. Unlike :meth:`validate` it must not depend on the
+        data: replaying a history (:meth:`Processor.apply_step_history`)
+        checks every recorded entry with it before applying any. Override
+        (calling ``super()``) for packages a method, flavor or backend needs;
+        :meth:`validate` may return it too. The default is
+        :meth:`scanpy_missing`.
+        """
+        return self.scanpy_missing(params)
+
+    @staticmethod
+    def scanpy_missing(params: dict, *features: str) -> str | None:
+        """For a run recorded with ``backend="scanpy"``: the reason if scanpy,
+        or another of the ``features`` it ran with, is missing. A replay does not
+        switch to sclab's native port: its results may differ."""
+        if params.get("backend") != "scanpy":
+            return None
+        for feature in ("scanpy", *features):
+            if reason := missing(feature):
+                return (
+                    f"{reason} (recorded with backend 'scanpy', not replayed with "
+                    "sclab's native port as results may differ: run the step "
+                    "again to use it)"
+                )
+        return None
+
+    def tool(self, params: dict) -> str:
+        """The tool the step runs with ``params``, shown below the Run button.
+
+        Language and package -> function, e.g. ``"Python · scanpy.pp.pca"``
+        or ``"R · scDblFinder::scDblFinder"``. Override to describe the
+        method, flavor or backend chosen in ``params`` (the merged params
+        :meth:`function` would get); it is re-rendered with :meth:`validate`,
+        so it must be cheap. The default, "", shows nothing.
+        """
+        return ""
+
+    def _check(self, params: dict):
+        if (reason := self.validate(params)) is not None:
+            raise ValueError(reason)
+
+    def refresh(self, *_, **__):
+        """Bring the panel up to date with the data: nothing to do without widgets."""
+
+    def _render_status(self):
+        """Show the reason, warning and error below the Run button; no widgets here."""
+
+    def show_error(self, error: BaseException | str):
+        """Show ``error`` below the Run button until the step's controls change."""
+        self._error = (error_text(error), self._control_params())
+        self._render_status()
+
+    def guarded(self, fn: callable) -> callable:
+        """``fn``, showing its exceptions in the panel (and Logs) instead of raising.
+
+        For widget callbacks (``observe``, ``on_click``), whose exceptions
+        would otherwise reach only the kernel's log.
+        """
+
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            try:
+                return fn(*args, **kwargs)
+            except Exception as e:
+                self.broker._log_exception(e)
+                self.show_error(e)
+
+        return wrapper
+
+    def function(self, *pargs, **kwargs):
+        raise NotImplementedError
+
+    def compute(self, fn: callable, *args, **kwargs):
+        """The heavy work of :meth:`function`: ``fn(adata, *args, **kwargs)``.
+
+        Use as ``result = yield from self.compute(fn, ...)`` (making
+        :meth:`function` a generator). ``fn`` gets a shallow copy of the
+        dataset's adata (see :func:`_shallow_copy`) and runs in the job's
+        worker thread for a background run, inline for :meth:`run`. What it
+        sets or deletes in the copy is then applied to the adata on the main
+        thread, so a cancelled or failed run leaves the adata unchanged.
+        ``fn`` must not touch widgets nor modify arrays in place, nor change
+        the shape.
+        """
+        adata = self.parent.dataset.adata
+        work, entries = _shallow_copy(adata)
+        result = yield functools.partial(fn, work, *args, **kwargs)
+        _apply_changes(adata, work, entries)
+        return result
+
+    def resolved_params(self, params: dict) -> dict:
+        """Return the params to record in the step history.
+
+        ``params`` are the merged fixed, widget and extra params passed to
+        :meth:`function`. The default fills in :meth:`function`'s defaults for
+        params not given. Override (calling ``super()``) to add implicit
+        inputs the step reads at run time, e.g. ``self.parent.batch_key``, or
+        to resolve placeholders such as ``layer=None`` -> the counts layer.
+        """
+        defaults = {
+            name: p.default
+            for name, p in inspect.signature(self.function).parameters.items()
+            if p.default is not p.empty and name not in params
+        }
+        return {**params, **defaults}
+
+    def to_code(self, params: dict) -> str | None:
+        """Python code reproducing a run of this step with ``params``.
+
+        ``params`` are the recorded params of a history entry (see
+        :meth:`resolved_params`); values equal to the dashboard's counts layer
+        or batch key arrive as the variable names ``counts_layer`` /
+        ``batch_key`` (see :mod:`sclab.dataset.processor._codegen`, whose
+        ``call`` helper renders a call with explicit keyword arguments). Return
+        None if the step does not change the data (e.g. a plot). Steps that do
+        not override this get a "no code available" comment in the script.
+        """
+        return None
+
+    def run(self, **extra_params):
+        """Run the step now, on this thread, also if it is a background step.
+
+        One flush of coalesced renders after the whole step. Refused (raises
+        ``RuntimeError``) while a background job runs, and (``ValueError``)
+        while :meth:`validate` gives a reason; nothing is recorded then.
+        """
+        self.broker.jobs.run(self._run(extra_params))
+
+    def _show_run(self, state: str):
+        """Show the run's progress on the Run button; no widgets here.
+
+        ``state``: "running", then "success", "cancelled" or "failed", then
+        "ended".
+        """
+
+    def update_output(self, message: str | Any | None, clear: bool = True):
+        """Show ``message`` below the step's controls; no widgets here."""
+
+    def _run(self, extra_params: dict):
+        """The run as a job: :meth:`run` and the Run button drive it."""
+        # extra params will override fixed and variable params
+        params = {**self.fixed_params, **self.variable_params, **extra_params}
+        self._check(params)
+        self.output.clear_output(wait=False)
+        self._error = None
+        self._render_status()
+        shape_before = self.parent.dataset.adata.shape
+        recorded = params
+        info = {}
+        status = None
+        n_exceptions = len(self.broker.exceptions_log)
+        try:
+            self._running = True
+            self._show_run("running")
+
+            self.broker.publish(f"step_{self.name}_started")
+            recorded = self.resolved_params(params)
+            result = self.function(**params)
+            if inspect.isgenerator(result):
+                yield from result
+
+            self.parent.append_to_step_history(
+                self.description, recorded, shape_before=shape_before
+            )
+            info = dict(status="success")
+            status = "success"
+            self._show_run(status)
+
+        except StepCancelled:
+            self._show_run("cancelled")
+            self.parent.append_to_step_history(
+                self.description,
+                recorded,
+                status="cancelled",
+                shape_before=shape_before,
+            )
+            info = dict(status="cancelled")
+            self.update_output("Cancelled. Data unchanged.")
+
+        except Exception as e:
+            self._show_run("failed")
+            self.parent.append_to_step_history(
+                self.description,
+                recorded,
+                status="failed",
+                error=f"{type(e).__name__}: {e}".split("\n")[0][:200],
+                shape_before=shape_before,
+            )
+
+            info = dict(status="failed", error=e, traceback=traceback.format_exc())
+            self.broker.log_traceback(traceback.format_exc())
+            self.show_error(e)
+
+        finally:
+            self._running = False
+            self._show_run("ended")
+            self.broker.publish(f"step_{self.name}_ended", **info)
+            self.refresh()  # re-enables the button, if the inputs are still valid
+            if self.broker._batch_depth == 1:  # outermost: run the deferred renders now
+                self.broker.flush()
+            # a failed redraw or event callback does not leave the button green
+            failed = len(self.broker.exceptions_log) > n_exceptions
+            if failed and status == "success":
+                self._show_run("failed")
+                self.show_error("Step ran, updating the dashboard failed")

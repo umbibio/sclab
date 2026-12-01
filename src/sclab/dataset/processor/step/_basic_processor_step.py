@@ -1,20 +1,16 @@
 import traceback
-from typing import Any
-
-from IPython.display import display
-from ipywidgets.widgets import (
-    HTML,
-    Button,
-    Output,
-    VBox,
-)
-from ipywidgets.widgets.valuewidget import ValueWidget
-from ipywidgets.widgets.widget_description import DescriptionWidget
+from typing import TYPE_CHECKING, Any
 
 from ....event import EventClient
-from .._processor import Processor
-from ._param_widgets import set_label_width
+from ....event._broker import NullOutput
 from ._processor_step_base import error_html
+
+if TYPE_CHECKING:
+    from ipywidgets.widgets import HTML, Button, Output, VBox
+    from ipywidgets.widgets.valuewidget import ValueWidget
+    from ipywidgets.widgets.widget_description import DescriptionWidget
+
+    from .._processor import Processor
 
 
 class BasicProcessorStep(EventClient):
@@ -48,27 +44,29 @@ class BasicProcessorStep(EventClient):
     Attributes
     ----------
     controls : VBox
-        The assembled widget panel for this step.
+        The assembled widget panel for this step (None in a headless
+        :class:`~sclab.dataset.processor._core.ProcessorCore`).
     """
 
     events: list[str] = None
-    parent: Processor
+    parent: "Processor"
     description: str
     function_name: str
     function: callable
     fixed_params: dict[str, Any]
-    variable_controls: dict[str, DescriptionWidget | ValueWidget]
-    output: Output
-    run_button: Button
-    controls: VBox
+    variable_controls: "dict[str, DescriptionWidget | ValueWidget]"
+    output: "Output"
+    run_button: "Button"
+    controls: "VBox"
+    status: "HTML | None"
 
     def __init__(
         self,
-        parent: Processor,
+        parent: "Processor",
         description: str,
         function: callable,
         fixed_params: dict[str, Any] = {},
-        variable_controls: dict[str, DescriptionWidget | ValueWidget] = {},
+        variable_controls: "dict[str, DescriptionWidget | ValueWidget]" = {},
         use_run_button: bool = True,
     ):
         self.parent = parent
@@ -83,6 +81,16 @@ class BasicProcessorStep(EventClient):
 
         self.fixed_params = fixed_params
         self.variable_controls = variable_controls
+        if not getattr(parent, "widgets", True):  # a headless ProcessorCore
+            self.output, self.status, self.controls = NullOutput(), None, None
+            self.use_run_button = False
+            super().__init__(parent.broker)
+            return
+
+        from ipywidgets.widgets import HTML, Button, Output, VBox
+
+        from ._param_widgets import set_label_width
+
         self.output = Output()
         self.status = HTML()  # the last error, if any
 
@@ -108,7 +116,7 @@ class BasicProcessorStep(EventClient):
     def variable_params(self):
         return {key: control.value for key, control in self.variable_controls.items()}
 
-    def callback(self, _: Button | None = None):
+    def callback(self, _: "Button | None" = None):
         self.run()
 
     def run(self, **extra_params):
@@ -136,7 +144,8 @@ class BasicProcessorStep(EventClient):
 
                 if self.use_run_button:
                     self.run_button.button_style = "success"
-                self.status.value = ""
+                if self.status is not None:
+                    self.status.value = ""
 
                 self.broker.publish(
                     f"step_{self.function_name}_ended", status="success"
@@ -155,11 +164,9 @@ class BasicProcessorStep(EventClient):
 
                 info = dict(status="failed", error=e, traceback=traceback.format_exc())
                 self.broker.publish(f"step_{self.function_name}_ended", **info)
-                self.broker.exceptions_log.append(traceback.format_exc())
-
-                with self.broker.exceptions_output.output:
-                    display(HTML(f"<pre>{traceback.format_exc()}</pre>"))
-                self.status.value = error_html(e)
+                self.broker.log_traceback(traceback.format_exc())
+                if self.status is not None:
+                    self.status.value = error_html(e)
 
             finally:
                 if self.use_run_button:
