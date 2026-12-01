@@ -1,9 +1,10 @@
 """Run by smoke.mjs inside Pyodide, after sclab and its dependencies are installed.
 
-Builds the dashboard without scanpy and runs the steps that work natively
-(QC through Neighbors, also with Group by batch, Cluster and UMAP), pseudobulk
-limma and edgeR (edgepython without numba), scrublet (installed without
-its annoy, umap-learn and numba dependencies), scDblFinder (pyscdblfinder), and
+Builds a headless Session (QC) and the dashboard without scanpy, and runs the
+steps that work natively (QC through Neighbors, also with Group by batch, Cluster
+and UMAP), pseudobulk limma and edgeR (edgepython without numba), scrublet
+(installed without its annoy, umap-learn and numba dependencies), scDblFinder
+(pyscdblfinder), and
 read_adata/write_web_zarr/gene_values from paths and URLs served by smoke.mjs.
 Any failed assertion fails the smoke test.
 """
@@ -47,6 +48,11 @@ X = sp.csr_matrix(rng.poisson(1.0, (n_obs, n_vars)).astype(np.float32))
 adata = ad.AnnData(X, obs=obs, var=pd.DataFrame(index=[f"g{i}" for i in range(n_vars)]))
 adata.layers["counts"] = adata.X.copy()
 adata.obsm["X_pca"] = rng.normal(size=(n_obs, 20))
+
+session = sclab.session.Session(adata.copy(), batch_key="batch")
+assert session.run("QC", {"min_genes": 1})["status"] == "success", session.history()
+assert "# QC" in session.to_code()
+ok("headless Session QC", f"({session.adata.n_obs} cells)")
 
 d = SCLabDashboard(adata, counts_layer="counts", batch_key="batch")
 steps = d.processor.steps
