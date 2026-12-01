@@ -63,6 +63,12 @@ def _control_fits(control, series: pd.Series) -> bool:
     return isinstance(control, FloatRangeSlider)
 
 
+def _from_schema(control) -> bool:
+    """A widget of a step's ``params``: its options come from the schema, not
+    from the matching of descriptions in the ``dset_*`` callbacks below."""
+    return hasattr(control, "_sclab_param")
+
+
 def _accepted_params(function: callable, params: dict) -> dict:
     """The subset of ``params`` that ``function`` accepts as keywords."""
     parameters = inspect.signature(function).parameters.values()
@@ -1378,7 +1384,7 @@ class Processor(EventClient):
             **{c: c for c in text_or_category_columns(self.dataset._metadata)},
         }
         for control in self.all_controls_list:
-            if not isinstance(control, Dropdown):
+            if not isinstance(control, Dropdown) or _from_schema(control):
                 continue
             description: str = control.description
             if description.lower().strip(" :.").startswith("group"):
@@ -1392,7 +1398,7 @@ class Processor(EventClient):
         metadata = self.dataset._metadata
         options = {"": None, **{c: c for c in metadata.columns}}
         for control in self.all_controls_list:
-            if not isinstance(control, Dropdown):
+            if not isinstance(control, Dropdown) or _from_schema(control):
                 continue
             description: str = control.description
             if description.lower().strip(" :.").endswith("axis"):
@@ -1409,7 +1415,7 @@ class Processor(EventClient):
         obsm_options = {key: key for key in self.dataset.adata.obsm.keys()}
 
         for control in self.all_controls_list:
-            if not isinstance(control, Dropdown):
+            if not isinstance(control, Dropdown) or _from_schema(control):
                 continue
             description: str = control.description
 
@@ -1437,7 +1443,7 @@ class Processor(EventClient):
         ]
         options = {v: v for v in options}
         for control in self.all_controls_list:
-            if not isinstance(control, Dropdown):
+            if not isinstance(control, Dropdown) or _from_schema(control):
                 continue
             description: str = control.description
             if description.lower().strip(" :.") == "use rep":

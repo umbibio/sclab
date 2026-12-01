@@ -1,0 +1,339 @@
+"""Step parameters as data: the schema a step's panel is rendered from.
+
+A step declares its parameters in ``params`` (and its extra buttons in
+``actions``) instead of building widgets; the dashboard renders ipywidgets from
+them, and another UI can render the same schema. Nothing here imports
+ipywidgets.
+
+Options, defaults and bounds may be a :class:`Source`: a function of the
+dataset state, ``source(step, params) -> value``, re-evaluated whenever the
+step's panel refreshes (after any dataset event or parameter change). So may
+``visible`` and ``enabled``, with the same signature. ``params`` are the
+step's current values, those of the params declared earlier already resolved.
+
+Rules of the resolved state (:func:`resolve`), the same in every UI:
+
+- A param whose default is a :class:`Source` follows it while it still holds
+  the previous default (the user did not choose another value) or while it is
+  disabled; e.g. a layer defaulting to the counts layer follows the setting.
+- A choice whose value is no longer offered becomes None; a multiple choice
+  keeps the values still offered, and with ``select_new`` adds the new ones.
+- A hidden param is still passed to the step, unless ``omit_hidden``: then the
+  step's function gets its own default, as if the control did not exist.
+"""
+
+from dataclasses import KW_ONLY, dataclass
+from typing import Any, Callable
+
+__all__ = [
+    "Action",
+    "Bool",
+    "BatchKey",
+    "BatchValues",
+    "Choice",
+    "CountsLayer",
+    "Float",
+    "Int",
+    "IntRange",
+    "Layers",
+    "ObsColumns",
+    "ObsValues",
+    "ObsmKeys",
+    "ObsmWidth",
+    "Param",
+    "Source",
+    "Text",
+    "VarColumns",
+    "option_pairs",
+    "resolve",
+    "step_schema",
+]
+
+_MISSING = object()
+
+
+class Source:
+    """A value computed from the dataset state: ``fn(step, params)``."""
+
+    def __init__(self, fn: Callable[[Any, dict], Any], name: str | None = None):
+        self.fn, self.name = fn, name or fn.__name__
+
+    def __call__(self, step, params: dict):
+        return self.fn(step, params)
+
+    def __repr__(self):
+        return self.name
+
+
+def _value(x, step, params: dict):
+    return x(step, params) if callable(x) else x
+
+
+def _with_none(columns) -> dict:
+    return {"": None, **{c: c for c in columns}}
+
+
+# ---- sources ---------------------------------------------------------------
+def Layers(exclude_log1p: bool = False) -> Source:
+    """The layer names (not X); without the log-transformed ones if asked."""
+    from sclab.utils import layer_keys
+
+    def layers(step, params):
+        keys = layer_keys(step.parent.dataset.adata)
+        return tuple(k for k in keys if not (exclude_log1p and k.endswith("log1p")))
+
+    return Source(layers, f"Layers(exclude_log1p={exclude_log1p})")
+
+
+def ObsColumns(include: tuple[str, ...] | None = None) -> Source:
+    """obs columns, after a "" (None) option: text and categorical ones, or
+    those of the dtypes ``include`` (as ``DataFrame.select_dtypes``)."""
+    from sclab.utils import text_or_category_columns
+
+    def columns(step, params):
+        metadata = step.parent.dataset._metadata
+        if include is None:
+            return _with_none(text_or_category_columns(metadata))
+        return _with_none(metadata.select_dtypes(include=list(include)).columns)
+
+    return Source(columns, f"ObsColumns(include={include})")
+
+
+def ObsValues(column_param: str) -> Source:
+    """The sorted values of the obs column chosen in ``column_param``, after ""."""
+
+    def values(step, params):
+        obs = step.parent.dataset._metadata
+        column = params.get(column_param)
+        if column is None or column not in obs.columns:
+            return {"": None}
+        return _with_none(obs[column].sort_values().unique())
+
+    return Source(values, f"ObsValues({column_param!r})")
+
+
+def ObsmKeys(prefer: str | None = None) -> Source:
+    """The obsm keys. ``ObsmKeys(prefer=key)`` as a default: ``key`` if present."""
+
+    def keys(step, params):
+        obsm = step.parent.dataset.adata.obsm
+        if prefer is not None:
+            return prefer if prefer in obsm else None
+        return tuple(obsm.keys())
+
+    return Source(keys, f"ObsmKeys(prefer={prefer!r})")
+
+
+def ObsmWidth(param: str, otherwise: int | None = None) -> Source:
+    """The number of columns of the obsm entry chosen in ``param``."""
+
+    def width(step, params):
+        obsm = step.parent.dataset.adata.obsm
+        key = params.get(param)
+        return obsm[key].shape[1] if key in obsm else otherwise
+
+    return Source(width, f"ObsmWidth({param!r})")
+
+
+def VarColumns(dtype: str = "bool") -> Source:
+    """var columns of ``dtype``, after a "" (None) option."""
+
+    def columns(step, params):
+        var = step.parent.dataset.adata.var
+        return _with_none(var.select_dtypes(include=[dtype]).columns)
+
+    return Source(columns, f"VarColumns({dtype!r})")
+
+
+def BatchValues() -> Source:
+    """The values of the dashboard's batch key, after a "" (None) option."""
+    return Source(
+        lambda step, params: _with_none(step.parent.batch_values or ()), "BatchValues"
+    )
+
+
+def CountsLayer() -> Source:
+    """The dashboard's counts layer (a default)."""
+    return Source(lambda step, params: step.parent.dataset.counts_layer, "CountsLayer")
+
+
+def BatchKey() -> Source:
+    """The dashboard's batch key (a default)."""
+    return Source(lambda step, params: step.parent.batch_key, "BatchKey")
+
+
+def has_batch_key(step, params) -> bool:
+    """For ``visible``: the dashboard has a batch key."""
+    return bool(step.parent.batch_key)
+
+
+# ---- params ----------------------------------------------------------------
+@dataclass
+class Param:
+    """A step parameter: ``name`` (the keyword of the step's function) and
+    ``label`` (the text shown next to the control)."""
+
+    name: str
+    label: str
+    _: KW_ONLY
+    help: str = ""  # short plain text, shown as a tooltip
+    visible: Callable[[Any, dict], bool] | None = None
+    enabled: Callable[[Any, dict], bool] | None = None
+    omit_hidden: bool = False
+
+
+@dataclass
+class Int(Param):
+    """An integer; with ``min`` or ``max``, bounded."""
+
+    default: int = 0
+    min: int | None = None
+    max: int | None = None
+
+
+@dataclass
+class Float(Param):
+    """A number; with both ``min`` and ``max``, a slider."""
+
+    default: float = 0.0
+    min: float | None = None
+    max: float | None = None
+    step: float | None = None
+
+
+@dataclass
+class Bool(Param):
+    default: bool = False
+
+
+@dataclass
+class Text(Param):
+    default: str = ""
+    placeholder: str = ""
+
+
+@dataclass
+class Choice(Param):
+    """One of ``options`` (a sequence of values, of ``(label, value)`` pairs, or a
+    ``{label: value}`` dict; or a :class:`Source` of one), or several if
+    ``multiple``. ``rows``: the list's height (default: the number of options)."""
+
+    options: Any = ()
+    default: Any = None
+    multiple: bool = False
+    rows: int | None = None
+    select_new: bool = False  # multiple: options that appear are selected
+
+
+@dataclass
+class IntRange(Param):
+    """A ``(low, high)`` pair of integers between ``min`` and ``max``."""
+
+    default: tuple[int, int] = (0, 1)
+    min: Any = 0
+    max: Any = 1
+
+
+@dataclass
+class Action:
+    """A button next to Run: calls the step's method ``name``."""
+
+    name: str
+    label: str
+    _: KW_ONLY
+    help: str = ""
+    enabled: Callable[[Any, dict], bool] | None = None
+    tooltip: Callable[[Any, dict], str] | str | None = None
+    style: str = ""  # "danger" (removes data), "info" (shows something), ""
+
+
+def option_pairs(options) -> list[tuple[str, Any]]:
+    """``(label, value)`` pairs of a choice's options, in any of their forms."""
+    if isinstance(options, dict):
+        return list(options.items())
+    return [o if isinstance(o, tuple) else (str(o), o) for o in options]
+
+
+def resolve(step, values: dict) -> dict[str, dict]:
+    """The state of each of ``step.params`` given the current ``values``.
+
+    Per param: ``value``, ``visible``, ``enabled``, and ``options`` (as given by
+    the source) for a :class:`Choice`, ``min`` and ``max`` for an
+    :class:`IntRange`. Remembers the last defaults and options on ``step``
+    (``_schema_memory``), for the rules in the module docstring.
+    """
+    memory = step.__dict__.setdefault("_schema_memory", {})
+    values = dict(values)
+    state = {}
+    for p in step.params:
+        value = values.get(p.name, _MISSING)
+        default = _value(p.default, step, values)
+        s = {"enabled": True if p.enabled is None else bool(p.enabled(step, values))}
+        if callable(p.default):  # follows the source unless the user chose
+            previous = memory.get(("default", p.name), _MISSING)
+            if value is _MISSING or value == previous or not s["enabled"]:
+                value = default
+            memory["default", p.name] = default
+        elif value is _MISSING:
+            value = default
+
+        if isinstance(p, Choice):
+            s["options"] = options = _value(p.options, step, values)
+            offered = [v for _, v in option_pairs(options)]
+            if p.multiple:
+                keep = set(value or ())
+                seen = memory.get(("options", p.name))
+                if p.select_new and seen is not None:
+                    keep |= {v for v in offered if v not in seen}
+                value = tuple(v for v in offered if v in keep)
+                memory["options", p.name] = offered
+            elif value not in offered:
+                value = None
+        elif isinstance(p, IntRange):
+            s["min"], s["max"] = lo, hi = (
+                _value(p.min, step, values),
+                _value(p.max, step, values),
+            )
+            value = tuple(min(max(v, lo), hi) for v in value)
+
+        values[p.name] = s["value"] = value
+        s["visible"] = True if p.visible is None else bool(p.visible(step, values))
+        state[p.name] = s
+    return state
+
+
+def _describe(x):
+    if callable(x):
+        return {"source": getattr(x, "name", getattr(x, "__name__", "dynamic"))}
+    if isinstance(x, tuple):
+        return list(x)
+    return x
+
+
+def step_schema(step_cls) -> dict:
+    """A step class's schema as plain data (JSON-able), for another UI.
+
+    Callables (sources, ``visible``, ``enabled``) appear as
+    ``{"source": name}``: their values come with the panel state
+    (``ProcessorStepBase.panel_state``).
+    """
+    from dataclasses import fields
+
+    def describe(item) -> dict:
+        out = {"type": type(item).__name__}
+        for f in fields(item):
+            if f.name != "_":
+                out[f.name] = _describe(getattr(item, f.name))
+        return out
+
+    return {
+        "name": step_cls.name,
+        "label": step_cls.description,
+        "short_label": step_cls.short_label or step_cls.description,
+        "pipeline": step_cls.pipeline,
+        "order": step_cls.order,
+        "background": step_cls.background,
+        "run_label": step_cls.run_button_description,
+        "params": [describe(p) for p in step_cls.params or ()],
+        "actions": [describe(a) for a in step_cls.actions],
+    }

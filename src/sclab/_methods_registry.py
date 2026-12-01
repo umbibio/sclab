@@ -5,6 +5,9 @@ from typing import Callable, Type
 class ProcessorStepBase:
     name: str
     description: str
+    order: int
+    short_label: str | None
+    pipeline: bool
 
 
 methods_registry: dict[str, list[ProcessorStepBase]] = {}
@@ -15,6 +18,8 @@ def register_sclab_method(
     name: str | None = None,
     description: str | None = None,
     order: int | None = None,
+    short_label: str | None = None,
+    pipeline: bool | None = None,
 ) -> Callable:
     """
     Decorator to register a class as a sclab method.
@@ -24,6 +29,12 @@ def register_sclab_method(
         name: Optional display name for the method. If None, uses the class name.
         description: Optional description of the method.
         order: Optional ordering within the category. Lower numbers appear first.
+            sclab's own steps use multiples of 10 (QC 10, Preprocess 20, PCA 30,
+            Neighbors 40, UMAP 50, Cluster 60), so a step can slot in between.
+        short_label: Optional label of at most 14 characters, for a compact
+            list of steps (default: the description).
+        pipeline: Optional; True for a step of the core pipeline, which a UI
+            may show as a strip sorted by ``order``.
 
     Returns:
         Decorated class
@@ -38,6 +49,12 @@ def register_sclab_method(
 
         if order is not None:
             cls.order = order
+
+        if short_label is not None:
+            cls.short_label = short_label
+
+        if pipeline is not None:
+            cls.pipeline = pipeline
 
         # Initialize the category in the registry if it doesn't exist
         if category not in methods_registry:

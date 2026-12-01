@@ -1,0 +1,213 @@
+"""Steps declaring ``params``: widgets built from the schema, the resolved
+panel state, and the old ``variable_controls`` path left as it was."""
+
+import json
+
+import pytest
+from ipywidgets import (
+    BoundedIntText,
+    Checkbox,
+    Dropdown,
+    FloatSlider,
+    IntRangeSlider,
+    IntText,
+    SelectMultiple,
+)
+
+from sclab import SCLabDashboard
+from sclab.dataset.processor import schema as s
+from sclab.dataset.processor.step import ProcessorStepBase
+
+from ..test_utils import click
+from .test_codegen import make_adata
+
+
+class Toy(ProcessorStepBase):
+    name = "toy"
+    description = "Toy"
+    params = [
+        s.Choice("layer", "Layer", s.Layers(), s.CountsLayer(), help="Raw counts"),
+        s.Int("n", "N", 5),
+        s.Int("k", "K", 3, min=1, max=9),
+        s.Float("res", "Resolution", 1.0, min=0.1, max=2.0, step=0.1),
+        s.Bool("flag", "Flag", True, visible=s.has_batch_key, omit_hidden=True),
+        s.Choice(
+            "group",
+            "Group",
+            s.ObsColumns(),
+            s.BatchKey(),
+            enabled=lambda step, p: not p["flag"],
+        ),
+        s.Choice(
+            "values", "Values", s.ObsValues("group"), multiple=True, select_new=True
+        ),
+        s.IntRange(
+            "dims", "Dims", (1, 10), min=1, max=s.ObsmWidth("rep", otherwise=30)
+        ),
+        s.Choice("rep", "Rep", s.ObsmKeys(), s.ObsmKeys(prefer="X_pca")),
+    ]
+    actions = [
+        s.Action(
+            "count",
+            "Count",
+            enabled=lambda step, p: p["n"] > 0,
+            tooltip=lambda step, p: f"{p['n']} times",
+            style="info",
+        )
+    ]
+    counted = 0
+
+    def validate(self, params):
+        return None if params["n"] > 0 else "N must be positive"
+
+    def tool(self, params):
+        return "Python · toy"
+
+    def count(self):
+        self.counted += self.variable_params["n"]
+
+    def function(self, **params):
+        self.ran_with = params
+
+
+@pytest.fixture
+def dash():
+    dash = SCLabDashboard(make_adata())  # batch key "batch"
+    dash.processor.add_steps(Toy, "Toys")
+    return dash
+
+
+def test_widgets_are_built_from_the_params(dash):
+    step = dash.processor.steps["Toy"]
+    c = step.variable_controls
+    assert list(c) == [p.name for p in Toy.params]
+    assert isinstance(c["layer"], Dropdown) and c["layer"].tooltip == "Raw counts"
+    assert c["layer"].value == "counts" and c["layer"].description == "Layer"
+    assert isinstance(c["n"], IntText) and isinstance(c["k"], BoundedIntText)
+    assert (c["k"].min, c["k"].max) == (1, 9)
+    assert isinstance(c["res"], FloatSlider) and c["res"].step == 0.1
+    assert isinstance(c["flag"], Checkbox) and c["flag"].layout.display is None
+    assert c["group"].value == "batch" and c["group"].disabled  # flag is set
+    assert isinstance(c["values"], SelectMultiple) and c["values"].value == ()
+    assert c["values"].options == {"": None, "b1": "b1", "b2": "b2"}
+    assert isinstance(c["dims"], IntRangeSlider) and c["dims"].max == 30
+    controls = step.controls.children
+    run = controls.index(step.run_button)
+    assert controls[run + 1] is step.tool_label
+    assert controls[run + 2] is step.action_buttons["count"]
+
+
+def test_panel_state_is_plain_data(dash):
+    step = dash.processor.steps["Toy"]
+    state = step.panel_state()
+    json.dumps(state)
+    assert state["params"]["layer"] == {
+        "enabled": True,
+        "options": [["counts", "counts"]],
+        "value": "counts",
+        "visible": True,
+    }
+    assert state["params"]["dims"]["max"] == 30
+    assert state["reason"] is None and state["tool"] == "Python · toy"
+    assert state["actions"] == {"count": {"enabled": True, "tooltip": "5 times"}}
+
+    state = step.panel_state({**step.variable_params, "n": 0, "flag": False})
+    assert state["reason"] == "N must be positive"
+    assert state["actions"]["count"]["enabled"] is False
+    assert state["params"]["group"]["enabled"] is True
+    assert step.variable_controls["n"].value == 5  # the widgets are left as they were
+
+
+def test_widgets_follow_the_resolved_state(dash):
+    step = dash.processor.steps["Toy"]
+    c = step.variable_controls
+    c["n"].value = 0
+    assert step.run_button.disabled and "N must be positive" in step.status.value
+    assert step.action_buttons["count"].disabled
+    c["n"].value = 2
+    click(dash, step.action_buttons["count"])
+    assert step.counted == 2 and step.action_buttons["count"].tooltip == "2 times"
+
+    c["flag"].value = False
+    assert not c["group"].disabled
+    c["group"].value = "grp"  # ObsValues follows the chosen column
+    assert c["values"].options == {"": None, "A": "A", "B": "B", "C": "C"}
+
+
+def test_source_defaults_follow_the_setting_unless_chosen(dash):
+    c = dash.processor.steps["Toy"].variable_controls
+    for layer in ("raw", "other"):
+        dash.dataset.adata.layers[layer] = dash.dataset.adata.layers["counts"].copy()
+    dash.broker.publish("dset_anndata_layers_change")
+    assert c["layer"].options == ("counts", "raw", "other")
+    dash.counts_layer_dropdown.value = "raw"
+    assert c["layer"].value == "raw"  # followed
+    c["layer"].value = "counts"  # chosen
+    dash.counts_layer_dropdown.value = "other"
+    assert c["layer"].value == "counts"
+
+
+def test_hidden_params_with_omit_hidden_are_not_passed(dash):
+    step = dash.processor.steps["Toy"]
+    assert step.variable_params["flag"] is True
+    dash.processor.set_batch_key(None)
+    assert step.variable_controls["flag"].layout.display == "none"
+    assert "flag" not in step.variable_params
+    step.run()
+    assert "flag" not in step.ran_with and step.ran_with["n"] == 5
+
+
+def test_multiple_choice_selects_new_options(dash):
+    step = dash.processor.steps["Toy"]
+    c = step.variable_controls
+    c["flag"].value = False
+    c["group"].value = "grp"
+    c["values"].value = ("A",)
+    obs = dash.dataset.adata.obs
+    obs["grp"] = obs["grp"].cat.add_categories("D")
+    obs.loc[obs.index[0], "grp"] = "D"
+    dash.broker.publish("dset_metadata_change", dash.dataset.metadata, "grp")
+    assert c["values"].value == ("A", "D")
+
+
+def test_step_schema_is_plain_data():
+    schema = s.step_schema(Toy)
+    json.dumps(schema)
+    assert schema["label"] == schema["short_label"] == "Toy"
+    assert schema["params"][0] == {
+        "type": "Choice",
+        "name": "layer",
+        "label": "Layer",
+        "help": "Raw counts",
+        "visible": None,
+        "enabled": None,
+        "omit_hidden": False,
+        "options": {"source": "Layers(exclude_log1p=False)"},
+        "default": {"source": "CountsLayer"},
+        "multiple": False,
+        "rows": None,
+        "select_new": False,
+    }
+    assert schema["actions"][0]["name"] == "count"
+
+
+def test_registered_steps_metadata():
+    from sclab._methods_registry import get_sclab_methods
+
+    steps = [c for group in get_sclab_methods().values() for c in group]
+    pipeline = sorted((c.order, c.description) for c in steps if c.pipeline)
+    assert [d for _, d in pipeline] == [
+        "QC",
+        "Preprocess",
+        "PCA",
+        "Integration",
+        "Neighbors",
+        "UMAP",
+        "Cluster",
+    ]
+    assert all(len(c.short_label or c.description) <= 14 for c in steps)
+
+
+def test_variable_controls_and_params_are_exclusive(dash):
+    with pytest.raises(TypeError, match="not both"):
+        Toy(dash.processor, {}, {"n": IntText()})

@@ -13,8 +13,10 @@ from ipywidgets.widgets.widget_description import DescriptionWidget
 
 from ...._compat import missing
 from ....event import EventClient, StepCancelled
+from .. import schema
 from .._processor import Processor
 from .._results_panel import _Results
+from ._param_widgets import apply_state, make_widget
 
 _ENTRIES = ("obsm", "varm", "obsp", "varp", "layers", "uns")
 _MISSING = object()
@@ -29,15 +31,21 @@ _DATASET_EVENTS = (
     "dset_var_dataframe_change",
     "dset_state_change",  # after every step run
     "dset_counts_layer_change",
+    "dspr_batch_key_change",
 )
+
+
+def error_text(error: BaseException | str) -> str:
+    """A failure as shown in a step's panel, plain text: its first line."""
+    if isinstance(error, BaseException):
+        error = f"{type(error).__name__}: {error}"
+    return error.strip().split("\n")[0][:200]
 
 
 def error_html(error: BaseException | str) -> str:
     """A failure as shown in a step's panel: its first line, the rest in Logs."""
-    if isinstance(error, BaseException):
-        error = f"{type(error).__name__}: {error}"
-    text = error.strip().split("\n")[0][:200]
-    return f"<span style='color:#d32f2f'>{escape(text, quote=False)} (details in Logs)</span>"
+    text = escape(error_text(error), quote=False)
+    return f"<span style='color:#d32f2f'>{text} (details in Logs)</span>"
 
 
 def _shallow_copy(adata: AnnData) -> tuple[AnnData, dict]:
@@ -94,6 +102,10 @@ class ProcessorStepBase(EventClient):
 
     - :meth:`function`: The analysis logic to execute when the step is run.
 
+    Subclasses declare their parameters in ``params`` (preferred), a list of
+    :mod:`~sclab.dataset.processor.schema` params from which the panel's
+    widgets are built, or pass ``variable_controls``, widgets they build.
+
     Subclasses may override :meth:`validate` to disable the Run button while
     required inputs are missing.
 
@@ -105,8 +117,8 @@ class ProcessorStepBase(EventClient):
     fixed_params : dict
         Parameters that are fixed at construction time and passed directly
         to :meth:`function` at runtime (not exposed as widgets).
-    variable_controls : dict
-        Mapping of parameter names to ipywidgets
+    variable_controls : dict, optional
+        Only without ``params``. Mapping of parameter names to ipywidgets
         (:class:`~ipywidgets.widgets.widget_description.DescriptionWidget`
         or :class:`~ipywidgets.widgets.valuewidget.ValueWidget`). Each
         widget's ``.value`` is passed to :meth:`function` at runtime under
@@ -121,9 +133,23 @@ class ProcessorStepBase(EventClient):
         Step identifier. Must be set as a class variable in subclasses.
     description : str
         Human-readable step name. Must be set as a class variable.
+    params : list of schema.Param or None
+        The step's parameters as data (see
+        :mod:`sclab.dataset.processor.schema`); the panel's widgets are built
+        from them, in order, and ``variable_controls`` maps each name to its
+        widget. None (the default): the step builds ``variable_controls``.
+    actions : list of schema.Action
+        Buttons shown next to Run, each calling the step's method of its name.
+    short_label : str or None
+        At most 14 characters, for a compact list of steps; None: the
+        description.
+    pipeline : bool
+        A step of the core pipeline (QC to clustering), which a UI may show as
+        a strip, sorted by ``order``. Default is False.
     order : int
-        Integer used to sort steps in the processor accordion. Lower values
-        appear first. Default is 1000.
+        Integer used to sort steps in the processor accordion (and in the
+        pipeline). Lower values appear first. Default is 1000; sclab's
+        pipeline steps use multiples of 10, so others can slot in between.
     background : bool
         If True, the Run button runs the step as a background job (see
         :mod:`sclab.event._jobs`): the dashboard stays responsive and shows
@@ -158,21 +184,35 @@ class ProcessorStepBase(EventClient):
     results: _Results | None
     order: int = 1000
     background: bool = False
+    params: list[schema.Param] | None = None
+    actions: list[schema.Action] = []
+    short_label: str | None = None
+    pipeline: bool = False
 
     run_button_description = "Run"
 
     def __init__(
         self,
         parent: Processor,
-        fixed_params: dict[str, Any],
-        variable_controls: dict[str, DescriptionWidget | ValueWidget],
+        fixed_params: dict[str, Any] | None = None,
+        variable_controls: dict[str, DescriptionWidget | ValueWidget] | None = None,
         results: _Results | None = None,
     ):
         assert self.name
         assert self.description
 
         self.parent = parent
-        self.fixed_params = fixed_params
+        self.fixed_params = {} if fixed_params is None else fixed_params
+        self._syncing = False  # applying the resolved params to the widgets
+        self._omitted: set[str] = set()  # hidden params not passed (omit_hidden)
+        if self.params is not None:
+            if variable_controls is not None:
+                raise TypeError("Pass variable_controls or declare params, not both")
+            state = schema.resolve(self, {})
+            self._omitted = self._omitted_params(state)
+            variable_controls = {
+                p.name: make_widget(p, state[p.name]) for p in self.params
+            }
         self.variable_controls = variable_controls
 
         self.events = [
@@ -186,15 +226,17 @@ class ProcessorStepBase(EventClient):
         self._running = False
         self._reason: str | None = None
         self._warning: str | None = None
-        self._error: tuple[str, dict] | None = None  # (html, control params)
+        self._error: tuple[str, dict] | None = None  # (text, control params)
         self.run_button = Button(
             description=self.run_button_description, button_style="primary"
         )
         self.run_button.on_click(self.button_callback)
+        self.action_buttons = {a.name: self._action_button(a) for a in self.actions}
 
         self.controls_list = [
             *self.variable_controls.values(),
             self.run_button,
+            *self.action_buttons.values(),
             self.status,
             self.output,
         ]
@@ -222,9 +264,82 @@ class ProcessorStepBase(EventClient):
 
         self.controls = VBox(children=self.controls_list)
 
+    def _action_button(self, action: schema.Action) -> Button:
+        button = Button(description=action.label, button_style=action.style)
+        if action.help:
+            button.tooltip = action.help
+        button.on_click(self.guarded(lambda _: getattr(self, action.name)()))
+        return button
+
+    def _omitted_params(self, state: dict) -> set[str]:
+        return {
+            p.name
+            for p in self.params
+            if p.omit_hidden and not state[p.name]["visible"]
+        }
+
+    def _sync_params(self):
+        """Resolve ``params`` (see :func:`schema.resolve`) and show it in the widgets."""
+        controls = self.variable_controls
+        state = schema.resolve(self, {k: c.value for k, c in controls.items()})
+        self._syncing = True  # the value changes made here refresh nothing
+        try:
+            for p in self.params:
+                apply_state(
+                    p, controls[p.name], state[p.name], self.broker.jobs.set_disabled
+                )
+        finally:
+            self._syncing = False
+        self._omitted = self._omitted_params(state)
+
+    def _action_state(self, action: schema.Action, params: dict) -> dict:
+        enabled = action.enabled is None or bool(action.enabled(self, params))
+        tooltip = action.tooltip
+        if callable(tooltip):
+            tooltip = tooltip(self, params)
+        return {"enabled": enabled, "tooltip": tooltip or action.help}
+
+    def panel_state(self, params: dict | None = None) -> dict:
+        """The panel of a step declaring ``params``, as plain data.
+
+        ``params``: the values to resolve, by name (default: the widgets').
+        Returns ``{"params": {name: {"value", "visible", "enabled", and
+        "options" ([label, value] pairs) or "min"/"max"}}, "reason",
+        "warning", "error", "tool", "running", "actions": {name: {"enabled",
+        "tooltip"}}}``. The texts are plain text (not HTML); ``reason`` (why
+        it cannot run), ``warning`` and ``error`` are None when there is none.
+        """
+        if self.params is None:
+            raise TypeError(f"Step {self.description!r} declares no params")
+        if params is None:
+            params = {k: c.value for k, c in self.variable_controls.items()}
+        state = schema.resolve(self, params)
+        omitted = self._omitted_params(state)
+        run = {
+            **self.fixed_params,
+            **{k: s["value"] for k, s in state.items() if k not in omitted},
+        }
+        reason = self.validate(run)
+        for s in state.values():
+            if "options" in s:
+                s["options"] = [list(o) for o in schema.option_pairs(s["options"])]
+        return {
+            "params": state,
+            "reason": reason,
+            "warning": None if reason is not None else self.warning(run),
+            "error": None if self._error is None else self._error[0],
+            "tool": self.tool(run),
+            "running": self._running,
+            "actions": {a.name: self._action_state(a, run) for a in self.actions},
+        }
+
     @property
     def variable_params(self):
-        return {key: control.value for key, control in self.variable_controls.items()}
+        return {
+            key: control.value
+            for key, control in self.variable_controls.items()
+            if key not in self._omitted
+        }
 
     def _control_params(self) -> dict:
         return {**self.fixed_params, **self.variable_params}
@@ -295,8 +410,10 @@ class ProcessorStepBase(EventClient):
             raise ValueError(reason)
 
     def _refresh(self, *_, **__):
-        if self._running:  # _run refreshes when done
+        if self._running or self._syncing:  # _run refreshes when done
             return
+        if self.params is not None:
+            self._sync_params()
         params = self._control_params()
         self._reason = self.validate(params)
         self._warning = None if self._reason is not None else self.warning(params)
@@ -308,6 +425,11 @@ class ProcessorStepBase(EventClient):
         if self._error is not None and self._error[1] != params:
             self._error = None  # the inputs changed
         self.broker.jobs.set_disabled(self.run_button, self._reason is not None)
+        for action in self.actions:
+            state = self._action_state(action, params)
+            button = self.action_buttons[action.name]
+            button.tooltip = state["tooltip"] or None
+            self.broker.jobs.set_disabled(button, not state["enabled"])
         self._render_status()
 
     def _render_status(self):
@@ -322,12 +444,12 @@ class ProcessorStepBase(EventClient):
                 f"{escape(self._warning, quote=False)}</span>"
             )
         if self._error is not None:
-            parts.append(self._error[0])
+            parts.append(error_html(self._error[0]))
         self.status.value = "<br>".join(parts)
 
     def show_error(self, error: BaseException | str):
         """Show ``error`` below the Run button until the step's controls change."""
-        self._error = (error_html(error), self._control_params())
+        self._error = (error_text(error), self._control_params())
         self._render_status()
 
     def guarded(self, fn: callable) -> callable:
