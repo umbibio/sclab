@@ -211,3 +211,17 @@ def test_registered_steps_metadata():
 def test_variable_controls_and_params_are_exclusive(dash):
     with pytest.raises(TypeError, match="not both"):
         Toy(dash.processor, {}, {"n": IntText()})
+
+
+def test_transfer_metadata_shows_periodic_controls_for_numeric_columns(dash):
+    c = dash.processor.steps["Transfer Metadata"].variable_controls
+    hidden = {k for k, w in c.items() if w.layout.display == "none"}
+    assert hidden == {"periodic", "vmin", "vmax"}
+    c["column"].value = "time"  # numeric
+    assert c["periodic"].layout.display is None and c["vmin"].layout.display == "none"
+    c["periodic"].value = True
+    assert c["vmin"].layout.display is None and c["vmax"].layout.display is None
+    c["column"].value = "grp"  # categorical
+    assert {k for k, w in c.items() if w.layout.display == "none"} == hidden
+    c["group_key"].value = "grp"
+    assert list(c["source_group"].options) == ["", "A", "B", "C"]

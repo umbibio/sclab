@@ -883,7 +883,12 @@
       "type": "Dropdown",
       "description": "Source Group",
       "disabled": false,
-      "options": [],
+      "options": [
+       [
+        "",
+        null
+       ]
+      ],
       "width": "98%"
      },
      {
@@ -3028,7 +3033,12 @@
       "type": "Dropdown",
       "description": "Source Group",
       "disabled": false,
-      "options": [],
+      "options": [
+       [
+        "",
+        null
+       ]
+      ],
       "width": "98%"
      },
      {
@@ -5239,7 +5249,12 @@
       "type": "Dropdown",
       "description": "Source Group",
       "disabled": false,
-      "options": [],
+      "options": [
+       [
+        "",
+        null
+       ]
+      ],
       "width": "98%"
      },
      {
@@ -7429,7 +7444,12 @@
       "type": "Dropdown",
       "description": "Source Group",
       "disabled": false,
-      "options": [],
+      "options": [
+       [
+        "",
+        null
+       ]
+      ],
       "width": "98%"
      },
      {
@@ -9606,7 +9626,12 @@
       "type": "Dropdown",
       "description": "Source Group",
       "disabled": false,
-      "options": [],
+      "options": [
+       [
+        "",
+        null
+       ]
+      ],
       "width": "98%"
      },
      {
