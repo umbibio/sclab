@@ -168,10 +168,13 @@ class Step(EventClient):
 
         ``params``: the values to resolve, by name (default: the panel's).
         Returns ``{"params": {name: {"value", "visible", "enabled", and
-        "options" ([label, value] pairs) or "min"/"max"}}, "reason",
-        "warning", "error", "tool", "running", "actions": {name: {"enabled",
-        "tooltip"}}}``. The texts are plain text (not HTML); ``reason`` (why
-        it cannot run), ``warning`` and ``error`` are None when there is none.
+        "options" ([label, value] pairs) or "min"/"max"}}, "unavailable",
+        "reason", "warning", "error", "tool", "running", "actions": {name:
+        {"enabled", "tooltip"}}}``. The texts are plain text (not HTML), None
+        when there is none: ``unavailable``, why it cannot run here for lack
+        of a package (:meth:`unavailable`); ``reason``, why it cannot run with
+        these inputs (:meth:`validate`, unless it gave the ``unavailable``
+        text); ``warning`` (only when neither) and ``error`` (of the last run).
         """
         if self.params is None:
             raise TypeError(f"Step {self.description!r} declares no params")
@@ -183,14 +186,19 @@ class Step(EventClient):
             **self.fixed_params,
             **{k: s["value"] for k, s in state.items() if k not in omitted},
         }
+        unavailable = self.unavailable(run)
         reason = self.validate(run)
+        if reason == unavailable:  # validate may return it: reported once
+            reason = None
         for s in state.values():
             if "options" in s:
                 s["options"] = [list(o) for o in schema.option_pairs(s["options"])]
+        blocked = unavailable is not None or reason is not None
         return {
             "params": state,
+            "unavailable": unavailable,
             "reason": reason,
-            "warning": None if reason is not None else self.warning(run),
+            "warning": None if blocked else self.warning(run),
             "error": None if self._error is None else self._error[0],
             "tool": self.tool(run),
             "running": self._running,

@@ -109,6 +109,7 @@ def test_panel_state_is_plain_data(dash):
     }
     assert state["params"]["dims"]["max"] == 30
     assert state["reason"] is None and state["tool"] == "Python · toy"
+    assert state["unavailable"] is None
     assert state["actions"] == {"count": {"enabled": True, "tooltip": "5 times"}}
 
     state = step.panel_state({**step.variable_params, "n": 0, "flag": False})
@@ -116,6 +117,25 @@ def test_panel_state_is_plain_data(dash):
     assert state["actions"]["count"]["enabled"] is False
     assert state["params"]["group"]["enabled"] is True
     assert step.variable_controls["n"].value == 5  # the widgets are left as they were
+
+
+def test_panel_state_tells_unavailable_from_blocked_by_inputs(dash):
+    class NeedsPlugin(Toy):
+        name, description = "needs_plugin", "Needs plugin"
+
+        def unavailable(self, params):
+            return "Needs myplugin: pip install myplugin" if params["n"] > 1 else None
+
+        def validate(self, params):  # as many steps do: unavailable first
+            return self.unavailable(params) or super().validate(params)
+
+    dash.processor.add_steps(NeedsPlugin)
+    step = dash.processor.steps["Needs plugin"]
+    state = step.panel_state()
+    assert state["unavailable"] == "Needs myplugin: pip install myplugin"
+    assert state["reason"] is None and state["warning"] is None
+    state = step.panel_state({**step.variable_params, "n": 0})
+    assert state["unavailable"] is None and state["reason"] == "N must be positive"
 
 
 def test_widgets_follow_the_resolved_state(dash):
