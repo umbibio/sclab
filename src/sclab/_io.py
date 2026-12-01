@@ -16,6 +16,9 @@ from anndata import AnnData, read_h5ad
 from tqdm.auto import tqdm
 
 _URL_SUFFIXES = (".h5", ".h5ad")
+UNS_KEY = "sclab"  # as in sclab.dataset.processor._history (circular import)
+# adata.uns["sclab"]["top_barcodes"]: what read_adata(max_barcodes=...) kept
+TOP_BARCODES_KEY = "top_barcodes"
 
 
 def suffix_of(name: str | Path) -> str:
@@ -26,7 +29,9 @@ def suffix_of(name: str | Path) -> str:
     return path.suffix
 
 
-def read_adata(path: str | Path, var_names: str = "gene_ids") -> AnnData:
+def read_adata(
+    path: str | Path, var_names: str = "gene_ids", max_barcodes: int | None = None
+) -> AnnData:
     """Read an AnnData object from a local file or an http(s) URL.
 
     Supports 10x Genomics HDF5 (.h5), AnnData HDF5 (.h5ad, also with gzip
@@ -51,6 +56,17 @@ def read_adata(path: str | Path, var_names: str = "gene_ids") -> AnnData:
     var_names : str, optional
         Column in ``adata.var`` to use as the variable index. Default is
         ``"gene_ids"``.
+    max_barcodes : int, optional
+        10x ``.h5`` only: if the file has more barcodes, read only the
+        ``max_barcodes`` with the most counts ("Gene Expression" features),
+        plus any tied with the last of them, so there can be more. The totals
+        are summed in chunks and only the kept columns are read: the full
+        matrix is never in memory. The kept barcodes stay in file order.
+        ``adata.uns["sclab"]["top_barcodes"]`` then holds
+        ``n_barcodes_in_file``, ``max_barcodes``, ``min_total_kept`` (the
+        cut-off) and ``totals``: the counts of all barcodes in the file,
+        sorted descending (float32), for a barcode-rank (knee) plot. Default
+        None: read all barcodes.
 
     Returns
     -------
@@ -61,17 +77,28 @@ def read_adata(path: str | Path, var_names: str = "gene_ids") -> AnnData:
     ------
     ValueError
         If the file extension is not ``.h5``, ``.h5ad``, ``.zarr``, or an
-        empty string (directory).
+        empty string (directory); if ``max_barcodes`` is not a positive
+        integer, or is set for a file other than a 10x ``.h5``.
     """
     from anndata import read_zarr
 
-    from .scanpy.readwrite import read_10x_h5, read_10x_mtx
+    from .scanpy.readwrite import read_10x_mtx
+
+    if max_barcodes is not None and (
+        isinstance(max_barcodes, bool)
+        or not isinstance(max_barcodes, (int, np.integer))
+        or max_barcodes < 1
+    ):
+        raise ValueError(
+            f"max_barcodes must be a positive integer, not {max_barcodes!r}"
+        )
 
     if _is_http(path):
         suffix = Path(urlparse(path).path).suffix
         if suffix in _URL_SUFFIXES:  # download to a temporary file and read that
             with tempfile.TemporaryDirectory() as tmpdir:
-                return read_adata(_download_url(path, tmpdir), var_names)
+                path = _download_url(path, tmpdir)
+                return read_adata(path, var_names, max_barcodes)
         if suffix != ".zarr":
             supported = ", ".join((*_URL_SUFFIXES, ".zarr"))
             raise ValueError(
@@ -82,9 +109,12 @@ def read_adata(path: str | Path, var_names: str = "gene_ids") -> AnnData:
         # an mtx folder, whatever its name
         suffix = "" if is_mtx_dir(path) else path.suffix
 
+    if max_barcodes is not None and suffix != ".h5":
+        raise ValueError(f"max_barcodes is for 10x .h5 files only, not {str(path)!r}")
+
     match suffix:
         case ".h5":
-            adata = read_10x_h5(path)
+            adata = _read_10x_h5(path, max_barcodes)
         case ".h5ad":
             adata = read_h5ad(path)
         case ".zarr":
@@ -100,6 +130,28 @@ def read_adata(path: str | Path, var_names: str = "gene_ids") -> AnnData:
     if var_names in adata.var:
         adata.var = adata.var.set_index(var_names)
 
+    return adata
+
+
+def _read_10x_h5(path: Path, max_barcodes: int | None) -> AnnData:
+    """:func:`read_adata` of a 10x .h5: the top ``max_barcodes`` (see there)."""
+    from .scanpy.readwrite import barcode_totals, read_10x_h5
+
+    shape = None if max_barcodes is None else peek_shape(path)
+    if shape is None or shape[0] <= max_barcodes:  # unreadable: read_10x_h5 says why
+        return read_10x_h5(path)
+    totals = barcode_totals(path)
+    n = len(totals)
+    cutoff = np.partition(totals, n - max_barcodes)[n - max_barcodes]
+    adata = read_10x_h5(path, barcodes=totals >= cutoff)  # ties at the cut-off too
+    adata.uns[UNS_KEY] = {
+        TOP_BARCODES_KEY: {
+            "n_barcodes_in_file": n,
+            "max_barcodes": int(max_barcodes),
+            "min_total_kept": float(cutoff),
+            "totals": np.sort(totals)[::-1].astype(np.float32),
+        }
+    }
     return adata
 
 

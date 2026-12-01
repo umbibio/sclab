@@ -184,6 +184,7 @@ def read_10x_h5(
     genome: str | None = None,
     gex_only: bool = True,
     backup_url: str | None = None,
+    barcodes: np.ndarray | None = None,
 ) -> AnnData:
     """\
     Read 10x-Genomics-formatted hdf5 file.
@@ -200,6 +201,9 @@ def read_10x_h5(
         e.g. 'Antibody Capture', 'CRISPR Guide Capture', or 'Custom'
     backup_url
         Retrieve the file from an URL if not present on disk.
+    barcodes
+        (sclab addition) Boolean mask of the barcodes to read, in file order;
+        only their columns are read, in chunks. None: all barcodes.
 
     Returns
     -------
@@ -228,7 +232,7 @@ def read_10x_h5(
     with h5py.File(str(filename), "r") as f:
         v3 = "/matrix" in f
     if v3:
-        adata = _read_v3_10x_h5(filename, start=start)
+        adata = _read_v3_10x_h5(filename, start=start, barcodes=barcodes)
         if genome:
             if genome not in adata.var["genome"].values:
                 raise ValueError(
@@ -236,16 +240,19 @@ def read_10x_h5(
                     f"Available genomes are: {list(adata.var['genome'].unique())}."
                 )
             adata = adata[:, adata.var["genome"] == genome]
-        if gex_only:
-            adata = adata[:, adata.var["feature_types"] == "Gene Expression"]
+        gex = adata.var["feature_types"] == "Gene Expression"
+        if gex_only and not gex.all():  # sclab: no copy if all are
+            adata = adata[:, gex]
         if adata.is_view:
             adata = adata.copy()
     else:
-        adata = _read_legacy_10x_h5(filename, genome=genome, start=start)
+        adata = _read_legacy_10x_h5(
+            filename, genome=genome, start=start, barcodes=barcodes
+        )
     return adata
 
 
-def _read_legacy_10x_h5(filename, *, genome=None, start=None):
+def _read_legacy_10x_h5(filename, *, genome=None, start=None, barcodes=None):
     """
     Read hdf5 file from Cell Ranger v2 or earlier versions.
     """
@@ -266,8 +273,7 @@ def _read_legacy_10x_h5(filename, *, genome=None, start=None):
                     f"Available genomes are: {children}"
                 )
 
-            dsets = {}
-            _collect_datasets(dsets, f[genome])
+            dsets = _collect_matrix(f[genome], barcodes)
 
             # AnnData works with csr matrices
             # 10x stores the transposed data, so we do the transposition right away
@@ -298,22 +304,101 @@ def _read_legacy_10x_h5(filename, *, genome=None, start=None):
             raise Exception("File is missing one or more required datasets.")
 
 
-def _collect_datasets(dsets: dict, group: h5py.Group):
+def _collect_datasets(dsets: dict, group: h5py.Group, skip=()):
     for k, v in group.items():
+        if k in skip:
+            continue
         if isinstance(v, h5py.Dataset):
             dsets[k] = v[()]
         else:
             _collect_datasets(dsets, v)
 
 
-def _read_v3_10x_h5(filename, *, start=None):
+# sclab: read only some barcodes (columns) of a 10x h5 matrix, for
+# sclab.io.read_adata(max_barcodes=...); the matrix is never loaded whole
+_CHUNK = 1 << 20  # matrix entries per read
+
+
+def _column_chunks(indptr: np.ndarray):
+    """Column ranges ``[a, b)`` of at most ``_CHUNK`` entries (or one column)."""
+    a, n = 0, len(indptr) - 1
+    while a < n:
+        b = int(np.searchsorted(indptr, indptr[a] + _CHUNK, side="right")) - 1
+        b = min(max(b, a + 1), n)
+        yield a, b
+        a = b
+
+
+def _collect_matrix(group: h5py.Group, barcodes: np.ndarray | None) -> dict:
+    """``group``'s datasets; with ``barcodes`` (a boolean mask), only those columns."""
+    dsets = {}
+    if barcodes is None:
+        _collect_datasets(dsets, group)
+        return dsets
+    per_barcode = ("data", "indices", "barcodes", "filtered_barcodes")
+    _collect_datasets(dsets, group, skip=per_barcode)
+    indptr = dsets["indptr"].astype(np.int64)
+    lengths = np.diff(indptr)[barcodes]
+    nnz, n_rows = int(lengths.sum()), int(dsets["shape"][0])
+    # int32 when it fits: csr_matrix would make an int32 copy otherwise
+    index_dtype = np.int32 if max(nnz, n_rows) < 2**31 else np.int64
+    data = np.empty(nnz, dtype=group["data"].dtype)
+    indices = np.empty(nnz, dtype=index_dtype)
+    i = 0
+    for a, b in _column_chunks(indptr):
+        if barcodes[a:b].any():
+            lo, hi = indptr[a], indptr[b]
+            entries = np.repeat(barcodes[a:b], np.diff(indptr[a : b + 1]))
+            chunk = group["data"][lo:hi][entries]
+            data[i : i + len(chunk)] = chunk
+            indices[i : i + len(chunk)] = group["indices"][lo:hi][entries]
+            i += len(chunk)
+    dsets["data"], dsets["indices"] = data, indices
+    dsets["indptr"] = np.concatenate(([0], np.cumsum(lengths))).astype(index_dtype)
+    dsets["shape"] = np.array([n_rows, barcodes.sum()])
+    for key in ("barcodes", "filtered_barcodes"):  # in chunks too: 2.7 M barcodes
+        if key in group:
+            ds = group[key]
+            starts = range(0, len(ds), _CHUNK)
+            dsets[key] = np.concatenate(
+                [ds[i : i + _CHUNK][barcodes[i : i + _CHUNK]] for i in starts]
+            )
+    return dsets
+
+
+def barcode_totals(filename: Path | str) -> np.ndarray:
+    """(sclab) Total "Gene Expression" counts of each barcode of a 10x h5, in
+    file order, as :func:`read_10x_h5` would read them.
+
+    Reads ``data`` (and ``indices`` if there are other feature types) in
+    chunks of ``_CHUNK`` entries: the matrix is never loaded whole.
+    """
+    with h5py.File(str(filename), "r") as f:
+        group = f["matrix"] if "matrix" in f else next(iter(f.values()))
+        indptr = group["indptr"][()].astype(np.int64)
+        gex = None
+        if "features" in group:
+            gex = group["features/feature_type"][()] == b"Gene Expression"
+            gex = None if gex.all() else gex
+        totals = np.zeros(len(indptr) - 1)
+        for a, b in _column_chunks(indptr):
+            lo, hi = indptr[a], indptr[b]
+            x = group["data"][lo:hi].astype(np.float64)
+            if gex is not None:
+                x[~gex[group["indices"][lo:hi]]] = 0
+            nonempty = np.diff(indptr[a : b + 1]) > 0
+            if nonempty.any():  # reduceat: one sum per non-empty column
+                totals[a:b][nonempty] = np.add.reduceat(x, indptr[a:b][nonempty] - lo)
+    return totals
+
+
+def _read_v3_10x_h5(filename, *, start=None, barcodes=None):
     """
     Read hdf5 file from Cell Ranger v3 or later versions.
     """
     with h5py.File(str(filename), "r") as f:
         try:
-            dsets = {}
-            _collect_datasets(dsets, f["matrix"])
+            dsets = _collect_matrix(f["matrix"], barcodes)
 
             from scipy.sparse import csr_matrix
 
