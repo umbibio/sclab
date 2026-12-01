@@ -213,6 +213,34 @@ def test_variable_controls_and_params_are_exclusive(dash):
         Toy(dash.processor, {}, {"n": IntText()})
 
 
+def test_migrated_steps_have_plain_panel_states(dash):
+    steps = [st for st in dash.processor.steps.values() if getattr(st, "params", None)]
+    assert {st.description for st in steps} >= {
+        "QC",
+        "Preprocess",
+        "PCA",
+        "Integration",
+        "Neighbors",
+        "Transfer Metadata",
+        "UMAP",
+        "Cluster",
+        "Doublet Detection",
+        "Combine Doublet Calls",
+    }
+    for step in steps:
+        state = step.panel_state()
+        json.dumps(state)
+        assert list(state["params"]) == list(step.variable_controls)
+        for text in (state["reason"], state["tool"]):
+            assert text is None or "<" not in text
+        json.dumps(s.step_schema(type(step)))
+    pca = dash.processor.steps["PCA"].panel_state()
+    assert (
+        pca["reason"] == "adata.X looks like raw counts. Run the Preprocess step first"
+    )
+    assert pca["actions"]["plot_variance_ratio"]["enabled"] is False
+
+
 def test_transfer_metadata_shows_periodic_controls_for_numeric_columns(dash):
     c = dash.processor.steps["Transfer Metadata"].variable_controls
     hidden = {k for k, w in c.items() if w.layout.display == "none"}

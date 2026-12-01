@@ -303,8 +303,10 @@ def resolve(step, values: dict) -> dict[str, dict]:
 
 
 def _describe(x):
-    if callable(x):
-        return {"source": getattr(x, "name", getattr(x, "__name__", "dynamic"))}
+    if isinstance(x, Source):
+        return {"source": x.name}
+    if callable(x):  # a step's own function
+        return {"source": "dynamic"}
     if isinstance(x, tuple):
         return list(x)
     return x
@@ -313,9 +315,9 @@ def _describe(x):
 def step_schema(step_cls) -> dict:
     """A step class's schema as plain data (JSON-able), for another UI.
 
-    Callables (sources, ``visible``, ``enabled``) appear as
-    ``{"source": name}``: their values come with the panel state
-    (``ProcessorStepBase.panel_state``).
+    Sources appear as ``{"source": name}``, other callables (a step's own,
+    ``visible``, ``enabled``) as ``{"source": "dynamic"}``: their values come
+    with the panel state (``ProcessorStepBase.panel_state``).
     """
     from dataclasses import fields
 
