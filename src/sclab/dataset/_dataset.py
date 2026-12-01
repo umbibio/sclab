@@ -1,28 +1,25 @@
 from collections.abc import Sequence
 
-import itables
-import itables.options
 import numpy as np
 import pandas as pd
 from anndata import AnnData
-from ipywidgets import GridBox, Layout
 from numpy.typing import NDArray
 
-from ..event import EventBroker, EventClient
-from ..utils import LazyOutput, text_columns
+from ..event import EventClient
+from ..event._broker import BrokerCore, EventBroker
+from ..utils import text_columns
 from ._exceptions import InvalidRowSubset
 
-itables.options.maxBytes = "50MB"
 
-
-class SCLabDataset(EventClient):
-    """Wrapper around AnnData with interactive tables and event-driven updates.
+class DatasetCore(EventClient):
+    """Wrapper around AnnData with event-driven updates, without widgets.
 
     Manages observation and variable metadata, row selection, and data
     representations (``obsm`` entries). Publishes events via the
     :class:`~sclab.event.EventBroker` whenever the data or selection changes
     so that the :class:`~sclab.dataset.plotter.Plotter` and
     :class:`~sclab.dataset.processor.Processor` can react automatically.
+    :class:`SCLabDataset` adds the obs and var tables.
 
     Parameters
     ----------
@@ -36,17 +33,14 @@ class SCLabDataset(EventClient):
         created from ``adata.X``. Default is ``"counts"``.
     copy : bool, optional
         If True, work on a copy of ``adata``. Default is True.
-    broker : EventBroker or None, optional
-        Shared event broker. A new one is created if None. Default is None.
+    broker : BrokerCore or None, optional
+        Shared event broker. A new one (without widgets) is created if None.
+        Default is None.
 
     Attributes
     ----------
     adata : AnnData
         The underlying annotated data matrix.
-    obs_table : GridBox
-        Interactive ipywidget displaying ``adata.obs``.
-    var_table : GridBox
-        Interactive ipywidget displaying ``adata.var``.
     selected_rows : pd.Index
         Index of currently selected observations.
     """
@@ -103,112 +97,10 @@ class SCLabDataset(EventClient):
 
         self.load_adata(adata, copy=copy)
 
-        # obs/var tables (7 MB for 16k cells) are built and sent only while their
-        # tab is shown: SCLabDashboard ties them to its tabs with show_when()
-        self._obs_df = self._var_df = None  # None: adata.obs / adata.var
-        self.obs_table_output = LazyOutput(self._obs_table, layout=Layout(width="98%"))
-        self.var_table_output = LazyOutput(self._var_table, layout=Layout(width="98%"))
-
-        self.obs_table = GridBox(
-            [
-                self.obs_table_output,
-            ],
-            layout=Layout(
-                width="100%",
-                grid_template_columns="auto",
-                grid_template_areas=""" "obs_table" """,
-                border="0px solid black",
-            ),
-        )
-
-        self.var_table = GridBox(
-            [
-                self.var_table_output,
-            ],
-            layout=Layout(
-                width="100%",
-                grid_template_columns="auto",
-                grid_template_areas=""" "var_table" """,
-                border="0px solid black",
-            ),
-        )
-
         if broker is None:
-            broker = EventBroker()
+            broker = BrokerCore()
 
         super().__init__(broker)
-
-        def update_obs_table(incoming_change: pd.DataFrame | dict, *args, **kvargs):
-            if isinstance(incoming_change, dict):
-                self._obs_df = None
-            elif isinstance(incoming_change, pd.DataFrame):
-                self._obs_df = incoming_change
-            else:
-                raise TypeError("incoming_change must be a DataFrame or a dict")
-            self.obs_table_output.invalidate()
-
-        def update_var_table(incoming_change: pd.DataFrame | dict, *args, **kvargs):
-            if isinstance(incoming_change, dict):
-                self._var_df = None
-            elif isinstance(incoming_change, pd.DataFrame):
-                self._var_df = incoming_change
-            else:
-                raise TypeError("incoming_change must be a DataFrame or a dict")
-            self.var_table_output.invalidate()
-
-        update_obs_table = broker.coalesce(update_obs_table)
-        update_var_table = broker.coalesce(update_var_table)
-        broker.subscribe("dset_metadata_change", update_obs_table)
-        broker.subscribe("dset_total_rows_change", update_obs_table)
-
-        broker.subscribe("dset_var_dataframe_change", update_var_table)
-        broker.subscribe("dset_total_vars_change", update_var_table)
-
-    def _obs_table(self) -> list[dict]:
-        return [
-            {
-                "text/html": self._table_html(
-                    self.adata.obs if self._obs_df is None else self._obs_df,
-                    "obs",
-                    "cells",
-                )
-            }
-        ]
-
-    def _var_table(self) -> list[dict]:
-        return [
-            {
-                "text/html": self._table_html(
-                    self.adata.var if self._var_df is None else self._var_df,
-                    "var",
-                    "genes",
-                )
-            }
-        ]
-
-    def _table_html(self, df: pd.DataFrame, kind: str, what: str) -> str:
-        return itables.to_html_datatable(
-            df.reset_index(),
-            table_id=f"singlecell_dataset_{kind}_itable_{self.uuid}",
-            layout={"top1": "searchBuilder"},
-            buttons=[
-                "pageLength",
-                {
-                    "extend": "colvis",
-                    "collectionLayout": "fixed columns",
-                    "popoverTitle": "Column visibility control",
-                },
-                "copyHtml5",
-                {"extend": "csvHtml5", "title": f"{self.name}_{what}"},
-            ],
-            columnDefs=[
-                {"visible": True, "targets": [0]},
-                {"visible": False, "targets": "_all"},
-            ],
-            style="width:100%",
-            classes="display cell-border",
-            stateSave=False,
-        )
 
     def load_adata(self, adata: AnnData, copy: bool = True):
         if copy:
@@ -472,3 +364,140 @@ class SCLabDataset(EventClient):
 
     def dspr_clear_selection_click_callback(self):
         self.clear_selected_rows()
+
+
+class SCLabDataset(DatasetCore):
+    """:class:`DatasetCore` with interactive obs and var tables (ipywidgets, itables).
+
+    Parameters are those of :class:`DatasetCore`; without ``broker``, a new
+    :class:`~sclab.event.EventBroker`.
+
+    Attributes
+    ----------
+    obs_table : GridBox
+        Interactive ipywidget displaying ``adata.obs``.
+    var_table : GridBox
+        Interactive ipywidget displaying ``adata.var``.
+    """
+
+    def __init__(
+        self,
+        adata: AnnData,
+        name: str = "SCLabDataset",
+        counts_layer: str = "counts",
+        copy: bool = True,
+        broker: EventBroker | None = None,
+    ):
+        import itables.options
+        from ipywidgets import GridBox, Layout
+
+        from ..utils import LazyOutput
+
+        itables.options.maxBytes = "50MB"
+        if broker is None:
+            broker = EventBroker()
+        super().__init__(adata, name, counts_layer, copy, broker)
+
+        # obs/var tables (7 MB for 16k cells) are built and sent only while their
+        # tab is shown: SCLabDashboard ties them to its tabs with show_when()
+        self._obs_df = self._var_df = None  # None: adata.obs / adata.var
+        self.obs_table_output = LazyOutput(self._obs_table, layout=Layout(width="98%"))
+        self.var_table_output = LazyOutput(self._var_table, layout=Layout(width="98%"))
+
+        self.obs_table = GridBox(
+            [
+                self.obs_table_output,
+            ],
+            layout=Layout(
+                width="100%",
+                grid_template_columns="auto",
+                grid_template_areas=""" "obs_table" """,
+                border="0px solid black",
+            ),
+        )
+
+        self.var_table = GridBox(
+            [
+                self.var_table_output,
+            ],
+            layout=Layout(
+                width="100%",
+                grid_template_columns="auto",
+                grid_template_areas=""" "var_table" """,
+                border="0px solid black",
+            ),
+        )
+
+        def update_obs_table(incoming_change: pd.DataFrame | dict, *args, **kvargs):
+            if isinstance(incoming_change, dict):
+                self._obs_df = None
+            elif isinstance(incoming_change, pd.DataFrame):
+                self._obs_df = incoming_change
+            else:
+                raise TypeError("incoming_change must be a DataFrame or a dict")
+            self.obs_table_output.invalidate()
+
+        def update_var_table(incoming_change: pd.DataFrame | dict, *args, **kvargs):
+            if isinstance(incoming_change, dict):
+                self._var_df = None
+            elif isinstance(incoming_change, pd.DataFrame):
+                self._var_df = incoming_change
+            else:
+                raise TypeError("incoming_change must be a DataFrame or a dict")
+            self.var_table_output.invalidate()
+
+        update_obs_table = broker.coalesce(update_obs_table)
+        update_var_table = broker.coalesce(update_var_table)
+        broker.subscribe("dset_metadata_change", update_obs_table)
+        broker.subscribe("dset_total_rows_change", update_obs_table)
+
+        broker.subscribe("dset_var_dataframe_change", update_var_table)
+        broker.subscribe("dset_total_vars_change", update_var_table)
+
+    def _obs_table(self) -> list[dict]:
+        return [
+            {
+                "text/html": self._table_html(
+                    self.adata.obs if self._obs_df is None else self._obs_df,
+                    "obs",
+                    "cells",
+                )
+            }
+        ]
+
+    def _var_table(self) -> list[dict]:
+        return [
+            {
+                "text/html": self._table_html(
+                    self.adata.var if self._var_df is None else self._var_df,
+                    "var",
+                    "genes",
+                )
+            }
+        ]
+
+    def _table_html(self, df: pd.DataFrame, kind: str, what: str) -> str:
+        import itables
+
+        return itables.to_html_datatable(
+            df.reset_index(),
+            table_id=f"singlecell_dataset_{kind}_itable_{self.uuid}",
+            layout={"top1": "searchBuilder"},
+            buttons=[
+                "pageLength",
+                {
+                    "extend": "colvis",
+                    "collectionLayout": "fixed columns",
+                    "popoverTitle": "Column visibility control",
+                },
+                "copyHtml5",
+                {"extend": "csvHtml5", "title": f"{self.name}_{what}"},
+            ],
+            columnDefs=[
+                {"visible": True, "targets": [0]},
+                {"visible": False, "targets": "_all"},
+            ],
+            style="width:100%",
+            classes="display cell-border",
+            stateSave=False,
+        )
