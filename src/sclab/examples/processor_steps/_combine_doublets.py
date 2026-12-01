@@ -1,6 +1,6 @@
-from ipywidgets import HTML, Button, Dropdown, SelectMultiple
+from ipywidgets import HTML
 
-from sclab.dataset.processor import Processor
+from sclab.dataset.processor import Processor, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.tools.doublet_detection import combine_doublets
@@ -12,6 +12,22 @@ from sclab.tools.doublet_detection._combine import (
 
 KEY = "doublet"
 LABEL = f"{KEY}_label"
+
+# the methods whose calls are in adata.obs: options, and the default
+CALLS = schema.Source(
+    lambda step, params: tuple(available_doublet_calls(step.parent.dataset.adata)),
+    "DoubletCalls",
+)
+
+
+def _any_calls(step, params: dict) -> bool:
+    """A detection method was run: the controls are enabled."""
+    return bool(available_doublet_calls(step.parent.dataset.adata))
+
+
+def _n_doublets(step) -> int:
+    obs = step.parent.dataset.adata.obs
+    return int((obs[LABEL] == "doublet").sum()) if LABEL in obs else 0
 
 
 class CombineDoublets(ProcessorStepBase):
@@ -41,41 +57,42 @@ class CombineDoublets(ProcessorStepBase):
     name: str = "combine_doublets"
     description: str = "Combine Doublet Calls"
     run_button_description = "Combine"
-
-    def __init__(self, parent: Processor) -> None:
-        available = tuple(available_doublet_calls(parent.dataset.adata))
-        variable_controls = dict(
-            rule=Dropdown(options=RULES, value="any", description="Rule"),
-            methods=SelectMultiple(
-                options=available,
-                value=available,
-                rows=len(DOUBLET_METHODS),
-                description="Methods",
+    params = [
+        schema.Choice("rule", "Rule", RULES, "any", enabled=_any_calls),
+        # those run; new ones are selected, the others kept
+        schema.Choice(
+            "methods",
+            "Methods",
+            CALLS,
+            CALLS,
+            multiple=True,
+            rows=len(DOUBLET_METHODS),
+            select_new=True,
+            enabled=_any_calls,
+        ),
+    ]
+    actions = [
+        schema.Action(
+            "drop_doublets",
+            "Drop doublets",
+            enabled=lambda step, params: _any_calls(step, params)
+            and _n_doublets(step) > 0,
+            tooltip=lambda step, params: (
+                f"Remove the {n} cells called doublet"
+                if (n := _n_doublets(step))
+                else f"No doublets: no {LABEL!r} column yet or no cell is called one"
             ),
+            style="danger",
         )
-        self.drop_button = Button(description="Drop doublets", button_style="danger")
-        super().__init__(
-            parent=parent, fixed_params={}, variable_controls=variable_controls
-        )
-        self.drop_button.on_click(self.guarded(self._drop))
+    ]
+
+    @property
+    def drop_button(self):
+        return self.action_buttons["drop_doublets"]
 
     def make_controls(self):
-        # below the Combine button; the base adds the button to the locked controls
-        at = self.controls_list.index(self.run_button) + 1
-        self.controls_list.insert(at, self.drop_button)
         self.controls_list.insert(0, HTML("<b>Combine calls</b>"))
         super().make_controls()
-
-    def sync_methods(self):
-        """Methods options: those run. New ones are selected, the others kept."""
-        control = self.variable_controls["methods"]
-        available = tuple(available_doublet_calls(self.parent.dataset.adata))
-        if available == control.options:
-            return
-        keep = {*control.value, *(m for m in available if m not in control.options)}
-        with control.hold_sync():
-            control.options = available
-            control.value = tuple(m for m in available if m in keep)
 
     def validate(self, params: dict) -> str | None:
         obs = self.parent.dataset.adata.obs
@@ -88,25 +105,8 @@ class CombineDoublets(ProcessorStepBase):
             return f"No doublet calls for {', '.join(missing)}"
         return None
 
-    def _refresh(self, *_, **__):
-        self.sync_methods()  # also after a reload or a dropped column
-        super()._refresh()
-        none_run = not self.variable_controls["methods"].options
-        for control in self.variable_controls.values():
-            self.broker.jobs.set_disabled(control, none_run)
-        obs = self.parent.dataset.adata.obs
-        n = int((obs[LABEL] == "doublet").sum()) if LABEL in obs else 0
-        button = self.drop_button
-        button.tooltip = (
-            f"Remove the {n} cells called doublet"
-            if n
-            else f"No doublets: no {LABEL!r} column yet or no cell is called one"
-        )
-        self.broker.jobs.set_disabled(button, n == 0 or none_run)
-
-    def _drop(self, *_):
-        adata = self.parent.dataset.adata
-        n = int((adata.obs[LABEL] == "doublet").sum())
+    def drop_doublets(self):
+        n = _n_doublets(self)
         # as "Drop Selected" with a column filter, so it replays and emits code
         self.parent.steps["filter_rows"].run(
             filters={LABEL: {"isin": ["doublet"]}}, n=n, drop=True
@@ -120,7 +120,7 @@ class CombineDoublets(ProcessorStepBase):
         refused while the detection's background job ends, so this drives the
         run itself; it yields no work, combining inline.
         """
-        self.sync_methods()  # its refresh, which adds the new method, is deferred
+        self._sync_params()  # its refresh, which adds the new method, is deferred
         if self.validate(self._control_params()) is None:
             for _ in self._run({}):
                 pass
