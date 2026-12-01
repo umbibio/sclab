@@ -991,7 +991,7 @@ class Processor(ProcessorCore):
                 values = options.values() if isinstance(options, dict) else options
                 control.value = current_value if current_value in values else None
 
-            if description.lower().strip(" :.") == "use representation":
+            if description.lower().strip(" :.") in ("use rep", "use representation"):
                 current_value = control.value
                 control.options = {**layers, **obsm_options}
                 if current_value not in control.options:
@@ -1009,7 +1009,7 @@ class Processor(ProcessorCore):
             if not isinstance(control, Dropdown) or _from_schema(control):
                 continue
             description: str = control.description
-            if description.lower().strip(" :.") == "use representation":
+            if description.lower().strip(" :.") in ("use rep", "use representation"):
                 current_value = control.value
                 control.options = options
                 if current_value is None and "X_pca" in control.options:

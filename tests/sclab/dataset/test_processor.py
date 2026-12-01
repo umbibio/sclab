@@ -772,6 +772,17 @@ class TestControlRefreshCallbacks:
         assert control.value == "X_pca"
         assert {"counts", "X_pca"} <= set(control.options)
 
+    @pytest.mark.parametrize("label", ["Use rep:", "Use representation"])
+    def test_use_rep_dropdowns_are_matched_by_either_label(self, proc, dash, label):
+        control = proc.steps["Guided Pseudotime"].variable_controls["use_rep"]
+        control.description = label
+        dash.dataset.adata.obsm["X_pca"] = np.zeros((40, 2))
+        proc.dset_data_dict_change_callback()
+        assert control.value == "X_pca"
+        dash.dataset.adata.layers["fancy"] = dash.dataset.adata.X.copy()
+        proc.dset_anndata_layers_change_callback()
+        assert "fancy" in control.options and control.value == "X_pca"
+
     def test_data_dict_change_selects_x_pca_in_schema_steps(self, proc, dash):
         dash.dataset.adata.obsm["X_pca"] = np.zeros((40, 2))
         dash.broker.publish("dset_data_dict_change", dash.dataset.data_dict)
