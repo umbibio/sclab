@@ -1,0 +1,119 @@
+"""Headless sessions: the same results, history and code as the dashboard."""
+
+import numpy as np
+import pytest
+
+import sclab
+from sclab import SCLabDashboard
+from sclab.session import Session
+
+from .dataset.test_codegen import assert_same_adata, make_adata, run_steps
+from .dataset.test_combine_doublets_step import with_calls
+from .test_imports import run_without_ui
+
+PIPELINE = [
+    ("QC", {}),
+    ("Preprocess", {}),
+    ("PCA", {}),
+    ("Neighbors", {}),
+    ("UMAP", {"n_components": 3}),
+    ("Cluster", {"resolution": 0.5}),
+]
+
+
+def without_time(history):
+    return [{k: v for k, v in e.items() if k != "time"} for e in history]
+
+
+def test_headless_runs_equal_dashboard_runs():
+    adata = make_adata()
+    dash = SCLabDashboard(adata.copy())
+    run_steps(dash, PIPELINE)
+
+    session = Session(adata.copy())
+    for name, params in PIPELINE:
+        assert session.panel_state(name, params)["reason"] is None
+        entry = session.run(name, params)
+        assert entry["step"] == name and entry["status"] == "success"
+
+    assert_same_adata(dash.dataset.adata, session.adata)
+    for key in ("X_pca", "X_3Dumap"):  # same computation, same numbers
+        np.testing.assert_array_equal(
+            dash.dataset.adata.obsm[key], session.adata.obsm[key]
+        )
+    assert without_time(session.history()) == without_time(dash.processor.step_history)
+    assert session.to_code() == dash.generate_code()
+
+
+def test_steps_lists_categories_and_unavailable_steps():
+    steps = {st["description"]: st for st in Session(make_adata()).steps()}
+    assert steps["QC"]["category"] == "pipeline" and steps["QC"]["available"]
+    assert steps["Doublet Detection"]["category"] == "processing"
+    assert "Combine Doublet Calls" not in steps  # hidden: in Doublet Detection's panel
+    assert "filter_rows" not in steps
+    for name in (
+        "Differential Expression",
+        "Gene Expression",
+        "Attach Metadata",
+        "Guided Pseudotime",
+    ):
+        assert (
+            not steps[name]["available"]
+            and "Notebook only" in steps[name]["unavailable"]
+        )
+    assert steps["Differential Expression"]["category"] == "analysis"
+    with pytest.raises(RuntimeError, match="not available"):
+        Session(make_adata()).run("Differential Expression")
+
+
+def test_run_refuses_invalid_params():
+    session = Session(make_adata())
+    assert session.panel_state("PCA")["reason"]  # X is raw counts
+    with pytest.raises(ValueError):
+        session.run("PCA")
+    assert session.history() == []
+
+
+def test_run_action_drops_doublets_as_the_button():
+    adata = with_calls()
+    session = Session(adata.copy())
+    with pytest.raises(ValueError, match="disabled"):
+        session.run_action("Combine Doublet Calls", "drop_doublets")
+    session.run("Combine Doublet Calls")
+    n = int((session.adata.obs["doublet_label"] == "doublet").sum())
+    entry = session.run_action("Combine Doublet Calls", "drop_doublets")
+    assert entry["step"] == "filter_rows" and entry["status"] == "success"
+    assert entry["params"] == {
+        "filters": {"doublet_label": {"isin": ["doublet"]}},
+        "n": n,
+        "drop": True,
+    }
+    assert session.adata.n_obs == adata.n_obs - n
+    assert '# filter_rows\nmask = adata.obs["doublet_label"].isin(["doublet"])' in (
+        session.to_code()
+    )
+
+
+def test_read_step_history():
+    session = Session(make_adata())
+    session.run("QC")
+    assert sclab.read_step_history(session.adata) == session.history()
+    assert sclab.read_step_history(make_adata()) == []
+
+
+def test_session_without_ui_libraries():
+    run_without_ui(
+        """
+import sclab
+from sclab.session import Session
+from sclab.examples.processor_steps import CombineDoublets  # noqa: F401
+import numpy as np
+from anndata import AnnData
+counts = np.random.default_rng(0).poisson(2.0, (100, 50)).astype("float32")
+session = Session(AnnData(counts))
+assert session.run("QC")["status"] == "success"
+assert "# QC" in session.to_code()
+loaded = [m for m in UI if m in sys.modules]
+assert not loaded, loaded
+"""
+    )

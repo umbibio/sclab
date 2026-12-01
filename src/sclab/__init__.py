@@ -9,7 +9,9 @@ __all__ = [
     "known_citations",
     "methods",
     "optional_dependencies",
+    "read_step_history",
     "SCLabDashboard",
+    "session",
     "Workspace",
 ]
 
@@ -21,7 +23,9 @@ __getattr__, __dir__ = lazy_attrs(
     {
         "io": ".io",
         "methods": ".methods",
+        "read_step_history": ".session:read_step_history",
         "SCLabDashboard": "._sclab:SCLabDashboard",
+        "session": ".session",
         "Workspace": "._workspace:Workspace",
     },
 )
