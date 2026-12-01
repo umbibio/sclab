@@ -1,14 +1,12 @@
-from ipywidgets import Checkbox, Dropdown, SelectMultiple, Text
-
 from sclab._compat import missing, requirement
-from sclab.dataset.processor import Processor
+from sclab.dataset.processor import Processor, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
 from sclab.preprocess import preprocess
 from sclab.preprocess._hvg import HVG_COMBINE, HVG_METHODS
 from sclab.preprocess._scanpy_port import native_backend, resolve_backend
-from sclab.utils import layer_keys, text_or_category_columns
+from sclab.utils import layer_keys
 
 # dropdown label -> ``sclab.preprocess.preprocess(normalization_method=...)``
 NORMALIZATION_METHODS = {
@@ -43,64 +41,36 @@ class Preprocess(ProcessorStepBase):
     parent: Processor
     name: str = "preprocess"
     description: str = "Preprocess"
-
-    def __init__(self, parent: Processor) -> None:
-        cat_options = {
-            "": None,
-            **{c: c for c in text_or_category_columns(parent.dataset._metadata)},
-        }
-
-        variable_controls = dict(
-            layer=Dropdown(
-                options=tuple(layer_keys(parent.dataset.adata)),
-                value=parent.dataset.counts_layer,
-                description="Layer",
-            ),
-            group_by=Dropdown(
-                options=cat_options,
-                value=None,
-                description="GroupBy",
-            ),
-            regress_total_counts=Checkbox(description="Regr. out total counts"),
-            regress_n_genes=Checkbox(description="Regr. out n genes"),
-            hvg_methods=SelectMultiple(
-                options=tuple(HVG_METHODS),
-                value=("seurat", "seurat_v3_paper"),
-                rows=len(HVG_METHODS),
-                description="HVG methods",
-                tooltip="Select none to skip highly variable genes",
-            ),
-            hvg_combine=Dropdown(options=HVG_COMBINE, description="HVG combine"),
-            n_top_genes=Text(
-                value="",
-                placeholder="method default",
-                description="N top genes",
-                continuous_update=False,
-            ),
-            normalization_method=Dropdown(
-                options=tuple(NORMALIZATION_METHODS),
-                value="Library size",
-                description="Norm. method",
-            ),
-            log1p=Checkbox(value=True, description="Log1p"),
-            scale=Checkbox(value=True, description="Scale"),
-        )
-
-        def filter_layers(change: dict):
-            new_options: tuple[str] = change["new"]
-            if any(s.endswith("log1p") for s in new_options):
-                new_options = tuple(
-                    filter(lambda y: not y.endswith("log1p"), new_options)
-                )
-                variable_controls["layer"].options = new_options
-
-        variable_controls["layer"].observe(filter_layers, "options", "change")
-
-        super().__init__(
-            parent=parent,
-            fixed_params={},
-            variable_controls=variable_controls,
-        )
+    params = [
+        schema.Choice(
+            "layer",
+            "Layer",
+            schema.Layers(exclude_log1p=True),
+            schema.CountsLayer(),
+        ),
+        schema.Choice("group_by", "GroupBy", schema.ObsColumns()),
+        schema.Bool("regress_total_counts", "Regr. out total counts"),
+        schema.Bool("regress_n_genes", "Regr. out n genes"),
+        schema.Choice(
+            "hvg_methods",
+            "HVG methods",
+            tuple(HVG_METHODS),
+            ("seurat", "seurat_v3_paper"),
+            multiple=True,
+            help="Select none to skip highly variable genes",
+        ),
+        schema.Choice("hvg_combine", "HVG combine", HVG_COMBINE, HVG_COMBINE[0]),
+        # text: empty is the methods' default
+        schema.Text("n_top_genes", "N top genes", "", placeholder="method default"),
+        schema.Choice(
+            "normalization_method",
+            "Norm. method",
+            tuple(NORMALIZATION_METHODS),
+            "Library size",
+        ),
+        schema.Bool("log1p", "Log1p", True),
+        schema.Bool("scale", "Scale", True),
+    ]
 
     def unavailable(self, params: dict) -> str | None:
         v3 = [m for m in params.get("hvg_methods") or () if m.startswith("seurat_v3")]
@@ -146,11 +116,6 @@ class Preprocess(ProcessorStepBase):
         if method == "weighted":
             text += " · sclab.preprocess.normalize_weighted"
         return text
-
-    def dset_counts_layer_change_callback(self, old: str, new: str):
-        layer = self.variable_controls["layer"]
-        if layer.value == old and new in layer.options:  # else chosen by the user
-            layer.value = new
 
     def resolved_params(self, params: dict) -> dict:
         resolved = super().resolved_params(params)

@@ -6955,10 +6955,6 @@
         "counts"
        ],
        [
-        "counts_normt_log1p",
-        "counts_normt_log1p"
-       ],
-       [
         "raw",
         "raw"
        ]
@@ -9132,10 +9128,6 @@
        [
         "counts",
         "counts"
-       ],
-       [
-        "counts_normt_log1p",
-        "counts_normt_log1p"
        ],
        [
         "raw",
