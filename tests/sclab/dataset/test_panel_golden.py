@@ -156,5 +156,23 @@ def test_step_panels_match_the_golden_snapshot(pinned):
         GOLDEN.write_text(json.dumps(snaps, indent=1) + "\n")
     golden = json.loads(GOLDEN.read_text())
     assert snaps.keys() == golden.keys()
-    for scenario in golden:
-        assert snaps[scenario] == golden[scenario], scenario
+    differ = [
+        f"{scenario}: {group}: {step}: {diff}"
+        for scenario, groups in golden.items()
+        for group, steps in groups.items()
+        for step, panel in steps.items()
+        if (diff := _diff(snaps[scenario].get(group, {}).get(step), panel))
+    ]
+    assert not differ, "\n".join(differ)
+    assert snaps == golden  # e.g. a step added
+
+
+def _diff(new, old, path="") -> str | None:
+    """Where ``new`` first differs from ``old``."""
+    if isinstance(new, dict) and isinstance(old, dict) and new.keys() == old.keys():
+        diffs = (_diff(new[k], old[k], f"{path}.{k}") for k in old)
+        return next((d for d in diffs if d), None)
+    if isinstance(new, list) and isinstance(old, list) and len(new) == len(old):
+        diffs = (_diff(n, o, f"{path}[{i}]") for i, (n, o) in enumerate(zip(new, old)))
+        return next((d for d in diffs if d), None)
+    return None if new == old else f"{path}: {old!r} -> {new!r}"
