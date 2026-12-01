@@ -1,8 +1,6 @@
 import functools
 
-from ipywidgets import FloatSlider
-
-from sclab.dataset.processor import Processor
+from sclab.dataset.processor import Processor, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess._scanpy_port import native_backend, resolve_backend
@@ -32,19 +30,9 @@ class Cluster(ProcessorStepBase):
     name: str = "cluster"
     description: str = "Cluster"
     background = True
-
-    def __init__(self, parent: Processor) -> None:
-        variable_controls = dict(
-            resolution=FloatSlider(
-                value=1.0, min=0.1, max=10.0, step=0.1, description="Resolution"
-            )
-        )
-
-        super().__init__(
-            parent=parent,
-            fixed_params={},
-            variable_controls=variable_controls,
-        )
+    params = [
+        schema.Float("resolution", "Resolution", 1.0, min=0.1, max=10.0, step=0.1),
+    ]
 
     def validate(self, params: dict) -> str | None:
         return missing_neighbors(self.parent.dataset.adata)
