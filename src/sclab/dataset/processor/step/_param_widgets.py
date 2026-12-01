@@ -21,7 +21,15 @@ LABEL_WIDTH = "130px"
 
 
 def set_label_width(control: Widget) -> None:
-    """Widen the label column of a step control, unless it set its own."""
+    """Widen the label column of a step control, unless it set its own.
+
+    A checkbox shows its label to the right of the box: it takes its text's width.
+    """
+    if isinstance(control, Checkbox):
+        control.indent = False
+        if not control.style.description_width:
+            control.style.description_width = "initial"
+        return
     style = getattr(control, "style", None)
     if style is not None and style.has_trait("description_width"):
         if not style.description_width:  # ipywidgets' 80px default

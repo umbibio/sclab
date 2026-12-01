@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from ipywidgets import Button, Dropdown, FloatLogSlider, FloatSlider, HBox, Text
+from ipywidgets import Button, Dropdown, FloatLogSlider, FloatSlider, HBox, Layout, Text
 from numpy import floating
 from numpy.typing import NDArray
 from plotly.subplots import make_subplots
@@ -134,7 +134,10 @@ class GuidedPseudotime(ProcessorStepBase):
         self.auto_drawing_button = Button(
             description="Automatic drawing", button_style="primary"
         )
-        self.auto_drawing_button.layout.width = "auto"  # the text needs 143 px
+        # the text needs 143 px: not the CSS 130 px width, and not shrunk by the
+        # HBox below (it wraps its buttons instead)
+        self.auto_drawing_button.layout.width = "auto"
+        self.auto_drawing_button.layout.flex = "0 0 auto"
         self.auto_drawing_button.on_click(
             self.guarded(self._automatic_periodic_path_drawing)
         )
@@ -156,7 +159,10 @@ class GuidedPseudotime(ProcessorStepBase):
         )
 
         self.controls_list = [
-            HBox([self.auto_drawing_button, self.start_drawing_button]),
+            HBox(
+                [self.auto_drawing_button, self.start_drawing_button],
+                layout=Layout(flex_flow="row wrap"),
+            ),
             *self.variable_controls.values(),
             self.plot_signal,
             self.run_button,
