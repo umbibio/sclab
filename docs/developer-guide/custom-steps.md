@@ -129,3 +129,26 @@ lists of steps.
 A step can also build its ipywidgets itself and pass them to
 `super().__init__(parent, fixed_params, variable_controls)`. This still works,
 but such a step only runs in the Jupyter dashboard. Prefer `params`.
+
+## Headless use
+
+Steps that declare `params` also run without Jupyter or widgets, through a
+`Session`. It records the same history and writes the same code as the
+dashboard:
+
+```python
+from sclab.session import Session
+
+session = Session(adata)  # counts_layer=, batch_key= as in SCLabDashboard
+session.steps()  # each step's schema, with "available" and "unavailable"
+session.panel_state("QC", {"min_genes": 10})  # options, "reason", ...
+session.run("QC", {"min_genes": 10})  # the new history entry
+session.run_action("Combine Doublet Calls", "drop_doublets")
+session.history()
+print(session.to_code())
+```
+
+Steps are named by their `description`. They run synchronously, background
+steps included. A step that builds its own widgets is listed as unavailable.
+`sclab.read_step_history(adata)` reads the history that sclab saved in an
+AnnData.
