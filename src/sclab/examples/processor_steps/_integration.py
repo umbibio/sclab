@@ -3,7 +3,7 @@ import warnings
 
 from sclab._citations import record_citations
 from sclab import _compat
-from sclab.dataset.processor import Processor, schema
+from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
@@ -49,7 +49,7 @@ class Integration(ProcessorStepBase):
     ``X_{flavor}``), otherwise the chosen representation.
     """
 
-    parent: Processor
+    parent: ProcessorCore
     name: str = "integration"
     description: str = "Integration"
     params = [
@@ -71,7 +71,7 @@ class Integration(ProcessorStepBase):
         schema.Int("max_iters", "Max iterations", 20),
     ]
 
-    def __init__(self, parent: Processor) -> None:
+    def __init__(self, parent: ProcessorCore) -> None:
         self.flavors = ["cca", "harmony", "rpca", "cca_anchors", *NBATCH_CCA]
         if _compat.IS_WASM or _compat.missing("scanorama") is None:
             self.flavors.append("scanorama")

@@ -3,7 +3,7 @@ import inspect
 from contextlib import nullcontext
 
 from sclab._compat import missing, requirement
-from sclab.dataset.processor import Processor, schema
+from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.tools.cluster._leiden import scanpy_leiden_in_subprocess
@@ -89,7 +89,7 @@ class DoubletDetection(ProcessorStepBase):
     (e.g. ``pip install scrublet``).
     """
 
-    parent: Processor
+    parent: ProcessorCore
     name: str = "doublet_detection"
     description: str = "Doublet Detection"
     title = "Doublet detection"
@@ -130,7 +130,7 @@ class DoubletDetection(ProcessorStepBase):
         ),
     ]
 
-    def __init__(self, parent: Processor) -> None:
+    def __init__(self, parent: ProcessorCore) -> None:
         # checked once per dashboard: checking for R starts R, which is slow
         backends = {"R": _r_available(), "Python": _pyscdblfinder_available()}
         self.backends = [(label, label.lower()) for label, ok in backends.items() if ok]

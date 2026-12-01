@@ -1,4 +1,4 @@
-from sclab.dataset.processor import Processor, schema
+from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess._scanpy_port import native_backend, resolve_backend
@@ -20,7 +20,7 @@ class UMAP(ProcessorStepBase):
     layout); the history records which ran.
     """
 
-    parent: Processor
+    parent: ProcessorCore
     name: str = "umap"
     description: str = "UMAP"
     background = True

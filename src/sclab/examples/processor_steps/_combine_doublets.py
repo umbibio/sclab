@@ -1,6 +1,4 @@
-from ipywidgets import HTML
-
-from sclab.dataset.processor import Processor, schema
+from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.tools.doublet_detection import combine_doublets
@@ -53,7 +51,7 @@ class CombineDoublets(ProcessorStepBase):
     method has run (a ``{method}_label`` column exists).
     """
 
-    parent: Processor
+    parent: ProcessorCore
     name: str = "combine_doublets"
     description: str = "Combine Doublet Calls"
     title = "Combine doublet calls"
@@ -94,6 +92,8 @@ class CombineDoublets(ProcessorStepBase):
         return self.action_buttons["drop_doublets"]
 
     def make_controls(self):
+        from ipywidgets import HTML
+
         self.controls_list.insert(0, HTML("<b>Combine calls</b>"))
         super().make_controls()
 

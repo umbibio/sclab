@@ -1,4 +1,4 @@
-from sclab.dataset.processor import Processor, schema
+from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess import neighbors
@@ -28,7 +28,7 @@ class Neighbors(ProcessorStepBase):
     history records which ran.
     """
 
-    parent: Processor
+    parent: ProcessorCore
     name: str = "neighbors"
     description: str = "Neighbors"
     background = True

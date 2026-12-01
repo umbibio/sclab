@@ -1,5 +1,5 @@
 from sclab._compat import missing, requirement
-from sclab.dataset.processor import Processor, schema
+from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
@@ -38,7 +38,7 @@ class Preprocess(ProcessorStepBase):
     seurat_v3 HVG methods need ``scikit-misc``.
     """
 
-    parent: Processor
+    parent: ProcessorCore
     name: str = "preprocess"
     description: str = "Preprocess"
     params = [

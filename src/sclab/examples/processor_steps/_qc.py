@@ -1,4 +1,4 @@
-from sclab.dataset.processor import Processor, schema
+from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess import qc
@@ -19,7 +19,7 @@ class QC(ProcessorStepBase):
     functions (``backend="auto"``); the history records which ran.
     """
 
-    parent: Processor
+    parent: ProcessorCore
     name: str = "qc"
     description: str = "QC"
     params = [

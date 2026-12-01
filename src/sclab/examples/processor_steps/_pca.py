@@ -1,7 +1,6 @@
 import pandas as pd
-import plotly.express as px
 from sclab._compat import missing, requirement
-from sclab.dataset.processor import Processor, schema
+from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess import pca
@@ -28,7 +27,7 @@ class PCA(ProcessorStepBase):
     fit); the history records which ran.
     """
 
-    parent: Processor
+    parent: ProcessorCore
     name: str = "pca"
     description: str = "PCA"
     background = True
@@ -139,6 +138,8 @@ class PCA(ProcessorStepBase):
             {k: adata.uns["pca"][k] for k in ["variance", "variance_ratio"]},
             index=pd.Index(range(n), name="component") + 1,
         )
+
+        import plotly.express as px
 
         fig = px.scatter(df, y="variance_ratio")
         self.broker.publish("dplt_plot_figure_request", figure=fig)

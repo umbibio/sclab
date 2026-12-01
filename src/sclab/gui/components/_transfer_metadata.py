@@ -2,7 +2,7 @@ from typing import Literal
 
 from pandas.api.types import is_numeric_dtype
 
-from sclab.dataset.processor import Processor, schema
+from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
@@ -31,7 +31,7 @@ class TransferMetadata(ProcessorStepBase):
     Requires a precomputed neighbor graph (run the Neighbors step first).
     """
 
-    parent: Processor
+    parent: ProcessorCore
     name: str = "transfer_metadata"
     description: str = "Transfer Metadata"
     title = "Transfer metadata"

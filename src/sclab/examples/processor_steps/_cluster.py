@@ -1,6 +1,6 @@
 import functools
 
-from sclab.dataset.processor import Processor, schema
+from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess._scanpy_port import native_backend, resolve_backend
@@ -26,7 +26,7 @@ class Cluster(ProcessorStepBase):
     the GIL, which would stall the dashboard.
     """
 
-    parent: Processor
+    parent: ProcessorCore
     name: str = "cluster"
     description: str = "Cluster"
     background = True
