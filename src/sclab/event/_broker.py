@@ -3,20 +3,38 @@ import traceback
 from contextlib import contextmanager
 from uuid import uuid4
 
-from IPython.display import HTML, display
-from ipywidgets.widgets import Layout, Output, Tab
-
 from ._client import EventClient
 from ._jobs import JobRunner
-from ._utils import LogOutput
 
 
-class EventBroker:
+class NullOutput:
+    """Stands in for an ``Output`` widget where there are none: shows nothing.
+
+    ``with output:`` leaves prints on stdout.
+    """
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def clear_output(self, *args, **kwargs):
+        pass
+
+    def append_stdout(self, text: str):
+        pass
+
+
+class BrokerCore:
     """Simple event broker for publishing and subscribing to events.
+
+    Without widgets: the events and the job runner of a headless session
+    (see :class:`EventBroker` for the dashboard's, with the Logs tab).
 
     Example:
     ```
-    broker = EventBroker()
+    broker = BrokerCore()
 
     def callback(*args, **kwargs):
         print(args, kwargs)
@@ -31,6 +49,7 @@ class EventBroker:
     preemptions: dict[str, list[str]]
     _subscribers: dict[str, list[callable]]
     _disabled_events: list[str]
+    widgets = False  # the job panel and the Logs tab
 
     def __init__(self):
         self.clients = []
@@ -44,29 +63,14 @@ class EventBroker:
         self.max_flush_calls = 1000
         self._batch_depth = 0
         self._pending: dict[callable, tuple[callable, tuple, dict]] = {}
-        self.jobs = JobRunner(self)
-        self.std_output = Output(layout=Layout(width="auto", height="500px"))
+        self.jobs = JobRunner(self, widgets=self.widgets)
+        self.std_output = NullOutput()
         self.execution_log = []
-        self.execution_output = LogOutput()
         self.exceptions_log = []
-        self.exceptions_output = LogOutput()
         self.id = uuid4()
-        self.event_log: Output = Output(
-            layout=Layout(height="200px"),
-            # style={"overflow-y": "scroll"},  TODO: it seems it the way to set this has changed
-        )
-        self.logs_tab = Tab(
-            [
-                self.std_output,
-                self.execution_output,
-                self.exceptions_output,
-            ],
-            titles=[
-                "Standard output",
-                "Events",
-                "Exceptions",
-            ],
-        )
+
+    def _show(self, log: str, text: str):
+        """Show ``text`` in the Logs tab's ``log`` output; none here."""
 
     def register_client(self, client: EventClient):
         if not isinstance(client, EventClient):
@@ -147,14 +151,12 @@ class EventBroker:
             if event in self._disabled_events:
                 msg = f"{tab}Disabled Event: {event}."
                 self.execution_log.append(msg)
-                with self.execution_output.output:
-                    display(HTML(f"<pre>{msg}</pre>"))
+                self._show("execution_output", msg)
                 return
 
             msg = f"{tab}{event}. Args: {tuple(txt_args)}. Kwargs: {txt_kwargs}"
             self.execution_log.append(msg)
-            with self.execution_output.output:
-                display(HTML(f"<pre>{msg}</pre>"))
+            self._show("execution_output", msg)
 
             preempt = self.preemptions.get(event, [])
             with self.disable(preempt):
@@ -166,8 +168,7 @@ class EventBroker:
                             parent_class = "<local context>"
                         msg = f"{tab}{event} --> {parent_class}.{callback.__name__}()"
                         self.execution_log.append(msg)
-                        with self.execution_output.output:
-                            display(HTML(f"<pre>{msg}</pre>"))
+                        self._show("execution_output", msg)
 
                         owner = getattr(callback, "__self__", None)
                         callback(*args, **kwargs)
@@ -181,15 +182,18 @@ class EventBroker:
     def _log_exception(self, e: Exception, tab: str = ""):
         msg = f"{tab}    Exception: {e}"
         self.execution_log.append(msg)
-        with self.execution_output.output:
-            display(HTML(f"<pre>{msg}</pre>"))
+        self._show("execution_output", msg)
 
         msg = f"{msg}{tab}    Exception: {e}"
         msg += f"\n\n{traceback.format_exc()}"
         self.exceptions_log.append(msg)
 
-        with self.exceptions_output.output:
-            display(HTML(f"<pre>{traceback.format_exc()}</pre>"))
+        self._show("exceptions_output", traceback.format_exc())
+
+    def log_traceback(self, text: str):
+        """Record a traceback ``text`` (a failed step's) in the exceptions log."""
+        self.exceptions_log.append(text)
+        self._show("exceptions_output", text)
 
     def _show_error(self, owner, e: Exception):
         """Show ``e`` where the user is: the panel of the callback's owner (a step)."""
@@ -292,3 +296,42 @@ class EventBroker:
         finally:
             for event in events:
                 self.enable_event(event)
+
+
+class EventBroker(BrokerCore):
+    """The dashboard's event broker: :class:`BrokerCore` with the Logs tab
+    (standard output, events, exceptions) and the job panel."""
+
+    widgets = True
+
+    def __init__(self):
+        from ipywidgets.widgets import Layout, Output, Tab
+
+        from ._utils import LogOutput
+
+        super().__init__()
+        self.std_output = Output(layout=Layout(width="auto", height="500px"))
+        self.execution_output = LogOutput()
+        self.exceptions_output = LogOutput()
+        self.event_log: Output = Output(
+            layout=Layout(height="200px"),
+            # style={"overflow-y": "scroll"},  TODO: it seems it the way to set this has changed
+        )
+        self.logs_tab = Tab(
+            [
+                self.std_output,
+                self.execution_output,
+                self.exceptions_output,
+            ],
+            titles=[
+                "Standard output",
+                "Events",
+                "Exceptions",
+            ],
+        )
+
+    def _show(self, log: str, text: str):
+        from IPython.display import HTML, display
+
+        with getattr(self, log).output:
+            display(HTML(f"<pre>{text}</pre>"))

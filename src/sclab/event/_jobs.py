@@ -35,27 +35,33 @@ bytecodes: inside a long C or numba call it waits until the call returns.
 """
 
 import ctypes
+import functools
 import sys
 import threading
 import time
 from contextlib import contextmanager, nullcontext
 from html import escape
 
-from ipywidgets import HTML, Button, HBox, Layout, Play, VBox
-from traitlets import CInt
-
 from .. import _compat
 
 
-class _Beat(Play):
-    """The job's beat. The kernel does not echo its ticks back to the frontend.
+@functools.cache
+def _beat_class():
+    """The ``_Beat`` widget class, defined on first use (ipywidgets is imported then)."""
+    from ipywidgets import Play
+    from traitlets import CInt
 
-    Each tick already costs a comm message and two kernel status messages; an
-    echo is a third, sent to every connection, also to a stalled one that the
-    server later drops with every unsent message failing (WebSocketClosedError).
-    """
+    class _Beat(Play):
+        """The job's beat. The kernel does not echo its ticks back to the frontend.
 
-    value = CInt(0).tag(sync=True, echo_update=False)
+        Each tick already costs a comm message and two kernel status messages; an
+        echo is a third, sent to every connection, also to a stalled one that the
+        server later drops with every unsent message failing (WebSocketClosedError).
+        """
+
+        value = CInt(0).tag(sync=True, echo_update=False)
+
+    return _Beat
 
 
 @contextmanager
@@ -153,13 +159,16 @@ class JobRunner:
     buttons. While a job runs, the widgets passed as ``lock`` to
     :meth:`start` are disabled, and :meth:`run` / :meth:`start` refuse to run
     another job.
+
+    Without ``widgets`` (a headless session) there is no panel and
+    :meth:`start` is :meth:`run`: jobs run synchronously.
     """
 
     tick_seconds = 0.5
     beat_timeout = 3.0  # no beat for this long: the IOLoop timer resumes the job
     threaded = True  # False: start() is run(), see the Settings tab "Background steps"
 
-    def __init__(self, broker):
+    def __init__(self, broker, widgets: bool = True):
         self.broker = broker
         # IOLoop-like (call_later); None: the kernel's
         self.loop = None
@@ -182,6 +191,13 @@ class JobRunner:
         self._t0 = 0.0
         self._outcome = None  # (result, exception) of the finished work
         self._last_beat = 0.0
+        if widgets:
+            self._make_panel()
+        else:
+            self.threaded = False
+
+    def _make_panel(self):
+        from ipywidgets import HTML, Button, HBox, Layout, VBox
 
         self.status = HTML()
         self.bar = HTML()
@@ -198,7 +214,7 @@ class JobRunner:
         )
         self.cancel_button.on_click(lambda _: self.cancel())
         self.interrupt_button.on_click(lambda _: self.interrupt())
-        self.beat = _Beat(
+        self.beat = _beat_class()(
             interval=500,
             max=10**9,
             repeat=True,
@@ -249,8 +265,7 @@ class JobRunner:
         Without a kernel (and no ``loop`` set), or with ``threaded`` off, this
         is :meth:`run`. The widgets in ``lock`` are disabled while the work runs.
         """
-        loop = self.loop or _kernel_loop()
-        if loop is None or not self.threaded:
+        if not self.threaded or (loop := self.loop or _kernel_loop()) is None:
             return self.run(job)
         self._check_idle(job)
         self._job, self._loop, self.name = job, loop, name

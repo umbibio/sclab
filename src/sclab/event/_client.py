@@ -1,7 +1,5 @@
 from uuid import uuid4
 
-from ipywidgets.widgets import Button, Output
-
 
 # forward declaration
 class EventBroker:
@@ -10,7 +8,7 @@ class EventBroker:
     preemptions: dict[str, list[str]]
     _subscribers: dict[str, list[callable]]
     _disabled_events: list[str]
-    std_output: Output
+    std_output: "Output"  # noqa: F821
 
     def register_client(self, client: "EventClient"): ...
 
@@ -48,7 +46,7 @@ class EventClient:
             f"Event {event_str} not in {self.__class__.__name__}.events list."
         )
 
-        def publisher(_: Button):
+        def publisher(_: "Button"):  # noqa: F821
             self.broker.publish(event_str)
 
         return publisher
