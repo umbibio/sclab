@@ -2909,14 +2909,6 @@
       "disabled": false,
       "options": [
        [
-        "counts",
-        "counts"
-       ],
-       [
-        "counts_normt_log1p",
-        "counts_normt_log1p"
-       ],
-       [
         "Y_array2",
         "Y_array2"
        ],
@@ -5132,14 +5124,6 @@
       "disabled": false,
       "options": [
        [
-        "counts",
-        "counts"
-       ],
-       [
-        "counts_normt_log1p",
-        "counts_normt_log1p"
-       ],
-       [
         "Y_array2",
         "Y_array2"
        ],
@@ -7336,6 +7320,7 @@
      {
       "type": "Dropdown",
       "description": "Use rep.",
+      "value": "X_pca",
       "disabled": false,
       "options": [
        [
@@ -7404,7 +7389,7 @@
      {
       "type": "Button",
       "description": "Run",
-      "disabled": true,
+      "disabled": false,
       "button_style": "primary",
       "width": "98%"
      },
@@ -7418,7 +7403,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use rep.' representation (run PCA first)</span>",
+      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -9511,6 +9496,7 @@
      {
       "type": "Dropdown",
       "description": "Use rep.",
+      "value": "X_pca",
       "disabled": false,
       "options": [
        [
@@ -9579,7 +9565,7 @@
      {
       "type": "Button",
       "description": "Run",
-      "disabled": true,
+      "disabled": false,
       "button_style": "primary",
       "width": "98%"
      },
@@ -9593,7 +9579,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use rep.' representation (run PCA first)</span>",
+      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },

@@ -1,6 +1,4 @@
-from ipywidgets import Dropdown, IntRangeSlider, IntText
-
-from sclab.dataset.processor import Processor
+from sclab.dataset.processor import Processor, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess import neighbors
@@ -34,45 +32,30 @@ class Neighbors(ProcessorStepBase):
     name: str = "neighbors"
     description: str = "Neighbors"
     background = True
-
-    def __init__(self, parent: Processor) -> None:
-        variable_controls = dict(
-            use_rep=Dropdown(
-                options=tuple(parent.dataset.adata.obsm.keys()),
-                value=None,
-                description="Use rep.",
-            ),
-            n_neighbors=IntText(value=20, description="N neighbors"),
-            dims=IntRangeSlider(
-                min=1,
-                max=30,
-                value=(1, 10),
-                description="Use dims",
-            ),
-            metric=Dropdown(
-                options=["euclidean", "cosine"],
-                value="euclidean",
-                description="Metric",
-            ),
-            **parent.make_groupbybatch_checkbox(),
-        )
-
-        def update_dims_range(*args, **kwargs):
-            adata = self.parent.dataset.adata
-            use_rep = variable_controls["use_rep"].value
-            if use_rep not in adata.obsm:
-                return
-
-            max_dim = adata.obsm[use_rep].shape[1]
-            variable_controls["dims"].max = max_dim
-
-        variable_controls["use_rep"].observe(update_dims_range, names="value")
-
-        super().__init__(
-            parent=parent,
-            fixed_params={},
-            variable_controls=variable_controls,
-        )
+    params = [
+        schema.Choice(
+            "use_rep",
+            "Use rep.",
+            schema.ObsmKeys(),
+            schema.ObsmKeys(prefer="X_pca"),
+        ),
+        schema.Int("n_neighbors", "N neighbors", 20),
+        schema.IntRange(
+            "dims",
+            "Use dims",
+            (1, 10),
+            min=1,
+            max=schema.ObsmWidth("use_rep", otherwise=30),
+        ),
+        schema.Choice("metric", "Metric", ("euclidean", "cosine"), "euclidean"),
+        schema.Bool(
+            "group_by_batch",
+            "Group By Batch",
+            True,
+            visible=schema.has_batch_key,
+            omit_hidden=True,  # without a batch key, no BBKNN
+        ),
+    ]
 
     def _backend(self, params: dict) -> str:
         backend = params.get("backend", "auto")  # recorded: a replay
