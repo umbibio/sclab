@@ -347,8 +347,10 @@ def _collect_matrix(group: h5py.Group, barcodes: np.ndarray | None) -> dict:
     i = 0
     for a, b in _column_chunks(indptr):
         if barcodes[a:b].any():
-            lo, hi = indptr[a], indptr[b]
-            entries = np.repeat(barcodes[a:b], np.diff(indptr[a : b + 1]))
+            lo, hi = int(indptr[a]), int(indptr[b])
+            # chunk-relative counts as np.intp: np.repeat needs it (int32 in wasm32)
+            counts = np.diff(indptr[a : b + 1]).astype(np.intp)
+            entries = np.repeat(barcodes[a:b], counts)
             chunk = group["data"][lo:hi][entries]
             data[i : i + len(chunk)] = chunk
             indices[i : i + len(chunk)] = group["indices"][lo:hi][entries]
@@ -382,13 +384,15 @@ def barcode_totals(filename: Path | str) -> np.ndarray:
             gex = None if gex.all() else gex
         totals = np.zeros(len(indptr) - 1)
         for a, b in _column_chunks(indptr):
-            lo, hi = indptr[a], indptr[b]
+            lo, hi = int(indptr[a]), int(indptr[b])
             x = group["data"][lo:hi].astype(np.float64)
             if gex is not None:
                 x[~gex[group["indices"][lo:hi]]] = 0
             nonempty = np.diff(indptr[a : b + 1]) > 0
             if nonempty.any():  # reduceat: one sum per non-empty column
-                totals[a:b][nonempty] = np.add.reduceat(x, indptr[a:b][nonempty] - lo)
+                # np.intp offsets (int32 in wasm32); chunk-relative, so they fit
+                offsets = (indptr[a:b][nonempty] - lo).astype(np.intp)
+                totals[a:b][nonempty] = np.add.reduceat(x, offsets)
     return totals
 
 

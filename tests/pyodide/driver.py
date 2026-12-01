@@ -284,6 +284,26 @@ for src in ["/srv/web.zarr", f"{base}/srv/web.zarr"]:
     assert np.array_equal(values, web.X[:, 3].toarray().ravel()), src
 ok("gene_values from a path and a URL")
 
+# max_barcodes on a raw 10x v3 h5 with int64 indptr/indices (np.intp is int32 here)
+import h5py  # noqa: E402
+
+m = sp.csc_matrix(rng.poisson(1.0, (6, 40)).astype(np.int32))  # genes x barcodes
+with h5py.File("/srv/raw.h5", "w") as f:
+    g = f.create_group("matrix")
+    g["data"] = m.data
+    g["indices"] = m.indices.astype(np.int64)
+    g["indptr"] = m.indptr.astype(np.int64)
+    g["shape"] = np.array(m.shape, dtype=np.int32)
+    g["barcodes"] = np.array([f"BC{i}-1" for i in range(m.shape[1])], dtype="S")
+    feat = g.create_group("features")
+    feat["id"] = np.array([f"ENSG{i}" for i in range(6)], dtype="S")
+    feat["name"] = np.array([f"G{i}" for i in range(6)], dtype="S")
+    feat["feature_type"] = np.array(["Gene Expression"] * 6, dtype="S")
+    feat["genome"] = np.array(["hg"] * 6, dtype="S")
+top = read_adata("/srv/raw.h5", max_barcodes=10)
+assert top.shape == (10, 6), top.shape
+ok("read_adata(max_barcodes) on a raw 10x h5", f"{top.shape}")
+
 lognorm = adata.copy()
 lognorm.X = lognorm.X.log1p()
 for method in ["wilcoxon", "t-test", "logreg"]:

@@ -147,6 +147,41 @@ class TestMaxBarcodes:
         assert top["totals"].dtype == np.float32
         np.testing.assert_array_equal(top["totals"], sorted(TOP_TOTALS, reverse=True))
 
+    def test_index_arrays_are_intp_as_on_32_bit_builds(self, tmp_path, monkeypatch):
+        """wasm32 (Pyodide): np.intp is int32, and reduceat/repeat reject the h5's
+        int64 offsets. Emulate it: ``np.intp`` is int32 in readwrite, whose
+        reduceat and repeat refuse anything that does not cast safely to it."""
+        from types import SimpleNamespace
+
+        from sclab.scanpy import readwrite
+
+        real = np
+
+        def safe(idx):
+            idx = real.asarray(idx)
+            assert real.can_cast(idx.dtype, real.int32, "safe"), idx.dtype
+            return idx
+
+        class Add:  # np.add, with a checking reduceat
+            def reduceat(self, x, idx, *args, **kw):
+                return real.add.reduceat(x, safe(idx), *args, **kw)
+
+        class Np:
+            intp = real.int32
+            add = Add()
+
+            def repeat(self, a, counts, *args, **kw):
+                return real.repeat(a, safe(counts), *args, **kw)
+
+            def __getattr__(self, name):
+                return getattr(real, name)
+
+        monkeypatch.setattr(readwrite, "np", Np())
+        monkeypatch.setattr(readwrite, "_CHUNK", 3)  # several chunks
+        p = tx.write_10x_h5_v3(tmp_path / "raw.h5", counts_gxc=TOP_COUNTS)
+        adata = read_adata(p, max_barcodes=4)
+        assert adata.obs_names.tolist() == [tx.BARCODES_9[i] for i in (0, 2, 3, 5)] if hasattr(tx, "BARCODES_9") else adata.n_obs == 4
+
     @pytest.mark.parametrize("n", [9, 100])
     def test_at_most_max_barcodes_reads_all(self, tmp_path, n):
         p = tx.write_10x_h5_v3(tmp_path / "raw.h5", counts_gxc=TOP_COUNTS)
