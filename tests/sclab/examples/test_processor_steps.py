@@ -498,6 +498,18 @@ class TestIntegration:
         assert dict(control.options)["X (HVGs)"] is None
         assert "X_pca" in dict(control.options)
 
+    def test_use_rep_shows_x_selected_with_value_none(self, dash):
+        step = dash.processor.steps["Integration"]
+        control = step.variable_controls["use_rep"]
+        assert (control.index, control.label) == (0, "X (HVGs)")
+        assert step.variable_params["use_rep"] is None
+        assert step.panel_state()["params"]["use_rep"]["value"] is None
+        control.value = "X_pca"
+        control.value = None  # a blank dropdown, until the step syncs it
+        step._sync_params()
+        assert (control.index, control.label) == (0, "X (HVGs)")
+        assert step.variable_params["use_rep"] is None
+
     def test_cca_on_x(self, dash):
         _, ok = run_step(
             dash,

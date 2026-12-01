@@ -28,6 +28,20 @@ def set_label_width(control: Widget) -> None:
             style.description_width = LABEL_WIDTH
 
 
+def _show_none_option(widget: Widget, options) -> None:
+    """Select a labeled option whose value is None, if there is one.
+
+    A Dropdown whose value is None has no selected index and renders blank. At
+    its labeled None option (e.g. "X (HVGs)") the index selects that option
+    while the value stays None, so params, history and code are unchanged.
+    """
+    if isinstance(widget, Dropdown) and widget.value is None:
+        for i, (label, value) in enumerate(schema.option_pairs(options)):
+            if value is None and label:
+                widget.index = i
+                return
+
+
 def make_widget(p: schema.Param, state: dict) -> Widget:
     """The control of ``p``, in its resolved ``state`` (see :func:`schema.resolve`)."""
     kw = dict(value=state["value"], description=p.label)
@@ -62,6 +76,7 @@ def make_widget(p: schema.Param, state: dict) -> Widget:
             widget = IntRangeSlider(min=state["min"], max=state["max"], **kw)
         case _:
             raise TypeError(f"No widget for {type(p).__name__}")
+    _show_none_option(widget, state.get("options"))
     if p.visible is not None and not state["visible"]:
         widget.layout.display = "none"
     widget._sclab_param = p.name  # Processor's matching by description skips it
@@ -78,6 +93,7 @@ def apply_state(p: schema.Param, widget: Widget, state: dict, set_disabled) -> N
                 setattr(widget, bound, state[bound])
         if widget.value != state["value"]:
             widget.value = state["value"]
+        _show_none_option(widget, state.get("options"))
     if p.visible is not None:
         widget.layout.display = None if state["visible"] else "none"
     if p.enabled is not None:
