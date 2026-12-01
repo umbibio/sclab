@@ -25,6 +25,8 @@ Rules of the resolved state (:func:`resolve`), the same in every UI:
 from dataclasses import KW_ONLY, dataclass
 from typing import Any, Callable
 
+import pandas as pd
+
 __all__ = [
     "Action",
     "Bool",
@@ -107,7 +109,10 @@ def ObsValues(column_param: str) -> Source:
         column = params.get(column_param)
         if column is None or column not in obs.columns:
             return {"": None}
-        return _with_none(obs[column].sort_values().unique())
+        # as obs[column].sort_values().unique(), sorting the unique values only:
+        # this runs on every refresh of the panel
+        unique = obs[column].unique()
+        return _with_none(pd.Series(unique, dtype=unique.dtype).sort_values())
 
     return Source(values, f"ObsValues({column_param!r})")
 
