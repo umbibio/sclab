@@ -61,7 +61,9 @@ class Integration(ProcessorStepBase):
         ),
         # the dashboard's batch key ("batch" if there is such a column)
         schema.Choice("group_by", "GroupBy", schema.ObsColumns(), schema.BatchKey()),
-        schema.Choice("reference_batch", "Reference Batch", schema.ObsValues("group_by")),
+        schema.Choice(
+            "reference_batch", "Reference Batch", schema.ObsValues("group_by")
+        ),
         schema.Choice("flavor", "Flavor", lambda step, params: step.flavors, "cca"),
         schema.Int("max_iters", "Max iters", 20),
     ]

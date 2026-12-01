@@ -75,8 +75,9 @@ class CombineDoublets(ProcessorStepBase):
         schema.Action(
             "drop_doublets",
             "Drop doublets",
-            enabled=lambda step, params: _any_calls(step, params)
-            and _n_doublets(step) > 0,
+            enabled=lambda step, params: (
+                _any_calls(step, params) and _n_doublets(step) > 0
+            ),
             tooltip=lambda step, params: (
                 f"Remove the {n} cells called doublet"
                 if (n := _n_doublets(step))
