@@ -19,9 +19,11 @@ is active.
 
 The history of a dataset read from a file starts with a ``"load"`` entry
 (``source``, ``name``; for a file downloaded in "+ Load", ``source`` is its
-URL and ``path`` the file; ``uploaded`` marks an upload). :meth:`Workspace.merge` makes a new dataset from
-several (see :func:`sclab.preprocess.merge_datasets`), kept in memory; once
-edited, it is written to ``workspace_dir`` (if set) when you leave it.
+URL and ``path`` the file; ``uploaded`` marks an upload; ``max_barcodes``
+the cap a 10x .h5 file was read with, see :class:`sclab._sclab.DataLoader`).
+:meth:`Workspace.merge` makes a new dataset from several (see
+:func:`sclab.preprocess.merge_datasets`), kept in memory; once edited, it is
+written to ``workspace_dir`` (if set) when you leave it.
 :func:`workspace_to_code` writes the script that rebuilds it from its parents.
 """
 
@@ -73,6 +75,7 @@ class DatasetEntry:
     batch_key: str | None = None  # its dashboard's batch_key (a merge's label)
     url: str | None = None  # where ``source`` was downloaded from, if it was
     uploaded: bool = False  # ``source`` holds bytes uploaded through "+ Load"
+    max_barcodes: int | None = None  # read_adata's, for a 10x .h5 ``source``
 
     @property
     def load_source(self) -> str | None:
@@ -109,6 +112,8 @@ def _with_load_entry(history: list[dict], entry: "DatasetEntry", shape) -> list[
         params["path"] = str(entry.source)
     if entry.uploaded:
         params["uploaded"] = True
+    if entry.max_barcodes:
+        params["max_barcodes"] = entry.max_barcodes
     load = _history.make_entry("load", params, "success", None, None, shape)
     return [load, *history]
 
@@ -376,7 +381,10 @@ class Workspace(VBox):
         self.body.children = ()
 
     def _read(self, entry: DatasetEntry) -> AnnData:
-        adata = read_adata(entry.cache_path or entry.source)
+        if entry.cache_path is not None:  # an .h5ad of the cells read before
+            adata = read_adata(entry.cache_path)
+        else:
+            adata = read_adata(entry.source, max_barcodes=entry.max_barcodes)
         history = _with_load_entry(_history.loads_uns(adata), entry, adata.shape)
         adata.uns.setdefault(UNS_KEY, {})["history"] = _history.dumps_uns(history)
         return adata
@@ -573,15 +581,21 @@ class Workspace(VBox):
             name = f"{base} {i}"
         return name
 
-    def _on_file(self, path: Path, *, url: str | None = None, uploaded=False):
+    def _on_file(
+        self, path: Path, *, url: str | None = None, uploaded=False, max_barcodes=None
+    ):
         """A file picked, downloaded or uploaded in "+ Load": add it, unread.
 
         Activated only if no dataset is: reading it is what activation costs.
         Raises (the loader shows the error) if the file cannot be added.
+        ``max_barcodes``: a 10x .h5 file's cap (see :func:`sclab.io.read_adata`).
         """
         name = self._unique_name(path.stem if path.is_file() else path.name)
         entry = self.add(name, path)
         entry.url, entry.uploaded = url, uploaded
+        entry.max_barcodes = max_barcodes
+        if max_barcodes and entry.shape and entry.shape[0] > max_barcodes:
+            entry.shape = None  # ties at the cut-off: known once read
         self._show_panel()
         if self.active is None:
             self._ui(self.activate, name)

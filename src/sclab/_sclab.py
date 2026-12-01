@@ -14,6 +14,7 @@ from ipywidgets.widgets import (
     FileUpload,
     GridBox,
     HBox,
+    IntText,
     Layout,
     Output,
     Select,
@@ -140,6 +141,7 @@ class SCLabDashboard(GridBox):
     ):
         self._preexisting = _live_widget_ids()  # not ours to close, see close()
         self.source = source  # path or URL, for the generated script's load line
+        self.max_barcodes = None  # what the loader read source with, ditto
         if adata_or_filepath_or_url is None:
             adata = None
 
@@ -202,6 +204,7 @@ class SCLabDashboard(GridBox):
 
     def _load_from_loader(self, adata: AnnData, source: str | None):
         self.source = source
+        self.max_barcodes = self.data_loader.read_max_barcodes
         self._load(adata)
 
     def close(self):
@@ -247,6 +250,7 @@ class SCLabDashboard(GridBox):
             self.plotter,
             batch_key=batch_key if batch_key is None else str(batch_key),
             source=self.source,
+            max_barcodes=self.max_barcodes,
         )
         self.steps_toggle = ToggleButton(
             value=False,
@@ -538,6 +542,7 @@ def _close_tree(root, keep: set[str]):
 
 
 UPLOAD_WARN_BYTES = 200 * 2**20  # larger uploads can starve the websocket's pings
+MAX_BARCODES = 500_000  # 10x .h5: default cap; most of a raw matrix is empty droplets
 _FILE_SUFFIXES = (".h5ad", ".h5")  # what read_adata reads, besides mtx folders
 
 
@@ -591,6 +596,12 @@ class DataLoader(VBox):
     defined AnnData, to ``on_load(adata, source)``. Errors are shown in the
     panel.
 
+    A 10x .h5 file, however picked, is read with ``read_adata(path,
+    max_barcodes=...)``: the "Max barcodes" value (default 500,000; 0: no
+    cap), passed to ``on_file`` as ``max_barcodes`` and kept in
+    ``read_max_barcodes`` for ``on_load``. The control shows when a .h5 file
+    is selected in Files, with its barcode count.
+
     With ``suffixes`` (e.g. ``(".csv", ".xlsx")``) it picks files with those
     suffixes instead of datasets, for ``on_file`` (required then): there is no
     "Defined in notebook" tab.
@@ -616,6 +627,7 @@ class DataLoader(VBox):
         datasets = ".h5ad, 10x .h5 or mtx folder"
         self._what = datasets if suffixes is None else f"{kinds} file"
         self.source = None  # path or URL of self.adata, if loaded from one
+        self.read_max_barcodes = None  # max_barcodes of the file passed to on_load
         self.root = self.folder = Path.cwd().resolve()
         self._listing = False
         self.status = HTML()
@@ -631,10 +643,24 @@ class DataLoader(VBox):
             layout=Layout(width="100%"),
         )
         self.go_button = Button(description="Go", layout=Layout(width="60px"))
+        self.max_barcodes = IntText(
+            value=MAX_BARCODES,
+            description="Max barcodes",
+            tooltip="10x .h5: load only the barcodes with the most counts; 0: all",
+            layout=Layout(width="220px"),
+            style={"description_width": "initial"},
+        )
+        self.barcodes_note = HTML()
+        self._n_barcodes = None  # in the selected 10x .h5 file
+        self.max_barcodes_row = HBox(
+            [self.max_barcodes, self.barcodes_note], layout=Layout(display="none")
+        )
+        self.max_barcodes.observe(lambda _: self._update_barcodes_note(), "value")
         files_tab = VBox(
             [
                 self.breadcrumbs,
                 self.files,
+                self.max_barcodes_row,
                 HBox([self.add_button]),
                 HBox([self.path_text, self.go_button], layout=Layout(width="100%")),
             ]
@@ -775,6 +801,7 @@ class DataLoader(VBox):
 
     def _on_file_select(self, change):
         path = change["new"]
+        self._show_max_barcodes(None if self._listing else path)
         if self._listing or path is None:
             return
         if path.is_dir() and not self._pickable(path):
@@ -796,12 +823,40 @@ class DataLoader(VBox):
         else:
             raise FileNotFoundError(f"No such file or folder: {path}")
 
-    def _load_file(self, path: Path, url: str | None = None, uploaded=False):
-        self.on_file(path, url=url, uploaded=uploaded)
+    def _show_max_barcodes(self, path: Path | None):
+        """Show "Max barcodes" for a 10x .h5 file, with its barcode count."""
+        shape = None
+        if self.suffixes is None and path is not None and path.suffix == ".h5":
+            shape = peek_shape(path)
+        self._n_barcodes = shape[0] if shape else None
+        self.max_barcodes_row.layout.display = None if shape else "none"
+        self._update_barcodes_note()
 
-    def _read_file(self, path: Path, url: str | None = None, uploaded=False):
+    def _update_barcodes_note(self):
+        n, cap = self._n_barcodes, self.max_barcodes.value
+        if n is None:
+            self.barcodes_note.value = ""
+            return
+        text = f"{n:,} barcodes in file"
+        if 0 < cap < n:
+            text += f" · loading top {cap:,}"
+        style = "font-size:12px;color:#555"
+        self.barcodes_note.value = f"<span style='{style}'>{text}</span>"
+
+    def _load_file(self, path: Path, url: str | None = None, uploaded=False):
+        cap = self.max_barcodes.value
+        if self.suffixes is None and path.suffix == ".h5" and cap > 0:
+            self.on_file(path, url=url, uploaded=uploaded, max_barcodes=cap)
+        else:
+            self.on_file(path, url=url, uploaded=uploaded)
+
+    def _read_file(
+        self, path: Path, url: str | None = None, uploaded=False, max_barcodes=None
+    ):
         """``on_file`` without a Workspace: read it and pass it on."""
-        self.on_load(read_adata(path), url or str(path))
+        adata = read_adata(path, max_barcodes=max_barcodes)
+        self.read_max_barcodes = max_barcodes
+        self.on_load(adata, url or str(path))
 
     def _dest(self, sub: str) -> Path:
         if self.dest_dir is None:  # kept: the dataset is read from it later
@@ -864,6 +919,7 @@ class DataLoader(VBox):
         self.source = None
 
     def on_continue(self, *args, **kwargs):
+        self.read_max_barcodes = None  # an AnnData, not read from a file
         self.on_load(self.adata, self.source)
         self.adata = None
         self.defined_adatas_dict = {}

@@ -175,9 +175,11 @@ class Processor(EventClient):
         *,
         batch_key: str | None = None,
         source: str | None = None,
+        max_barcodes: int | None = None,
     ):
         self.dataset = dataset
         self.source = source  # path or URL the data was loaded from, for the script
+        self.max_barcodes = max_barcodes  # what source was read with, ditto
         self.plotter = plotter
         self.results_panel = ResultsPanel(self.dataset.broker)
         self.broker = self.dataset.broker
@@ -949,6 +951,7 @@ class Processor(EventClient):
             source=self.source,
             counts_layer=self.dataset.counts_layer,
             batch_key=self.batch_key,
+            max_barcodes=self.max_barcodes,
         )
 
     def _render_code(self):
