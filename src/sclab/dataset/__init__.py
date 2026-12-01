@@ -1,5 +1,4 @@
-from . import plotter, processor
-from ._dataset import SCLabDataset
+from .._lazy import lazy_attrs
 from ._exceptions import InvalidRowSubset
 
 __all__ = [
@@ -8,3 +7,12 @@ __all__ = [
     "SCLabDataset",
     "InvalidRowSubset",
 ]
+
+__getattr__, __dir__ = lazy_attrs(
+    __name__,
+    {
+        "plotter": ".plotter",
+        "processor": ".processor",
+        "SCLabDataset": "._dataset:SCLabDataset",
+    },
+)

@@ -39,6 +39,8 @@ def register_sclab_method(
     Returns:
         Decorated class
     """
+    # sclab's own steps first, as when `import sclab` registered them
+    import sclab.methods  # noqa: F401
 
     def decorator(cls: Type[ProcessorStepBase]) -> Type[ProcessorStepBase]:
         if name:
@@ -74,6 +76,8 @@ def register_sclab_method(
 
 
 def get_sclab_methods():
+    import sclab.methods  # noqa: F401 - registers sclab's own steps
+
     methods = {}
 
     for category, methods_list in methods_registry.items():

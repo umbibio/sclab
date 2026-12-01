@@ -1,14 +1,4 @@
-from ._cluster import Cluster
-from ._combine_doublets import CombineDoublets
-from ._differential_expression import DifferentialExpression
-from ._doublet_detection import DoubletDetection
-from ._gene_expression import GeneExpression
-from ._integration import Integration
-from ._neighbors import Neighbors
-from ._pca import PCA
-from ._preprocess import Preprocess
-from ._qc import QC
-from ._umap import UMAP
+from ..._lazy import lazy_attrs
 
 __all__ = [
     "QC",
@@ -23,3 +13,20 @@ __all__ = [
     "GeneExpression",
     "DifferentialExpression",
 ]
+
+__getattr__, __dir__ = lazy_attrs(
+    __name__,
+    {
+        "Cluster": "._cluster:Cluster",
+        "CombineDoublets": "._combine_doublets:CombineDoublets",
+        "DifferentialExpression": "._differential_expression:DifferentialExpression",
+        "DoubletDetection": "._doublet_detection:DoubletDetection",
+        "GeneExpression": "._gene_expression:GeneExpression",
+        "Integration": "._integration:Integration",
+        "Neighbors": "._neighbors:Neighbors",
+        "PCA": "._pca:PCA",
+        "Preprocess": "._preprocess:Preprocess",
+        "QC": "._qc:QC",
+        "UMAP": "._umap:UMAP",
+    },
+)
