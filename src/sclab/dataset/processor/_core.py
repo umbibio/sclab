@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, Callable, Literal
 
 import pandas as pd
 
-from ..._methods_registry import get_sclab_methods
+from ..._methods_registry import LazyStep, get_sclab_methods
 from ...event import EventClient
 from .._dataset import DatasetCore
 from . import _codegen, _history, schema
@@ -72,7 +72,7 @@ class _UnavailableStep:
     def __init__(self, step: type, error: Exception):
         self.name, self.description = step.name, step.description
         self.title = getattr(step, "title", None)
-        self.error = error
+        self.step, self.error = step, error
 
     @functools.cached_property
     def controls(self):
@@ -146,7 +146,7 @@ class ProcessorCore(EventClient):
         self.batch_key = self.batch_values = None
         self.set_batch_key(batch_key)
 
-        registered_methods = get_sclab_methods()
+        registered_methods = get_sclab_methods(load=self.widgets)
         self.add_steps(registered_methods)
         self._update_code()  # the steps' code generators are known now
 
@@ -168,11 +168,13 @@ class ProcessorCore(EventClient):
     def _update_code(self):
         """The dashboard renders its script here."""
 
-    def _instantiate(self, step: type):
+    def _instantiate(self, step: type | LazyStep):
         """A ``step`` class built for this processor, or an :class:`_UnavailableStep`."""
         if not self.widgets and step.params is None:
             reason = "Notebook only: its panel is built from widgets, not params"
             return _UnavailableStep(step, RuntimeError(reason))
+        if isinstance(step, LazyStep):
+            step = step.load()
         try:
             return step(self)
         except ImportError as error:  # a missing optional dependency
@@ -223,7 +225,9 @@ class ProcessorCore(EventClient):
         # if there are uninstantiated steps, we instantiate them
         for step_group_name, steps_list in steps.items():
             for i, step in enumerate(steps_list):
-                if isinstance(step, type):
+                if isinstance(step, LazyStep):  # a notebook-only step
+                    steps_list[i] = self._instantiate(step)
+                elif isinstance(step, type):
                     assert issubclass(step, Step), (
                         f"{step} must be a subclass of {Step}"
                     )

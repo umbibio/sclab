@@ -48,3 +48,18 @@ def test_import_transfermetadata():
 
 def test_import_attachmetadata():
     from sclab.methods import AttachMetadata  # noqa: F401
+
+
+def test_notebook_only_steps_are_registered_by_their_names():
+    import sclab.methods
+
+    for attr, lazy in sclab.methods._NOTEBOOK_ONLY.items():
+        cls = getattr(sclab.methods, attr)
+        assert cls.__name__ == attr
+        assert (lazy.name, lazy.description, lazy.title) == (
+            cls.name,
+            cls.description,
+            cls.title,
+        )
+        assert cls.params is None  # else it can be listed and run headlessly
+        assert cls.short_label == lazy.short_label  # set at registration

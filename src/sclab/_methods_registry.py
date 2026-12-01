@@ -1,3 +1,4 @@
+from importlib import import_module
 from typing import Callable, Type
 
 
@@ -8,9 +9,43 @@ class ProcessorStepBase:
     order: int
     short_label: str | None
     pipeline: bool
+    category: str | None
 
 
-methods_registry: dict[str, list[ProcessorStepBase]] = {}
+class LazyStep:
+    """A step class registered by its import path, imported on first use.
+
+    For steps whose module imports widget libraries: a headless session
+    lists them from these attributes without importing them.
+    :func:`get_sclab_methods` (by default) and :meth:`load` import the class
+    and give it the attributes set at registration.
+    """
+
+    # what step_schema reads, for a step that has no params (notebook only)
+    params = None
+    actions = ()
+    title = short_label = category = None
+    pipeline = background = hidden = False
+    order = 1000
+    run_button_description = "Run"
+
+    def __init__(self, path: str, *, name: str, description: str, title: str):
+        self.path, self.name, self.title = path, name, title
+        self.description = description
+        self._cls = None
+
+    def load(self) -> type:
+        if self._cls is None:
+            module, _, attr = self.path.partition(":")
+            cls = getattr(import_module(module), attr)
+            for key in ("order", "short_label", "pipeline", "category"):
+                if key in vars(self):  # set by register_sclab_method
+                    setattr(cls, key, vars(self)[key])
+            self._cls = cls
+        return self._cls
+
+
+methods_registry: dict[str, list[ProcessorStepBase | LazyStep]] = {}
 
 
 def register_sclab_method(
@@ -75,12 +110,20 @@ def register_sclab_method(
     return decorator
 
 
-def get_sclab_methods():
+def get_sclab_methods(load: bool = True):
+    """The registered step classes by category, sorted by ``order``.
+
+    ``load=False``: :class:`LazyStep` entries stay unimported.
+    """
     import sclab.methods  # noqa: F401 - registers sclab's own steps
 
     methods = {}
 
     for category, methods_list in methods_registry.items():
+        if load:
+            methods_list[:] = [
+                m.load() if isinstance(m, LazyStep) else m for m in methods_list
+            ]
         methods[category] = sorted(methods_list, key=lambda x: x.order)
 
     return methods
