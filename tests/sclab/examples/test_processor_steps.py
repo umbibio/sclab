@@ -491,6 +491,27 @@ class TestIntegration:
         assert Z.shape[0] == emb.shape[0] and np.isfinite(Z).all()
         assert _batch_gap(Z, is_b2) < _batch_gap(emb, is_b2)
 
+    def test_use_rep_defaults_to_x_even_with_an_embedding(self, dash):
+        control = dash.processor.steps["Integration"].variable_controls["use_rep"]
+        assert "X_pca" in dash.dataset.adata.obsm
+        assert control.value is None
+        assert dict(control.options)["X (HVGs)"] is None
+        assert "X_pca" in dict(control.options)
+
+    def test_cca_on_x(self, dash):
+        _, ok = run_step(
+            dash,
+            "Integration",
+            use_rep=None,
+            group_by="batch",
+            flavor="cca",
+            reference_batch=None,
+            max_iters=5,
+        )
+        assert ok
+        Z = dash.dataset.adata.obsm["X_cca"]
+        assert Z.shape[0] == dash.dataset.adata.n_obs and np.isfinite(Z).all()
+
     @pytest.mark.parametrize("flavor", ["rpca", "cca_anchors"])
     @pytest.mark.parametrize("reference_batch", [None, "b1"])
     def test_seurat_anchors(self, dash, flavor, reference_batch):

@@ -53,11 +53,14 @@ class Integration(ProcessorStepBase):
     name: str = "integration"
     description: str = "Integration"
     params = [
+        # None (the default): X, the highly variable genes of X
         schema.Choice(
             "use_rep",
             "Use rep.",
-            schema.ObsmKeys(),
-            schema.ObsmKeys(prefer="X_pca"),
+            lambda step, params: {
+                "X (HVGs)": None,
+                **{k: k for k in schema.ObsmKeys()(step, params)},
+            },
         ),
         # the dashboard's batch key ("batch" if there is such a column)
         schema.Choice("group_by", "GroupBy", schema.ObsColumns(), schema.BatchKey()),

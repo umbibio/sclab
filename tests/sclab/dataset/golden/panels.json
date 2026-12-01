@@ -594,6 +594,10 @@
       "disabled": false,
       "options": [
        [
+        "X (HVGs)",
+        null
+       ],
+       [
         "Y_array2",
         "Y_array2"
        ],
@@ -2706,9 +2710,12 @@
      {
       "type": "Dropdown",
       "description": "Use rep.",
-      "value": "X_pca",
       "disabled": false,
       "options": [
+       [
+        "X (HVGs)",
+        null
+       ],
        [
         "Y_array2",
         "Y_array2"
@@ -4889,9 +4896,12 @@
      {
       "type": "Dropdown",
       "description": "Use rep.",
-      "value": "X_pca",
       "disabled": false,
       "options": [
+       [
+        "X (HVGs)",
+        null
+       ],
        [
         "Y_array2",
         "Y_array2"
@@ -7083,9 +7093,12 @@
      {
       "type": "Dropdown",
       "description": "Use rep.",
-      "value": "X_pca",
       "disabled": false,
       "options": [
+       [
+        "X (HVGs)",
+        null
+       ],
        [
         "Y_array2",
         "Y_array2"
@@ -9240,9 +9253,12 @@
      {
       "type": "Dropdown",
       "description": "Use rep.",
-      "value": "X_pca",
       "disabled": false,
       "options": [
+       [
+        "X (HVGs)",
+        null
+       ],
        [
         "Y_array2",
         "Y_array2"
