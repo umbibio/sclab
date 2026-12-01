@@ -56,6 +56,7 @@ class CombineDoublets(ProcessorStepBase):
     description: str = "Combine Doublet Calls"
     title = "Combine doublet calls"
     short_label = "Combine"
+    hidden = True  # shown in the Doublet Detection panel
     run_button_description = "Combine"
     params = [
         schema.Choice("rule", "Rule", RULES, "any", enabled=_any_calls),

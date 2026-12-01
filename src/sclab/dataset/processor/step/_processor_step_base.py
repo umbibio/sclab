@@ -94,6 +94,12 @@ class ProcessorStepBase(Step):
     pipeline : bool
         A step of the core pipeline (QC to clustering), which a UI may show as
         a strip, sorted by ``order``. Default is False.
+    category : str or None
+        The category it was registered under (``register_sclab_method``),
+        e.g. "Processing", "Analysis" or a plugin's name.
+    hidden : bool
+        Not listed as a step of its own: another step's panel shows it (e.g.
+        Combine Doublet Calls, in Doublet Detection's). Default is False.
     order : int
         Integer used to sort steps in the processor accordion (and in the
         pipeline). Lower values appear first. Default is 1000; sclab's

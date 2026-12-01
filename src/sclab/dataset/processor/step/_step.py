@@ -110,6 +110,8 @@ class Step(EventClient):
     actions: list[schema.Action] = []
     short_label: str | None = None
     pipeline: bool = False
+    category: str | None = None  # set by register_sclab_method
+    hidden: bool = False
     _widgets = False  # ProcessorStepBase built its widgets
 
     run_button_description = "Run"

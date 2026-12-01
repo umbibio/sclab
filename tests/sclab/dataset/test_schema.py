@@ -213,6 +213,22 @@ def test_registered_steps_metadata():
 
     assert len(s.step_schema(CombineDoublets)["short_label"]) <= 14
 
+    category = {c.description: s.step_schema(c)["category"] for c in steps}
+    assert category["QC"] == category["Cluster"] == "pipeline"
+    assert category["Doublet Detection"] == category["Attach Metadata"] == "processing"
+    assert category["Differential Expression"] == "analysis"
+    assert not any(s.step_schema(c)["hidden"] for c in steps)
+    combine = s.step_schema(CombineDoublets)
+    assert combine["hidden"] and combine["category"] == "processing"
+    assert combine["description"] == "Combine Doublet Calls"
+
+
+def test_plugin_category_is_its_name():
+    class Plugin(Toy):
+        category = "MyPlugin"
+
+    assert s.step_schema(Plugin)["category"] == "MyPlugin"
+
 
 def test_variable_controls_and_params_are_exclusive(dash):
     with pytest.raises(TypeError, match="not both"):

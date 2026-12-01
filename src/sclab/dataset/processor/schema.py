@@ -48,6 +48,7 @@ __all__ = [
     "VarColumns",
     "option_pairs",
     "resolve",
+    "step_category",
     "step_schema",
     "step_title",
 ]
@@ -324,12 +325,25 @@ def step_title(step) -> str:
     return getattr(step, "title", None) or step.description
 
 
+def step_category(step) -> str:
+    """Where a UI lists a step (class or object): "pipeline" (a core pipeline
+    step), "processing", "analysis", or the category a plugin registered it
+    under (see ``register_sclab_method``)."""
+    if step.pipeline:
+        return "pipeline"
+    category = getattr(step, "category", None) or "Processing"
+    return {"Processing": "processing", "Analysis": "analysis"}.get(category, category)
+
+
 def step_schema(step_cls) -> dict:
     """A step class's schema as plain data (JSON-able), for another UI.
 
-    Sources appear as ``{"source": name}``, other callables (a step's own,
-    ``visible``, ``enabled``) as ``{"source": "dynamic"}``: their values come
-    with the panel state (``ProcessorStepBase.panel_state``).
+    ``description`` is the step's key (of ``Processor.steps`` and of the
+    history), ``label`` the name shown; ``category``: see
+    :func:`step_category`; ``hidden``: shown inside another step's panel, not
+    listed. Sources appear as ``{"source": name}``, other callables (a step's
+    own, ``visible``, ``enabled``) as ``{"source": "dynamic"}``: their values
+    come with the panel state (``ProcessorStepBase.panel_state``).
     """
     from dataclasses import fields
 
@@ -342,8 +356,11 @@ def step_schema(step_cls) -> dict:
 
     return {
         "name": step_cls.name,
+        "description": step_cls.description,
         "label": step_title(step_cls),
         "short_label": step_cls.short_label or step_title(step_cls),
+        "category": step_category(step_cls),
+        "hidden": bool(getattr(step_cls, "hidden", False)),
         "pipeline": step_cls.pipeline,
         "order": step_cls.order,
         "background": step_cls.background,

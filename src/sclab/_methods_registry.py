@@ -93,6 +93,8 @@ def register_sclab_method(
         if pipeline is not None:
             cls.pipeline = pipeline
 
+        cls.category = category
+
         # Initialize the category in the registry if it doesn't exist
         if category not in methods_registry:
             methods_registry[category] = []
