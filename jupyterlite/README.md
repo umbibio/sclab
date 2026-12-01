@@ -82,7 +82,7 @@ console.
 - sclab uses its native ports of the scanpy and umap-learn functions (QC,
   Preprocess, PCA, Neighbors, Cluster, UMAP, wilcoxon/t-test/logreg DE),
   pylimma and edgepython for pseudobulk DE, and scrublet with exact
-  neighbors, and a port of bbknn for Neighbors with *Group By Batch*. Not
+  neighbors, and a port of bbknn for Neighbors with *Group by batch*. Not
   available: scanpy itself, the scanorama integration, doubletdetection, and
   the R methods.
 - Size: about 10,000 to 20,000 cells is comfortable; WebAssembly memory is

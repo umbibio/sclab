@@ -41,7 +41,7 @@ the zoom. Path drawing, custom figures and extra traces still use plotly. The
 
 | Extra | Installs | For |
 | --- | --- | --- |
-| `bbknn` | bbknn | Neighbors with "Group By Batch" (else sclab's native port of bbknn) |
+| `bbknn` | bbknn | Neighbors with "Group by batch" (else sclab's native port of bbknn) |
 | `doublets` | scrublet, doubletdetection | Doublet Detection |
 | `scdblfinder-py` | pyscdblfinder, igraph | scDblFinder doublet detection without R (see below) |
 | `de` | pylimma | `pseudobulk_limma` differential expression |
