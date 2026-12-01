@@ -1,6 +1,4 @@
-from ipywidgets import Checkbox, IntText
-
-from sclab.dataset.processor import Processor
+from sclab.dataset.processor import Processor, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess._scanpy_port import native_backend, resolve_backend
@@ -26,18 +24,10 @@ class UMAP(ProcessorStepBase):
     name: str = "umap"
     description: str = "UMAP"
     background = True
-
-    def __init__(self, parent: Processor) -> None:
-        variable_controls = dict(
-            n_components=IntText(value=2, description="N comp."),
-            zero_center=Checkbox(value=False, description="Zero center"),
-        )
-
-        super().__init__(
-            parent=parent,
-            fixed_params={},
-            variable_controls=variable_controls,
-        )
+    params = [
+        schema.Int("n_components", "N comp.", 2),
+        schema.Bool("zero_center", "Zero center", False),
+    ]
 
     def validate(self, params: dict) -> str | None:
         return missing_neighbors(self.parent.dataset.adata)
