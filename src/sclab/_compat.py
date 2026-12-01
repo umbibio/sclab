@@ -33,7 +33,7 @@ FEATURES: dict[str, Feature] = {
         ("scikit-misc",),
     ),
     "bbknn": Feature(
-        "Neighbors with Group By Batch uses it when installed with scanpy "
+        "Neighbors with Group by batch uses it when installed with scanpy "
         "(else sclab's native port)",
         ("bbknn",),
         "bbknn",
@@ -46,22 +46,22 @@ FEATURES: dict[str, Feature] = {
         ("scanorama", "scanpy"),
     ),
     "scrublet": Feature(
-        "Doublet Detection: scrublet", ("scrublet",), "doublets", ("scrublet",)
+        "Doublet detection: scrublet", ("scrublet",), "doublets", ("scrublet",)
     ),
     "doubletdetection": Feature(
-        "Doublet Detection: doubletdetection",
+        "Doublet detection: doubletdetection",
         ("doubletdetection",),
         "doublets",
         ("doubletdetection",),
     ),
     "scDblFinder": Feature(
-        "Doublet Detection: scDblFinder (also needs R with scDblFinder, scater)",
+        "Doublet detection: scDblFinder (also needs R with scDblFinder, scater)",
         ("rpy2", "anndata2ri"),
         "r",
         ("rpy2", "anndata2ri"),
     ),
     "scDblFinder-py": Feature(
-        "Doublet Detection: scDblFinder without R (backend='python')",
+        "Doublet detection: scDblFinder without R (backend='python')",
         ("pyscdblfinder", "igraph"),
         "scdblfinder-py",
         ("pyscdblfinder", "igraph"),
@@ -77,7 +77,7 @@ FEATURES: dict[str, Feature] = {
         "jscatter 2D plot backend", ("jscatter",), "jscatter", ("jupyter-scatter",)
     ),
     "openpyxl": Feature(
-        "Attach Metadata from .xlsx tables", ("openpyxl",), None, ("openpyxl",)
+        "Attach metadata from .xlsx tables", ("openpyxl",), None, ("openpyxl",)
     ),
     "lazy": Feature(
         "Lazy loading of large datasets", ("xarray", "dask"), "lazy", ("xarray", "dask")

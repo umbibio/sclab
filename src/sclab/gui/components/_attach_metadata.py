@@ -150,8 +150,8 @@ class AttachMetadata(ProcessorStepBase):
         if n_matched < n:
             absent = _examples(keys[~matched].dropna().unique())
             self._preview += (
-                f"; {n - n_matched} have no row in the table (their values will "
-                f"be missing): {absent}"
+                f"; {n - n_matched} have no row in the table (values missing): "
+                f"{absent}"
             )
         return None
 

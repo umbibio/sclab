@@ -102,7 +102,7 @@ def write_excel(
     file_path = Path(file_path)
 
     if not _is_writable(file_path):
-        print(f"File {file_path} is not writable. Please make sure it's not in use.")
+        print(f"File {file_path} is not writable. Close it if it is in use.")
         return
 
     with pd.ExcelWriter(file_path, engine="xlsxwriter") as writer:

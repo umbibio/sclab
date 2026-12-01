@@ -587,7 +587,7 @@ class ProcessorStepBase(EventClient):
                 shape_before=shape_before,
             )
             info = dict(status="cancelled")
-            self.update_output("Cancelled.")
+            self.update_output("Cancelled. Data unchanged.")
 
         except Exception as e:
             self.run_button.button_style = "danger"
@@ -616,7 +616,7 @@ class ProcessorStepBase(EventClient):
             failed = len(self.broker.exceptions_log) > n_exceptions
             if failed and self.run_button.button_style == "success":
                 self.run_button.button_style = "danger"
-                self.show_error("The step ran, but updating the dashboard failed")
+                self.show_error("Step ran, updating the dashboard failed")
 
     def update_output(self, message: str | Any | None, clear: bool = True):
         if clear:

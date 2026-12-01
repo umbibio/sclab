@@ -212,7 +212,7 @@ class GuidedPseudotime(ProcessorStepBase):
             self.update_buttons_state()
 
             self.broker.publish("dplt_start_drawing_request")
-            self.update_output("Use your mouse pointer to draw a path on the figure")
+            self.update_output("Draw a path on the figure")
         else:
             self.start_drawing_button.disabled = False
             self.start_drawing_button.button_style = "primary"
@@ -222,9 +222,8 @@ class GuidedPseudotime(ProcessorStepBase):
 
             self.broker.publish("dplt_end_drawing_request")
             self.update_output(
-                "Click on the **Run** button to fit a pseudotime curve to the data"
-                + " points. Make sure to select a data representation before"
-                + " running the analysis."
+                "Path drawn. Choose a 'Use representation', then click **Compute"
+                + " pseudotime**."
             )
 
     def estimate_periodic_pseudotime_start(self, _: Button | None = None):

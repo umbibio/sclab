@@ -344,8 +344,8 @@ class Workspace(VBox):
     def _check_idle(self):
         if self.dash is not None and self.dash.broker.jobs.busy:
             raise RuntimeError(
-                f"{self.dash.broker.jobs.name!r} is running in {self.active!r}; "
-                "wait for it to finish or cancel it."
+                f"{self.dash.broker.jobs.name!r} is running in {self.active!r}. "
+                "Wait for it or cancel it."
             )
 
     def _leave(self):
@@ -361,9 +361,8 @@ class Workspace(VBox):
                 entry.saved = False  # the newest edits are only in the cache copy
             elif entry.source is not None:
                 raise RuntimeError(
-                    f"Dataset {entry.name!r} has unsaved edits. Create the "
-                    "Workspace with a workspace_dir so they can be written "
-                    "to disk when you switch away."
+                    f"Dataset {entry.name!r} has unsaved edits. Set workspace_dir "
+                    "on the Workspace to write them to disk when switching."
                 )
         if entry.source is not None or entry.cache_path is not None:
             entry.adata = None

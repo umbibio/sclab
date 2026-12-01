@@ -145,7 +145,7 @@ def test_spectral_failure_falls_back_to_random(monkeypatch):
 
     monkeypatch.setattr(port.scipy.sparse.linalg, "eigsh", fail)
     adata = blobs_adata(n=200, centers=1)
-    with pytest.warns(UserWarning, match="Falling back to random initialisation"):
+    with pytest.warns(UserWarning, match="Falling back to random initialization"):
         umap(adata, backend="native")
     assert np.isfinite(adata.obsm["X_2Dumap"]).all()
 

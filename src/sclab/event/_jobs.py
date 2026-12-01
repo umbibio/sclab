@@ -187,13 +187,13 @@ class JobRunner:
         self.bar = HTML()
         self.cancel_button = Button(
             description="Cancel",
-            tooltip="Stop at the next checkpoint; the data is left unchanged",
+            tooltip="Stops at the next checkpoint. Data unchanged.",
             layout=Layout(width="auto"),
         )
         self.interrupt_button = Button(
             description="Interrupt",
             button_style="danger",
-            tooltip="Also raise in the running computation (not inside C code)",
+            tooltip="Also interrupts the running computation (not inside C code)",
             layout=Layout(width="auto"),
         )
         self.cancel_button.on_click(lambda _: self.cancel())
@@ -294,7 +294,7 @@ class JobRunner:
         if self.busy:
             job.close()
             raise RuntimeError(
-                f"{self.name!r} is running; wait for it to finish or cancel it."
+                f"{self.name!r} is running. Wait for it or cancel it."
             )
 
     def _advance(self, value, error):

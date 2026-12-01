@@ -235,10 +235,9 @@ def spectral_layout(
         )
     except scipy.sparse.linalg.ArpackError:
         warnings.warn(
-            "Spectral initialisation failed! The eigenvector solver\n"
-            "failed. This is likely due to too small an eigengap. Consider\n"
-            "adding some noise or jitter to your data.\n\n"
-            "Falling back to random initialisation!",
+            "Spectral initialization failed: the eigenvector solver failed,\n"
+            "likely due to too small an eigengap. Add some noise or jitter\n"
+            "to the data. Falling back to random initialization.",
             UserWarning,
             stacklevel=2,
         )
