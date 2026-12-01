@@ -2,10 +2,8 @@ import functools
 import inspect
 from contextlib import nullcontext
 
-from ipywidgets import BoundedIntText, Checkbox, Dropdown
-
 from sclab._compat import missing, requirement
-from sclab.dataset.processor import Processor
+from sclab.dataset.processor import Processor, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.tools.cluster._leiden import scanpy_leiden_in_subprocess
@@ -95,58 +93,63 @@ class DoubletDetection(ProcessorStepBase):
     name: str = "doublet_detection"
     description: str = "Doublet Detection"
     background = True  # but not scDblFinder in R: rpy2 runs on the main thread
+    params = [
+        schema.Choice(
+            "flavor",
+            "Flavor",
+            lambda step, params: step.methods_available,
+            lambda step, params: step.methods_available[0],
+        ),
+        # if both scDblFinder backends are installed
+        schema.Choice(
+            "backend",
+            "Backend",
+            lambda step, params: step.backends,
+            lambda step, params: next(iter(step.scdblfinder_backends), None),
+            visible=lambda step, params: (
+                len(step.scdblfinder_backends) > 1 and params["flavor"] == "scDblFinder"
+            ),
+        ),
+        schema.Int(
+            "n_iters",
+            "Iterations",
+            10,
+            min=1,
+            max=1000,
+            visible=lambda step, params: params["flavor"] == "doubletdetection",
+        ),
+        schema.Bool("override_layer", "Override layer", False),
+        # the counts layer unless overridden
+        schema.Choice(
+            "layer",
+            "Layer",
+            schema.Layers(),
+            schema.CountsLayer(),
+            enabled=lambda step, params: params["override_layer"],
+        ),
+    ]
 
     def __init__(self, parent: Processor) -> None:
         # checked once per dashboard: checking for R starts R, which is slow
         backends = {"R": _r_available(), "Python": _pyscdblfinder_available()}
-        backends = [(label, label.lower()) for label, ok in backends.items() if ok]
-        self.scdblfinder_backends = [value for _, value in backends]
+        self.backends = [(label, label.lower()) for label, ok in backends.items() if ok]
+        self.scdblfinder_backends = [value for _, value in self.backends]
         available = {
             "doubletdetection": doubletdetection_is_available(),
-            "scDblFinder": bool(backends),
+            "scDblFinder": bool(self.backends),
             "scrublet": scrublet_is_available(),
         }
-        methods_available = [m for m, ok in available.items() if ok]
-        if not methods_available:
+        self.methods_available = [m for m, ok in available.items() if ok]
+        if not self.methods_available:
             raise ImportError(
                 f"Needs a doublet detection package, e.g. {requirement('scrublet')}"
             )
-
-        layers = tuple(layer_keys(parent.dataset.adata))
-        counts_layer = parent.dataset.counts_layer
-        self._layer_dropdown = Dropdown(
-            options=layers,
-            value=counts_layer if counts_layer in layers else None,
-            description="Layer",
-            disabled=True,
-        )
-        self._override_checkbox = Checkbox(value=False, description="Override layer")
-        self._override_checkbox.observe(self._on_override_change, names="value")
-
-        variable_controls = dict(
-            flavor=Dropdown(
-                options=methods_available,
-                description="Flavor",
-            ),
-            backend=Dropdown(options=backends, description="Backend"),
-            n_iters=BoundedIntText(
-                value=10, min=1, max=1000, description="Iterations"
-            ),
-            override_layer=self._override_checkbox,
-            layer=self._layer_dropdown,
-        )
 
         # its own step, for its history entries, but shown in this panel
         self.combine = CombineDoublets(parent)
         parent.add_step_object(self.combine)
         self.combine.refresh()
-        super().__init__(
-            parent=parent,
-            fixed_params={},
-            variable_controls=variable_controls,
-        )
-        variable_controls["flavor"].observe(self._show_backend, names="value")
-        self._show_backend()
+        super().__init__(parent)
 
     def make_controls(self):
         # the "Combine calls" area below Run, as PCA's Plot Variance Ratio button
@@ -158,15 +161,6 @@ class DoubletDetection(ProcessorStepBase):
         """After a successful run, combine: published before the run's render."""
         if status == "success" and self.parent._replaying is None:
             self.combine.run_after_detection()
-
-    def _show_backend(self, *_):
-        """The Backend dropdown: for scDblFinder, if both backends are installed.
-        The Iterations control: for doubletdetection."""
-        flavor = self.variable_controls["flavor"].value
-        shown = len(self.scdblfinder_backends) > 1 and flavor == "scDblFinder"
-        self.variable_controls["backend"].layout.display = None if shown else "none"
-        shown = flavor == "doubletdetection"
-        self.variable_controls["n_iters"].layout.display = None if shown else "none"
 
     def _default_backend(self) -> str | None:
         """What ``backend="auto"`` picks here: R if installed."""
@@ -191,17 +185,6 @@ class DoubletDetection(ProcessorStepBase):
             backend = params.get("backend") or self._default_backend()
             return TOOLS.get((flavor, backend), "")
         return TOOLS.get(flavor, "")
-
-    def _on_override_change(self, change) -> None:
-        override = change["new"]
-        self._layer_dropdown.disabled = not override
-        if not override:
-            counts_layer = self.parent.dataset.counts_layer
-            if counts_layer in self._layer_dropdown.options:
-                self._layer_dropdown.value = counts_layer
-
-    def dset_counts_layer_change_callback(self, old: str, new: str):
-        self._on_override_change({"new": self._override_checkbox.value})
 
     def validate(self, params: dict) -> str | None:
         layers = layer_keys(self.parent.dataset.adata)
