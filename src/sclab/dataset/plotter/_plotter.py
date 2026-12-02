@@ -39,6 +39,7 @@ from ._backends import (
 )
 from ._categorical import category_figure, category_frame, is_category
 from ._controls import PlotterControls
+from ._knee import knee_traces, top_barcodes
 from ._figure import FigureWidget, SharedArray
 from ._views import ViewGallery
 from ._utils import (
@@ -463,7 +464,9 @@ class Plotter(GridBox, EventClient):
     def _view_shown(self) -> bool:
         return self._shown is not self.g
 
-    def _view_2d(self, ndims: str, figure_kwargs: dict, categorical=False):
+    def _view_2d(
+        self, ndims: str, figure_kwargs: dict, categorical=False, knee=False
+    ):
         """The backend view to draw a 2D plot with, or None to draw with plotly."""
         if self._view is None:
             return None
@@ -473,6 +476,8 @@ class Plotter(GridBox, EventClient):
         reason = self._fallback
         if self.state.get("drawing"):
             reason = "path drawing"
+        elif knee:
+            reason = "the curve of all the barcodes"
         elif set(figure_kwargs) - {"color_continuous_scale"}:
             reason = f"plot options {sorted(figure_kwargs)}"
         msg = f"Shown with plotly: {self.backend} does not support {reason}"
@@ -775,7 +780,10 @@ class Plotter(GridBox, EventClient):
             self._structure, self._trace_rows = None, []
             return
 
-        view = self._view_2d(ndims, figure_kwargs, bool(categorical))
+        top = None  # the QC plot of a file read with a barcode cap: whole curve
+        if (ndims, col_x, col_y) == ("2D", "barcode_rank", "total_counts"):
+            top = None if categorical else top_barcodes(self.dataset.adata)
+        view = self._view_2d(ndims, figure_kwargs, bool(categorical), top is not None)
         self._note_3d_opacity()
         self._show(self.g if view is None else view.widget)
 
@@ -789,6 +797,7 @@ class Plotter(GridBox, EventClient):
         log_x: bool = self.controls.log_axes.children[0].value
         log_y: bool = self.controls.log_axes.children[1].value
         log_z: bool = self.controls.log_axes.children[2].value
+        knee = [] if top is None else knee_traces(top, log_x, log_y)
 
         if log_x and ndims in ["1D", "2D", "3D"] and col_x not in categorical:
             df = df[df[col_x] > 0]
@@ -979,6 +988,10 @@ class Plotter(GridBox, EventClient):
             self.state["density_z_range"] = (trace.z.min(), trace.z.max())
             fig.add_trace(trace)
 
+        if knee:  # below the cells
+            fig.add_traces(knee)
+            fig.data = fig.data[-len(knee) :] + fig.data[: -len(knee)]
+
         height = self.controls.plot_height.value
         fig.update_layout(height=height)
 
@@ -994,8 +1007,13 @@ class Plotter(GridBox, EventClient):
             fig.update_layout(xaxis_range=[x.min() - dx * 0.1, x.max() + dx * 0.1])
 
         elif ndims == "2D":
-            fig.update_layout(xaxis_range=[x.min() - dx * 0.1, x.max() + dx * 0.1])
-            fig.update_layout(yaxis_range=[y.min() - dy * 0.1, y.max() + dy * 0.1])
+            x_lo, x_hi, y_lo, y_hi = x.min(), x.max(), y.min(), y.max()
+            for trace in knee:  # the curve of the whole file is in view too
+                x_lo, x_hi = min(x_lo, *trace.x), max(x_hi, *trace.x)
+                y_lo, y_hi = min(y_lo, *trace.y), max(y_hi, *trace.y)
+            dx, dy = x_hi - x_lo, y_hi - y_lo
+            fig.update_layout(xaxis_range=[x_lo - dx * 0.1, x_hi + dx * 0.1])
+            fig.update_layout(yaxis_range=[y_lo - dy * 0.1, y_hi + dy * 0.1])
 
         elif ndims == "3D":
             fig.update_layout(
