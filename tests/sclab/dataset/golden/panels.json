@@ -1204,6 +1204,73 @@
      }
     ]
    },
+   "Subsample cells": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "BoundedIntText",
+      "description": "Number of cells",
+      "value": 100,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Stratify by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "batch",
+        "batch"
+       ],
+       [
+        "grp",
+        "grp"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "IntText",
+      "description": "Random seed",
+      "value": 0,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Gene expression": {
     "type": "VBox",
     "children": [
@@ -3347,6 +3414,73 @@
         "width": "98%"
        }
       ]
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Subsample cells": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "BoundedIntText",
+      "description": "Number of cells",
+      "value": 100,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Stratify by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "batch",
+        "batch"
+       ],
+       [
+        "grp",
+        "grp"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "IntText",
+      "description": "Random seed",
+      "value": 0,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
      },
      {
       "type": "Output",
@@ -5561,6 +5695,77 @@
      }
     ]
    },
+   "Subsample cells": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "BoundedIntText",
+      "description": "Number of cells",
+      "value": 100,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Stratify by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "batch",
+        "batch"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "IntText",
+      "description": "Random seed",
+      "value": 0,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Gene expression": {
     "type": "VBox",
     "children": [
@@ -7735,6 +7940,73 @@
      }
     ]
    },
+   "Subsample cells": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "BoundedIntText",
+      "description": "Number of cells",
+      "value": 100,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Stratify by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "IntText",
+      "description": "Random seed",
+      "value": 0,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Gene expression": {
     "type": "VBox",
     "children": [
@@ -9889,6 +10161,73 @@
         "width": "98%"
        }
       ]
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Subsample cells": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "BoundedIntText",
+      "description": "Number of cells",
+      "value": 100,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Stratify by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "IntText",
+      "description": "Random seed",
+      "value": 0,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
      },
      {
       "type": "Output",

@@ -9,6 +9,7 @@ from ..examples.processor_steps import (
     Integration,
     Neighbors,
     Preprocess,
+    SubsampleCells,
 )
 from ..gui.components import TransferMetadata
 
@@ -21,6 +22,7 @@ __all__ = [
     "UMAP",
     "Cluster",
     "DoubletDetection",
+    "SubsampleCells",
     "GeneExpression",
     "DifferentialExpression",
     "GuidedPseudotime",
@@ -77,6 +79,7 @@ register_sclab_method("Processing", order=50, pipeline=True)(UMAP)
 register_sclab_method("Processing", order=60, pipeline=True)(Cluster)
 # without a backend its panel says what to install (checked when the step is built)
 register_sclab_method("Processing", order=70, short_label="Doublets")(DoubletDetection)
+register_sclab_method("Processing", order=80, short_label="Subsample")(SubsampleCells)
 
 register_sclab_method("Analysis", short_label="Expression")(lazy["GeneExpression"])
 register_sclab_method("Analysis", short_label="DE")(DifferentialExpression)

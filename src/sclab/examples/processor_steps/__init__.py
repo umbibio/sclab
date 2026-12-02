@@ -10,6 +10,7 @@ __all__ = [
     "Cluster",
     "DoubletDetection",
     "CombineDoublets",
+    "SubsampleCells",
     "GeneExpression",
     "DifferentialExpression",
 ]
@@ -27,6 +28,7 @@ __getattr__, __dir__ = lazy_attrs(
         "PCA": "._pca:PCA",
         "Preprocess": "._preprocess:Preprocess",
         "QC": "._qc:QC",
+        "SubsampleCells": "._subsample:SubsampleCells",
         "UMAP": "._umap:UMAP",
     },
 )
