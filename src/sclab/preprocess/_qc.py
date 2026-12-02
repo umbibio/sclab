@@ -117,10 +117,14 @@ def _qc_counts(adata, counts_layer, pp, *, min_genes, min_cells, keep=None):
 def _keep(adata: AnnData, mask: np.ndarray, axis: int) -> None:
     """Subset ``adata`` in place along ``axis`` unless ``mask`` keeps all."""
     if not mask.all():
+        # X subset once: anndata's (a view, then its copy) holds two copies
+        X = adata.X[mask] if axis == 0 else adata.X[:, mask]
+        adata.X = _empty(adata)
         if axis == 0:
             adata._inplace_subset_obs(mask)
         else:
             adata._inplace_subset_var(mask)
+        adata.X = X
 
 
 def _subset_like(adata: AnnData, tmp: AnnData, new: dict) -> None:

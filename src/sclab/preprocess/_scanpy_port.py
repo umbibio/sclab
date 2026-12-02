@@ -46,6 +46,7 @@ from .._compat import missing, require
 
 BACKENDS = ("auto", "native", "scanpy")
 _CHUNK = 2048  # rows per block in dense reductions: bounds the float64 copies
+_NNZ_CHUNK = 1 << 20  # stored values per block in sparse column sums
 
 
 def resolve_backend(backend: str, *features: str) -> str:
@@ -92,20 +93,60 @@ def _nnz(x, axis: int) -> np.ndarray:
         x = x.tocsr()
     if axis == (1 if x.format == "csr" else 0):
         return np.diff(x.indptr)
-    return np.bincount(x.indices, minlength=x.shape[1 - axis])
+    return _n_positive(x, axis, values=False)
 
 
-def _mean_var(x) -> tuple[np.ndarray, np.ndarray]:
+def _n_positive(x, axis: int, values: bool = True) -> np.ndarray:
+    """``_sum(x > 0, axis)`` (int64) without the boolean copy of a sparse x
+    (and the int64 one of its sum); ``values=False``: the stored values per
+    row or column, positive or not."""
+    if not issparse(x):
+        return _sum(x > 0, axis)
+    if x.format not in ("csr", "csc"):
+        x = x.tocsr()
+    n = x.shape[1 - axis]
+    major = axis == (1 if x.format == "csr" else 0)  # along the compressed axis
+    out = np.zeros(n, np.int64)
+    for i in range(0, x.nnz, _NNZ_CHUNK):
+        j = min(i + _NNZ_CHUNK, x.nnz)
+        if major:  # the row (csr) or column (csc) of each stored value
+            idx = np.searchsorted(x.indptr, np.arange(i, j), side="right") - 1
+        else:
+            idx = x.indices[i:j]
+        out += np.bincount(idx[x.data[i:j] > 0] if values else idx, minlength=n)
+    return out
+
+
+def _stored_chunks(x):
+    """A CSR ``x``'s column indices and values, by blocks of ``_NNZ_CHUNK``.
+
+    Per-column sums by ``np.add.at`` on the blocks, in order, equal
+    ``np.bincount(x.indices, weights=...)`` (both add sequentially) without its
+    nnz-sized copies (int64 indices, float64 weights).
+    """
+    for i in range(0, x.indices.size, _NNZ_CHUNK):
+        j = slice(i, i + _NNZ_CHUNK)
+        yield x.indices[j], x.data[j]
+
+
+def _mean_var(x, expm1: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """Per-column mean and variance (ddof=1) in float64, as
     ``fast_array_utils.stats.mean_var(x, axis=0, correction=1)`` (scanpy's):
     sums in float64 of the values and of their squares, taken in x's dtype.
+    ``expm1``: of ``expm1(x)`` (in x's dtype), without a copy of a sparse x.
     """
     n, m = x.shape
     if issparse(x):
         x = x.tocsr()
-        s = np.bincount(x.indices, weights=x.data, minlength=m)
-        ss = np.bincount(x.indices, weights=x.data * x.data, minlength=m)
+        s, ss = np.zeros(m), np.zeros(m)
+        for idx, d in _stored_chunks(x):
+            if expm1:
+                d = np.expm1(d)
+            np.add.at(s, idx, d.astype(np.float64))
+            np.add.at(ss, idx, (d * d).astype(np.float64))
     else:
+        if expm1:
+            x = np.expm1(x)
         s = np.sum(x, axis=0, dtype=np.float64)
         ss = np.sum(x**2, axis=0, dtype=np.float64)
     mean = s / n
@@ -146,7 +187,7 @@ def filter_cells(adata: AnnData, *, min_genes: int, inplace: bool = True):
     """``scanpy.pp.filter_cells(adata, min_genes=...)``: keep cells with at least
     ``min_genes`` positive values; adds ``adata.obs["n_genes"]``.
     ``inplace=False``: returns the mask of the cells kept and the numbers."""
-    number = _sum(adata.X > 0, 1)
+    number = _n_positive(adata.X, 1)
     if not inplace:
         return number >= min_genes, number
     adata.obs["n_genes"] = number
@@ -157,7 +198,7 @@ def filter_genes(adata: AnnData, *, min_cells: int, inplace: bool = True):
     """``scanpy.pp.filter_genes(adata, min_cells=...)``: keep genes positive in
     at least ``min_cells`` cells; adds ``adata.var["n_cells"]``.
     ``inplace=False``: returns the mask of the genes kept and the numbers."""
-    number = _sum(adata.X > 0, 0)
+    number = _n_positive(adata.X, 0)
     if not inplace:
         return number >= min_cells, number
     adata.var["n_cells"] = number
@@ -422,13 +463,11 @@ def _hvg_single_batch(
     n_removed = np.sum(~filt)
     if n_removed:
         x = x[:, filt]
-    if flavor == "seurat":
+    if flavor == "seurat" and log_base is not None:
         x = x.copy()
-        if log_base is not None:
-            x *= np.log(log_base)
-        np.expm1(x.data if issparse(x) else x, out=x.data if issparse(x) else x)
+        x *= np.log(log_base)
 
-    mean, var = _mean_var(x)
+    mean, var = _mean_var(x, expm1=flavor == "seurat")
     mean[mean == 0] = 1e-12
     dispersion = var / mean
     if flavor == "seurat":  # logarithmized mean as in Seurat
@@ -565,20 +604,22 @@ def _nonnegative_integers(x) -> bool:
         return False
     if np.issubdtype(data.dtype, np.integer):
         return True
+    if data.ndim == 1:  # by blocks: no nnz-sized copy
+        blocks = (data[i : i + _NNZ_CHUNK] for i in range(0, data.size, _NNZ_CHUNK))
+        return not any(np.any((b % 1) != 0) for b in blocks)
     return not np.any((data % 1) != 0)
 
 
 def _clip_square_sum(x, clip_val: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Per-gene sums of ``min(x, clip_val)**2`` and ``min(x, clip_val)``."""
     m = x.shape[1]
-    if issparse(x):
-        x = x.tocsr()
-        v = x.data.astype(np.float64)
-        np.minimum(v, clip_val[x.indices], out=v)
-        s = np.bincount(x.indices, weights=v, minlength=m)
-        v *= v  # in place: one nnz-sized float64 array fewer
-        return np.bincount(x.indices, weights=v, minlength=m), s
     sq, s = np.zeros(m), np.zeros(m)
+    if issparse(x):
+        for idx, d in _stored_chunks(x.tocsr()):
+            v = np.minimum(d.astype(np.float64), clip_val[idx])
+            np.add.at(s, idx, v)
+            np.add.at(sq, idx, np.square(v, out=v))
+        return sq, s
     for i in range(0, x.shape[0], _CHUNK):
         c = np.minimum(np.asarray(x[i : i + _CHUNK], dtype=np.float64), clip_val)
         s += c.sum(axis=0)
