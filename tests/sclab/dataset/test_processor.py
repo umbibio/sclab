@@ -737,13 +737,23 @@ class TestSelectionControls:
 # --------------------------------------------------------------------------
 class TestControlRefreshCallbacks:
     def test_metadata_change_refreshes_group_dropdowns(self, proc, dash):
-        control = proc.steps["Differential Expression"].variable_controls["groupby"]
-        assert "new_cat" not in control.options
+        # a control of a step without params (e.g. a plugin's): matched by its label
+        control = Dropdown(options={"": None}, description="Group by")
+        proc.all_controls_list.append(control)
         dash.dataset.adata.obs["new_cat"] = pd.Categorical(["u", "v"] * 20)
         proc.dset_metadata_change_callback()
         assert "new_cat" in control.options
         labelkey = proc.selection_labeling_controls_dict["existing_metadata_key"]
         assert "new_cat" in labelkey.options
+
+    def test_metadata_change_refreshes_group_dropdowns_in_schema_steps(
+        self, proc, dash
+    ):
+        control = proc.steps["Differential Expression"].variable_controls["groupby"]
+        assert "new_cat" not in control.options
+        dash.dataset.adata.obs["new_cat"] = pd.Categorical(["u", "v"] * 20)
+        dash.broker.publish("dset_metadata_change", dash.dataset.metadata)
+        assert "new_cat" in control.options
 
     def test_metadata_change_refreshes_axis_dropdowns_and_keeps_valid_value(
         self, proc, dash
@@ -759,9 +769,16 @@ class TestControlRefreshCallbacks:
         assert "num_f" not in control.options and control.value is None
 
     def test_layers_change_refreshes_layer_dropdowns(self, proc, dash):
-        control = proc.steps["Differential Expression"].variable_controls["layer"]
+        # a step without params: matched by its description
+        control = proc.steps["Gene Expression"].variable_controls["layer"]
         dash.dataset.adata.layers["fancy"] = dash.dataset.adata.X.copy()
         proc.dset_anndata_layers_change_callback()
+        assert "fancy" in control.options
+
+    def test_layers_change_refreshes_layer_dropdowns_in_schema_steps(self, proc, dash):
+        control = proc.steps["Differential Expression"].variable_controls["layer"]
+        dash.dataset.adata.layers["fancy"] = dash.dataset.adata.X.copy()
+        dash.broker.publish("dset_anndata_layers_change")
         assert "fancy" in control.options
 
     def test_data_dict_change_selects_x_pca_by_default(self, proc, dash):

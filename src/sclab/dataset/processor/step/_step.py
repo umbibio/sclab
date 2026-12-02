@@ -167,9 +167,9 @@ class Step(EventClient):
         """The panel of a step declaring ``params``, as plain data.
 
         ``params``: the values to resolve, by name (default: the panel's).
-        Returns ``{"params": {name: {"value", "visible", "enabled", and
-        "options" ([label, value] pairs) or "min"/"max"}}, "unavailable",
-        "reason", "warning", "error", "tool", "running", "actions": {name:
+        Returns ``{"params": {name: {"value", "visible", "enabled", "label"
+        (if it varies), and "options" ([label, value] pairs) or "min"/"max"}},
+        "unavailable", "reason", "warning", "error", "tool", "running", "actions": {name:
         {"enabled", "tooltip"}}}``. The texts are plain text (not HTML), None
         when there is none: ``unavailable``, why it cannot run here for lack
         of a package (:meth:`unavailable`); ``reason``, why it cannot run with

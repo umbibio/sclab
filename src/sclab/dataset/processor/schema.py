@@ -8,7 +8,7 @@ ipywidgets.
 Options, defaults and bounds may be a :class:`Source`: a function of the
 dataset state, ``source(step, params) -> value``, re-evaluated whenever the
 step's panel refreshes (after any dataset event or parameter change). So may
-``visible`` and ``enabled``, with the same signature. ``params`` are the
+``visible``, ``enabled`` and ``label``, with the same signature. ``params`` are the
 step's current values, those of the params declared earlier already resolved.
 
 Rules of the resolved state (:func:`resolve`), the same in every UI:
@@ -178,10 +178,11 @@ def has_batch_key(step, params) -> bool:
 @dataclass
 class Param:
     """A step parameter: ``name`` (the keyword of the step's function) and
-    ``label`` (the text shown next to the control)."""
+    ``label`` (the text shown next to the control; may be a function of
+    ``(step, params)``)."""
 
     name: str
-    label: str
+    label: str | Callable[[Any, dict], str]
     _: KW_ONLY
     help: str = ""  # short plain text, shown as a tooltip
     visible: Callable[[Any, dict], bool] | None = None
@@ -264,10 +265,11 @@ def option_pairs(options) -> list[tuple[str, Any]]:
 def resolve(step, values: dict) -> dict[str, dict]:
     """The state of each of ``step.params`` given the current ``values``.
 
-    Per param: ``value``, ``visible``, ``enabled``, and ``options`` (as given by
-    the source) for a :class:`Choice`, ``min`` and ``max`` for an
-    :class:`IntRange`. Remembers the last defaults and options on ``step``
-    (``_schema_memory``), for the rules in the module docstring.
+    Per param: ``value``, ``visible``, ``enabled``, ``label`` if it is a
+    function, and ``options`` (as given by the source) for a :class:`Choice`,
+    ``min`` and ``max`` for an :class:`IntRange`. Remembers the last defaults
+    and options on ``step`` (``_schema_memory``), for the rules in the module
+    docstring.
     """
     memory = step.__dict__.setdefault("_schema_memory", {})
     values = dict(values)
@@ -305,6 +307,8 @@ def resolve(step, values: dict) -> dict[str, dict]:
 
         values[p.name] = s["value"] = value
         s["visible"] = True if p.visible is None else bool(p.visible(step, values))
+        if callable(p.label):
+            s["label"] = p.label(step, values)
         state[p.name] = s
     return state
 

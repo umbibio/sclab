@@ -1868,7 +1868,7 @@
       "disabled": false,
       "options": [
        [
-        "None",
+        "",
         null
        ],
        [
@@ -8422,7 +8422,7 @@
       "disabled": false,
       "options": [
        [
-        "None",
+        "",
         null
        ],
        [
@@ -10583,7 +10583,7 @@
       "disabled": false,
       "options": [
        [
-        "None",
+        "",
         null
        ],
        [
@@ -10859,7 +10859,7 @@
       "disabled": false,
       "options": [
        [
-        "None",
+        "",
         null
        ],
        [
@@ -11034,7 +11034,7 @@
       "disabled": false,
       "options": [
        [
-        "None",
+        "",
         null
        ],
        [
@@ -11246,7 +11246,7 @@
       "disabled": false,
       "options": [
        [
-        "None",
+        "",
         null
        ],
        [
@@ -11473,7 +11473,7 @@
       "disabled": false,
       "options": [
        [
-        "None",
+        "",
         null
        ],
        [
@@ -11675,7 +11675,7 @@
       "disabled": false,
       "options": [
        [
-        "None",
+        "",
         null
        ],
        [
@@ -11877,7 +11877,7 @@
       "disabled": false,
       "options": [
        [
-        "None",
+        "",
         null
        ],
        [
@@ -12044,7 +12044,7 @@
       "disabled": false,
       "options": [
        [
-        "None",
+        "",
         null
        ],
        [
@@ -12211,7 +12211,7 @@
       "disabled": false,
       "options": [
        [
-        "None",
+        "",
         null
        ],
        [
@@ -12235,25 +12235,14 @@
       "value": [],
       "rows": 5,
       "disabled": false,
-      "options": [
-       [
-        "",
-        ""
-       ]
-      ],
+      "options": [],
       "width": "98%"
      },
      {
       "type": "Dropdown",
       "description": "Reference",
-      "value": "",
       "disabled": false,
-      "options": [
-       [
-        "",
-        ""
-       ]
-      ],
+      "options": [],
       "width": "98%"
      },
      {

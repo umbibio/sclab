@@ -268,6 +268,7 @@ def test_migrated_steps_have_plain_panel_states(dash):
         "Cluster",
         "Doublet Detection",
         "Combine Doublet Calls",
+        "Differential Expression",
     }
     for step in steps:
         state = step.panel_state()
@@ -281,6 +282,19 @@ def test_migrated_steps_have_plain_panel_states(dash):
         pca["reason"] == "adata.X looks like raw counts. Run the Preprocess step first"
     )
     assert pca["actions"]["plot_variance_ratio"]["enabled"] is False
+
+
+def test_a_label_may_follow_the_params(dash):
+    step = dash.processor.steps["Differential Expression"]
+    params = {p["name"]: p for p in s.step_schema(type(step))["params"]}
+    assert params["override_layer"]["label"] == {"source": "dynamic"}
+    assert "label" not in step.panel_state()["params"]["method"]  # a fixed label
+    box = step.variable_controls["override_layer"]
+    assert box.description == "Override layer (X)"
+    step.variable_controls["method"].value = "pseudobulk_limma"
+    assert box.description == "Override layer (counts)"
+    label = step.panel_state()["params"]["override_layer"]["label"]
+    assert label == "Override layer (counts)"
 
 
 def test_transfer_metadata_shows_periodic_controls_for_numeric_columns(dash):

@@ -4,6 +4,7 @@ from ..examples.processor_steps import (
     QC,
     UMAP,
     Cluster,
+    DifferentialExpression,
     DoubletDetection,
     Integration,
     Neighbors,
@@ -42,12 +43,6 @@ _NOTEBOOK_ONLY = {
         description="Gene Expression",
         title="Gene expression",
     ),
-    "DifferentialExpression": LazyStep(
-        "sclab.examples.processor_steps._differential_expression:DifferentialExpression",
-        name="differential_expression",
-        description="Differential Expression",
-        title="Differential expression",
-    ),
     "GuidedPseudotime": LazyStep(
         "sclab.gui.components._guided_pseudotime:GuidedPseudotime",
         name="guided_pseudotime",
@@ -84,7 +79,7 @@ register_sclab_method("Processing", order=60, pipeline=True)(Cluster)
 register_sclab_method("Processing", order=70, short_label="Doublets")(DoubletDetection)
 
 register_sclab_method("Analysis", short_label="Expression")(lazy["GeneExpression"])
-register_sclab_method("Analysis", short_label="DE")(lazy["DifferentialExpression"])
+register_sclab_method("Analysis", short_label="DE")(DifferentialExpression)
 register_sclab_method("Analysis", short_label="Pseudotime")(lazy["GuidedPseudotime"])
 
 del lazy

@@ -52,7 +52,7 @@ def _show_none_option(widget: Widget, options) -> None:
 
 def make_widget(p: schema.Param, state: dict) -> Widget:
     """The control of ``p``, in its resolved ``state`` (see :func:`schema.resolve`)."""
-    kw = dict(value=state["value"], description=p.label)
+    kw = dict(value=state["value"], description=state.get("label", p.label))
     if p.help:
         kw["tooltip"] = p.help
     if not state["enabled"]:
@@ -73,7 +73,9 @@ def make_widget(p: schema.Param, state: dict) -> Widget:
         case schema.Bool():
             widget = Checkbox(**kw)
         case schema.Text():
-            widget = Text(**kw, placeholder=p.placeholder, continuous_update=False)
+            if p.placeholder:  # else ipywidgets' own (a zero-width space)
+                kw["placeholder"] = p.placeholder
+            widget = Text(**kw, continuous_update=False)
         case schema.Choice(multiple=True):
             options = state["options"]
             rows = p.rows or len(options)
@@ -102,6 +104,8 @@ def apply_state(p: schema.Param, widget: Widget, state: dict, set_disabled) -> N
         if widget.value != state["value"]:
             widget.value = state["value"]
         _show_none_option(widget, state.get("options"))
+        if "label" in state and widget.description != state["label"]:
+            widget.description = state["label"]
     if p.visible is not None:
         widget.layout.display = None if state["visible"] else "none"
     if p.enabled is not None:

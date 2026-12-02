@@ -1,11 +1,13 @@
 """Headless sessions: the same results, history and code as the dashboard."""
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import sclab
 from sclab import SCLabDashboard
 from sclab.session import Session
+from sclab.tools.differential_expression import pylimma_is_available
 
 from .dataset.test_codegen import assert_same_adata, make_adata, run_steps
 from .dataset.test_combine_doublets_step import with_calls
@@ -45,6 +47,51 @@ def test_headless_runs_equal_dashboard_runs():
     assert session.to_code() == dash.generate_code()
 
 
+DE = "Differential Expression"
+DE_RUNS = [  # each run's changes; the other params keep their values
+    (DE, {"groupby": "grp", "groups": ("B", "C"), "reference": "A", "name": "x"}),
+    (DE, {"method": "t-test", "groups": (), "cell_identity": "batch"}),
+    (DE, {"method": "logreg", "override_layer": True, "layer": "X"}),
+]
+if pylimma_is_available():  # without edgepython too
+    DE_RUNS.append((DE, {"method": "pseudobulk_limma", "override_layer": False}))
+
+
+def test_headless_differential_expression_equals_dashboard_runs():
+    adata = make_adata()
+    dash = SCLabDashboard(adata.copy())
+    run_steps(dash, [("QC", {}), ("Preprocess", {}), *DE_RUNS])
+
+    session = Session(adata.copy())
+    session.run("QC")
+    session.run("Preprocess")
+    for name, params in DE_RUNS:
+        assert session.panel_state(name, params)["reason"] is None
+        assert session.run(name, params)["status"] == "success"
+
+    assert_same_adata(dash.dataset.adata, session.adata)
+    keys = [e["params"]["key_added"] for e in session.history()[2:]]
+    assert len(set(keys)) == len(DE_RUNS)
+    for key in keys:  # where the step stores its results: adata.uns[key_added]
+        result, expected = session.adata.uns[key], dash.dataset.adata.uns[key]
+        assert set(result) == {"params", "table"}
+        pd.testing.assert_frame_equal(result["table"], expected["table"])
+    assert without_time(session.history()) == without_time(dash.processor.step_history)
+    assert session.to_code() == dash.generate_code()
+
+
+def test_differential_expression_says_why_it_cannot_run(monkeypatch):
+    from sclab.examples.processor_steps import _differential_expression as de
+
+    monkeypatch.setattr(de, "pylimma_is_available", lambda: False)
+    session = Session(make_adata())  # X: raw counts
+    state = session.panel_state(DE, {"groupby": "grp", "method": "pseudobulk_limma"})
+    assert "pylimma" in state["unavailable"] and state["reason"] is None
+    state = session.panel_state(DE, {"method": "wilcoxon"})
+    assert state["unavailable"] is None
+    assert state["reason"].startswith("adata.X looks like raw counts")
+
+
 def test_steps_lists_categories_and_unavailable_steps():
     steps = {st["description"]: st for st in Session(make_adata()).steps()}
     assert steps["QC"]["category"] == "pipeline" and steps["QC"]["available"]
@@ -52,7 +99,6 @@ def test_steps_lists_categories_and_unavailable_steps():
     assert "Combine Doublet Calls" not in steps  # hidden: in Doublet Detection's panel
     assert "filter_rows" not in steps
     for name in (
-        "Differential Expression",
         "Gene Expression",
         "Attach Metadata",
         "Guided Pseudotime",
@@ -61,9 +107,9 @@ def test_steps_lists_categories_and_unavailable_steps():
             not steps[name]["available"]
             and "Notebook only" in steps[name]["unavailable"]
         )
-    assert steps["Differential Expression"]["category"] == "analysis"
+    assert steps["Gene Expression"]["category"] == "analysis"
     with pytest.raises(RuntimeError, match="not available"):
-        Session(make_adata()).run("Differential Expression")
+        Session(make_adata()).run("Gene Expression")
 
 
 def test_steps_resolve_by_name():

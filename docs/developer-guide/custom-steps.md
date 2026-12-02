@@ -89,6 +89,9 @@ schema.Choice(
 A hidden parameter is still passed to `function`. With `omit_hidden=True` it is
 left out, so `function` uses its own default.
 
+A label can also be a function of `(step, params)`, e.g. to name the layer
+used unless overridden.
+
 ## Extra buttons
 
 `actions` adds buttons below Run. Each calls the step's method of the same

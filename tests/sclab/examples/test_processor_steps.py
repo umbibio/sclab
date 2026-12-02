@@ -1569,9 +1569,9 @@ class TestDifferentialExpressionStep:
         c["groupby"].value = "batch"  # B not valid for batch -> falls back to rest
         assert c["reference"].options == ("rest", "b1", "b2")
         assert c["reference"].value == "rest"
-        c["groupby"].value = None
-        assert c["groups"].options == ("",)
-        assert c["reference"].value == ""
+        c["groupby"].value = None  # nothing to choose, as before choosing a column
+        assert c["groups"].options == ()
+        assert c["reference"].options == () and c["reference"].value is None
 
     def test_var_dataframe_change_event_is_handled(self):
         d = SCLabDashboard(make_adata(60, 20))
