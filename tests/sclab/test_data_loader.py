@@ -442,6 +442,28 @@ def test_plain_dashboard_load_line_has_max_barcodes(root):
     assert namespace["adata"].obs_names.tolist() == adata.obs_names.tolist()
 
 
+def test_dashboard_from_h5_path_applies_the_default_barcode_cap(root, monkeypatch):
+    _write_raw_h5(root / "raw.h5")
+    monkeypatch.setattr(sclab_module, "MAX_BARCODES", 4)  # the 500,000 default
+
+    dash = SCLabDashboard("raw.h5")
+    adata = dash.ds.adata
+    assert adata.n_obs == 4 and adata.uns["sclab"]["top_barcodes"]["max_barcodes"] == 4
+    assert dash.max_barcodes == 4
+    assert _load_call(dash.processor.generate_code()) == ("raw.h5", 4)
+
+    dash = SCLabDashboard("raw.h5", max_barcodes=6)
+    assert dash.ds.adata.n_obs == 6
+    assert _load_call(dash.processor.generate_code()) == ("raw.h5", 6)
+
+    dash = SCLabDashboard("raw.h5", max_barcodes=0)  # no cap
+    assert dash.ds.adata.n_obs == 9 and "top_barcodes" not in dash.ds.adata.uns["sclab"]
+    assert _load_call(dash.processor.generate_code()) == ("raw.h5", None)
+
+    dash = SCLabDashboard("a.h5ad")  # only 10x .h5 files are capped
+    assert dash.ds.adata.n_obs == 60 and dash.max_barcodes is None
+
+
 def test_workspace_load_entry_has_max_barcodes(root, tmp_path):
     _write_raw_h5(root / "raw.h5")
     ws = Workspace(workspace_dir=tmp_path / "ws")

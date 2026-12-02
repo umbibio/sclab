@@ -96,6 +96,12 @@ class SCLabDashboard(GridBox):
         none, if stored), else Standard; "": none, the steps by group
         (remembered with the data). Also chosen with the picker above the
         steps ("(none)": none).
+    max_barcodes : int or None, optional
+        For a 10x ``.h5`` file path: load only the barcodes with the most
+        counts, as the loader does (see :func:`sclab.io.read_adata`; the cap
+        is recorded in the history and the generated script). None (default):
+        500,000; 0: no cap. Other inputs are never capped, and a positive
+        value for them is an error.
 
     Notes
     -----
@@ -146,6 +152,7 @@ class SCLabDashboard(GridBox):
         source: str | None = None,
         plot_backend: str | None = None,
         workflow=None,
+        max_barcodes: int | None = None,
     ):
         self._preexisting = _live_widget_ids()  # not ours to close, see close()
         self.source = source  # path or URL, for the generated script's load line
@@ -163,8 +170,14 @@ class SCLabDashboard(GridBox):
 
         elif isinstance(adata_or_filepath_or_url, str):
             filepath = adata_or_filepath_or_url
-            adata = read_adata(filepath)
+            # a 10x .h5 is capped as the loader caps it (see DataLoader)
+            if max_barcodes is None:
+                cap = MAX_BARCODES if filepath.endswith(".h5") else None
+            else:
+                cap = max_barcodes or None
+            adata = read_adata(filepath, max_barcodes=cap)
             self.source = filepath
+            self.max_barcodes = cap
 
         self.name = name
         self.counts_layer = counts_layer
