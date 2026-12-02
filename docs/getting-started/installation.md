@@ -46,6 +46,7 @@ the zoom. Path drawing, custom figures and extra traces still use plotly. The
 | `scdblfinder-py` | pyscdblfinder, igraph | scDblFinder doublet detection without R (see below) |
 | `de` | pylimma | `pseudobulk_limma` differential expression |
 | `de-edger` | edgepython | `pseudobulk_edger`, and edgeR-style filtering for `pseudobulk_limma` |
+| `de-deseq2` | pydeseq2 | `pseudobulk_deseq2` (DESeq2 Wald test) |
 | `lazy` | xarray, dask | lazy loading of large datasets |
 | `r` | rpy2, anndata2ri | the R methods (see below) |
 
@@ -70,7 +71,7 @@ packages are installed, and how to install them.
 ## All optional dependencies at once
 
 ```bash
-pip install "sclab[scanpy,bbknn,doublets,de,de-edger,jupyter,jscatter]"
+pip install "sclab[scanpy,bbknn,doublets,de,de-edger,de-deseq2,jupyter,jscatter]"
 ```
 
 ## Development installation (uv)

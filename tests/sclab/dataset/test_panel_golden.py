@@ -116,7 +116,11 @@ def pinned(monkeypatch, tmp_path):
         "scrublet_is_available",
     ):
         monkeypatch.setattr(detection_mod, name, lambda: True)
-    for name in ("pylimma_is_available", "edgepython_is_available"):
+    for name in (
+        "pylimma_is_available",
+        "edgepython_is_available",
+        "pydeseq2_is_available",
+    ):
         monkeypatch.setattr(de_mod, name, lambda: True)
     original = compat.missing
     monkeypatch.setattr(

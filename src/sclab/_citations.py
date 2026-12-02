@@ -638,6 +638,41 @@ REFERENCES: dict[str, dict] = {
         pages="R25",
         doi="10.1186/gb-2010-11-3-r25",
     ),
+    "deseq2": dict(
+        use="DESeq2 negative binomial model and Wald test",
+        kind="article",
+        authors=[
+            ("Love", "Michael I."),
+            ("Huber", "Wolfgang"),
+            ("Anders", "Simon"),
+        ],
+        title="Moderated estimation of fold change and dispersion for RNA-seq "
+        "data with DESeq2",
+        journal="Genome Biology",
+        year=2014,
+        volume="15",
+        issue="12",
+        pages="550",
+        doi="10.1186/s13059-014-0550-8",
+    ),
+    "pydeseq2": dict(
+        use="PyDESeq2 (Python DESeq2)",
+        kind="article",
+        authors=[
+            ("Muzellec", "Boris"),
+            ("Teleńczuk", "Maria"),
+            ("Cabeli", "Vincent"),
+            ("Andreux", "Mathieu"),
+        ],
+        title="PyDESeq2: a python package for bulk RNA-seq differential "
+        "expression analysis",
+        journal="Bioinformatics",
+        year=2023,
+        volume="39",
+        issue="9",
+        pages="btad547",
+        doi="10.1093/bioinformatics/btad547",
+    ),
     "pylimma": dict(
         use="pylimma (Python limma)",
         kind="preprint",

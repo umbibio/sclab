@@ -1925,6 +1925,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"
@@ -4159,6 +4163,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"
@@ -6441,6 +6449,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"
@@ -8686,6 +8698,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"
@@ -10914,6 +10930,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"
@@ -11189,6 +11209,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"
@@ -11364,6 +11388,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"
@@ -11576,6 +11604,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"
@@ -11803,6 +11835,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"
@@ -12005,6 +12041,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"
@@ -12207,6 +12247,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"
@@ -12374,6 +12418,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"
@@ -12542,6 +12590,10 @@
        [
         "pseudobulk_edger",
         "pseudobulk_edger"
+       ],
+       [
+        "pseudobulk_deseq2",
+        "pseudobulk_deseq2"
        ]
       ],
       "width": "98%"

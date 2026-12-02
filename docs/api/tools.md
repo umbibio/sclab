@@ -68,6 +68,10 @@ Advanced analysis functions available via `sclab.tools`.
 
 ---
 
+::: sclab.tools.differential_expression.pseudobulk_pydeseq2
+
+---
+
 ::: sclab.tools.differential_expression.pseudobulk_edger
 
 ---

@@ -142,17 +142,23 @@ def test_differential_expression_pseudobulk_needs_the_de_extra(raw, monkeypatch)
 
     monkeypatch.setattr(de_step, "edgepython_is_available", lambda: False)
     monkeypatch.setattr(de_step, "pylimma_is_available", lambda: False)
+    monkeypatch.setattr(de_step, "pydeseq2_is_available", lambda: False)
     assert set(c["method"].options) == {  # offered, and disabled with the reason
         "wilcoxon",
         "t-test",
         "logreg",
         "pseudobulk_limma",
         "pseudobulk_edger",
+        "pseudobulk_deseq2",
     }
     c["method"].value = "pseudobulk_edger"
     assert step.run_button.disabled
     assert "pseudobulk_edger needs edgepython" in step.status.value
     assert "sclab[de-edger]" in step.status.value
+    c["method"].value = "pseudobulk_deseq2"
+    assert step.run_button.disabled
+    assert "pseudobulk_deseq2 needs pydeseq2" in step.status.value
+    assert "sclab[de-deseq2]" in step.status.value
     c["method"].value = "pseudobulk_limma"
     assert "pseudobulk_limma needs pylimma" in step.status.value
 

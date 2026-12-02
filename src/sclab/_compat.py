@@ -77,6 +77,9 @@ FEATURES: dict[str, Feature] = {
         "de-edger",
         ("edgepython",),
     ),
+    "pydeseq2": Feature(
+        "pseudobulk_deseq2 DE", ("pydeseq2",), "de-deseq2", ("pydeseq2",)
+    ),
     "jscatter": Feature(
         "jscatter 2D plot backend", ("jscatter",), "jscatter", ("jupyter-scatter",)
     ),

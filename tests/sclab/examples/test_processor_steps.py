@@ -19,7 +19,10 @@ from sclab.preprocess import preprocess as library_preprocess
 from sclab.preprocess import qc as library_qc
 from sclab.utils import layer_keys, x_name
 from sclab.examples.processor_steps._differential_expression import _sheet_name
-from sclab.tools.differential_expression import edgepython_is_available
+from sclab.tools.differential_expression import (
+    edgepython_is_available,
+    pydeseq2_is_available,
+)
 
 from ..test_background_jobs import FakeLoop
 from ..test_utils import run_step as strict_run_step
@@ -1220,6 +1223,9 @@ DE = "Differential Expression"
 needs_edgepython = pytest.mark.skipif(
     not edgepython_is_available(), reason="edgepython not installed"
 )
+needs_pydeseq2 = pytest.mark.skipif(
+    not pydeseq2_is_available(), reason="pydeseq2 not installed"
+)
 
 
 def de_params(**params):
@@ -1399,6 +1405,8 @@ class TestDifferentialExpressionStep:
         assert "Python · pylimma (limma-voom)" in label.value
         method.value = "pseudobulk_edger"
         assert "Python · edgepython" in label.value
+        method.value = "pseudobulk_deseq2"
+        assert "Python · pydeseq2" in label.value
 
     def test_all_groups_vs_rest(self, dash):
         adata = dash.dataset.adata
@@ -1679,6 +1687,22 @@ def test_de_step_follows_the_seed_setting():
         tables.append(uns["table"])
     pd.testing.assert_frame_equal(*tables)
     assert "random_state=5" in d.generate_code()
+
+
+@needs_pydeseq2
+def test_pseudobulk_deseq2_step_history_and_code():
+    d = SCLabDashboard(make_adata(240, 120))
+    for name in ["QC", "Preprocess"]:
+        strict_run_step(d, name)
+    strict_run_step(d, DE, **de_params(method="pseudobulk_deseq2", name="deseq2"))
+    uns = d.dataset.adata.uns["differential_expression_deseq2"]
+    assert uns["params"]["method"] == "pseudobulk_deseq2"
+    assert uns["params"]["layer"] == "counts"
+    assert {"gene", "logFC", "pval", "padj", "baseMean", "lfcSE"} <= set(uns["table"])
+    entry = d.processor.step_history[-1]
+    assert entry["status"] == "success"
+    assert entry["params"]["method"] == "pseudobulk_deseq2"
+    assert 'method="pseudobulk_deseq2"' in d.generate_code()
 
 
 @needs_edgepython

@@ -16,6 +16,7 @@ from sclab.tools.differential_expression import (
     pseudobulk_edger,
     pseudobulk_limma,
     pseudobulk_pylimma,
+    pydeseq2_is_available,
     pylimma_is_available,
 )
 from sclab.tools.differential_expression._differential_expression import COLUMNS
@@ -35,11 +36,15 @@ needs_pylimma = pytest.mark.skipif(
 needs_edgepython = pytest.mark.skipif(
     not edgepython_is_available(), reason="edgepython not installed"
 )
+needs_pydeseq2 = pytest.mark.skipif(
+    not pydeseq2_is_available(), reason="pydeseq2 not installed"
+)
 
 SCANPY = [pytest.param(m, marks=needs_scanpy) for m in ("wilcoxon", "t-test", "logreg")]
 PSEUDOBULK = [
     pytest.param("pseudobulk_limma", marks=needs_pylimma),
     pytest.param("pseudobulk_edger", marks=needs_edgepython),
+    pytest.param("pseudobulk_deseq2", marks=needs_pydeseq2),
 ]
 EXTRAS = {
     "wilcoxon": [],
@@ -47,6 +52,7 @@ EXTRAS = {
     "logreg": [],
     "pseudobulk_limma": ["AveExpr", "t", "B"],
     "pseudobulk_edger": ["logCPM", "F"],
+    "pseudobulk_deseq2": ["baseMean", "lfcSE"],
 }
 DE_GENES = {f"g{i}" for i in range(10)}
 

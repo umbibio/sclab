@@ -12,7 +12,8 @@ differential expression (wilcoxon,
 t-test, logreg: sclab's port of `scanpy.tl.rank_genes_groups`), pseudobulk
 limma differential expression (function and dashboard step), Attach Metadata
 (a per-batch .csv table), pseudobulk edgeR
-(edgepython installed without numba), scrublet doublet detection (installed
+(edgepython installed without numba), pseudobulk DESeq2 (pydeseq2; skipped
+if micropip cannot install it), scrublet doublet detection (installed
 without annoy, umap-learn and numba), scDblFinder doublet detection
 (pyscdblfinder with Pyodide's own xgboost build), and `read_adata` /
 `write_web_zarr` / `gene_values` on a path and on URLs that smoke.mjs serves from

@@ -10,6 +10,7 @@ from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess._scanpy_port import native_backend, resolve_backend
 from sclab.tools.differential_expression import (
     edgepython_is_available,
+    pydeseq2_is_available,
     pylimma_is_available,
 )
 from sclab.tools.differential_expression._excel import (  # noqa: F401
@@ -39,6 +40,8 @@ def _unavailable(method: str) -> str | None:
         return f"pseudobulk_limma needs {requirement('pylimma')}"
     if method == "pseudobulk_edger" and not edgepython_is_available():
         return f"pseudobulk_edger needs {requirement('edgepython')}"
+    if method == "pseudobulk_deseq2" and not pydeseq2_is_available():
+        return f"pseudobulk_deseq2 needs {requirement('pydeseq2')}"
     return None
 
 
@@ -95,7 +98,7 @@ class DifferentialExpression(ProcessorStepBase):
     layer Preprocess kept before scaling it, see
     :func:`sclab.utils.unscaled_layer`),
     and the pseudobulk tests (``pseudobulk_limma``, ``pseudobulk_edger``,
-    with the ``de`` extra) on the dataset's counts layer; tick "Override
+    ``pseudobulk_deseq2``, with the ``de``, ``de-edger`` and ``de-deseq2`` extras) on the dataset's counts layer; tick "Override
     layer" to pick another layer. A cell-level test on scaled data runs
     with a warning below the Run button. The layer used is recorded
     in the history and the generated code. Results are stored in
@@ -230,6 +233,7 @@ class DifferentialExpression(ProcessorStepBase):
         return {
             "pseudobulk_limma": "Python · pylimma (limma-voom)",
             "pseudobulk_edger": "Python · edgepython (edgeR quasi-likelihood F-test)",
+            "pseudobulk_deseq2": "Python · pydeseq2 (DESeq2 Wald test)",
         }.get(method, "")
 
     def _key_added(self, name: str | None) -> str:

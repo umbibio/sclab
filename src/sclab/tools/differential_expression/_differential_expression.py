@@ -10,6 +10,7 @@ from sclab.utils import layer_scaled, looks_like_raw_counts, unscaled_layer
 from ..._citations import record_citations
 from ...preprocess._scanpy_port import resolve_backend
 from ._pseudobulk_edgepython import pseudobulk_edgepython
+from ._pseudobulk_pydeseq2 import pseudobulk_pydeseq2
 from ._pseudobulk_pylimma import pseudobulk_pylimma
 from ._rank_genes_groups import citation_keys
 
@@ -26,6 +27,16 @@ PSEUDOBULK_METHODS = {
         pseudobulk_edgepython,
         {"score": "F", "pval": "PValue", "padj": "FDR"},
         ["logCPM", "F"],
+    ),
+    "pseudobulk_deseq2": (
+        pseudobulk_pydeseq2,
+        {
+            "logFC": "log2FoldChange",
+            "score": "stat",
+            "pval": "pvalue",
+            "padj": "padj",
+        },
+        ["baseMean", "lfcSE"],
     ),
 }
 PSEUDOBULK_COLUMNS = {
@@ -91,8 +102,8 @@ def differential_expression(
 ) -> pd.DataFrame:
     """Differential expression between groups of cells, with one output format.
 
-    Runs a cell-level test (scanpy) or a pseudobulk test (pure Python limma or
-    edgeR) for each contrast ``condition vs reference``, and returns all
+    Runs a cell-level test (scanpy) or a pseudobulk test (pure Python limma,
+    edgeR or DESeq2) for each contrast ``condition vs reference``, and returns all
     results as one long table, also stored in ``adata.uns[key_added]``.
 
     Parameters
@@ -113,6 +124,8 @@ def differential_expression(
           :func:`pseudobulk_pylimma`. Requires ``pylimma``.
         - ``"pseudobulk_edger"``: edgeR quasi-likelihood F-test on pseudobulk
           samples, :func:`pseudobulk_edgepython`. Requires ``edgepython``.
+        - ``"pseudobulk_deseq2"``: DESeq2 Wald test on pseudobulk samples,
+          :func:`pseudobulk_pydeseq2`. Requires ``pydeseq2``.
     condition_group : str or list of str or None, optional
         Group(s) to test. None tests every group. Default is None.
     reference_group : str or None, optional
@@ -163,7 +176,8 @@ def differential_expression(
         Passed to the backend: :func:`scanpy.tl.rank_genes_groups` (e.g.
         ``tie_correct``, ``corr_method``; for ``logreg`` also
         :class:`sklearn.linear_model.LogisticRegression` arguments), or
-        :func:`pseudobulk_pylimma` / :func:`pseudobulk_edgepython` (e.g.
+        :func:`pseudobulk_pylimma` / :func:`pseudobulk_edgepython` /
+        :func:`pseudobulk_pydeseq2` (e.g.
         ``replicas_per_group``, ``min_cells_per_group``, ``use_cells``,
         ``check_counts``).
 
@@ -181,9 +195,9 @@ def differential_expression(
         - ``logFC`` — log2 fold change, condition over reference. scanpy
           methods: ``log2(expm1(mean_cnd) / expm1(mean_ref))`` (assumes
           ``log1p`` data; computed the same way for ``logreg``). Pseudobulk:
-          the limma/edgeR model estimate.
+          the limma/edgeR/DESeq2 model estimate.
         - ``score`` — test statistic: Wilcoxon z-score, t-test t, logreg
-          coefficient, limma moderated t, edgeR quasi-likelihood F.
+          coefficient, limma moderated t, edgeR quasi-likelihood F, DESeq2 Wald statistic.
         - ``pval`` / ``padj`` — p-value and Benjamini-Hochberg adjusted
           p-value (within the contrast). NaN for ``logreg``, which gives no
           p-values.
@@ -196,7 +210,8 @@ def differential_expression(
           cells with nonzero expression in the tested layer.
 
         followed by native columns of the method: ``AveExpr``, ``t``, ``B``
-        (``pseudobulk_limma``); ``logCPM``, ``F`` (``pseudobulk_edger``).
+        (``pseudobulk_limma``); ``logCPM``, ``F`` (``pseudobulk_edger``);
+        ``baseMean``, ``lfcSE`` (``pseudobulk_deseq2``).
         Rows keep the method's own order within each contrast (by score for
         scanpy, by p-value for pseudobulk). Pseudobulk methods only report
         genes kept by their expression filter, and skip contrasts whose
@@ -304,7 +319,7 @@ def differential_expression(
             method_kwargs,
         )
         backend = PSEUDOBULK_METHODS[method][0].__name__
-        packages = ["pylimma", "edgepython"]
+        packages = ["pylimma", "edgepython", "pydeseq2"]
     else:
         valid = [*SCANPY_METHODS, *PSEUDOBULK_METHODS]
         raise ValueError(f"method must be one of {valid}, got {method!r}")

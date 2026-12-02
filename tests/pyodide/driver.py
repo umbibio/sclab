@@ -2,7 +2,8 @@
 
 Builds a headless Session (QC) and the dashboard without scanpy, and runs the
 steps that work natively (QC through Neighbors, also with Group by batch, Cluster
-and UMAP), pseudobulk limma and edgeR (edgepython without numba), scrublet
+and UMAP), pseudobulk limma, edgeR (edgepython without numba) and DESeq2
+(pydeseq2, skipped if micropip cannot install it), scrublet
 (installed without its annoy, umap-learn and numba dependencies), scDblFinder
 (pyscdblfinder), and
 read_adata/write_web_zarr/gene_values from paths and URLs served by smoke.mjs.
@@ -247,6 +248,14 @@ ok(
     "sclab.tools.de pseudobulk_edger (edgepython, NumPy kernels)",
     f"({len(table)} rows)",
 )
+
+if find_spec("pydeseq2") is not None:  # skipped when micropip could not install it
+    table = sclab.tools.de(adata.copy(), "grp", method="pseudobulk_deseq2", **de_kw)
+    assert {"gene", "logFC", "pval", "padj", "baseMean", "lfcSE"} <= set(table.columns)
+    assert len(table) > 0 and table["pval"].dropna().between(0, 1).all()
+    ok("sclab.tools.de pseudobulk_deseq2 (pydeseq2)", f"({len(table)} rows)")
+else:
+    print("[SKIP] sclab.tools.de pseudobulk_deseq2: pydeseq2 not installed")
 
 de = steps["Differential Expression"]
 c = de.variable_controls

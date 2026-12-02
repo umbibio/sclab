@@ -67,6 +67,10 @@ await micropip.install("pylimma")  # the 'de' extra
 # the 'de-edger' extra without numba (no wasm build): sclab swaps in NumPy kernels
 await micropip.install(["statsmodels", "matplotlib"])
 await micropip.install("edgepython", deps=False)
+try:  # the 'de-deseq2' extra: pure Python, needs formulaic; the smoke test skips it if it fails
+    await micropip.install("pydeseq2")
+except Exception as e:
+    print("[SKIP] pydeseq2 not installable:", str(e)[:300])
 await micropip.install("scikit-misc")  # HVG flavors seurat_v3, seurat_v3_paper
 # scrublet without annoy, umap-learn, numba (no wasm builds): exact neighbors
 await micropip.install(["scikit-image", "matplotlib"])

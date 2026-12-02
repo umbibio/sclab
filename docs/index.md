@@ -9,7 +9,7 @@
 - **Interactive dashboard** — tabbed layout with a live scatter plot, interactive tables, and a step-by-step analysis panel
 - **Standard scRNA-seq workflow** — QC, normalization, PCA, batch integration, neighbors, UMAP, clustering, all in one place
 - **Doublet detection** — Scrublet, DoubletDetection, scDblFinder
-- **Differential expression** — pseudobulk analysis with edgeR or limma (optional R integration)
+- **Differential expression** — pseudobulk analysis with edgeR, limma or DESeq2 (optional R integration)
 - **Pseudotime & trajectory analysis** — draw a path on the UMAP and let SCLab compute pseudotime
 - **Extensible** — add custom analysis steps with a simple subclass API
 
