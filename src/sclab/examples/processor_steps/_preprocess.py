@@ -1,10 +1,11 @@
-from sclab._compat import missing, requirement
+import warnings
+
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
 from sclab.preprocess import preprocess
-from sclab.preprocess._hvg import HVG_COMBINE, HVG_METHODS
+from sclab.preprocess._hvg import HVG_COMBINE, HVG_METHODS, available_hvg_methods
 from sclab.preprocess._scanpy_port import native_backend, resolve_backend
 from sclab.utils import layer_keys
 
@@ -35,7 +36,9 @@ class Preprocess(ProcessorStepBase):
 
     Uses scanpy if it is installed, else sclab's native port of the scanpy
     functions (``backend="auto"``); the history records which ran. The
-    seurat_v3 HVG methods need ``scikit-misc``.
+    seurat_v3 HVG methods need ``scikit-misc``: without it they are replaced
+    as in :func:`sclab.preprocess.highly_variable_genes` (the status line
+    says so), and the history records the methods that ran.
     """
 
     parent: ProcessorCore
@@ -72,11 +75,18 @@ class Preprocess(ProcessorStepBase):
         schema.Bool("scale", "Scale", True),
     ]
 
-    def unavailable(self, params: dict) -> str | None:
-        v3 = [m for m in params.get("hvg_methods") or () if m.startswith("seurat_v3")]
-        if v3 and missing("skmisc"):
-            return f"HVG {v3[0]} needs {requirement('skmisc')}"
-        return super().unavailable(params)
+    @staticmethod
+    def _hvg_methods(params: dict) -> tuple[str, ...]:
+        """The HVG methods that run here (seurat_v3 needs scikit-misc)."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # warning() says it
+            return available_hvg_methods(params.get("hvg_methods") or ())
+
+    def warning(self, params: dict) -> str | None:
+        methods = tuple(params.get("hvg_methods") or ())
+        if (ran := self._hvg_methods(params)) != methods:
+            return f"scikit-misc is not installed: HVG methods {', '.join(ran)}"
+        return None
 
     def validate(self, params: dict) -> str | None:
         if reason := self.unavailable(params):
@@ -122,6 +132,8 @@ class Preprocess(ProcessorStepBase):
         if resolved.get("layer") is None:
             resolved["layer"] = self.parent.dataset.counts_layer
         resolved["n_top_genes"] = _n_top_genes(resolved.get("n_top_genes"))
+        if resolved.get("hvg_methods"):  # what runs here, for an exact replay
+            resolved["hvg_methods"] = self._hvg_methods(resolved)
         return {**resolved, "backend": resolve_backend(params.get("backend", "auto"))}
 
     def to_code(self, params: dict) -> str:

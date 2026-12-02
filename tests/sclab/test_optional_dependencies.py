@@ -188,14 +188,17 @@ def test_hvg_falls_back_without_skmisc(monkeypatch):
 
 def test_seurat_v3_hvg_needs_skmisc(monkeypatch):
     monkeypatch.setitem(sys.modules, "skmisc", None)
-    reason = "HVG seurat_v3_paper needs skmisc: pip install scikit-misc"
+    fallback = "scikit-misc is not installed: HVG methods seurat"
     d = SCLabDashboard(make_adata(), counts_layer="counts", batch_key="grp")
     step = d.processor.steps["Preprocess"]
     assert step._reason is None  # the default: no HVGs
+    # the step falls back as the library does (not blocked), and says so
     step.variable_controls["hvg_methods"].value = ("seurat", "seurat_v3_paper")
-    assert step._reason == reason
+    assert (step._reason, step._warning) == (None, fallback)
+    step.variable_controls["hvg_methods"].value = ("seurat_v3",)
+    assert (step._reason, step._warning) == (None, fallback)
     step.variable_controls["hvg_methods"].value = ("seurat", "cell_ranger")
-    assert step._reason is None
+    assert step._reason is None and step._warning is None
     step.variable_controls["hvg_methods"].value = ()
     assert step._reason is None  # no methods: HVGs are skipped
 
@@ -215,6 +218,19 @@ def test_seurat_v3_hvg_needs_skmisc(monkeypatch):
             batch_key=None,
             inplace=False,
         )
+
+
+def test_preprocess_step_records_the_hvg_fallback(monkeypatch):
+    monkeypatch.setitem(sys.modules, "skmisc", None)
+    d = SCLabDashboard(make_adata(), counts_layer="counts")
+    with pytest.warns(UserWarning, match="seurat_v3_paper"):
+        run_step(d, "Preprocess", hvg_methods=("seurat", "seurat_v3_paper"))
+    adata = d.dataset.adata
+    assert "highly_variable_seurat" in adata.var
+    assert "highly_variable_seurat_v3_paper" not in adata.var
+    # what ran: a replay or the generated code does the same anywhere
+    assert tuple(d.processor.step_history[-1]["params"]["hvg_methods"]) == ("seurat",)
+    assert 'hvg_methods=["seurat"],' in d.generate_code()
 
 
 @pytest.mark.skipif(not pylimma_is_available(), reason="pylimma not installed")
