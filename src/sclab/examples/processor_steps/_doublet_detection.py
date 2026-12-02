@@ -2,7 +2,7 @@ import functools
 import inspect
 from contextlib import nullcontext
 
-from sclab._compat import missing, requirement
+from sclab._compat import MissingDependency, missing, requirement
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
@@ -130,7 +130,11 @@ class DoubletDetection(ProcessorStepBase):
         ),
     ]
 
-    def __init__(self, parent: ProcessorCore) -> None:
+    def refresh_availability(self) -> None:
+        """Re-check the packages, e.g. after installing some."""
+        self._check_methods()
+
+    def _check_methods(self) -> None:
         # checked once per dashboard: checking for R starts R, which is slow
         backends = {"R": _r_available(), "Python": _pyscdblfinder_available()}
         self.backends = [(label, label.lower()) for label, ok in backends.items() if ok]
@@ -141,9 +145,13 @@ class DoubletDetection(ProcessorStepBase):
             "scrublet": scrublet_is_available(),
         }
         self.methods_available = [m for m, ok in available.items() if ok]
+
+    def __init__(self, parent: ProcessorCore) -> None:
+        self._check_methods()
         if not self.methods_available:
-            raise ImportError(
-                f"Needs a doublet detection package, e.g. {requirement('scrublet')}"
+            raise MissingDependency(
+                f"Needs a doublet detection package, e.g. {requirement('scrublet')}",
+                ["scrublet"],
             )
 
         # its own step, for its history entries, but shown in this panel

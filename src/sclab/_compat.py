@@ -144,10 +144,19 @@ def missing(feature: str) -> str | None:
     return f"Needs {requirement(feature)}"
 
 
+class MissingDependency(ImportError):
+    """``ImportError`` carrying ``needs``: the pip/micropip distributions to install."""
+
+    def __init__(self, message: str, needs):
+        super().__init__(message)
+        self.needs = list(needs)
+
+
 def require(feature: str):
-    """Raise ``ImportError`` with the :func:`missing` reason, if any."""
+    """Raise :class:`MissingDependency` (an ``ImportError``) with the
+    :func:`missing` reason, if any."""
     if reason := missing(feature):
-        raise ImportError(reason)
+        raise MissingDependency(reason, FEATURES[feature].pip)
 
 
 def optional_dependencies(print_table: bool = True):

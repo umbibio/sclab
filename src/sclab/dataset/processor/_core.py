@@ -81,6 +81,11 @@ class _UnavailableStep:
         reason = str(self.error) or f"Needs {self.error.name or 'a missing package'}"
         return VBox([HTML(f"<span style='color:#b26a00'>{html.escape(reason)}</span>")])
 
+    @property
+    def needs(self) -> list[str]:
+        """The pip distributions missing (empty if the error does not name them)."""
+        return list(getattr(self.error, "needs", []))
+
     def run(self, **_):
         raise self.error
 
@@ -179,6 +184,20 @@ class ProcessorCore(EventClient):
             return step(self)
         except ImportError as error:  # a missing optional dependency
             return _UnavailableStep(step, error)
+
+    def refresh_availability(self):
+        """Re-check the packages the steps need, e.g. after installing some:
+        rebuilds the :class:`_UnavailableStep` steps, and calls the
+        ``refresh_availability()`` of the steps that have one (those that
+        checked at construction). Without widgets: the dashboard's panels are
+        not rebuilt."""
+        for description, step in list(self.steps.items()):
+            if isinstance(step, _UnavailableStep):
+                step = self.steps[description] = self._instantiate(step.step)
+                if hasattr(step, "refresh"):
+                    step.refresh()  # as add_steps
+            elif hasattr(step, "refresh_availability"):
+                step.refresh_availability()
 
     def add_steps(
         self,

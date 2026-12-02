@@ -164,3 +164,58 @@ def test_replay_reproduces_the_history_and_reports_progress():
     np.testing.assert_array_equal(
         source.adata.obsm["X_pca"], target.adata.obsm["X_pca"]
     )
+
+
+def test_refresh_makes_steps_available_after_install(monkeypatch):
+    from sclab.examples.processor_steps import _doublet_detection as dd
+
+    installed = {"scrublet": False}
+    for name in ("doubletdetection_is_available", "_r_available"):
+        monkeypatch.setattr(dd, name, lambda: False)
+    monkeypatch.setattr(dd, "_pyscdblfinder_available", lambda: False)
+    monkeypatch.setattr(dd, "scrublet_is_available", lambda: installed["scrublet"])
+
+    session = Session(make_adata())
+    steps = {st["description"]: st for st in session.steps()}
+    entry = steps["Doublet Detection"]
+    assert not entry["available"] and "scrublet" in entry["needs"]
+    assert steps["QC"]["available"] and steps["QC"]["needs"] == []
+    assert not steps["Gene Expression"]["available"]  # notebook only: no package
+    assert steps["Gene Expression"]["needs"] == []
+
+    session.run("QC")
+    history = session.history()
+    installed["scrublet"] = True  # as after micropip.install("scrublet")
+    session.refresh()
+
+    entry = {st["description"]: st for st in session.steps()}["Doublet Detection"]
+    assert entry["available"] and entry["needs"] == [] and entry["unavailable"] is None
+    assert session.panel_state("Doublet Detection")["reason"] is None
+    assert session.history() == history
+    assert session.run("Doublet Detection")["status"] == "success"
+
+
+def test_refresh_relists_methods_of_an_available_step(monkeypatch):
+    from sclab.examples.processor_steps import _doublet_detection as dd
+
+    installed = {"scrublet": False}
+    monkeypatch.setattr(dd, "doubletdetection_is_available", lambda: True)
+    monkeypatch.setattr(dd, "_r_available", lambda: False)
+    monkeypatch.setattr(dd, "_pyscdblfinder_available", lambda: False)
+    monkeypatch.setattr(dd, "scrublet_is_available", lambda: installed["scrublet"])
+
+    session = Session(make_adata())
+    step = session.processor.steps["Doublet Detection"]
+    assert step.methods_available == ["doubletdetection"]
+    installed["scrublet"] = True
+    session.refresh()
+    assert step.methods_available == ["doubletdetection", "scrublet"]
+
+
+def test_require_names_the_missing_distributions(monkeypatch):
+    from sclab import _compat
+
+    monkeypatch.setattr(_compat, "find_spec", lambda name: None)
+    with pytest.raises(ImportError) as error:
+        _compat.require("skmisc")
+    assert error.value.needs == ["scikit-misc"]

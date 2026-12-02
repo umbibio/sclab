@@ -16,6 +16,7 @@ unavailable, with the reason.
 >>> print(s.to_code())
 """
 
+import importlib
 from typing import Any, Callable
 
 from anndata import AnnData
@@ -107,8 +108,10 @@ class Session:
     def steps(self) -> list[dict]:
         """The steps a UI lists: each its ``step_schema`` (see
         :func:`~sclab.dataset.processor.schema.step_schema`) plus
-        ``available`` and ``unavailable`` (why not, or None). Hidden steps
-        (shown inside another step's panel) are left out."""
+        ``available``, ``unavailable`` (why not, or None) and ``needs`` (the
+        pip/micropip distributions to install for it, else []; empty too when
+        the step cannot run here for another reason). Hidden steps (shown
+        inside another step's panel) are left out."""
         out = []
         for st in self.processor.steps.values():
             if isinstance(st, BasicProcessorStep):  # filter_rows, apply_label
@@ -118,8 +121,18 @@ class Session:
             if schema["hidden"]:
                 continue
             reason = (str(st.error) or repr(st.error)) if missing else None
-            out.append({**schema, "available": not missing, "unavailable": reason})
+            needs = st.needs if missing else []
+            out.append(
+                {**schema, "available": not missing, "unavailable": reason, "needs": needs}
+            )
         return out
+
+    def refresh(self) -> None:
+        """Re-check which steps are available, after installing packages (e.g.
+        with micropip): steps that were unavailable are rebuilt, and Doublet
+        Detection re-lists its methods. The data and history are kept."""
+        importlib.invalidate_caches()  # so find_spec sees the new packages
+        self.processor.refresh_availability()
 
     def panel_state(self, step: str, params: dict | None = None) -> dict:
         """The step's panel as plain data (see ``Step.panel_state``), with
