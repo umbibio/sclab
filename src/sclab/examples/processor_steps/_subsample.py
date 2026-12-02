@@ -19,7 +19,7 @@ class SubsampleCells(ProcessorStepBase):
     description: str = "Subsample Cells"
     title = "Subsample cells"
     params = [
-        schema.Int("n", "Number of cells", 10000, min=1),
+        schema.Int("n", "Number of cells", 20000, min=1),
         schema.Choice("groupby", "Stratify by", schema.ObsColumns(), None),
         schema.Int("random_state", "Random seed", 0),
     ]

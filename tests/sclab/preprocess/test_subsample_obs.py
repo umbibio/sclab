@@ -116,3 +116,9 @@ def test_dashboard_step_refreshes_and_replays(tmp_path):
     again.processor.load_step_history(tmp_path / "h.json")
     again.processor.apply_step_history()
     assert again.dataset.adata.obs_names.equals(dash.dataset.adata.obs_names)
+
+
+def test_default_number_of_cells():
+    from sclab.examples.processor_steps import SubsampleCells
+
+    assert SubsampleCells.params[0].default == 20000
