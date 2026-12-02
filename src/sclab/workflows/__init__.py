@@ -197,10 +197,19 @@ class Workflow:
     def slot(self, slot: int | str) -> Slot:
         return self.steps[self.index(slot)]
 
+    def _new_id(self, step: str) -> str:
+        """An id no slot has: ``"<step>"``, else ``"<step>_2"``, ..."""
+        taken, n, sid = set(self.ids()), 1, str(step)
+        while sid in taken:
+            n += 1
+            sid = f"{step}_{n}"
+        return sid
+
     def add_slot(self, step: str, index: int | None = None, **fields) -> Slot:
         """Add a slot of ``step`` at ``index`` (default: the end), with ``fields``
-        (``id``, ``label``, ``when``, ``defaults``, ``plot``)."""
-        new = Slot(step)
+        (``id``, ``label``, ``when``, ``defaults``, ``plot``). Without an ``id``
+        it gets a new unique one, so an editor can follow it as slots move."""
+        new = Slot(step, id=fields.pop("id", None) or self._new_id(step))
         self.steps.insert(len(self.steps) if index is None else index, new)
         self.set_slot(new, **fields)
         return new
@@ -213,9 +222,10 @@ class Workflow:
         self.steps.insert(index, self.steps.pop(self.index(slot)))
 
     def duplicate_slot(self, slot: int | str) -> Slot:
-        """A copy of ``slot`` right after it, without its ``id`` (a new one is made)."""
+        """A copy of ``slot`` right after it, with a new unique ``id``."""
         i = self.index(slot)
-        new = Slot(**{**_copy(self.steps[i].to_dict()), "id": None})
+        step = self.steps[i].step
+        new = Slot(**{**_copy(self.steps[i].to_dict()), "id": self._new_id(step)})
         self.steps.insert(i + 1, new)
         return new
 
