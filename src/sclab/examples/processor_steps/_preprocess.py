@@ -95,14 +95,11 @@ class Preprocess(ProcessorStepBase):
             return f"scikit-misc is not installed: HVG methods {', '.join(ran)}"
         return None
 
-    def unavailable(self, params: dict) -> str | None:
-        if params.get("subset_hvg") and not params.get("hvg_methods"):
-            return "'Keep only HVGs' needs at least one HVG method"
-        return super().unavailable(params)
-
     def validate(self, params: dict) -> str | None:
         if reason := self.unavailable(params):
             return reason
+        if params.get("subset_hvg") and not params.get("hvg_methods"):
+            return "'Keep only HVGs' needs at least one HVG method"
         try:
             n_top = _n_top_genes(params.get("n_top_genes"))
         except ValueError:

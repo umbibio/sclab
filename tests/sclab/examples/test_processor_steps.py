@@ -237,7 +237,8 @@ class TestQCPreprocessMatchLibrary:
         step.variable_controls["hvg_methods"].value = ()
         step.variable_controls["subset_hvg"].value = True
         reason = "'Keep only HVGs' needs at least one HVG method"
-        assert step.unavailable(step._control_params()) == reason
+        assert step.unavailable(step._control_params()) is None  # not a package
+        assert step.validate(step._control_params()) == reason
         assert reason in step.status.value and step.run_button.disabled
         step.variable_controls["hvg_methods"].value = HVG
         assert not step.run_button.disabled

@@ -251,7 +251,8 @@ def test_keep_only_hvgs_replays_and_needs_hvg_methods():
     source = Session(make_adata())
     source.run("QC")
     blocked = source.panel_state("Preprocess", {"subset_hvg": True, "hvg_methods": ()})
-    assert blocked["unavailable"] == "'Keep only HVGs' needs at least one HVG method"
+    assert blocked["reason"] == "'Keep only HVGs' needs at least one HVG method"
+    assert blocked["unavailable"] is None and blocked["needs"] == []
     assert blocked["estimate"] is None
     state = source.panel_state("Preprocess", {"hvg_methods": ("seurat",)})
     assert "HVGs" in state["estimate"]["basis"]
