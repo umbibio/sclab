@@ -247,6 +247,23 @@ def test_replay_reproduces_the_history_and_reports_progress():
     )
 
 
+def test_keep_only_hvgs_replays_and_needs_hvg_methods():
+    source = Session(make_adata())
+    source.run("QC")
+    blocked = source.panel_state("Preprocess", {"subset_hvg": True, "hvg_methods": ()})
+    assert blocked["unavailable"] == "'Keep only HVGs' needs at least one HVG method"
+    assert blocked["estimate"] is None
+    state = source.panel_state("Preprocess", {"hvg_methods": ("seurat",)})
+    assert "HVGs" in state["estimate"]["basis"]
+    source.run("Preprocess")
+
+    target = Session(make_adata())
+    target.replay(source.history())
+    assert source.adata.n_vars < make_adata().n_vars
+    assert target.adata.var_names.equals(source.adata.var_names)
+    assert_same_adata(source.adata, target.adata)
+
+
 def test_refresh_makes_steps_available_after_install(monkeypatch):
     from sclab.examples.processor_steps import _doublet_detection as dd
 

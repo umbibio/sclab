@@ -6,7 +6,7 @@ Written by benchmarks/step_resources.py fit (native, single-threaded).
 # fmt: off
 COEF: dict[str, tuple[dict[str, float], dict[str, float]]] = {
     'qc': ({'1': 2746000.0, 'nnz': 17.0, 'obs': 58.65}, {'1': 0.104, 'nnz': 2.713e-08}),
-    'preprocess': ({'nnz': 27.7, 'obs': 554.7, 'vars': 808.1}, {'1': 0.4654, 'nnz': 1.356e-07}),
+    'preprocess': ({'nnz': 5.014, 'nnz_kept': 10.81, 'vars': 1228.0}, {'1': 0.1524, 'nnz': 1.174e-07, 'nnz_kept': 2.118e-08, 'obs_vars': 4.892e-10}),
     'pca': ({'nnz': 3.297}, {'1': 2.465, 'nnz_w': 2.989e-08}),
     'neighbors': ({'1': 5697000.0, 'obs': 1905.0}, {'1': 0.04837, 'obs_k': 8.342e-07, 'obs2_d': 2.13e-10}),
     'neighbors_bbknn': ({'1': 7335000.0, 'obs': 6711.0}, {'1': 0.22, 'obs_k': 2.194e-06, 'obs2_d': 2.635e-10}),

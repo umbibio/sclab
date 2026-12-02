@@ -13,6 +13,8 @@ def normalize_weighted(
     target_scale: float | None = None,
     batch_key: str | None = None,
     # q: float = 0.99,
+    *,
+    library_sizes: list[np.ndarray] | None = None,
 ) -> None:
     """Normalize counts using entropy-weighted library-size normalization.
 
@@ -36,26 +38,53 @@ def normalize_weighted(
     batch_key : str or None, optional
         Column in ``adata.obs`` identifying batches. Normalization is
         applied independently per batch when set. Default is None.
+    library_sizes : list of arrays or None, optional
+        The per-cell library sizes to divide by, from
+        :func:`weighted_library_sizes` (same ``batch_key``), e.g. computed
+        before genes were removed: the kept genes then get the values they
+        would have with all genes. Default None: computed from ``adata.X``.
 
     Returns
     -------
     None
         Updates ``adata.X`` in-place with the normalized count matrix.
     """
-    X = adata.X
-    if X.dtype.kind in "biu":  # normalized values would be truncated to integers
-        X = X.astype(np.float64 if X.dtype.itemsize >= 8 else np.float32)
+    X = _float(adata.X)
     if issparse(X):
         normalize_fn = _normalize_weighted_sparse
     else:
         normalize_fn = _normalize_weighted_dense
+    # one per batch, in the order apply_by_rows calls normalize_fn
+    sizes = None if library_sizes is None else iter(library_sizes)
+
+    def fn(x):
+        return normalize_fn(x, target_scale, None if sizes is None else next(sizes))
 
     if batch_key is not None:
-        groups = adata.obs.groupby(batch_key, observed=True).groups.values()
-        masks = [adata.obs.index.isin(idx) for idx in groups]
-        adata.X = apply_by_rows(X, masks, lambda x: normalize_fn(x, target_scale))
+        adata.X = apply_by_rows(X, _batch_masks(adata, batch_key), fn)
     else:
-        adata.X = normalize_fn(X, target_scale)
+        adata.X = fn(X)
+
+
+def weighted_library_sizes(adata: AnnData, batch_key: str | None = None) -> list:
+    """The per-cell library sizes :func:`normalize_weighted` divides by: one
+    array per batch of ``batch_key`` (one for all cells if None)."""
+    X = _float(adata.X)
+    size_fn = _library_size_sparse if issparse(X) else _library_size_dense
+    if batch_key is None:
+        return [size_fn(X)]
+    return [size_fn(X[mask]) for mask in _batch_masks(adata, batch_key)]
+
+
+def _float(X):
+    if X.dtype.kind in "biu":  # normalized values would be truncated to integers
+        X = X.astype(np.float64 if X.dtype.itemsize >= 8 else np.float32)
+    return X
+
+
+def _batch_masks(adata: AnnData, batch_key: str) -> list[np.ndarray]:
+    groups = adata.obs.groupby(batch_key, observed=True).groups.values()
+    return [adata.obs.index.isin(idx) for idx in groups]
 
 
 def apply_by_rows(X, masks, fn):
@@ -79,8 +108,27 @@ def apply_by_rows(X, masks, fn):
     return out.astype(X.dtype, copy=False).asformat(X.format)
 
 
-def _normalize_weighted_sparse(X: csr_matrix, target_scale: float | None) -> csr_matrix:
+def _normalize_weighted_sparse(
+    X: csr_matrix, target_scale: float | None, scale_safe: np.ndarray | None = None
+) -> csr_matrix:
     """Compute entropy-weighted normalization on a sparse matrix."""
+    if scale_safe is None:
+        scale_safe = _library_size_sparse(X)
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore", category=RuntimeWarning, message="divide by zero"
+        )
+        Z = X.multiply(1 / scale_safe.reshape(-1, 1)).tocsr()
+
+    if target_scale is None:
+        target_scale = 1e4
+
+    return Z * target_scale
+
+
+def _library_size_sparse(X: csr_matrix) -> np.ndarray:
+    """The entropy-weighted library size per cell (1 where 0)."""
 
     Y: csr_matrix
     Z: csr_matrix
@@ -106,7 +154,17 @@ def _normalize_weighted_sparse(X: csr_matrix, target_scale: float | None) -> csr
         scale = Z.sum(axis=1)
         scale_safe = scale.A1.copy()
         scale_safe[scale_safe == 0] = 1.0
-        Z = X.multiply(1 / scale_safe.reshape(-1, 1)).tocsr()
+    return scale_safe
+
+
+def _normalize_weighted_dense(
+    X: np.ndarray, target_scale: float | None, scale: np.ndarray | None = None
+) -> np.ndarray:
+    """Compute entropy-weighted normalization on a dense matrix."""
+    if scale is None:
+        scale = _library_size_dense(X)
+
+    Z = X / scale
 
     if target_scale is None:
         target_scale = 1e4
@@ -114,8 +172,8 @@ def _normalize_weighted_sparse(X: csr_matrix, target_scale: float | None) -> csr
     return Z * target_scale
 
 
-def _normalize_weighted_dense(X: np.ndarray, target_scale: float | None) -> np.ndarray:
-    """Compute entropy-weighted normalization on a dense matrix."""
+def _library_size_dense(X: np.ndarray) -> np.ndarray:
+    """The entropy-weighted library size per cell (column; 1 where 0)."""
     # Gene-level probability distributions (cells × genes)
     gene_totals = X.sum(axis=0, keepdims=True)
     gene_totals[gene_totals == 0] = 1.0
@@ -133,10 +191,4 @@ def _normalize_weighted_dense(X: np.ndarray, target_scale: float | None) -> np.n
     # Entropy-weighted library size
     scale = (X * entropy).sum(axis=1, keepdims=True)
     scale[scale == 0] = 1.0
-
-    Z = X / scale
-
-    if target_scale is None:
-        target_scale = 1e4
-
-    return Z * target_scale
+    return scale

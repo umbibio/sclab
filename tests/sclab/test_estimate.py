@@ -123,6 +123,22 @@ def test_integration_on_all_genes_reads_more(flavor, use_rep):
     assert estimate("integration", params, adata) == hvg
 
 
+def test_preprocess_keeping_only_hvgs_needs_less():
+    adata = fake(1000, n_vars=5000)
+    full = estimate("preprocess", {"layer": "counts"}, adata)
+    params = {"layer": "counts", "subset_hvg": True, "hvg_methods": ("seurat",)}
+    default = estimate("preprocess", params, adata)
+    assert default["memory_bytes"] < full["memory_bytes"]
+    assert default["basis"].endswith("keeping ≤2k HVGs (2000 assumed)")
+    # the methods' selections by union: up to n_top_genes each
+    params.update(n_top_genes=500, hvg_methods=("seurat", "seurat_v3_paper"))
+    fewer = estimate("preprocess", params, adata)
+    assert fewer["memory_bytes"] < default["memory_bytes"]
+    assert fewer["basis"].endswith("keeping ≤1k HVGs (n_top_genes 500 × 2 methods)")
+    every = estimate("preprocess", {**params, "n_top_genes": 5000}, adata)
+    assert every["memory_bytes"] == full["memory_bytes"]  # no fewer genes
+
+
 def test_no_model():
     est = estimate(
         "integration", {"flavor": "scanorama", "group_by": "batch"}, fake(100)

@@ -152,6 +152,7 @@ class TestQCPreprocessMatchLibrary:
                 {"group_by": "batch", "normalization_method": "weighted"},
             ),
             ({"n_top_genes": " 60 "}, {"n_top_genes": 60}),
+            ({"subset_hvg": True}, {"subset_hvg": True}),
             (
                 {
                     "normalization_method": "No normalization",
@@ -229,6 +230,26 @@ class TestQCPreprocessMatchLibrary:
         assert "compute_hvg=False" in code
         assert "hvg_methods" not in code and "hvg_combine" not in code
         assert "compute_hvg" not in step.to_code({**params, "hvg_methods": ("seurat",)})
+
+    def test_keep_only_hvgs_needs_hvg_methods(self):
+        d = SCLabDashboard(make_adata(300, 300))
+        step = d.processor.steps["Preprocess"]
+        step.variable_controls["hvg_methods"].value = ()
+        step.variable_controls["subset_hvg"].value = True
+        reason = "'Keep only HVGs' needs at least one HVG method"
+        assert step.unavailable(step._control_params()) == reason
+        assert reason in step.status.value and step.run_button.disabled
+        step.variable_controls["hvg_methods"].value = HVG
+        assert not step.run_button.disabled
+
+        strict_run_step(d, "Preprocess", hvg_methods=HVG, subset_hvg=True)
+        adata = d.dataset.adata
+        assert adata.var["highly_variable"].all()
+        assert adata.uns["sclab"]["subset_hvg"]["n_kept"] == adata.n_vars
+        params = d.processor.step_history[-1]["params"]
+        assert params["subset_hvg"] is True
+        assert "subset_hvg=True" in step.to_code(params)
+        assert "subset_hvg" not in step.to_code({**params, "subset_hvg": False})
 
     def test_unknown_normalization_method_fails(self):
         d = SCLabDashboard(make_adata(300, 300))

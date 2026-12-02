@@ -3,12 +3,13 @@ from typing import Literal
 
 import numpy as np
 from anndata import AnnData
+from scipy import sparse
 from tqdm.auto import tqdm
 
 from .._citations import record_citations
 from ..utils import set_x_name
 from ._hvg import available_hvg_methods, highly_variable_genes, hvg_citations
-from ._qc import _empty, _qc_counts, _subset_like
+from ._qc import _empty, _keep, _qc_counts, _subset_like
 from ._scanpy_port import get_pp
 
 
@@ -29,6 +30,7 @@ def preprocess(
     scale: bool = True,
     backend: str = "auto",
     n_top_genes: int | None = None,
+    subset_hvg: bool = False,
 ):
     """Normalize, transform, and scale single-cell RNA-seq count data.
 
@@ -80,6 +82,15 @@ def preprocess(
         :func:`sclab.preprocess.highly_variable_genes`). If None (default),
         the dispersion methods use scanpy's default cutoffs and the seurat_v3
         methods select as many genes as the first method.
+    subset_hvg : bool, optional
+        If True, keep only the highly variable genes: ``adata`` (X and every
+        layer, the counts too) is subset to them right after they are
+        selected, before normalization, so the rest of the pipeline needs
+        much less memory. The kept genes get the values they have without it:
+        the per-cell totals (or weighted library sizes) are computed over all
+        genes first. The numbers of genes dropped and kept are recorded in
+        ``adata.uns["sclab"]["subset_hvg"]`` (``{"n_dropped", "n_kept"}``).
+        Needs ``compute_hvg`` and HVG methods. Default is False.
     regress_total_counts : bool, optional
         If True, regress out total counts (or log1p total counts if
         ``log1p=True``) per cell. Default is False.
@@ -134,6 +145,11 @@ def preprocess(
     https://doi.org/10.1038/ncomms14049
     """
     pp = get_pp(backend)
+    if subset_hvg and not (compute_hvg and len(hvg_methods)):
+        raise ValueError(
+            "subset_hvg=True keeps only the highly variable genes: it needs "
+            "compute_hvg=True and at least one HVG method"
+        )
     if compute_hvg:  # once: one warning, and the citations of what runs
         hvg_methods = available_hvg_methods(hvg_methods)
     if compute_hvg and group_by is not None:  # before adata is changed
@@ -198,6 +214,10 @@ def preprocess(
                         adata.var[column] = merged[column]
                 else:
                     highly_variable_genes(adata, **hvg_kwargs)
+            if temporary:  # before the subset, which would copy it
+                adata.layers.pop(log1p_layer, None)
+            if subset_hvg:
+                sizes = _subset_hvg(adata, normalization_method, group_by)
         finally:
             if temporary:
                 adata.layers.pop(log1p_layer, None)
@@ -210,13 +230,20 @@ def preprocess(
         new_layer = counts_layer
         if normalization_method == "library":
             new_layer += "_normt"
-            pp.normalize_total(adata, target_sum=target_scale)
+            if subset_hvg:  # the totals over all genes: the dropped genes' column
+                tmp = AnnData(_hstack(adata.X, sizes))
+                pp.normalize_total(tmp, target_sum=target_scale)
+                adata.X = tmp.X[:, :-1]
+                del tmp
+            else:
+                pp.normalize_total(adata, target_sum=target_scale)
         elif normalization_method == "weighted":
             new_layer += "_normw"
             normalize_weighted(
                 adata,
                 target_scale=target_scale,
                 batch_key=group_by,
+                library_sizes=sizes if subset_hvg else None,
             )
 
         pbar.update(10)
@@ -268,3 +295,39 @@ def preprocess(
 
     hvg_keys = hvg_citations(hvg_methods) if compute_hvg else ()
     record_citations(adata, "scanpy", *hvg_keys)
+
+
+def _subset_hvg(adata: AnnData, normalization_method: str, group_by: str | None):
+    """Subset ``adata`` (X: the counts) to its highly variable genes and record
+    how many were dropped. Returns what normalization needs from all genes:
+    the dropped genes' counts per cell ("library": added to X as a column for
+    ``normalize_total``, so each backend sums the same totals), the weighted
+    library sizes ("weighted"), else None."""
+    from ._normalize_weighted import weighted_library_sizes
+
+    hvg = adata.var["highly_variable"].to_numpy(dtype=bool)
+    if not hvg.any():
+        raise ValueError("subset_hvg=True: no highly variable genes were selected")
+    sizes = None
+    if normalization_method == "library":
+        sizes = np.asarray(adata.X @ (~hvg).astype(np.float64)).ravel()
+    elif normalization_method == "weighted":
+        if isinstance(adata.X, np.ndarray):  # C order like a full run's X copy:
+            adata.X = np.ascontiguousarray(adata.X)  # numpy's row sums depend on it
+        sizes = weighted_library_sizes(adata, group_by)
+    n_dropped = int((~hvg).sum())
+    _keep(adata, hvg, axis=1)
+    uns = adata.uns.get("sclab", {})  # replaced, not modified (see set_x_name)
+    adata.uns["sclab"] = {
+        **uns,
+        "subset_hvg": {"n_dropped": n_dropped, "n_kept": int(hvg.sum())},
+    }
+    return sizes
+
+
+def _hstack(X, column: np.ndarray):
+    """``X`` with ``column`` added as its last column (same dtype and format)."""
+    column = column.astype(X.dtype)[:, None]
+    if sparse.issparse(X):
+        return sparse.hstack([X, sparse.csr_matrix(column)], format=X.format)
+    return np.hstack([X, column])

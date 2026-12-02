@@ -25,7 +25,11 @@ __all__ = ["estimate", "PLATFORMS"]
 # and pseudobulk are calibrated at one group count; re-measure if that matters.
 FORMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "qc": (("1", "nnz", "obs"), ("1", "nnz", "obs")),
-    "preprocess": (("1", "nnz", "obs", "vars"), ("1", "nnz", "obs_vars")),
+    # nnz_kept: the values normalized, log-transformed and scaled (subset_hvg: the HVGs')
+    "preprocess": (
+        ("1", "nnz", "nnz_kept", "obs", "vars"),
+        ("1", "nnz", "nnz_kept", "obs_vars"),
+    ),
     "pca": (("1", "nnz", "obs_w"), ("1", "nnz_w")),
     "neighbors": (("1", "obs", "obs_k"), ("1", "obs_k", "obs2_d")),
     "neighbors_bbknn": (("1", "obs", "obs_k"), ("1", "obs_k", "obs2_d")),
@@ -112,6 +116,11 @@ def _model(step: str, params: dict, adata: AnnData):
 
     if step in ("qc", "preprocess"):
         read = matrix(_counts_layer(adata, params))
+        q["nnz_kept"] = q["nnz"]
+        if step == "preprocess" and params.get("subset_hvg"):
+            n_hvg, assumed = _n_hvg(params, n_vars)
+            q["nnz_kept"] = q["nnz"] * n_hvg / max(n_vars, 1)  # the HVGs' share
+            read += f", keeping ≤{_short(n_hvg)} HVGs ({assumed})"
     elif step == "pca":
         read = matrix("X")
         mask = params.get("mask_var")
@@ -182,6 +191,20 @@ def _model(step: str, params: dict, adata: AnnData):
     else:
         return None, q, None
     return (key if key in FORMS else None), q, read
+
+
+def _n_hvg(params: dict, n_vars: int) -> tuple[int, str]:
+    """The most genes Preprocess with ``subset_hvg`` keeps, from the params
+    (the HVGs are not selected yet), and how that was counted: n_top_genes
+    per method (2000 if not set: the dispersion methods' cutoffs depend on the
+    data), times the methods for a union."""
+    n_top = int(params.get("n_top_genes") or 2000)
+    methods = params.get("hvg_methods") or ("seurat", "seurat_v3_paper")
+    methods = (methods,) if isinstance(methods, str) else tuple(methods)
+    k = len(methods) if params.get("hvg_combine", "union") == "union" else 1
+    text = f"n_top_genes {n_top}" if params.get("n_top_genes") else "2000 assumed"
+    text += f" × {k} methods" if k > 1 else ""
+    return min(n_vars, n_top * k), text
 
 
 def _short(n: float) -> str:

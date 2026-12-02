@@ -32,7 +32,8 @@ class Preprocess(ProcessorStepBase):
     entropy-weighted, or none), log1p transformation, optional covariate
     regression, and (per-group) scaling. The processed matrix is stored in a
     new named layer and the plotter is updated to show ``n_genes_by_counts``
-    vs ``total_counts``.
+    vs ``total_counts``. "Keep only HVGs" (``subset_hvg``) drops the other
+    genes from the data, to save memory.
 
     Uses scanpy if it is installed, else sclab's native port of the scanpy
     functions (``backend="auto"``); the history records which ran. The
@@ -65,6 +66,12 @@ class Preprocess(ProcessorStepBase):
         schema.Choice("hvg_combine", "HVG combine", HVG_COMBINE, HVG_COMBINE[0]),
         # text: empty is the methods' default
         schema.Text("n_top_genes", "N top genes", "", placeholder="method default"),
+        schema.Bool(
+            "subset_hvg",
+            "Keep only HVGs",
+            help="Saves memory: the other genes are dropped from this session "
+            "(differential expression and gene plots use only the kept genes)",
+        ),
         schema.Choice(
             "normalization_method",
             "Normalization",
@@ -87,6 +94,11 @@ class Preprocess(ProcessorStepBase):
         if (ran := self._hvg_methods(params)) != methods:
             return f"scikit-misc is not installed: HVG methods {', '.join(ran)}"
         return None
+
+    def unavailable(self, params: dict) -> str | None:
+        if params.get("subset_hvg") and not params.get("hvg_methods"):
+            return "'Keep only HVGs' needs at least one HVG method"
+        return super().unavailable(params)
 
     def validate(self, params: dict) -> str | None:
         if reason := self.unavailable(params):
@@ -149,6 +161,7 @@ class Preprocess(ProcessorStepBase):
                 else {"compute_hvg": False}
             ),
             **({"n_top_genes": n} if (n := params.get("n_top_genes")) else {}),
+            **({"subset_hvg": True} if params.get("subset_hvg") else {}),
             regress_total_counts=params["regress_total_counts"],
             regress_n_genes=params["regress_n_genes"],
             normalization_method=method,
@@ -164,6 +177,7 @@ class Preprocess(ProcessorStepBase):
         hvg_methods: tuple[str, ...] = (),
         hvg_combine: str = "union",
         n_top_genes: str | int | None = None,
+        subset_hvg: bool = False,
         regress_total_counts: bool = False,
         regress_n_genes: bool = False,
         normalization_method: str = "No normalization",
@@ -185,6 +199,7 @@ class Preprocess(ProcessorStepBase):
                 hvg_methods=tuple(hvg_methods),
                 hvg_combine=hvg_combine,
                 n_top_genes=_n_top_genes(n_top_genes),
+                subset_hvg=subset_hvg,
                 regress_total_counts=regress_total_counts,
                 regress_n_genes=regress_n_genes,
                 normalization_method=NORMALIZATION_METHODS[normalization_method],

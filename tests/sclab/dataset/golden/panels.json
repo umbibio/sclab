@@ -191,6 +191,14 @@
       "width": "98%"
      },
      {
+      "type": "Checkbox",
+      "description": "Keep only HVGs",
+      "value": false,
+      "tooltip": "Saves memory: the other genes are dropped from this session (differential expression and gene plots use only the kept genes)",
+      "disabled": false,
+      "width": "98%"
+     },
+     {
       "type": "Dropdown",
       "description": "Normalization",
       "value": "Library size",
@@ -2375,6 +2383,14 @@
       "placeholder": "method default",
       "disabled": false,
       "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Keep only HVGs",
+      "value": false,
+      "tooltip": "Saves memory: the other genes are dropped from this session (differential expression and gene plots use only the kept genes)",
+      "disabled": false,
       "width": "98%"
      },
      {
@@ -4647,6 +4663,14 @@
       "placeholder": "method default",
       "disabled": false,
       "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Keep only HVGs",
+      "value": false,
+      "tooltip": "Saves memory: the other genes are dropped from this session (differential expression and gene plots use only the kept genes)",
+      "disabled": false,
       "width": "98%"
      },
      {
@@ -6965,6 +6989,14 @@
       "width": "98%"
      },
      {
+      "type": "Checkbox",
+      "description": "Keep only HVGs",
+      "value": false,
+      "tooltip": "Saves memory: the other genes are dropped from this session (differential expression and gene plots use only the kept genes)",
+      "disabled": false,
+      "width": "98%"
+     },
+     {
       "type": "Dropdown",
       "description": "Normalization",
       "value": "Library size",
@@ -9211,6 +9243,14 @@
       "placeholder": "method default",
       "disabled": false,
       "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Keep only HVGs",
+      "value": false,
+      "tooltip": "Saves memory: the other genes are dropped from this session (differential expression and gene plots use only the kept genes)",
+      "disabled": false,
       "width": "98%"
      },
      {

@@ -327,6 +327,18 @@ def test_differential_expression_records_the_key_it_added():
     assert "sclab.tools.de(" in code and "import sclab.tools" in code
 
 
+def test_preprocess_keep_only_hvgs():
+    steps = [
+        ("QC", {}),
+        ("Preprocess", {"hvg_methods": HVG, "subset_hvg": True}),
+        ("PCA", {}),
+    ]
+    code, adata, result = roundtrip(steps)
+    assert "subset_hvg=True" in code
+    assert adata.n_vars < make_adata().n_vars and adata.var["highly_variable"].all()
+    assert result.var_names.equals(adata.var_names)
+
+
 def test_guided_pseudotime_flags_the_drawn_path():
     steps = [*BASE, ("Guided Pseudotime", {"use_rep": "Y_array2"})]
     code, *_ = roundtrip(steps)

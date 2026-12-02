@@ -2,6 +2,7 @@ import json
 
 import anndata
 import numpy as np
+import pandas as pd
 import pytest
 from anndata import AnnData
 from scipy.sparse import issparse
@@ -245,3 +246,74 @@ def test_nothing_filtered_keeps_the_counts_layer():
     counts, other = adata.layers["counts"], adata.layers["other"]
     sclab.preprocess.preprocess(adata, min_genes=0, min_cells=0)
     assert adata.layers["counts"] is counts and adata.layers["other"] is other
+
+
+def _subset_input(matrix):
+    adata = _counts_adata(explicit_zeros=matrix == "explicit_zeros")
+    if matrix == "dense":
+        adata.X = adata.X.toarray()
+    elif matrix == "int":
+        adata.X = adata.X.astype(np.int64)
+    return adata
+
+
+@pytest.mark.parametrize("backend", ["native", "scanpy"])
+@pytest.mark.parametrize("matrix", ["sparse", "explicit_zeros", "dense", "int"])
+@pytest.mark.parametrize("group_by", [None, "batch"])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        dict(normalization_method="weighted"),
+        dict(normalization_method="none", log1p=False),
+        dict(regress_total_counts=True, regress_n_genes=True),
+        dict(hvg_methods="cell_ranger", n_top_genes=20),
+    ],
+)
+def test_subset_hvg_keeps_the_values_of_a_full_run(backend, matrix, group_by, kwargs):
+    """subset_hvg=True: the kept genes' X, layers and var are those of a run
+    without it, bit for bit (normalization uses totals over all genes)."""
+    if backend == "scanpy":
+        pytest.importorskip("scanpy")
+    kwargs = dict(group_by=group_by, backend=backend, **kwargs)
+    full, sub = _subset_input(matrix), _subset_input(matrix)
+    sclab.preprocess.preprocess(full, **kwargs)
+    sclab.preprocess.preprocess(sub, subset_hvg=True, **kwargs)
+
+    hvg = full.var["highly_variable"].to_numpy()
+    assert 0 < hvg.sum() < full.n_vars
+    assert list(sub.var_names) == list(full.var_names[hvg])
+    assert sub.uns["sclab"]["subset_hvg"] == {
+        "n_dropped": int((~hvg).sum()),
+        "n_kept": int(hvg.sum()),
+    }
+    assert x_name(sub) == x_name(full) and x_scaled(sub) == x_scaled(full)
+    pd.testing.assert_frame_equal(sub.obs, full.obs)
+    pd.testing.assert_frame_equal(sub.var, full.var[hvg])
+    assert layer_keys(sub) == layer_keys(full)
+    pairs = [(full.X, sub.X)] + [
+        (full.layers[k], sub.layers[k]) for k in layer_keys(full)
+    ]
+    for x, y in pairs:
+        assert x.dtype == y.dtype and issparse(x) == issparse(y)
+        np.testing.assert_array_equal(_dense(x)[:, hvg], _dense(y))
+
+
+def test_subset_hvg_false_is_the_default(adata: AnnData):
+    default, explicit = adata.copy(), adata.copy()
+    sclab.preprocess.preprocess(default)
+    sclab.preprocess.preprocess(explicit, subset_hvg=False)
+    assert "subset_hvg" not in explicit.uns["sclab"]
+    assert explicit.shape == default.shape
+    for k in [None, *layer_keys(default)]:
+        x = default.X if k is None else default.layers[k]
+        y = explicit.X if k is None else explicit.layers[k]
+        np.testing.assert_array_equal(_dense(x), _dense(y))
+
+
+@pytest.mark.parametrize("kwargs", [dict(compute_hvg=False), dict(hvg_methods=())])
+def test_subset_hvg_needs_hvg_methods(adata: AnnData, kwargs):
+    before = adata.copy()
+    with pytest.raises(ValueError, match="HVG method"):
+        sclab.preprocess.preprocess(adata, subset_hvg=True, **kwargs)
+    assert adata.shape == before.shape and layer_keys(adata) == layer_keys(before)

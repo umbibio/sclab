@@ -12,7 +12,9 @@ results go to a JSON-lines file (not committed):
 on the forms of :data:`sclab._estimate.FORMS`); ``check`` prints measured vs
 predicted. ``BACKEND=native`` (default) or ``auto`` (scanpy if installed)
 for the steps that have both; ``STEPS=qc,pca,...`` measures only these labels
-(see :data:`STEPS`).
+(see :data:`STEPS`). The :data:`VARIANTS` are measured only when named, in a
+run of their own: ``STEPS=preprocess_subset_hvg`` runs it instead of
+Preprocess.
 
 Under Pyodide (no subprocesses, no RSS): write this file to the file system,
 then ``import step_resources; step_resources.run([(5000, 20000, 2000)])``:
@@ -55,12 +57,16 @@ SIZES = [(5000, 20000, 2000), (20000, 20000, 2000), (50000, 20000, 2000),
 IS_WASM = sys.platform == "emscripten"
 # run also when not measured: the steps after them need their results
 PREREQUISITES = ("qc", "preprocess", "pca", "neighbors", "umap", "cluster")
+# measured only when named in ``steps``: then run instead of their step's
+# prerequisite
+VARIANTS = ("preprocess_subset_hvg",)
 
 DE = "Differential Expression"
 # (label, step, params, the backend param applies, run only up to N cells)
 STEPS = [
     ("qc", "QC", {}, True, None),
     ("preprocess", "Preprocess", {}, True, None),
+    ("preprocess_subset_hvg", "Preprocess", {"subset_hvg": True, "n_top_genes": "2000"}, True, None),
     ("pca", "PCA", {}, True, None),
     ("neighbors", "Neighbors", {"group_by_batch": False, "use_rep": "X_pca"}, True, None),
     ("neighbors_bbknn", "Neighbors", {"group_by_batch": True, "use_rep": "X_pca"}, True, None),
@@ -210,6 +216,8 @@ def run(sizes, steps=None, backend=None, out=None):
 
     leiden._spawn_executor = lambda: None  # leiden inline, as under Pyodide
     backend = backend or os.environ.get("BACKEND", "native")
+    named = set(steps or ())
+    replaced = {st for label, st, *_ in STEPS if label in named and label in VARIANTS}
     rows = []
     for n_obs, n_vars, per_cell in sizes:
         t0 = time.perf_counter()
@@ -221,8 +229,8 @@ def run(sizes, steps=None, backend=None, out=None):
         for label, step, params, has_backend, max_obs in STEPS:
             if max_obs is not None and session.adata.n_obs > max_obs:
                 continue
-            measure = steps is None or label in steps
-            if not measure and label not in PREREQUISITES:
+            measure = label in named if steps else label not in VARIANTS
+            if not measure and (label not in PREREQUISITES or step in replaced):
                 continue
             st = session._step(step)
             session.panel_state(step, params)  # as a UI before Run (workflow defaults)
