@@ -124,7 +124,13 @@ class Integration(ProcessorStepBase):
         use_rep = params.get("use_rep")
         adata = self.parent.dataset.adata
         if use_rep is None and flavor not in ("cca", *NBATCH_CCA):  # these can use X
-            return "Choose a 'Use representation' (run PCA first)"
+            if not adata.obsm:
+                return "Choose a 'Use representation' (run PCA first)"
+            example = "X_pca" if "X_pca" in adata.obsm else next(iter(adata.obsm))
+            return (
+                f"{flavor} needs a representation: choose 'Use representation' "
+                f"(e.g. {example})"
+            )
         if use_rep is not None and use_rep not in adata.obsm:
             return f"No representation {use_rep!r} in the data"
         mask_var = params.get("mask_var") if _reads_genes(params) else None

@@ -496,7 +496,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use representation' (run PCA first)</span>",
+      "value": "<span style='color:#b26a00'>rpca needs a representation: choose 'Use representation' (e.g. Y_array2)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },

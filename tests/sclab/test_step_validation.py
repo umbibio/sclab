@@ -191,7 +191,17 @@ def test_integration_from_the_report(raw):
     assert "Warning: All 40 genes: can be slow" in step.status.value
 
     c["flavor"].value = "harmony"
-    assert "Choose a 'Use representation'" in step.status.value
+    assert c["use_rep"].value is None  # the default "X": harmony needs a choice
+    assert adata.obsm  # a representation exists: no "run PCA first"
+    assert "harmony needs a representation: choose 'Use representation" in (
+        step.status.value
+    )
+    assert "run PCA" not in step.status.value
+    saved = dict(adata.obsm)
+    adata.obsm.clear()
+    raw.broker.publish("dset_data_dict_change", raw.dataset.data_dict)
+    assert "Choose a 'Use representation' (run PCA first)" in step.status.value
+    adata.obsm.update(saved)
     adata.obsm["X_emb"] = np.random.default_rng(0).normal(size=(adata.n_obs, 3))
     raw.broker.publish("dset_data_dict_change", raw.dataset.data_dict)
     c["use_rep"].value = "X_emb"
