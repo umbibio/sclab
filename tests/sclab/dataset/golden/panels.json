@@ -968,7 +968,7 @@
       "value": "",
       "placeholder": "pick a file",
       "disabled": true,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -3198,7 +3198,7 @@
       "value": "",
       "placeholder": "pick a file",
       "disabled": true,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -5490,7 +5490,7 @@
       "value": "",
       "placeholder": "pick a file",
       "disabled": true,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -7457,7 +7457,7 @@
       "value": "",
       "placeholder": "pick a file",
       "disabled": true,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -9710,7 +9710,7 @@
       "value": "",
       "placeholder": "pick a file",
       "disabled": true,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -13612,7 +13612,7 @@
       "value": "meta.csv",
       "placeholder": "pick a file",
       "disabled": true,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -13897,7 +13897,7 @@
       "value": "meta.csv",
       "placeholder": "pick a file",
       "disabled": true,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {

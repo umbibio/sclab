@@ -12,7 +12,7 @@ from ..examples.processor_steps import (
     Preprocess,
     SubsampleCells,
 )
-from ..gui.components import TransferMetadata
+from ..gui.components import AttachMetadata, TransferMetadata
 
 __all__ = [
     "QC",
@@ -34,12 +34,6 @@ __all__ = [
 # dashboard is built or the name is used, so a headless session imports no
 # widget library. name, description and title are the classes'.
 _NOTEBOOK_ONLY = {
-    "AttachMetadata": LazyStep(
-        "sclab.gui.components._attach_metadata:AttachMetadata",
-        name="attach_metadata",
-        description="Attach Metadata",
-        title="Attach metadata",
-    ),
     "GuidedPseudotime": LazyStep(
         "sclab.gui.components._guided_pseudotime:GuidedPseudotime",
         name="guided_pseudotime",
@@ -61,9 +55,7 @@ lazy = _NOTEBOOK_ONLY
 # use multiples of 10 (Integration, needed only with batches, sits between PCA
 # and Neighbors), so plugin steps can slot in between; the others keep their
 # place around them. short_label: for labels over 14 characters.
-register_sclab_method("Processing", order=5, short_label="Metadata")(
-    lazy["AttachMetadata"]
-)
+register_sclab_method("Processing", order=5, short_label="Metadata")(AttachMetadata)
 register_sclab_method("Processing", order=10, pipeline=True)(QC)
 register_sclab_method("Processing", order=20, pipeline=True)(Preprocess)
 register_sclab_method("Processing", order=30, pipeline=True)(PCA)

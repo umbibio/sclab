@@ -6,6 +6,7 @@ import pytest
 
 import sclab
 from sclab import SCLabDashboard
+from sclab.dataset.processor._codegen import LOAD_PLACEHOLDER
 from sclab.session import Session
 from sclab.tools.differential_expression import pylimma_is_available
 
@@ -122,6 +123,57 @@ def test_headless_gene_expression_equals_dashboard_runs():
     assert without_time(target.history()) == without_time(session.history())
 
 
+AM = "Attach Metadata"
+
+
+def test_headless_attach_metadata_equals_dashboard_runs(tmp_path, monkeypatch):
+    # what the web app does: write the table where Python reads it, pass its path
+    monkeypatch.chdir(tmp_path)
+    table = pd.DataFrame({"grp": ["A", "B"], "site": ["x", "y"], "age": [1, 2]})
+    table.to_csv("meta.csv", index=False)
+    adata = make_adata()
+    dash = SCLabDashboard(adata.copy())
+    dash.processor.steps[AM]._on_file(tmp_path / "meta.csv")  # as the file picker
+    with pytest.warns(UserWarning, match="of 300 cells"):  # grp C has no row
+        run_steps(dash, [(AM, {"key": "grp"})])
+
+    session = Session(adata.copy())
+    assert session.panel_state(AM)["reason"].startswith("Pick a table file")
+    params = {"path": "meta.csv", "key": "grp"}
+    state = session.panel_state(AM, params)
+    assert state["reason"] is None
+    assert state["params"]["on"]["value"] == "grp"  # the first column
+    assert state["params"]["columns"]["value"] == ("site", "age")  # the others
+    with pytest.warns(UserWarning, match="of 300 cells"):
+        assert session.run(AM, params)["status"] == "success"
+
+    assert_same_adata(dash.dataset.adata, session.adata)
+    assert without_time(session.history()) == without_time(dash.processor.step_history)
+    assert session.to_code() == dash.generate_code()
+    (result,) = [r for r in session.results() if r["step"] == AM]
+    assert result["kind"] == "obs_columns"
+    assert result["location"] == {"obs": ["site", "age"]}
+    assert result["title"] == "Metadata from meta.csv"
+
+    target = Session(adata.copy())  # the history replays
+    with pytest.warns(UserWarning, match="of 300 cells"):
+        target.replay(session.history())
+    pd.testing.assert_frame_equal(target.adata.obs, session.adata.obs)
+    namespace = {"input_adata": adata.copy()}  # and so does the generated code
+    code = session.to_code().replace(LOAD_PLACEHOLDER, "adata = input_adata")
+    with pytest.warns(UserWarning, match="of 300 cells"):
+        exec(code, namespace)
+    pd.testing.assert_frame_equal(namespace["adata"].obs, session.adata.obs)
+
+
+def test_attach_metadata_says_why_a_table_cannot_be_used(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    session = Session(make_adata())
+    state = session.panel_state(AM, {"path": "missing.csv"})
+    assert state["reason"].startswith("Cannot use missing.csv:")
+    assert state["params"]["on"]["options"] == [["", None]]
+
+
 def test_differential_expression_says_why_it_cannot_run(monkeypatch):
     from sclab.examples.processor_steps import _differential_expression as de
 
@@ -175,7 +227,7 @@ def test_steps_lists_categories_and_unavailable_steps():
     assert steps["Doublet Detection"]["category"] == "processing"
     assert "Combine Doublet Calls" not in steps  # hidden: in Doublet Detection's panel
     assert "filter_rows" not in steps
-    for name in ("Attach Metadata", "Guided Pseudotime"):
+    for name in ("Guided Pseudotime",):
         assert (
             not steps[name]["available"]
             and "Notebook only" in steps[name]["unavailable"]
@@ -183,7 +235,7 @@ def test_steps_lists_categories_and_unavailable_steps():
     assert steps["Guided Pseudotime"]["category"] == "analysis"
     with pytest.raises(RuntimeError, match="not available"):
         Session(make_adata()).run("Guided Pseudotime")
-    for name in ("Gene Expression",):  # migrated: they declare params
+    for name in ("Gene Expression", "Attach Metadata"):  # migrated: they declare params
         assert steps[name]["available"] and steps[name]["needs"] == []
         assert steps[name]["unavailable"] is None
 

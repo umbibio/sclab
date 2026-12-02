@@ -270,6 +270,7 @@ def test_migrated_steps_have_plain_panel_states(dash):
         "Combine Doublet Calls",
         "Differential Expression",
         "Gene Expression",
+        "Attach Metadata",
     }
     for step in steps:
         state = step.panel_state()

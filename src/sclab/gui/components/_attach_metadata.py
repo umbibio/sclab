@@ -1,10 +1,9 @@
 from html import escape
 from pathlib import Path
 
-from ipywidgets import HTML, Checkbox, Dropdown, SelectMultiple, Text
 from pandas.api.types import is_float_dtype
 
-from sclab.dataset.processor import Processor
+from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
@@ -16,68 +15,98 @@ from sclab.preprocess._add_metadata import (
 )
 
 
+def _columns(step, params) -> list:
+    """The columns of the table at 'path'; none without one, or if it cannot
+    be read (validate says why)."""
+    path = params.get("path")
+    try:
+        return list(step._table(path).columns) if path else []
+    except (OSError, ImportError, ValueError):
+        return []
+
+
+def _others(step, params) -> tuple:
+    """The columns other than the 'Table key': those to add."""
+    return tuple(c for c in _columns(step, params) if c != params.get("on"))
+
+
+def _dataset_keys(step, params) -> dict:
+    """The index, then the obs (var) columns that are not floats."""
+    target = params.get("target") or "obs"
+    frame = getattr(step.parent.dataset.adata, target)
+    return {
+        f"{target}_names (index)": None,
+        **{c: c for c in frame.columns if not is_float_dtype(frame[c])},
+    }
+
+
 class AttachMetadata(ProcessorStepBase):
     """Attach a metadata table to the cells or genes.
 
     A thin wrapper over :func:`~sclab.preprocess.add_metadata`. The table is
-    a .csv, .tsv/.txt (optionally .gz) or .xlsx file picked in the notebook
-    folder, downloaded (into ``downloads/``) or uploaded (into ``uploads/``);
-    the step records its path, relative to the notebook folder, for the
-    generated code.
+    a .csv, .tsv/.txt (optionally .gz) or .xlsx file: its path (``path``),
+    relative to the working directory, is recorded for the generated code.
+    In the dashboard it is picked in the notebook folder, downloaded (into
+    ``downloads/``) or uploaded (into ``uploads/``); without it, write the
+    file first (e.g. into Pyodide's file system) and pass its path.
 
-    Its rows are matched on a key column ("Table key") to the cell (gene)
-    names or to a column of ``obs`` (``var``), e.g. ``sample`` for a table
-    with one row per sample ("Dataset key"). The match is previewed below the
-    controls: how many cells (genes) have a row, and some keys without one.
+    Its rows are matched on a key column ("Table key", ``on``; by default
+    the first) to the cell (gene) names or to a column of ``obs`` (``var``),
+    e.g. ``sample`` for a table with one row per sample ("Dataset key",
+    ``key``). ``columns``: those to add (by default all the others). The
+    dashboard previews the match below the controls: how many cells (genes)
+    have a row, and some keys without one.
     """
 
-    parent: Processor
+    parent: ProcessorCore
     name: str = "attach_metadata"
     description: str = "Attach Metadata"
     title = "Attach metadata"
 
     run_button_description = "Attach metadata"
+    params = [
+        schema.Text("path", "Table", "", placeholder="pick a file"),
+        schema.Choice(
+            "target",
+            "Target",
+            {"cells (obs)": "obs", "genes (var)": "var"},
+            "obs",
+        ),
+        schema.Choice(
+            "on",
+            "Table key",
+            lambda step, p: {"": None, **{str(c): c for c in _columns(step, p)}},
+            # the keys: usually the first column
+            lambda step, p: next(iter(_columns(step, p)), None),
+        ),
+        schema.Choice("key", "Dataset key", _dataset_keys, None),
+        schema.Choice("columns", "Columns", _others, _others, multiple=True, rows=5),
+        schema.Bool("overwrite", "Overwrite", False),
+    ]
 
-    def __init__(self, parent: Processor) -> None:
-        from sclab._sclab import DataLoader  # not at import: _sclab imports the steps
-
-        self.picker = DataLoader(
-            None, on_file=self._on_file, dest_dir=Path.cwd(), suffixes=TABLE_SUFFIXES
-        )
-        self.preview = HTML()
+    def __init__(self, parent: ProcessorCore) -> None:
         self._preview = ""
         self._cache = (None, None)  # ((path, on, mtime), table)
+        if getattr(parent, "widgets", True):  # the dashboard's file picker
+            from ipywidgets import HTML
 
-        variable_controls = dict(
-            path=Text(description="Table", placeholder="pick a file", disabled=True),
-            target=Dropdown(
-                options={"cells (obs)": "obs", "genes (var)": "var"},
-                value="obs",
-                description="Target",
-            ),
-            on=Dropdown(options={"": None}, value=None, description="Table key"),
-            key=Dropdown(description="Dataset key"),
-            columns=SelectMultiple(description="Columns"),
-            overwrite=Checkbox(value=False, description="Overwrite"),
-        )
-        super().__init__(
-            parent=parent, fixed_params={}, variable_controls=variable_controls
-        )
-        c = self.variable_controls
-        c["path"].observe(self.guarded(self._update_on_options), "value")
-        c["on"].observe(self.guarded(self._update_columns_options), "value")
-        c["target"].observe(self.guarded(self._update_key_options), "value")
-        self._update_key_options()
+            from sclab._sclab import DataLoader  # not at import: imports the steps
+
+            self.picker = DataLoader(
+                None,
+                on_file=self._on_file,
+                dest_dir=Path.cwd(),
+                suffixes=TABLE_SUFFIXES,
+            )
+            self.preview = HTML()
+        super().__init__(parent=parent)
+        if self._widgets:
+            self.variable_controls["path"].disabled = True  # set by the picker
 
     def make_controls(self):
-        self.controls_list = [
-            self.picker,
-            *self.variable_controls.values(),
-            self.preview,
-            self.run_button,
-            self.status,
-            self.output,
-        ]
+        at = self.controls_list.index(self.run_button)
+        self.controls_list[at:at] = [self.preview]
+        self.controls_list.insert(0, self.picker)
         super().make_controls()
 
     def _on_file(self, path: Path, url: str | None = None, uploaded=False):
@@ -92,42 +121,15 @@ class AttachMetadata(ProcessorStepBase):
             self._cache = (cache_key, read_table(path, on=on))
         return self._cache[1]
 
-    def _update_on_options(self, *_):
-        path = self.variable_controls["path"].value
-        columns = list(self._table(path).columns) if path else []
-        on = self.variable_controls["on"]
-        on.options = {"": None, **{str(col): col for col in columns}}
-        on.value = columns[0] if columns else None  # the keys: usually the first
-
-    def _update_columns_options(self, *_):
-        path, on = (self.variable_controls[k].value for k in ("path", "on"))
-        columns = self.variable_controls["columns"]
-        others = [col for col in self._table(path).columns if col != on] if path else []
-        columns.options = others
-        columns.value = tuple(others)
-
-    def _update_key_options(self, *_):
-        target = self.variable_controls["target"].value
-        frame = getattr(self.parent.dataset.adata, target)
-        key = self.variable_controls["key"]
-        current = key.value
-        key.options = {
-            f"{target}_names (index)": None,
-            **{c: c for c in frame.columns if not is_float_dtype(frame[c])},
-        }
-        key.value = current if current in key.options.values() else None
-
-    def dset_metadata_change_callback(self, *args, **kwargs):
-        self._update_key_options()
-
-    def dset_var_dataframe_change_callback(self, *args, **kwargs):
-        self._update_key_options()
-
     def validate(self, params: dict) -> str | None:
         self._preview = ""
         path, on, target = params.get("path"), params.get("on"), params.get("target")
         if not path:
             return "Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)"
+        try:
+            self._table(path)
+        except (OSError, ImportError, ValueError) as e:
+            return f"Cannot use {path}: {e}"
         if on is None:
             return "Choose the 'Table key' column"
         try:
@@ -178,6 +180,14 @@ class AttachMetadata(ProcessorStepBase):
             columns=list(params["columns"]),
             overwrite=params["overwrite"],
         )
+
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        target = params.get("target", "obs")
+        kind = "obs_columns" if target == "obs" else "var_columns"
+        location = {target: list(params.get("columns") or [])}
+        title = f"Metadata from {Path(params.get('path') or '').name}"
+        return [{"kind": kind, "location": location, "title": title}]
 
     def function(
         self,

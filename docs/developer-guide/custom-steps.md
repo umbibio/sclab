@@ -194,6 +194,18 @@ built, in `panel_state()` for the chosen method, flavor or backend (e.g.
 `sclab.read_step_history(adata)` reads the history that sclab saved in an
 AnnData.
 
+Inputs that the dashboard takes through an interaction are plain params
+headless:
+
+- Attach Metadata: `path`, a table file relative to the working directory.
+  Write the file first (in the browser, into Pyodide's file system, e.g.
+  `uploads/meta.csv`), then
+  `session.run("Attach Metadata", {"path": "uploads/meta.csv", "key": "sample"})`.
+  `on` (the table's key column) defaults to its first column, `columns` to
+  the others.
+- Gene Expression draws nothing headless: it records the view;
+  `sclab.utils.gene_values(adata, gene, layer)` gives the values to plot.
+
 ### Resource estimates
 
 `session.estimate(step, params=None)` (also `panel_state()["estimate"]`, None
