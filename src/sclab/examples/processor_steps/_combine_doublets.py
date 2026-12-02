@@ -57,6 +57,7 @@ class CombineDoublets(ProcessorStepBase):
     title = "Combine doublet calls"
     short_label = "Combine"
     hidden = True  # shown in the Doublet Detection panel
+    lazy_ok = True  # combines obs columns (Drop doublets needs X loaded)
     run_button_description = "Combine"
     params = [
         schema.Choice("rule", "Rule", RULES, "any", enabled=_any_calls),

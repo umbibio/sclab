@@ -22,6 +22,7 @@ import pandas as pd
 
 from ..._methods_registry import LazyStep, get_sclab_methods
 from ...event import EventClient
+from ...utils import layer_keys
 from .._dataset import DatasetCore
 from . import _codegen, _history, _results, schema
 from ._selection_code import selection_mask, store_selection, stored_selections
@@ -240,7 +241,7 @@ class ProcessorCore(EventClient):
         if when == "has_batches":
             return len(self.batch_values or ()) >= 2
         if when == "has_counts":
-            return self.dataset.counts_layer in self.dataset.adata.layers
+            return self.dataset.counts_layer in layer_keys(self.dataset.adata)
         return when is None
 
     def _slots_of(self, name: str) -> list:

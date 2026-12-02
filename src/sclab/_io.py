@@ -313,6 +313,14 @@ _PIECE_BYTES = 32_000_000
 # the store a lazy read_adata left X and the layers in (gone once loaded;
 # copies and views of the AnnData do not carry it)
 _LAZY_ATTR = "_sclab_zarr"
+# why a step cannot run on such an AnnData before load_x (a validate reason)
+LOAD_FIRST = "Load the data into memory first"
+
+
+def _lazy_store(adata: AnnData):
+    """The zarr group X and the layers of ``adata`` are still in (it was read
+    with ``read_adata(lazy=True)`` and not loaded yet), else None."""
+    return getattr(adata, _LAZY_ATTR, None)
 
 
 def _read_in_parts(group, progress, lazy: bool, read_whole) -> AnnData:
@@ -372,6 +380,33 @@ def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -
     delattr(adata, _LAZY_ATTR)
 
 
+_PARTS = ("data", "indices", "indptr")  # of a csr/csc group; X/csc is not read
+_SPARSE = ("csr_matrix", "csc_matrix")
+
+
+def _x_and_layers(group) -> dict:
+    """``{"X": X, "layers/<name>": layer}``: the elements of a zarr/h5py group."""
+    elems = {"X": group["X"]} if "X" in group else {}
+    if "layers" in group:
+        elems |= {f"layers/{k}": group["layers"][k] for k in group["layers"]}
+    return elems
+
+
+def _arrays_of(elem) -> list:
+    """The arrays of a sparse or dense element (none for other encodings)."""
+    encoding = elem.attrs.get("encoding-type")
+    if encoding in _SPARSE:
+        return [elem[p] for p in _PARTS]
+    return [elem] if encoding == "array" else []
+
+
+def _decoded_bytes(group) -> int:
+    """The decoded size of X and the layers in ``group``, from its metadata:
+    the ``bytes_total`` of ``progress``, about the memory they take loaded."""
+    elems = _x_and_layers(group).values()
+    return sum(int(a.nbytes) for e in elems for a in _arrays_of(e))
+
+
 def _read_x_and_layers(group, progress) -> dict:
     """``{"X": X, "layers/<name>": layer}`` of a zarr/h5py group, each as
     ``anndata.io.read_elem`` reads it, arrays read in pieces with progress."""
@@ -379,19 +414,8 @@ def _read_x_and_layers(group, progress) -> dict:
     from anndata import settings
     from anndata.io import read_elem
 
-    elems = {"X": group["X"]} if "X" in group else {}
-    if "layers" in group:
-        elems |= {f"layers/{k}": group["layers"][k] for k in group["layers"]}
-    parts = ("data", "indices", "indptr")  # of a csr/csc group; X/csc is not read
-    sparse_ = ("csr_matrix", "csc_matrix")
-
-    def arrays_of(elem) -> list:
-        encoding = elem.attrs.get("encoding-type")
-        if encoding in sparse_:
-            return [elem[p] for p in parts]
-        return [elem] if encoding == "array" else []
-
-    total = sum(int(a.nbytes) for e in elems.values() for a in arrays_of(e))
+    elems = _x_and_layers(group)
+    total = _decoded_bytes(group)
     done = 0
 
     def read(arr) -> np.ndarray:
@@ -414,14 +438,14 @@ def _read_x_and_layers(group, progress) -> dict:
         encoding = elem.attrs.get("encoding-type")
         if encoding == "array":
             result[name] = read(elem)
-        elif encoding in sparse_:  # as anndata's sparse_dataset(elem).to_memory()
+        elif encoding in _SPARSE:  # as anndata's sparse_dataset(elem).to_memory()
             sparray = getattr(settings, "use_sparse_array_on_read", False)
             kind = "array" if sparray else "matrix"
             cls = getattr(sp, f"{encoding[:3]}_{kind}")
             m = cls(
                 tuple(int(n) for n in elem.attrs["shape"]), dtype=elem["data"].dtype
             )
-            m.data, m.indices, m.indptr = (read(elem[p]) for p in parts)
+            m.data, m.indices, m.indptr = (read(elem[p]) for p in _PARTS)
             result[name] = m
         else:  # e.g. a dataframe layer: not in bytes_total
             result[name] = read_elem(elem)

@@ -34,6 +34,7 @@ class TransferMetadata(ProcessorStepBase):
     parent: ProcessorCore
     name: str = "transfer_metadata"
     description: str = "Transfer Metadata"
+    lazy_ok = True  # reads obs and the neighbor graph only
     title = "Transfer metadata"
 
     run_button_description = "Transfer metadata"

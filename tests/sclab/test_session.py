@@ -531,3 +531,108 @@ def test_require_names_the_missing_distributions(monkeypatch):
     with pytest.raises(ImportError) as error:
         _compat.require("skmisc")
     assert error.value.needs == ["scikit-misc"]
+
+
+# --------------------------------------------------------------------------
+# data read with sclab.io.read_adata(..., lazy=True): X not loaded yet
+# --------------------------------------------------------------------------
+LOAD_FIRST = "Load the data into memory first"
+NEEDS_X = [  # read X or the layers, or change the cells
+    "QC",
+    "Preprocess",
+    "PCA",
+    "Integration",
+    "Doublet Detection",
+    "Differential Expression",
+    "Subsample Cells",
+]
+WITHOUT_X = [  # read obs, obsm and obsp only
+    ("Neighbors", {"n_neighbors": 10}),
+    ("UMAP", {}),
+    ("Cluster", {"resolution": 0.5}),
+    (
+        "Transfer Metadata",
+        {"group_key": "batch", "source_group": "b1", "column": "grp"},
+    ),
+    ("Guided Pseudotime", {"use_rep": "Y_array4"}),
+]
+
+
+@pytest.fixture(scope="module")
+def web_zarr(tmp_path_factory):
+    """A preprocessed dataset written by write_web_zarr (X scaled, the
+    log-normalized layer with a gene-major copy, counts without one)."""
+    session = Session(make_adata())
+    for name in ("QC", "Preprocess", "PCA", "Neighbors"):
+        session.run(name)
+    path = tmp_path_factory.mktemp("lazy") / "web.zarr"
+    sclab.io.write_web_zarr(session.adata, path)
+    return path
+
+
+def lazy_and_eager(path) -> tuple[Session, Session]:
+    from sclab.io import read_adata
+
+    return Session(read_adata(path, lazy=True)), Session(read_adata(path))
+
+
+def test_lazy_session_runs_what_needs_no_x(web_zarr, tmp_path):
+    table = tmp_path / "meta.csv"
+    pd.DataFrame({"grp": ["A", "B", "C"], "site": ["x", "y", "z"]}).to_csv(
+        table, index=False
+    )
+    without_x = [*WITHOUT_X, (AM, {"path": str(table), "key": "grp"})]
+    lazy, eager = lazy_and_eager(web_zarr)
+    assert lazy.adata.X is None and lazy.bytes_to_load > 0
+    assert eager.bytes_to_load is None
+    assert lazy.dataset.counts_layer == eager.dataset.counts_layer == "counts"
+    with pytest.raises(ValueError, match="copy=True"):
+        Session(sclab.io.read_adata(web_zarr, lazy=True), copy=True)
+
+    for name in NEEDS_X:
+        state = lazy.panel_state(name)
+        assert state["reason"] == LOAD_FIRST and state["estimate"] is None, name
+        with pytest.raises(ValueError, match=LOAD_FIRST):
+            lazy.run(name)
+        # from the store's metadata: as with X loaded
+        assert lazy.estimate(name) == eager.estimate(name), name
+    with pytest.raises(ValueError, match=LOAD_FIRST):  # Keep/Drop selected
+        lazy.dataset.filter_rows(lazy.adata.obs_names[:10])
+
+    for name, params in without_x:
+        state = lazy.panel_state(name, params)
+        assert state["reason"] is None, (name, state["reason"])
+        assert state["estimate"] == lazy.estimate(name, params)
+        assert lazy.run(name, params)["status"] == "success", name
+    assert lazy.adata.X is None and lazy.adata.n_obs == eager.adata.n_obs
+    assert {"leiden", "transferred_grp", "site"} <= set(lazy.adata.obs)
+    assert "X_2Dumap" in lazy.adata.obsm
+
+    # Gene Expression: X and the layers with a gene-major copy in the store
+    gene = {"gene_input": "var_0003"}
+    state = lazy.panel_state(GE, gene)
+    assert state["params"]["layer"]["value"] == "counts_normt_log1p"  # as eager
+    assert lazy.run(GE, gene)["status"] == "success"
+    for layer in ("X", "counts_normt_log1p"):
+        np.testing.assert_array_equal(
+            sclab.utils.gene_values(lazy.adata, "var_0003", layer),
+            sclab.utils.gene_values(eager.adata, "var_0003", layer),
+        )
+    reason = lazy.panel_state(GE, {**gene, "layer": "counts"})["reason"]
+    assert reason.startswith(LOAD_FIRST)
+
+
+def test_lazy_session_after_load_x_equals_eager(web_zarr):
+    lazy, eager = lazy_and_eager(web_zarr)
+    total = lazy.bytes_to_load
+    calls = []
+    lazy.load_x(progress=lambda *a: calls.append(a))
+    assert calls[-1] == (total, total) and lazy.bytes_to_load is None
+    with pytest.raises(ValueError, match="no X to load"):
+        lazy.load_x()
+
+    assert lazy.steps() == eager.steps()
+    for st in eager.steps():
+        name = st["description"]
+        assert lazy.panel_state(name) == eager.panel_state(name), name
+    assert_same_adata(lazy.adata, eager.adata)

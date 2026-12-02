@@ -5,6 +5,7 @@ import pandas as pd
 from anndata import AnnData
 from numpy.typing import NDArray
 
+from .._io import LOAD_FIRST, _lazy_store
 from ..event import EventClient
 from ..event._broker import BrokerCore, EventBroker
 from ..utils import text_columns
@@ -103,6 +104,14 @@ class DatasetCore(EventClient):
         super().__init__(broker)
 
     def load_adata(self, adata: AnnData, copy: bool = True):
+        if _lazy_store(adata) is not None:  # read_adata(lazy=True): X not loaded
+            if copy:  # a copy could not load X (see sclab.io.load_x)
+                raise ValueError(
+                    "copy=True needs X loaded: call sclab.io.load_x(adata) "
+                    "first, or use copy=False"
+                )
+            self.adata = adata  # the counts layer is made once X is loaded
+            return
         if copy:
             self.adata = adata.copy()
         else:
@@ -311,6 +320,8 @@ class DatasetCore(EventClient):
 
         if not index.isin(self.metadata.index).all():
             raise InvalidRowSubset("index contains invalid values")
+        if _lazy_store(self.adata) is not None:  # load_x needs the same cells
+            raise ValueError(f"{LOAD_FIRST} to keep or drop cells")
 
         self.adata._inplace_subset_obs(index)
 

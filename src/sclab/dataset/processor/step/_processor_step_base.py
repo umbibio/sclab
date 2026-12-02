@@ -110,6 +110,11 @@ class ProcessorStepBase(Step):
         a progress panel with Cancel and Interrupt. :meth:`function` should
         then be a generator doing its heavy work through :meth:`compute`.
         :meth:`run` stays synchronous. Default is False.
+    lazy_ok : bool
+        Runs on an AnnData read with ``sclab.io.read_adata(..., lazy=True)``
+        before X is loaded: it reads neither X nor the layers and keeps the
+        cells and genes. If False (the default), the panel's ``reason`` is
+        "Load the data into memory first" until :func:`sclab.io.load_x`.
     controls : VBox
         The assembled widget panel for this step.
     run_button : Button

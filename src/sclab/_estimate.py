@@ -9,11 +9,14 @@ coefficients (:mod:`sclab._estimate_coef`) are fitted by
 scales them for Pyodide. Nothing is computed on the data: an estimate is cheap.
 """
 
+from types import SimpleNamespace
+
 import numpy as np
 from anndata import AnnData
 
 from . import _compat
 from ._estimate_coef import COEF
+from .utils import layer_keys
 
 __all__ = ["estimate", "PLATFORMS"]
 
@@ -119,7 +122,19 @@ def _nnz(M) -> int:
 
 
 def _matrix(adata: AnnData, layer: str | None):
-    """The layer (``"X"`` or None: ``X``); else the stored counts layer."""
+    """The layer (``"X"`` or None: ``X``); else the stored counts layer. X
+    not loaded (``read_adata(lazy=True)``): its store element, whose shape
+    and nnz (``_nnz``) come from the store's metadata."""
+    from ._io import _SPARSE, _lazy_store
+
+    key = "X" if layer in (None, "X") else f"layers/{layer}"
+    store = _lazy_store(adata)
+    if store is not None and key in store:
+        elem = store[key]
+        if elem.attrs.get("encoding-type") in _SPARSE:  # its stored values
+            shape = tuple(int(n) for n in elem.attrs["shape"])
+            return SimpleNamespace(shape=shape, nnz=elem["data"].shape[0])
+        return elem  # a dense array
     if layer in (None, "X"):
         return adata.X
     return adata.layers[layer]
@@ -128,7 +143,7 @@ def _matrix(adata: AnnData, layer: str | None):
 def _counts_layer(adata: AnnData, params: dict) -> str:
     stored = adata.uns.get("sclab", {}).get("settings", {}).get("counts_layer")
     layer = params.get("layer") or stored or "counts"
-    return layer if layer in adata.layers else "X"
+    return layer if layer in layer_keys(adata) else "X"
 
 
 def _n_groups(adata: AnnData, column: str | None) -> int:
@@ -190,7 +205,8 @@ def _model(step: str, params: dict, adata: AnnData):
             hvg = mask is not None and mask in adata.var
             width = int(adata.var[mask].sum()) if hvg else n_vars
             what = "X HVGs" if hvg else "X genes"
-            q["nnz"] = _nnz(adata.X) * width / max(n_vars, 1)  # the genes' share
+            # the genes' share
+            q["nnz"] = _nnz(_matrix(adata, "X")) * width / max(n_vars, 1)
         column = params.get("group_by")
         sizes = (
             adata.obs[column].value_counts().to_numpy(float)

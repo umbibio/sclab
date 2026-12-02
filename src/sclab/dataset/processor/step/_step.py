@@ -16,6 +16,7 @@ from typing import Any
 from anndata import AnnData
 
 from ...._compat import Missing, missing
+from ...._io import LOAD_FIRST, _lazy_store
 from ....event import EventClient, StepCancelled
 from ....event._broker import NullOutput
 from .. import schema
@@ -112,6 +113,7 @@ class Step(EventClient):
     pipeline: bool = False
     category: str | None = None  # set by register_sclab_method
     hidden: bool = False
+    lazy_ok: bool = False  # runs before X is loaded (see ProcessorStepBase)
     _widgets = False  # ProcessorStepBase built its widgets
 
     run_button_description = "Run"
@@ -195,7 +197,7 @@ class Step(EventClient):
             **{k: s["value"] for k, s in state.items() if k not in omitted},
         }
         unavailable = self.unavailable(run)
-        reason = self.validate(run)
+        reason = self._not_loaded() or self.validate(run)
         if reason == unavailable:  # validate may return it: reported once
             reason = None
         for s in state.values():
@@ -290,8 +292,15 @@ class Step(EventClient):
         """
         return ""
 
+    def _not_loaded(self) -> str | None:
+        """The reason a step that is not ``lazy_ok`` cannot run yet: the data
+        was read with ``read_adata(lazy=True)`` and X is not loaded."""
+        if self.lazy_ok or _lazy_store(self.parent.dataset.adata) is None:
+            return None
+        return LOAD_FIRST
+
     def _check(self, params: dict):
-        if (reason := self.validate(params)) is not None:
+        if (reason := self._not_loaded() or self.validate(params)) is not None:
             raise ValueError(reason)
 
     def refresh(self, *_, **__):

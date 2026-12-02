@@ -79,6 +79,7 @@ class GuidedPseudotime(ProcessorStepBase):
     parent: ProcessorCore
     name: str = "guided_pseudotime"
     description: str = "Guided Pseudotime"
+    lazy_ok = True  # reads obs and obsm only
     title = "Guided pseudotime"
 
     run_button_description = "Compute pseudotime"

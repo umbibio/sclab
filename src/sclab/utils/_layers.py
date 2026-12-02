@@ -8,8 +8,17 @@ def layer_keys(adata: AnnData) -> list[str]:
 
     anndata>=0.13 stores ``X`` as ``adata.layers[None]``, so iterating
     ``adata.layers`` also yields ``None``. Only real layer names are returned.
+    For an AnnData read with ``sclab.io.read_adata(..., lazy=True)``, X not
+    loaded yet: also the layers still in the store, which
+    :func:`sclab.io.load_x` loads.
     """
-    return [k for k in adata.layers.keys() if k is not None]
+    from .._io import _lazy_store
+
+    keys = [k for k in adata.layers.keys() if k is not None]
+    store = _lazy_store(adata)
+    if store is not None and "layers" in store:
+        keys += [k for k in store["layers"] if k not in keys]
+    return keys
 
 
 # adata.uns["sclab"]["X"]: what adata.X holds, named like a layer (e.g.
@@ -102,8 +111,17 @@ def layer_options(adata: AnnData) -> dict[str, str]:
 
 def gene_values(adata: AnnData, gene: str, layer: str):
     """A gene's values per cell (a numpy array), as the Gene Expression step
-    plots them: from ``adata.X`` (``layer="X"``) or ``adata.layers[layer]``."""
+    plots them: from ``adata.X`` (``layer="X"``) or ``adata.layers[layer]``.
+    With X not loaded (``sclab.io.read_adata(..., lazy=True)``), from the
+    store's gene-major copy of X or the layer (see :func:`sclab.io.gene_values`;
+    ``KeyError`` if it has none)."""
     import numpy as np
 
-    X = adata[:, gene].X if layer == "X" else adata[:, gene].layers[layer]
+    from .._io import _lazy_gene_columns, _lazy_store
+
+    if _lazy_store(adata) is not None:
+        columns = np.arange(adata.n_vars)[adata.var_names.get_loc(gene)]
+        X = _lazy_gene_columns(adata, np.atleast_1d(columns), layer)
+    else:
+        X = adata[:, gene].X if layer == "X" else adata[:, gene].layers[layer]
     return np.asarray(X.sum(axis=1)).ravel()

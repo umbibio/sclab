@@ -213,6 +213,28 @@ headless:
 - Gene Expression draws nothing headless: it records the view;
   `sclab.utils.gene_values(adata, gene, layer)` gives the values to plot.
 
+### Data not loaded yet
+
+A `Session` also takes an AnnData read with
+`sclab.io.read_adata(path_or_url, lazy=True)`, whose X and layers stay in the
+Zarr store:
+
+```python
+session = Session(sclab.io.read_adata(url, lazy=True))
+session.panel_state("PCA")["reason"]  # "Load the data into memory first"
+session.run("UMAP")  # reads the neighbor graph only: runs
+session.bytes_to_load  # decoded bytes of X and the layers, e.g. 1.2e9
+session.load_x(progress=lambda done, total: ...)  # then as an eager session
+```
+
+Steps that read X or the layers, or change the cells, wait for
+`load_x()`. Neighbors, UMAP, Cluster, Transfer Metadata, Guided
+Pseudotime, Attach Metadata and Combine Doublet Calls run; Gene Expression
+and `sclab.utils.gene_values` read X, or a layer, from the store's
+gene-major copy (written by `sclab.io.write_web_zarr`). Estimates use the
+store's metadata. A custom step that reads neither X nor the layers and
+keeps the cells and genes sets `lazy_ok = True` to run too.
+
 ### Resource estimates
 
 `session.estimate(step, params=None)` (also `panel_state()["estimate"]`, None

@@ -1,5 +1,6 @@
 import pandas as pd
 
+from sclab._io import LOAD_FIRST, _gene_major, _lazy_store
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.utils import gene_values, layer_options, unscaled_layer, x_name, x_scaled
@@ -43,12 +44,17 @@ class GeneExpression(ProcessorStepBase):
     A view: a run changes no data and writes no code; the history records
     it. Without the dashboard there is nothing to plot: the values it plots
     are :func:`sclab.utils.gene_values` ``(adata, gene, layer)``.
+
+    Runs before X is loaded (``sclab.io.read_adata(..., lazy=True)``) for X
+    and the layers with a gene-major copy in the store (see
+    :func:`sclab.io.write_web_zarr`); other layers wait for the load.
     """
 
     parent: ProcessorCore
     plot_only = True  # see Processor.data_hash
     name: str = "gene_expression"
     description: str = "Gene Expression"
+    lazy_ok = True  # before X is loaded: the store's gene-major copies, see validate
     title = "Gene expression"
 
     run_button_description = "Plot expression"
@@ -109,6 +115,11 @@ class GeneExpression(ProcessorStepBase):
             return "Choose a gene"
         if not params.get("layer"):
             return "Choose a layer"
+        if (store := _lazy_store(self.parent.dataset.adata)) is not None:
+            try:  # X not loaded: gene_values reads the layer's gene-major copy
+                _gene_major(store, params["layer"])
+            except KeyError:
+                return f"{LOAD_FIRST}: the store has no gene-major copy of this layer"
         return None
 
     def to_code(self, params: dict) -> None:

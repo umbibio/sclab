@@ -61,6 +61,7 @@ class AttachMetadata(ProcessorStepBase):
     parent: ProcessorCore
     name: str = "attach_metadata"
     description: str = "Attach Metadata"
+    lazy_ok = True  # adds obs/var columns only
     title = "Attach metadata"
 
     run_button_description = "Attach metadata"

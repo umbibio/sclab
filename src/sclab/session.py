@@ -71,7 +71,9 @@ class Session:
     Parameters
     ----------
     adata : AnnData
-        The data; modified in place unless ``copy``.
+        The data; modified in place unless ``copy``. It may be read with
+        ``sclab.io.read_adata(..., lazy=True)``, X not loaded yet (not with
+        ``copy``): see :meth:`load_x` and :attr:`bytes_to_load`.
     counts_layer : str or None
         The raw counts layer (created from ``X`` if missing). None: the one
         stored by sclab in ``adata.uns``, else "counts" (as the dashboard).
@@ -232,6 +234,54 @@ class Session:
             )
         # sorted is stable: the steps the workflow does not list keep their order
         return sorted(out, key=lambda s: s["slots"][0]["index"] if s["slots"] else 1e9)
+
+    @property
+    def bytes_to_load(self) -> int | None:
+        """The decoded size of X and the layers not loaded yet: the data was
+        read with ``sclab.io.read_adata(..., lazy=True)``. About the memory
+        :meth:`load_x` takes, and its ``progress`` total, from the store's
+        metadata. None once they are loaded (or if the data was not read
+        lazily)."""
+        from ._io import _decoded_bytes, _lazy_store
+
+        store = _lazy_store(self.adata)
+        return None if store is None else _decoded_bytes(store)
+
+    def load_x(self, progress: Callable[[int, int], None] | None = None) -> None:
+        """Load X and the layers of data read with ``read_adata(..., lazy=True)``.
+
+        Until then, the steps that read X or the layers (or change the cells
+        or genes) have the reason "Load the data into memory first"; the
+        others (e.g. Neighbors, UMAP, Cluster, Gene Expression from the
+        store's gene-major copies) run. Afterwards the session is as one
+        made from an eagerly read AnnData: the counts layer is made from X if
+        the data has none.
+
+        Parameters
+        ----------
+        progress : callable, optional
+            ``progress(bytes_read, bytes_total)``, as in
+            :func:`sclab.io.load_x`; raise from it to cancel (the data is then
+            unchanged, and ``load_x`` can be called again).
+
+        Raises
+        ------
+        ValueError
+            If X is loaded already, or the data was not read lazily.
+
+        Examples
+        --------
+        >>> adata = sclab.io.read_adata(url, lazy=True)
+        >>> s = Session(adata)
+        >>> s.panel_state("PCA")["reason"]
+        'Load the data into memory first'
+        >>> s.bytes_to_load  # decoded bytes, e.g. for "Load into memory · 1.2 GB"
+        >>> s.load_x(progress=lambda done, total: print(f"{done}/{total}"))
+        """
+        from .io import load_x
+
+        load_x(self.adata, progress)
+        self.dataset.load_adata(self.adata, copy=False)  # the counts layer
 
     def refresh(self) -> None:
         """Re-check which steps are available, after installing packages (e.g.

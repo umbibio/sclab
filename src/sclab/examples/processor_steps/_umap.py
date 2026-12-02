@@ -1,3 +1,4 @@
+from sclab._io import LOAD_FIRST, _lazy_store
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
@@ -24,13 +25,21 @@ class UMAP(ProcessorStepBase):
     name: str = "umap"
     description: str = "UMAP"
     background = True
+    lazy_ok = True  # reads the neighbor graph only
     params = [
         schema.Int("n_components", "N components", 2),
         schema.Bool("zero_center", "Zero center", False),
     ]
 
     def validate(self, params: dict) -> str | None:
-        return missing_neighbors(self.parent.dataset.adata)
+        adata = self.parent.dataset.adata
+        if reason := missing_neighbors(adata):
+            return reason
+        # the layout also reads the graph's representation: X unless in obsm
+        use_rep = adata.uns["neighbors"].get("params", {}).get("use_rep")
+        if _lazy_store(adata) is not None and use_rep not in adata.obsm:
+            return LOAD_FIRST
+        return None
 
     def tool(self, params: dict) -> str:
         if resolve_backend("auto") == "scanpy":

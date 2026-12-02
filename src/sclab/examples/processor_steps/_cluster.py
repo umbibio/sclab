@@ -30,6 +30,7 @@ class Cluster(ProcessorStepBase):
     name: str = "cluster"
     description: str = "Cluster"
     background = True
+    lazy_ok = True  # reads the neighbor graph only
     params = [
         schema.Float("resolution", "Resolution", 1.0, min=0.1, max=10.0, step=0.1),
     ]

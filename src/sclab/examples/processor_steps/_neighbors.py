@@ -32,6 +32,7 @@ class Neighbors(ProcessorStepBase):
     name: str = "neighbors"
     description: str = "Neighbors"
     background = True
+    lazy_ok = True  # reads obsm only
     params = [
         schema.Choice(
             "use_rep",
