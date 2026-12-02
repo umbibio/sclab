@@ -96,7 +96,7 @@ class Session:
     def _step(self, step: str, available: bool = True):
         steps = self.processor.steps
         found = steps.get(step) or next(
-            (st for st in steps.values() if st.name == step), None
+            (st for st in steps.values() if getattr(st, "name", None) == step), None
         )
         if found is None:
             raise KeyError(f"No step {step!r}; see Session.steps()")

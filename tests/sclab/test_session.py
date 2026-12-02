@@ -66,6 +66,17 @@ def test_steps_lists_categories_and_unavailable_steps():
         Session(make_adata()).run("Differential Expression")
 
 
+def test_steps_resolve_by_name():
+    session = Session(make_adata())
+    for entry in session.steps():
+        if entry["available"]:
+            assert "reason" in session.panel_state(entry["name"])
+        else:  # the reason, not a KeyError
+            with pytest.raises(RuntimeError, match="not available"):
+                session.panel_state(entry["name"])
+    assert session.run("qc")["status"] == "success"
+
+
 def test_run_refuses_invalid_params():
     session = Session(make_adata())
     assert session.panel_state("PCA")["reason"]  # X is raw counts
