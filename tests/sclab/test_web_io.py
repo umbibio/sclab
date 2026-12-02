@@ -197,3 +197,27 @@ def test_read_adata_zarr_url_and_gene_values_reads_little(server):
 def test_read_adata_rejects_unknown_url_suffix():
     with pytest.raises(ValueError, match=r"'\.csv'.*\.zarr"):
         read_adata("https://example.org/table.csv")
+
+
+# --------------------------------------------------------------------------
+# open_zarr
+# --------------------------------------------------------------------------
+def test_open_zarr_path_and_url(tmp_path, server):
+    import sclab._io
+    from sclab import io
+
+    folder, base = server
+    adata = make_adata()
+    write_web_zarr(adata, folder / "web.zarr")
+    assert sclab._io._zarr_group is io.open_zarr  # the old private name
+    group = io.open_zarr(folder / "web.zarr")
+    assert isinstance(group, zarr.Group) and group.read_only
+    np.testing.assert_array_equal(
+        gene_values(group, 3), adata.X[:, 3].toarray().ravel()
+    )
+    pytest.importorskip("aiohttp")  # zarr's fsspec HTTP store
+    remote = io.open_zarr(f"{base}/web.zarr")
+    assert isinstance(remote, zarr.Group) and remote.read_only
+    np.testing.assert_array_equal(
+        gene_values(remote, 3), adata.X[:, 3].toarray().ravel()
+    )

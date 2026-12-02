@@ -119,7 +119,7 @@ def read_adata(
         case ".h5ad":
             adata = read_h5ad(path)
         case ".zarr":
-            adata = read_zarr(_zarr_group(path))
+            adata = read_zarr(open_zarr(path))
         case "":
             assert path.is_dir()
             adata = read_10x_mtx(path)
@@ -203,8 +203,39 @@ def _download_url(url: str, dest_dir: str | Path) -> Path:
     return path
 
 
-def _zarr_group(path: str | Path):
-    """The zarr group at a local path or an http(s) URL, opened read-only."""
+def open_zarr(path: str | Path):
+    """Open the zarr group at a local path or an http(s) URL, read-only.
+
+    The store is opened as :func:`read_adata` opens it: a local folder
+    directly; a URL through zarr's fsspec HTTP store natively (needs
+    ``fsspec`` and ``aiohttp``), or in Pyodide through
+    :class:`sclab._fetchstore.FetchStore` (``pyodide.http.pyfetch`` with
+    Range requests; no threads, no fsspec; needs consolidated metadata, as
+    :func:`write_web_zarr` writes, and JSPI). Only metadata is read here.
+
+    Parameters
+    ----------
+    path : str or Path
+        A ``.zarr`` folder, or an ``http://``/``https://`` URL to one.
+
+    Returns
+    -------
+    zarr.Group
+        The root group, for :func:`gene_values`, ``anndata.read_zarr`` or
+        ``anndata.io.read_elem``.
+
+    Raises
+    ------
+    ImportError
+        Natively, for a URL without ``fsspec``/``aiohttp`` installed.
+    RuntimeError
+        In Pyodide, for a URL without JSPI (``pyodide.ffi.can_run_sync()``).
+
+    Examples
+    --------
+    >>> group = sclab.io.open_zarr("https://example.org/data/pbmc.zarr")
+    >>> sclab.io.gene_values(group, "CD3E")
+    """
     import zarr
 
     if not _is_http(path):
@@ -220,6 +251,9 @@ def _zarr_group(path: str | Path):
         raise ImportError(
             "Reading a .zarr URL needs fsspec and aiohttp: pip install fsspec aiohttp"
         ) from e
+
+
+_zarr_group = open_zarr  # the old private name
 
 
 def is_mtx_dir(path: str | Path) -> bool:
@@ -620,7 +654,7 @@ def gene_values(store, gene: str | int) -> np.ndarray:
     import zarr
     from anndata.io import read_elem, sparse_dataset
 
-    group = store if isinstance(store, zarr.Group) else _zarr_group(store)
+    group = store if isinstance(store, zarr.Group) else open_zarr(store)
     if isinstance(gene, str):
         var = group["var"]
         names = pd.Index(read_elem(var[var.attrs["_index"]]))

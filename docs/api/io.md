@@ -11,3 +11,7 @@ Reading and writing data via `sclab.io`.
 ---
 
 ::: sclab.io.gene_values
+
+---
+
+::: sclab.io.open_zarr
