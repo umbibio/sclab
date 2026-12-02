@@ -1,4 +1,5 @@
 import importlib.util
+import inspect
 
 import numpy as np
 import pandas as pd
@@ -87,10 +88,20 @@ def test_options_copy_layer_and_errors():
 def test_same_scores_as_scanpy(fmt, kwargs):
     import scanpy as sc
 
+    # the port follows scanpy 1.12; scanpy < 1.11 has no ctrl_as_ref
+    old_scanpy = "ctrl_as_ref" not in inspect.signature(sc.tl.score_genes).parameters
+    if old_scanpy and "ctrl_as_ref" in kwargs:
+        pytest.skip("this scanpy has no ctrl_as_ref")
     expected, adata = make_adata(fmt), make_adata(fmt)
     sc.tl.score_genes(expected, GENES, **kwargs)
     score_genes(adata, GENES, **kwargs)
-    np.testing.assert_array_equal(adata.obs["score"], expected.obs["score"])
+    if old_scanpy and fmt is not np.asarray:
+        # its sparse means (before the 1.11 kernels) differ at float32 rounding
+        np.testing.assert_allclose(
+            adata.obs["score"], expected.obs["score"], rtol=0, atol=1e-6
+        )
+    else:
+        np.testing.assert_array_equal(adata.obs["score"], expected.obs["score"])
 
 
 def test_without_scanpy_numba_or_ui_libraries():
