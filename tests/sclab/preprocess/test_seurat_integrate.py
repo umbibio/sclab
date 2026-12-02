@@ -8,6 +8,8 @@ from sclab.preprocess import seurat_integrate
 from sclab.preprocess._seurat_anchors import (
     _anchor_pairs,
     _hclust_complete_merge,
+    _pca_loadings,
+    _project,
     _run_integration,
     _score_anchors,
 )
@@ -304,6 +306,38 @@ def test_score_counts_shared_neighbors():
     # shared; rescaled by the 1% (0.04) and 90% (2) quantiles, clipped
     s = _score_anchors(c1, c2, nnaa, nnab, nnba, nnbb, 1)
     np.testing.assert_allclose(s, [1, 1, 0])
+
+
+@pytest.mark.parametrize("p", [40, 9])  # Lanczos (2 n + 1 < p) and eigh branches
+def test_pca_loadings_are_the_top_eigenvectors_of_the_gram(p):
+    Z = np.random.default_rng(0).standard_normal((60, p))
+    L = _pca_loadings(Z, 4)
+    vals, vecs = np.linalg.eigh(Z.T @ Z)
+    want = vecs[:, ::-1][:, :4]
+    signs = np.sign((L * want).sum(axis=0))  # eigenvectors up to sign
+    np.testing.assert_allclose(L * signs, want, atol=1e-8)
+    np.testing.assert_allclose(_project(Z, L), Z @ L, rtol=1e-12, atol=1e-12)
+
+
+def test_score_anchors_matches_the_set_count():
+    rng = np.random.default_rng(1)
+    n1, n2, k = 40, 50, 12
+
+    def knn(n_query, n_data, cols):  # distinct neighbors per row, as k-NN
+        return np.array([rng.permutation(n_data)[:cols] for _ in range(n_query)])
+
+    nnaa, nnab = knn(n1, n1, k + 1), knn(n1, n2, k)
+    nnba, nnbb = knn(n2, n1, k), knn(n2, n2, k + 1)
+    c1, c2 = rng.integers(n1, size=300), rng.integers(n2, size=300)
+    # the previous implementation (np.unique/np.isin over all anchors)
+    n = n1 + n2
+    row = np.arange(len(c1))[:, None] * n
+    a = np.hstack([nnaa[c1, :k], nnab[c1, :k] + n1]) + row
+    b = np.unique(np.hstack([nnba[c2, :k], nnbb[c2, :k] + n1]) + row)
+    shared = np.bincount(b[np.isin(b, a)] // n, minlength=len(c1)).astype(float)
+    lo, hi = np.quantile(shared, [0.01, 0.9])
+    want = np.clip((shared - lo) / (hi - lo), 0, 1)
+    np.testing.assert_array_equal(_score_anchors(c1, c2, nnaa, nnab, nnba, nnbb, k), want)
 
 
 @pytest.mark.parametrize(

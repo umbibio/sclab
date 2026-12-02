@@ -44,9 +44,9 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 from anndata import AnnData
-from scipy.linalg import eigh
+from scipy.linalg import eigh, get_blas_funcs
 from scipy.sparse import csr_matrix, issparse
-from scipy.sparse.linalg import aslinearoperator, eigsh
+from scipy.sparse.linalg import LinearOperator, aslinearoperator, eigsh
 from sklearn.neighbors import NearestNeighbors
 
 from .._citations import record_citations
@@ -402,7 +402,7 @@ def _rpca_anchors(X, codes, cells, pairs, dims, k_anchor, k_score):
         Z = scale(rows)
         L = _pca_loadings(Z, dims)
         loadings.append(L)
-        own.append(Z @ L)
+        own.append(_project(Z, L))
         internal.append(_knn(own[-1], own[-1], k_nn + 1)[1])
     proj = {}  # ProjectSVD: proj[i, j] = cells of i on the PCs of j
     for i, rows in enumerate(cells):
@@ -411,7 +411,7 @@ def _rpca_anchors(X, codes, cells, pairs, dims, k_anchor, k_score):
             Z = None
             Z = scale(rows)
             for j in partners:
-                proj[i, j] = Z @ loadings[j]
+                proj[i, j] = _project(Z, loadings[j])
     found = []
     for i, j in pairs:
         n1 = len(cells[i])
@@ -525,16 +525,33 @@ def _dense(A) -> np.ndarray:
 def _pca_loadings(Z, n):
     """``RunPCA`` (``EigenGramPCA``): top ``n`` eigenvectors of ``Z.T @ Z``,
     without centring (Z is the scaled data). Lanczos (ARPACK) as Seurat
-    (Spectra) unless ``2 n + 1 >= p``: then the full eigendecomposition."""
+    (Spectra) unless ``2 n + 1 >= p``: then the full eigendecomposition.
+
+    As Seurat's ``EigenGramPCA`` (``src/pca.cpp``), the Gram matrix is formed
+    and the Lanczos products are with it; both go through scipy's BLAS
+    (``syrk``, ``symv``): numpy may have no BLAS (Pyodide), where
+    ``Z.T @ Z`` took ~99% of rpca."""
     p = Z.shape[1]
-    G = Z.T @ Z
-    if 2 * n + 1 >= p:
+    syrk, symv = get_blas_funcs(("syrk", "symv"), (Z,))
+    G = syrk(1.0, Z.T)  # upper triangle of Z.T @ Z; Z.T is F-ordered: no copy
+    if 2 * n + 1 >= p:  # small p: the full symmetric matrix, as before
+        il = np.tril_indices_from(G, -1)
+        G[il] = G.T[il]
         vecs = eigh(G, subset_by_index=(p - n, p - 1))[1]
     else:
+        matvec = lambda v: symv(1.0, G, np.ravel(v))  # noqa: E731
+        op = LinearOperator((p, p), matvec=matvec, dtype=G.dtype)
         v0 = np.random.default_rng(0).standard_normal(p)  # deterministic start
-        vals, vecs = eigsh(G, k=n, v0=v0)
+        vals, vecs = eigsh(op, k=n, v0=v0)
         vecs = vecs[:, np.argsort(vals)]
     return vecs[:, ::-1]
+
+
+def _project(Z, L):
+    """``Z @ L`` through scipy's BLAS ``gemm`` (numpy may have none), as
+    ``(L.T @ Z.T).T`` so that ``Z`` is read in place (Z.T is F-ordered)."""
+    gemm = get_blas_funcs("gemm", (Z, L))
+    return gemm(1.0, L, Z.T, trans_a=1).T
 
 
 def _standardize_rows(Z, inplace=False, chunk=2048):
@@ -585,11 +602,13 @@ def _score_anchors(c1, c2, nnaa, nnab, nnba, nnbb, k_score):
     """``ScoreAnchors`` (``CountAnchorSharedNeighbors``): shared neighbors
     of the two anchor cells among their ``k_score`` neighbors in both
     batches, rescaled between the 1% and 90% quantiles and clipped to [0, 1]."""
-    n1, n = len(nnaa), len(nnaa) + len(nnbb)
-    row = np.arange(len(c1))[:, None] * n
-    a = np.hstack([nnaa[c1, :k_score], nnab[c1, :k_score] + n1]) + row
-    b = np.unique(np.hstack([nnba[c2, :k_score], nnbb[c2, :k_score] + n1]) + row)
-    shared = np.bincount(b[np.isin(b, a)] // n, minlength=len(c1)).astype(float)
+    n1 = len(nnaa)
+    a = np.hstack([nnaa[c1, :k_score], nnab[c1, :k_score] + n1])
+    b = np.hstack([nnba[c2, :k_score], nnbb[c2, :k_score] + n1])
+    # a k-NN row holds distinct cells: the shared ones are the repeats of the
+    # sorted rows of a and b side by side (no np.unique/np.isin over all)
+    C = np.sort(np.hstack([a, b]), axis=1)
+    shared = (C[:, 1:] == C[:, :-1]).sum(axis=1).astype(float)
     lo, hi = np.quantile(shared, [0.01, 0.9])
     return np.clip((shared - lo) / (hi - lo), 0, 1)
 

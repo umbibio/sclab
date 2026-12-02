@@ -92,6 +92,9 @@ FORMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 #     (38k), 164 MB / 37 s (10k) against 544 MB / 55 s and 154 MB / 40 s
 #     natively on the same design: 1.1 in memory, 1.0 in time. It also keeps
 #     +147 MB (10k) and +424 MB (38k) after the run (not in the peak)
+# - rpca (synthetic 2 batches x 2,000 HVGs, anchors + correction, after the
+#   Gram/Lanczos/projections moved to scipy BLAS): 9.4 s (5k), 16.1 s (10k)
+#   against 3.1-3.2 s and 4.2 s natively: time 4 (2.9-3.8); memory unmeasured
 # - "*" memory 1.5: unmeasured, between those
 PLATFORMS: dict[str, dict[str, tuple[float, float]]] = {
     "native": {"*": (1.0, 1.0)},
@@ -103,6 +106,7 @@ PLATFORMS: dict[str, dict[str, tuple[float, float]]] = {
         "doublet_detection_scrublet": (0.55, 4.0),
         "cluster": (0.8, 1.0),
         "integration_harmony": (1.25, 2.1),
+        "integration_rpca": (1.5, 4.0),
         "differential_expression_wilcoxon": (0.8, 2.4),
         "differential_expression_pseudobulk_deseq2": (1.1, 1.0),
     },
