@@ -10,6 +10,7 @@ from ipywidgets.widgets import (
     Button,
     Checkbox,
     Dropdown,
+    FileUpload,
     FloatRangeSlider,
     HBox,
     IntRangeSlider,
@@ -45,6 +46,7 @@ from . import _history
 from ._citations_panel import CitationsPanel
 from ._core import ProcessorCore, _accepted_params, _UnavailableStep  # noqa: F401
 from ._results_panel import ResultsPanel
+from .schema import step_title
 from ._selection_code import selection_mask, store_selection
 
 logger = logging.getLogger(__name__)
@@ -141,10 +143,15 @@ class Processor(ProcessorCore):
         batch_key: str | None = None,
         source: str | None = None,
         max_barcodes: int | None = None,
+        workflow=None,
     ):
         self.plotter = plotter
         super().__init__(
-            dataset, batch_key=batch_key, source=source, max_barcodes=max_barcodes
+            dataset,
+            batch_key=batch_key,
+            source=source,
+            max_barcodes=max_barcodes,
+            workflow=workflow,
         )
 
     def _build_widgets(self):
@@ -217,12 +224,152 @@ class Processor(ProcessorCore):
                 "Selection controls",
             ],
         )
+        self._group_accordions: dict[str, Accordion] = {}  # by group name
+        self._workflow_accordions: tuple[Accordion, Accordion] | None = None
+        self._missing_step_panels: dict[str, HTML] = {}
+        self._build_workflow_picker()
         self.plotter.data_hash = self.data_hash  # for pinned views
 
     def _connect_widgets(self):
         for name in ("filter_rows", "apply_label"):  # their panels are not shown
             self.steps[name].status = self.selection_status
         self.broker.subscribe("dset_metadata_change", self._make_selection_controls)
+        for event in ("dspr_batch_key_change", "dset_counts_layer_change"):
+            # a slot's "when" may change: has_batches, has_counts
+            self.broker.subscribe(event, self._relayout_for_workflow)
+
+    # ---- workflow (see sclab.workflows) -------------------------------------
+    def _build_workflow_picker(self):
+        from ...workflows import builtin
+
+        self._builtin_workflows = builtin()
+        self._imported_workflow = None  # the last imported (or stored) one
+        self._picking = False  # _sync_workflow_picker sets the value
+        self.workflow_dropdown = Dropdown(
+            description="Workflow",
+            tooltip="Which steps are listed first, in what order, and their defaults",
+            layout=dict(width="98%"),
+        )
+        self.workflow_dropdown.style.description_width = "70px"
+        self.workflow_dropdown.observe(self._pick_workflow, "value")
+        self.workflow_upload = FileUpload(
+            accept=".toml",
+            multiple=False,
+            description="Import…",
+            tooltip="A workflow .toml file",
+            layout=dict(width="98%"),
+        )
+        self.workflow_upload.observe(self._import_workflow, "value")
+        self.workflow_status = HTML()
+        self.workflow_picker = VBox(
+            [self.workflow_dropdown, self.workflow_upload, self.workflow_status]
+        )
+        self._sync_workflow_picker()
+
+    def _sync_workflow_picker(self):
+        """The picker's options and value, as the active workflow."""
+        wf = self.workflow
+        key = next(
+            (k for k, b in self._builtin_workflows.items() if wf and b == wf), None
+        )
+        if wf is not None and key is None:
+            self._imported_workflow = wf
+        builtins = self._builtin_workflows.items()
+        options = [("(none)", ""), *((b.name, k) for k, b in builtins)]
+        if self._imported_workflow is not None:
+            options.append((f"{self._imported_workflow.name} (imported)", "imported"))
+        self._picking = True
+        try:
+            self.workflow_dropdown.options = options
+            self.workflow_dropdown.value = "" if wf is None else key or "imported"
+        finally:
+            self._picking = False
+
+    def _set_workflow_from_picker(self, workflow):
+        try:
+            self.set_workflow(workflow)
+        except Exception as e:  # e.g. a value of the wrong type
+            if not isinstance(e, ValueError):  # not the file's own problems
+                self.broker._log_exception(e)
+            message = html.escape(str(e)).replace("\n", "<br>")
+            self.workflow_status.value = f"<span style='color:#d32f2f'>{message}</span>"
+            self._sync_workflow_picker()  # back to the active one
+        else:
+            self.workflow_status.value = ""
+
+    def _pick_workflow(self, change):
+        if self._picking:
+            return
+        value = change["new"]
+        if value == "imported":
+            value = self._imported_workflow
+        elif value:
+            value = self._builtin_workflows[value]
+        self._set_workflow_from_picker(value or None)
+
+    def _import_workflow(self, change):
+        if not change["new"]:
+            return
+        content = change["new"][0]["content"]
+        self.workflow_upload.value = ()  # the same file can be imported again
+        self._set_workflow_from_picker(bytes(content).decode())
+
+    def _relayout_for_workflow(self, *_, **__):
+        if self.workflow is not None:
+            self._layout_steps()
+
+    def _layout_steps(self):
+        """Without a workflow, the step groups (Processing, Analysis, ...); with
+        one, its slots (each step at its first slot whose ``when`` holds;
+        repeated slots of a step are not shown) and "More steps"."""
+        groups = self._group_accordions
+        if self.workflow is None:
+            children = (self.selection_controls_container, *groups.values())
+            titles = ("Selection controls", *groups)
+        else:
+            if self._workflow_accordions is None:
+                self._workflow_accordions = (Accordion(), Accordion())
+            listed, more = self._workflow_accordions
+            panels = self._workflow_panels()
+            shown = {id(panel) for panel in panels.values()}
+            others = {
+                title: panel
+                for accordion in groups.values()
+                for title, panel in zip(accordion.titles, accordion.children)
+                if id(panel) not in shown
+            }
+            for accordion, items in ((listed, panels), (more, others)):
+                accordion.children = tuple(items.values())
+                accordion.titles = tuple(items)
+            children = (self.selection_controls_container, listed, more)
+            titles = ("Selection controls", self.workflow.name, "More steps")
+        if self.main_accordion.children != children:
+            self.main_accordion.children = children
+        self.main_accordion.titles = titles
+        self._sync_workflow_picker()
+
+    def _workflow_panels(self) -> dict:
+        """The panels the active workflow lists, by title, in its order."""
+        by_name = {getattr(st, "name", None): st for st in self.steps.values()}
+        panels, seen = {}, set()
+        for slot in self.workflow.steps:
+            step = by_name.get(slot.step)
+            if step is None:  # kept, shown greyed out
+                text = f"Step {slot.step!r} not installed"
+                if slot.step not in self._missing_step_panels:
+                    self._missing_step_panels[slot.step] = HTML(
+                        f"<span style='color:#888'>{html.escape(text)}</span>"
+                    )
+                title = f"{slot.label or slot.step} (not installed)"
+                panels[title] = self._missing_step_panels[slot.step]
+                continue
+            if id(step) in seen or getattr(step, "hidden", False):
+                continue
+            if not self.condition(slot.when):
+                continue
+            seen.add(id(step))
+            panels[slot.label or step_title(step)] = step.controls
+        return panels
 
     def _update_batch_dropdowns(self, options: dict):
         for dropdown in self._batch_dropdowns:
@@ -230,7 +377,12 @@ class Processor(ProcessorCore):
 
     @property
     def step_groups(self) -> dict[str, Accordion]:
-        return dict(zip(self.main_accordion.titles, self.main_accordion.children))
+        """The step groups' accordions by name (also while a workflow lists the
+        steps), after "Selection controls"."""
+        return {
+            "Selection controls": self.selection_controls_container,
+            **self._group_accordions,
+        }
 
     def _create_new_step_group(
         self,
@@ -248,6 +400,10 @@ class Processor(ProcessorCore):
             titles=list(group_steps_dict.keys()),
             children=list(group_steps_dict.values()),
         )
+
+        self._group_accordions[group_name] = step_group_accordion
+        if self.workflow is not None:  # _add_step_group lays them out
+            return
 
         # add the new step group accordion to the main accordion
         children = list(self.main_accordion.children)
@@ -280,6 +436,8 @@ class Processor(ProcessorCore):
         else:
             # create a new step group
             self._create_new_step_group(group_name, group_steps)
+        if self.workflow is not None:
+            self._layout_steps()
 
     def lockable_controls(self) -> list:
         """Widgets disabled while a background step runs: those changing the data."""

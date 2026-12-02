@@ -89,6 +89,12 @@ class SCLabDashboard(GridBox):
         ``dashboard.plotter.backend``. "jscatter" needs jupyter-scatter.
         1D and 3D plots always use plotly. None: the stored setting, else
         "plotly".
+    workflow : Workflow, str, Path or None, optional
+        The workflow listing the steps (see :mod:`sclab.workflows`): a
+        built-in's name ("standard", "transfer_metadata"), a ``.toml`` path or
+        URL, or a ``Workflow``. None: the one stored with the data, if any,
+        else none (the steps by group); "": none. Also chosen with the picker
+        above the steps.
 
     Notes
     -----
@@ -138,6 +144,7 @@ class SCLabDashboard(GridBox):
         copy: bool = False,
         source: str | None = None,
         plot_backend: str | None = None,
+        workflow=None,
     ):
         self._preexisting = _live_widget_ids()  # not ours to close, see close()
         self.source = source  # path or URL, for the generated script's load line
@@ -162,6 +169,7 @@ class SCLabDashboard(GridBox):
         self.counts_layer = counts_layer
         self.batch_key = batch_key
         self.plot_backend = plot_backend
+        self._workflow_arg = workflow  # the active one: processor.workflow
 
         self.broker = EventBroker()
 
@@ -251,6 +259,7 @@ class SCLabDashboard(GridBox):
             batch_key=batch_key if batch_key is None else str(batch_key),
             source=self.source,
             max_barcodes=self.max_barcodes,
+            workflow=self._workflow_arg,
         )
         self.steps_toggle = ToggleButton(
             value=False,
@@ -258,7 +267,13 @@ class SCLabDashboard(GridBox):
             tooltip="Hide the steps",
             layout=Layout(width="48px"),
         )
-        self._steps_body = VBox([self.broker.jobs.panel, self.processor.main_accordion])
+        self._steps_body = VBox(
+            [
+                self.broker.jobs.panel,
+                self.processor.workflow_picker,
+                self.processor.main_accordion,
+            ]
+        )
         self.steps_toggle.observe(lambda c: self._hide_steps(c["new"]), "value")
         self._init_settings(stored)
 
