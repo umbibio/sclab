@@ -457,7 +457,7 @@ def test_dashboard_from_h5_path_applies_the_default_barcode_cap(root, monkeypatc
     assert _load_call(dash.processor.generate_code()) == ("raw.h5", 6)
 
     dash = SCLabDashboard("raw.h5", max_barcodes=0)  # no cap
-    assert dash.ds.adata.n_obs == 9 and "top_barcodes" not in dash.ds.adata.uns["sclab"]
+    assert dash.ds.adata.n_obs == 9 and "top_barcodes" not in dash.ds.adata.uns.get("sclab", {})
     assert _load_call(dash.processor.generate_code()) == ("raw.h5", None)
 
     dash = SCLabDashboard("a.h5ad")  # only 10x .h5 files are capped

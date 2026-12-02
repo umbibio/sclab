@@ -356,9 +356,11 @@ def test_dataset_never_stores_a_workflow(tmp_path):
         adata = make_adata()
         adata.uns["sclab"] = {"workflow": {"name": "old", "toml": toml}}
         adata.write_h5ad(tmp_path / "old.h5ad")
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")  # not even a warning
-            session = Session(anndata.read_h5ad(tmp_path / "old.h5ad"))
+        old = anndata.read_h5ad(tmp_path / "old.h5ad")  # may warn about pandas
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            session = Session(old)
+        assert not caught  # not even a warning
         assert session.workflow == standard
         session.run("QC")  # the next history write
         assert "workflow" not in session.adata.uns["sclab"]
