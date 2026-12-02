@@ -151,6 +151,18 @@ class BasicProcessorStep(EventClient):
                     f"step_{self.function_name}_ended", status="success"
                 )
 
+            except KeyboardInterrupt:  # may have changed the data: recorded, re-raised
+                self.parent.append_to_step_history(
+                    self.description,
+                    params,
+                    status="cancelled",
+                    shape_before=shape_before,
+                )
+                self.broker.publish(
+                    f"step_{self.function_name}_ended", status="cancelled"
+                )
+                raise
+
             except Exception as e:
                 if self.use_run_button:
                     self.run_button.button_style = "danger"

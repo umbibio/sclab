@@ -16,7 +16,7 @@ unavailable, with the reason.
 >>> print(s.to_code())
 """
 
-from typing import Any
+from typing import Any, Callable
 
 from anndata import AnnData
 
@@ -166,6 +166,32 @@ class Session:
         n = len(self.processor.step_history)
         getattr(st, action)()
         return self._new_entry(n)
+
+    def replay(
+        self,
+        entries: list[dict],
+        on_step: Callable[[int, int, dict], None] | None = None,
+    ) -> list[dict]:
+        """Replay history ``entries`` (as :meth:`history` or
+        :func:`read_step_history` return them) on this session's data, with
+        their recorded params, and return the new history entries.
+
+        Continues where the session left off, as
+        :meth:`~sclab.dataset.processor.Processor.apply_step_history`: the
+        successful steps already run must match the start of ``entries``;
+        failed and cancelled entries are skipped. ``on_step(i, n, entry)`` is
+        called before each step applied (``i`` from 0, ``n`` the steps to
+        apply), e.g. to show "Replaying 2/4".
+
+        Raises ``ValueError`` (nothing applied) if a step cannot run here, and
+        ``RuntimeError`` at the first step that fails; the steps before it
+        stay applied."""
+        n = len(self.processor.step_history)
+        self.processor._loaded_step_history = [
+            _history.normalize_entry(e) for e in entries
+        ]
+        self.processor.apply_step_history(on_step)
+        return [dict(e) for e in self.processor.step_history[n:]]
 
     def history(self) -> list[dict[str, Any]]:
         """The steps run (and those recorded in ``adata``), one dict each."""

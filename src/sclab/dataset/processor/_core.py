@@ -285,7 +285,7 @@ class ProcessorCore(EventClient):
         self,
         step_description: str,
         params: dict,
-        status: Literal["success", "failed"] = "success",
+        status: Literal["success", "failed", "cancelled"] = "success",
         error: str | None = None,
         shape_before: tuple[int, int] | None = None,
     ):
@@ -387,8 +387,13 @@ class ProcessorCore(EventClient):
 
         self._loaded_step_history = [_history.normalize_entry(e) for e in history]
 
-    def apply_step_history(self):
+    def apply_step_history(
+        self, on_step: Callable[[int, int, dict], None] | None = None
+    ):
         """Replay the successful steps of the loaded history not yet applied.
+
+        ``on_step(i, n, entry)`` (optional) is called before each step that is
+        applied, with ``i`` from 0 and ``n`` the number of steps applied.
 
         Continues where this dashboard left off: the successful steps already
         in ``step_history`` must match the start of the loaded history (step and
@@ -450,6 +455,8 @@ class ProcessorCore(EventClient):
             )
 
         for i, entry in enumerate(new_step_history[n:], n + 1):
+            if on_step is not None:
+                on_step(i - n - 1, N - n, entry)
             step_description = entry["step"]
             logger.info(f"Applying step {i: 2d}/{N}: {step_description}")
             step = self.steps[step_description]

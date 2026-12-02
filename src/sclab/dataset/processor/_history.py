@@ -6,7 +6,7 @@ runs included), each a JSON-serializable dict::
     {
         "step": "Preprocess",            # step description (key in Processor.steps)
         "params": {...},                 # params actually used, see below
-        "status": "success",             # or "failed"
+        "status": "success",             # or "failed", "cancelled"
         "error": None,                   # "ExcType: message" (first line) if failed
         "time": "2026-11-03T10:15:42+01:00",  # ISO 8601, local time, when it ended
         "shape_before": [n_obs, n_vars],

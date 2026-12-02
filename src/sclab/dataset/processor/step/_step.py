@@ -409,7 +409,10 @@ class Step(EventClient):
             status = "success"
             self._show_run(status)
 
-        except StepCancelled:
+        except KeyboardInterrupt as e:
+            # StepCancelled: the job was cancelled, nothing was applied. A plain
+            # interrupt (the caller's) may have changed the data: recorded, re-raised.
+            cancelled = isinstance(e, StepCancelled)
             self._show_run("cancelled")
             self.parent.append_to_step_history(
                 self.description,
@@ -418,7 +421,11 @@ class Step(EventClient):
                 shape_before=shape_before,
             )
             info = dict(status="cancelled")
-            self.update_output("Cancelled. Data unchanged.")
+            if cancelled:
+                self.update_output("Cancelled. Data unchanged.")
+            else:
+                self.update_output("Interrupted. The data may be partly changed.")
+                raise
 
         except Exception as e:
             self._show_run("failed")

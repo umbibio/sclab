@@ -128,3 +128,39 @@ loaded = [m for m in UI if m in sys.modules]
 assert not loaded, loaded
 """
     )
+
+
+def test_keyboard_interrupt_propagates_and_is_recorded_as_cancelled(monkeypatch):
+    session = Session(make_adata())
+    step = session._step("QC")
+
+    def interrupted(**kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(step, "function", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        session.run("QC")
+    assert [(e["step"], e["status"]) for e in session.history()] == [
+        ("QC", "cancelled")
+    ]
+    assert not step._running
+
+
+def test_replay_reproduces_the_history_and_reports_progress():
+    pipeline = PIPELINE[:3]
+    source = Session(make_adata())
+    for name, params in pipeline:
+        source.run(name, params)
+
+    calls = []
+    target = Session(make_adata())
+    new = target.replay(source.history(), on_step=lambda *a: calls.append(a))
+    assert [(i, n, e["step"]) for i, n, e in calls] == [
+        (0, 3, "QC"),
+        (1, 3, "Preprocess"),
+        (2, 3, "PCA"),
+    ]
+    assert [e["step"] for e in new] == ["QC", "Preprocess", "PCA"]
+    np.testing.assert_array_equal(
+        source.adata.obsm["X_pca"], target.adata.obsm["X_pca"]
+    )
