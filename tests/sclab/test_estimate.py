@@ -1,7 +1,9 @@
 """sclab.estimate: per-step peak memory and time from the data's shape."""
 
+import os
 import sys
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -145,7 +147,10 @@ def test_session_estimate_and_panel_state():
 def test_within_a_factor_of_2_of_the_measured_peak():
     sys.path.insert(0, str(Path(__file__).parents[2] / "benchmarks"))
     try:
-        from step_resources import PeakMemory, make_counts
+        # its import sets NUMBA_NUM_THREADS=1: numba, already running in this
+        # worker, would then refuse to compile ("Cannot set NUMBA_NUM_THREADS")
+        with mock.patch.dict(os.environ):
+            from step_resources import PeakMemory, make_counts
     finally:
         sys.path.pop(0)
     session = Session(make_counts(10_000, 10_000, 1000))
