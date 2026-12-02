@@ -1,3 +1,4 @@
+import functools
 import sys
 import warnings
 from importlib.util import find_spec
@@ -190,6 +191,57 @@ class TestScrublet:
         assert exact[is_doublet].mean() > 3 * exact[~is_doublet].mean()
         approx = result.obs["scrublet_score"].to_numpy()
         assert np.corrcoef(exact, approx)[0, 1] > 0.9
+
+    @pytest.mark.parametrize("approx", [False, True])
+    def test_sparse_pca_matches_scrub_doublets(self, doublet_data, approx):
+        # sclab z-scores + PCAs on the sparse matrix instead of scrublet's dense copies
+        from scrublet import Scrublet
+
+        X = doublet_data[0].X
+        kwargs = dict(QUIET, use_approx_neighbors=approx)
+        ref, new = Scrublet(X), Scrublet(X)
+        with scrub_mod._single_threaded_annoy():
+            ref.scrub_doublets(**kwargs)
+            scrub_mod._scrub_doublets(new, **kwargs)
+
+        np.testing.assert_allclose(new.manifold_obs_, ref.manifold_obs_, atol=1e-9)
+        np.testing.assert_allclose(new.manifold_sim_, ref.manifold_sim_, atol=1e-9)
+        np.testing.assert_allclose(
+            new.doublet_scores_obs_, ref.doublet_scores_obs_, rtol=0, atol=1e-12
+        )
+        np.testing.assert_array_equal(new.predicted_doublets_, ref.predicted_doublets_)
+        assert new.threshold_ == ref.threshold_
+        assert ref.predicted_doublets_.any()
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            dict(log_transform=True),
+            dict(mean_center=False),
+            dict(svd_solver="randomized"),
+        ],
+    )
+    def test_other_kwargs_run_scrub_doublets(self, doublet_data, change, monkeypatch):
+        from scrublet import Scrublet
+
+        calls = []
+        original = Scrublet.scrub_doublets
+
+        @functools.wraps(original)  # keeps the signature
+        def spy(self, **kwargs):
+            calls.append(kwargs)
+            return original(self, **kwargs)
+
+        monkeypatch.setattr(Scrublet, "scrub_doublets", spy)
+        X = doublet_data[0].X
+        kwargs = dict(QUIET, use_approx_neighbors=False)
+        scrub_mod._scrub_doublets(Scrublet(X), **kwargs)
+        assert calls == []  # defaults: sparse path
+
+        kwargs.update(change)
+        scores, _ = scrub_mod._scrub_doublets(Scrublet(X), **kwargs)
+        assert calls == [kwargs]
+        np.testing.assert_array_equal(scores, original(Scrublet(X), **kwargs)[0])
 
     def test_key_added_and_layer(self, doublet_data):
         adata = doublet_data[0].copy()

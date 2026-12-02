@@ -1,8 +1,11 @@
+import inspect
 import threading
+import time
 from contextlib import contextmanager
 from importlib.util import find_spec
 from typing import Any
 
+import numpy as np
 import pandas as pd
 from anndata import AnnData
 from numpy import ndarray
@@ -44,6 +47,100 @@ def _single_threaded_annoy():
             yield
         finally:
             annoy.AnnoyIndex = original
+
+
+# z-score + PCA arguments that _scrub_doublets reproduces without dense copies
+_SPARSE_PCA_ARGS = dict(
+    log_transform=False, mean_center=True, normalize_variance=True, svd_solver="arpack"
+)
+
+
+def _scrub_doublets(scrub, **kwargs):
+    """``scrub.scrub_doublets(**kwargs)``, without its dense z-scored copies.
+
+    Ports ``Scrublet.scrub_doublets`` (scrublet 0.2.3, ``scrublet/scrublet.py``)
+    from Scrublet (Wolock, Lopez & Klein 2019, "Scrublet: computational
+    identification of cell doublets in single-cell transcriptomic data", Cell
+    Systems 8(4):281-291.e9, doi:10.1016/j.cels.2018.11.005;
+    https://github.com/swolock/scrublet, MIT License, Copyright (c) 2018
+    Samuel Wolock). Every step calls scrublet's own functions, except
+    ``pipeline_zscore`` + ``pipeline_pca`` (``scrublet/helper_functions.py``),
+    which make dense float64 copies of the observed and simulated cells
+    (~3 GB at 38k cells; sklearn's PCA copies the observed ones again).
+    Here the genes are only divided by their stdev (sparse) and sklearn's PCA
+    (arpack) centers them implicitly: the same PCA up to rounding (mean and
+    population stdev of the observed cells, as ``pipeline_zscore``; same arpack
+    start vector and sign convention). Other arguments (log transform, no
+    centering or scaling, another solver) run ``scrub_doublets`` unchanged.
+    """
+    from scrublet.helper_functions import (
+        pipeline_apply_gene_filter,
+        pipeline_get_gene_filter,
+        pipeline_normalize,
+        print_optional,
+        sparse_var,
+    )
+    from sklearn.decomposition import PCA
+
+    try:
+        bound = inspect.signature(scrub.scrub_doublets).bind(**kwargs)
+    except TypeError:  # let scrublet raise its own error
+        return scrub.scrub_doublets(**kwargs)
+    bound.apply_defaults()
+    a = bound.arguments
+    if any(a.get(k) != v for k, v in _SPARSE_PCA_ARGS.items()):
+        return scrub.scrub_doublets(**kwargs)
+    verbose = a["verbose"]
+
+    # from Scrublet.scrub_doublets
+    t0 = time.time()
+    scrub._E_sim = None
+    scrub._E_obs_norm = None
+    scrub._E_sim_norm = None
+    scrub._gene_filter = np.arange(scrub._E_obs.shape[1])
+
+    print_optional("Preprocessing...", verbose)
+    pipeline_normalize(scrub)
+    pipeline_get_gene_filter(
+        scrub,
+        min_counts=a["min_counts"],
+        min_cells=a["min_cells"],
+        min_gene_variability_pctl=a["min_gene_variability_pctl"],
+    )
+    pipeline_apply_gene_filter(scrub)
+
+    print_optional("Simulating doublets...", verbose)
+    scrub.simulate_doublets(
+        sim_doublet_ratio=scrub.sim_doublet_ratio,
+        synthetic_doublet_umi_subsampling=a["synthetic_doublet_umi_subsampling"],
+    )
+    pipeline_normalize(scrub, postnorm_total=1e6)
+
+    # replaces pipeline_zscore + pipeline_pca
+    print_optional("Embedding transcriptomes using PCA...", verbose)
+    inv_stdev = 1 / np.sqrt(sparse_var(scrub._E_obs_norm))
+    for name in ("_E_obs_norm", "_E_sim_norm"):  # scaled in place: no copies
+        E = getattr(scrub, name).tocsc()  # (scrublet's are csc already)
+        E.data *= np.repeat(inv_stdev, np.diff(E.indptr))
+        setattr(scrub, name, E)
+    X_obs, X_sim = scrub._E_obs_norm, scrub._E_sim_norm
+    pca = PCA(
+        n_components=a["n_prin_comps"],
+        random_state=scrub.random_state,
+        svd_solver="arpack",
+    ).fit(X_obs)
+    scrub.set_manifold(pca.transform(X_obs), pca.transform(X_sim))
+
+    print_optional("Calculating doublet scores...", verbose)
+    scrub.calculate_doublet_scores(
+        use_approx_neighbors=a["use_approx_neighbors"],
+        distance_metric=a["distance_metric"],
+        get_doublet_neighbor_parents=a["get_doublet_neighbor_parents"],
+    )
+    scrub.call_doublets(verbose=verbose)
+
+    print_optional(f"Elapsed time: {time.time() - t0:.1f} seconds", verbose)
+    return scrub.doublet_scores_obs_, scrub.predicted_doublets_
 
 
 @cites("scrublet")
@@ -122,6 +219,9 @@ def scrublet(
     scrub_doublets_kwargs : dict, optional
         Additional keyword arguments forwarded to
         :meth:`scrublet.Scrublet.scrub_doublets`.
+        With the defaults (z-score, arpack PCA, no log transform) the
+        z-scoring and PCA run on the sparse matrix instead of dense copies:
+        same results up to rounding, less memory.
 
     Returns
     -------
@@ -164,7 +264,7 @@ def scrublet(
     if find_spec("annoy") is None:  # e.g. Pyodide; scrublet would print a warning
         kwargs["use_approx_neighbors"] = False  # exact: sklearn NearestNeighbors
     with _single_threaded_annoy():
-        _scores, labels = scrub.scrub_doublets(**kwargs)
+        _scores, labels = _scrub_doublets(scrub, **kwargs)
     if labels is not None:
         _labels = list(map(lambda v: "doublet" if v else "singlet", labels))
         _labels = pd.Categorical(_labels, ["singlet", "doublet"])
