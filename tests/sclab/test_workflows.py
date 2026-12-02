@@ -1,0 +1,450 @@
+"""Workflows: the TOML model, its checks and editing, and their effect on the
+steps' defaults, headless and in the dashboard."""
+
+import json
+import types
+
+import pytest
+
+from sclab import workflows
+from sclab.dataset.processor import schema
+from sclab.session import Session
+from sclab.workflows import Workflow, load
+
+from .dataset.test_codegen import make_adata
+
+EDITED = """
+sclab_workflow = 1
+name = "Edited \\"one\\" é"
+description = "two\\nlines"
+
+[plot]
+color = "batch"
+marker_size = 2.5
+
+[[steps]]
+step = "qc"
+id = "qc_strict"
+label = "QC (strict)"
+defaults = { min_genes = 10, min_counts = 100 }
+
+[[steps]]
+step = "neighbors"
+when = "has_counts"
+defaults = { metric = "cosine", dims = [1, 20], group_by_batch = false }
+plot = { show_density = true }
+"""
+
+
+def no_batch_adata():
+    adata = make_adata()
+    del adata.obs["batch"]
+    return adata
+
+
+# ---- the model ----------------------------------------------------------------
+def test_builtins_are_valid_and_round_trip():
+    found = workflows.builtin()
+    assert list(found) == ["standard", "transfer_metadata"]
+    for key, wf in found.items():
+        assert wf.validate() == [], key
+        assert load(wf.to_toml()).to_dict() == wf.to_dict()
+        assert load(key) == wf == load(wf.name.upper())
+    standard = found["standard"]
+    assert [s.step for s in standard.steps] == [
+        "qc",
+        "preprocess",
+        "pca",
+        "integration",
+        "neighbors",
+        "umap",
+        "cluster",
+        "transfer_metadata",
+    ]
+    integration = standard.slot("integration")
+    assert (integration.when, integration.defaults) == (
+        "has_batches",
+        {"flavor": "rpca"},
+    )
+    transfer = found["transfer_metadata"]
+    assert transfer.slot("integration").defaults == {"flavor": "cca"}
+    assert transfer.slot("neighbors").defaults == {"group_by_batch": True}
+
+
+def test_round_trip_toml_and_dict():
+    wf = load(EDITED)
+    assert wf.validate() == []
+    data = wf.to_dict()
+    assert data["name"] == 'Edited "one" é' and data["description"] == "two\nlines"
+    assert data["steps"][1]["defaults"]["dims"] == [1, 20]
+    assert load(wf.to_toml()).to_dict() == data
+    assert Workflow.from_dict(json.loads(json.dumps(data))).to_dict() == data
+
+
+def test_load_from_a_path(tmp_path):
+    path = tmp_path / "mine.toml"
+    path.write_text(EDITED)
+    assert load(str(path)) == load(path) == load(EDITED)
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ('name = "x"\nfoo = 1', "Unknown keys in workflow: 'foo'"),
+        (
+            'name = "x"\n[[steps]]\nstep = "qc"\nbar = 1',
+            "Unknown keys in slot 0: 'bar'",
+        ),
+        ('name = "x"\n[[steps]]\nlabel = "qc"', "a table with a 'step' key"),
+        ("sclab_workflow = 2", "Unsupported workflow format 2"),
+        ("name = ", "Not a valid TOML file"),
+        ("standrd", "No workflow file or built-in named 'standrd'"),
+    ],
+)
+def test_load_refuses_what_is_not_a_workflow(text, message):
+    with pytest.raises(ValueError, match=message):
+        load(text)
+
+
+def test_validate_reports_per_field():
+    wf = Workflow(name="")
+    wf.add_slot("qc", defaults={"min_genes": "ten", "nope": 1})
+    wf.add_slot("neighbors", id="x", defaults={"metric": "manhattan"})
+    wf.add_slot(
+        "not_a_step", id="x", when="has_cells", plot={"colour": "x", "color": [1]}
+    )
+    problems = {
+        (p["slot"], p["field"]): (p["level"], p["message"]) for p in wf.validate()
+    }
+    assert problems == {
+        (None, "name"): ("error", "A workflow needs a name"),
+        (0, "defaults.min_genes"): ("error", "Must be an integer"),
+        (0, "defaults.nope"): ("warning", "Unknown param 'nope' of 'qc': ignored"),
+        (1, "id"): ("error", "Duplicate slot id 'x'"),
+        (1, "defaults.metric"): (
+            "error",
+            "'manhattan' is not one of 'euclidean', 'cosine'",
+        ),
+        (2, "id"): ("error", "Duplicate slot id 'x'"),
+        (2, "when"): (
+            "error",
+            "Unknown condition 'has_cells' (one of has_batches, has_counts)",
+        ),
+        (2, "plot.colour"): ("warning", "Unknown plot control 'colour': ignored"),
+        (2, "plot.color"): ("error", "Must be text, a number or true/false"),
+        (2, "step"): ("warning", "Step 'not_a_step' not installed"),
+    }
+    assert {(e["slot"], e["field"]) for e in wf.errors()} == {
+        k for k, (level, _) in problems.items() if level == "error"
+    }
+
+
+def test_validate_against_given_schemas():
+    wf = Workflow(name="x")
+    wf.add_slot("mine", defaults={"k": 1.5})
+    steps = [{"name": "mine", "params": [{"type": "Int", "name": "k", "min": 0}]}]
+    assert [p["message"] for p in wf.validate(steps)] == ["Must be an integer"]
+    wf.set_slot(0, defaults={"k": -1})
+    assert [p["message"] for p in wf.validate(steps)] == ["Must be at least 0"]
+
+
+def test_editing_helpers():
+    wf = Workflow(name="x")
+    wf.add_slot("qc")
+    wf.add_slot("neighbors", label="Neighbors (PCA)", defaults={"n_neighbors": 5})
+    wf.add_slot("pca", index=1)
+    assert wf.ids() == ["qc", "pca", "neighbors"]
+
+    copy = wf.duplicate_slot("neighbors")
+    assert wf.ids() == ["qc", "pca", "neighbors", "neighbors_2"]
+    assert copy.defaults == {"n_neighbors": 5} and copy.label == "Neighbors (PCA)"
+    copy.defaults["n_neighbors"] = 7  # its own copy
+    assert wf.slot("neighbors").defaults == {"n_neighbors": 5}
+
+    wf.set_slot("neighbors_2", label=None, id="nb_late", when="has_batches")
+    assert wf.slot("nb_late").to_dict() == {
+        "step": "neighbors",
+        "id": "nb_late",
+        "when": "has_batches",
+        "defaults": {"n_neighbors": 7},
+    }
+    wf.move_slot("nb_late", 0)
+    assert wf.ids() == ["nb_late", "qc", "pca", "neighbors"]
+    wf.remove_slot(-1)
+    wf.remove_slot("qc")
+    assert wf.ids() == ["nb_late", "pca"]
+    with pytest.raises(KeyError):
+        wf.slot("qc")
+    with pytest.raises(ValueError, match="Unknown keys in slot: 'colour'"):
+        wf.set_slot(0, colour="red")
+    assert wf.validate() == []
+
+
+# ---- defaults: step < workflow < user ---------------------------------------------
+class FakeStep:
+    params = [
+        schema.Choice("rep", "Rep", schema.Source(lambda st, p: tuple(st.keys)), "a"),
+        schema.Int("n", "N", 5),
+        schema.IntRange("dims", "Dims", (1, 10), min=1, max=30),
+    ]
+
+    def __init__(self):
+        self.keys = ["a"]
+        self.overrides = {}
+        self.parent = types.SimpleNamespace(workflow_defaults=lambda st: st.overrides)
+
+    def resolve(self, values):
+        return {k: s["value"] for k, s in schema.resolve(self, values).items()}
+
+
+def test_defaults_precedence_and_following():
+    st = FakeStep()
+    values = st.resolve({})
+    assert values == {"rep": "a", "n": 5, "dims": (1, 10)}
+
+    st.overrides = {"rep": "b", "n": 7, "dims": [2, 20]}
+    values = st.resolve(values)  # untouched values take the workflow's
+    assert values == {"rep": None, "n": 7, "dims": (2, 20)}  # "b" not offered yet
+    st.keys.append("b")
+    values = st.resolve(values)
+    assert values["rep"] == "b"  # offered now: still the default
+
+    values["n"] = 3  # the user's choice
+    values = st.resolve(values)
+    st.overrides = {}  # another workflow
+    values = st.resolve(values)
+    assert values == {"rep": "a", "n": 3, "dims": (1, 10)}
+
+
+# ---- headless -------------------------------------------------------------------
+def flavor(session, **kw):
+    return session.panel_state("Integration", **kw)["params"]["flavor"]["value"]
+
+
+def test_session_standard_sets_rpca_only_with_batches():
+    assert flavor(Session(make_adata())) == "cca"  # the step's own default
+    assert flavor(Session(make_adata(), workflow="standard")) == "rpca"
+    assert flavor(Session(no_batch_adata(), workflow="standard")) == "cca"
+
+
+def test_switching_workflow_keeps_user_values():
+    session = Session(make_adata(), workflow="standard")
+    assert session.workflow.name == "Standard"
+    session.set_workflow("transfer_metadata")
+    assert flavor(session) == "cca"
+    session.set_workflow("standard")
+    assert flavor(session) == "rpca"
+    session.panel_state("Integration", {"flavor": "harmony"})
+    session.set_workflow("transfer_metadata")
+    assert flavor(session) == "harmony"
+    session.set_workflow(None)
+    assert session.workflow is None and flavor(session) == "harmony"
+    assert "workflow" not in session.adata.uns["sclab"]
+
+
+def test_workflow_with_errors_is_refused():
+    session = Session(make_adata(), workflow="standard")
+    bad = load(EDITED)
+    bad.set_slot(0, defaults={"min_genes": "ten"})
+    with pytest.raises(ValueError, match="defaults.min_genes: Must be an integer"):
+        session.set_workflow(bad)
+    assert session.workflow.name == "Standard"
+    with pytest.raises(ValueError):
+        Session(make_adata(), workflow=bad)
+
+
+def test_dataset_remembers_its_workflow():
+    session = Session(make_adata(), workflow=EDITED)
+    stored = dict(session.adata.uns["sclab"]["workflow"])
+    assert stored == {"name": 'Edited "one" é', "toml": load(EDITED).to_toml()}
+    assert Session(session.adata).workflow == load(EDITED)
+    assert Session(session.adata, workflow="").workflow is None
+
+    session.adata.uns["sclab"]["workflow"]["toml"] = "name = 1\nbogus = 2"
+    with pytest.warns(UserWarning, match="stored in adata.uns is ignored"):
+        assert Session(session.adata).workflow is None
+
+
+def test_session_steps_follow_the_workflow():
+    steps = Session(no_batch_adata(), workflow="standard").steps()
+    names = [s["name"] for s in steps]
+    assert names[:8] == [s.step for s in workflows.builtin("standard").steps]
+    assert all(s["slots"] == [] for s in steps[8:])
+    integration = steps[3]
+    assert integration["slots"] == [
+        {
+            "id": "integration",
+            "index": 3,
+            "label": "Integration",
+            "when": "has_batches",
+            "active": False,
+            "defaults": {"flavor": "rpca"},
+        }
+    ]
+    plain = Session(no_batch_adata()).steps()
+    assert [s["slots"] for s in plain] == [[]] * len(plain)
+
+    def by_name(entries):  # the entries otherwise unchanged: a field added
+        return {
+            s["name"]: {k: v for k, v in s.items() if k != "slots"} for s in entries
+        }
+
+    assert by_name(steps) == by_name(plain)
+
+
+REPEATED = """
+name = "QC twice"
+[[steps]]
+step = "qc"
+defaults = { min_counts = 0, min_genes = 1 }
+[[steps]]
+step = "qc"
+id = "qc_strict"
+label = "QC (strict)"
+defaults = { min_counts = 0, min_genes = 3 }
+"""
+
+
+def test_repeated_slots_keep_their_values_and_the_history_records_them():
+    session = Session(make_adata(), workflow=REPEATED)
+    assert [s["id"] for s in session.steps()[0]["slots"]] == ["qc", "qc_strict"]
+    first = session.run("QC")
+    strict = session.run("QC", {"min_cells": 1}, slot="qc_strict")
+    again = session.run("QC", slot="qc")
+    assert [first["params"]["min_genes"], strict["params"]["min_genes"]] == [1, 3]
+    assert "slot" not in first and "slot" not in again  # the first slot
+    assert strict["slot"] == "qc_strict"
+    assert again["params"]["min_cells"] == 0  # the strict slot's value stayed there
+    state = session.panel_state("QC", slot="qc_strict")["params"]
+    assert state["min_cells"]["value"] == 1
+    with pytest.raises(ValueError, match="not a slot of 'PCA'"):
+        session.run("PCA", slot="qc_strict")
+    with pytest.raises(KeyError):
+        session.run("QC", slot="nope")
+
+    # replay, with or without the workflow: same entries, slot ids included
+    replayed = Session(make_adata(), workflow="")
+    replayed.replay(session.history())
+    keys = ("step", "params", "status", "slot")
+    assert [{k: e.get(k) for k in keys} for e in replayed.history()] == [
+        {k: e.get(k) for k in keys} for e in session.history()
+    ]
+    assert replayed.to_code() == session.to_code()
+    # an old history (no slot ids) replays as before
+    old = [{k: v for k, v in e.items() if k != "slot"} for e in session.history()]
+    assert [e.get("slot") for e in Session(make_adata()).replay(old)] == [None] * 3
+
+
+# ---- dashboard ----------------------------------------------------------------
+def panels(dash) -> dict:
+    from .dataset.test_panel_golden import snapshot
+
+    return {t: p for group in snapshot(dash).values() for t, p in group.items()}
+
+
+def flavor_value(panel) -> str:
+    return next(
+        c["value"] for c in panel["children"] if c.get("description") == "Flavor"
+    )
+
+
+def test_dashboard_standard_reproduces_the_panels():
+    from sclab import SCLabDashboard
+
+    plain = SCLabDashboard(no_batch_adata())
+    dash = SCLabDashboard(no_batch_adata(), workflow="standard")
+    assert panels(dash) == panels(plain)
+    processor = dash.processor
+    assert processor.main_accordion.titles == (
+        "Selection controls",
+        "Standard",
+        "More steps",
+    )
+    listed = processor.main_accordion.children[1]
+    assert listed.titles == ("QC", "Preprocess", "PCA", "Neighbors", "UMAP", "Cluster")
+    assert "Integration" in processor.main_accordion.children[2].titles
+    assert processor.workflow_dropdown.value == "standard"
+
+    # with batches: only Integration's flavor (and its status and tool lines)
+    plain = panels(SCLabDashboard(make_adata()))
+    batches = panels(SCLabDashboard(make_adata(), workflow="standard"))
+    assert {t for t in plain if plain[t] != batches[t]} == {"Integration"}
+    assert flavor_value(plain["Integration"]) == "cca"
+    assert flavor_value(batches["Integration"]) == "rpca"
+
+
+def upload(name: str, content: bytes) -> dict:
+    """A file as ipywidgets' FileUpload gives it."""
+    from datetime import datetime, timezone
+
+    return {
+        "name": name,
+        "type": "application/toml",
+        "size": len(content),
+        "last_modified": datetime.now(timezone.utc),
+        "content": memoryview(content),
+    }
+
+
+def test_dashboard_picker_and_import():
+    from sclab import SCLabDashboard
+
+    dash = SCLabDashboard(make_adata())
+    processor = dash.processor
+    integration = processor.steps["Integration"].variable_controls["flavor"]
+    groups = processor.main_accordion.titles
+    assert processor.workflow_dropdown.value == ""
+
+    processor.workflow_dropdown.value = "standard"
+    assert integration.value == "rpca"
+    assert processor.main_accordion.titles[1] == "Standard"
+    processor.workflow_dropdown.value = ""
+    assert integration.value == "cca" and processor.main_accordion.titles == groups
+
+    text = REPEATED.replace('step = "qc"', 'step = "nope"', 1).encode()
+    processor.workflow_upload.value = (upload("w.toml", text),)
+    assert processor.workflow.name == "QC twice"
+    assert processor.workflow_dropdown.value == "imported"
+    listed = processor.main_accordion.children[1]
+    assert listed.titles == ("nope (not installed)", "QC (strict)")
+
+    text = b'name = "bad"\n[[steps]]\nstep = "qc"\ndefaults = { min_genes = "x" }'
+    processor.workflow_upload.value = (upload("bad.toml", text),)
+    assert "Must be an integer" in processor.workflow_status.value
+    assert processor.workflow.name == "QC twice"  # unchanged
+
+    processor.workflow_dropdown.value = "transfer_metadata"
+    assert dash.dataset.adata.uns["sclab"]["workflow"]["name"] == "Transfer metadata"
+    assert not dash.broker.exceptions_log
+
+
+def test_dashboard_applies_the_plot_tables():
+    from sclab import SCLabDashboard
+
+    text = """
+    name = "plots"
+    plot = { color = "batch", marker_size = 2.5 }
+    [[steps]]
+    step = "qc"
+    plot = { aspect_equal = true }
+    """
+    dash = SCLabDashboard(make_adata(), workflow=text)
+    controls = dash.plotter.controls.dict
+    assert controls["color"].value == "batch" and controls["marker_size"].value == 2.5
+    assert not controls["aspect_equal"].value
+    dash.processor.steps["QC"].run()
+    assert controls["aspect_equal"].value
+    assert not dash.broker.exceptions_log
+
+
+def test_workflows_need_no_ui_library():
+    from .test_imports import run_without_ui
+
+    run_without_ui(
+        """
+from sclab import workflows
+assert workflows.load("standard").validate() == []
+loaded = [m for m in UI if m in sys.modules]
+assert not loaded, loaded
+"""
+    )
