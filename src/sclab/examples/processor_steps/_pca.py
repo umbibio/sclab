@@ -1,5 +1,5 @@
 import pandas as pd
-from sclab._compat import missing, requirement
+from sclab._compat import Missing, missing, requirement
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
@@ -65,7 +65,8 @@ class PCA(ProcessorStepBase):
             "highly_variable"
         )
         if hvg and missing("skmisc"):  # HVGs recomputed with seurat_v3_paper
-            return f"Reference batch HVGs need {requirement('skmisc')}"
+            reason = f"Reference batch HVGs need {requirement('skmisc')}"
+            return Missing.of("skmisc", reason)
         return super().unavailable(params)
 
     def validate(self, params: dict) -> str | None:

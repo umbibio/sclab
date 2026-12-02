@@ -92,6 +92,41 @@ def test_differential_expression_says_why_it_cannot_run(monkeypatch):
     assert state["reason"].startswith("adata.X looks like raw counts")
 
 
+@pytest.mark.parametrize(
+    "method, check, needs",
+    [
+        ("pseudobulk_limma", "pylimma_is_available", "pylimma"),
+        ("pseudobulk_edger", "edgepython_is_available", "edgepython"),
+        ("pseudobulk_deseq2", "pydeseq2_is_available", "pydeseq2"),
+    ],
+)
+def test_panel_state_needs_the_methods_packages(monkeypatch, method, check, needs):
+    from sclab.examples.processor_steps import _differential_expression as de
+
+    monkeypatch.setattr(de, check, lambda: False)
+    session = Session(make_adata())
+    state = session.panel_state(DE, {"groupby": "grp", "method": method})
+    assert state["needs"] == [needs] and needs in state["unavailable"]
+    assert type(state["unavailable"]) is str  # plain data
+    state = session.panel_state(DE, {"method": "wilcoxon"})  # available
+    assert state["needs"] == [] and state["unavailable"] is None
+
+
+def test_panel_state_needs_a_doublet_flavors_package(monkeypatch):
+    from sclab import _compat
+    from sclab.examples.processor_steps import _doublet_detection as dd
+
+    find_spec = _compat.find_spec
+    monkeypatch.setattr(dd, "scrublet_is_available", lambda: True)  # listed, but
+    monkeypatch.setattr(  # not importable (e.g. uninstalled since)
+        _compat, "find_spec", lambda m: None if m == "scrublet" else find_spec(m)
+    )
+    session = Session(make_adata())
+    state = session.panel_state("Doublet Detection", {"flavor": "scrublet"})
+    assert state["needs"] == ["scrublet"] and "scrublet" in state["unavailable"]
+    assert session.panel_state("QC")["needs"] == []
+
+
 def test_steps_lists_categories_and_unavailable_steps():
     steps = {st["description"]: st for st in Session(make_adata()).steps()}
     assert steps["QC"]["category"] == "pipeline" and steps["QC"]["available"]

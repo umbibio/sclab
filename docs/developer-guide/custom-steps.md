@@ -176,8 +176,8 @@ dashboard:
 from sclab.session import Session
 
 session = Session(adata)  # counts_layer=, batch_key= as in SCLabDashboard
-session.steps()  # each step's schema, with "available" and "unavailable"
-session.panel_state("QC", {"min_genes": 10})  # options, "reason", ...
+session.steps()  # each step's schema, with "available", "unavailable", "needs"
+session.panel_state("QC", {"min_genes": 10})  # options, "reason", "needs", ...
 session.run("QC", {"min_genes": 10})  # the new history entry
 session.run_action("Combine Doublet Calls", "drop_doublets")
 session.history()
@@ -186,6 +186,11 @@ print(session.to_code())
 
 Steps are named by their `description`. They run synchronously, background
 steps included. A step that builds its own widgets is listed as unavailable.
+`needs` lists the pip/micropip distributions to install when a missing
+optional package is the reason: in `steps()` for a step that could not be
+built, in `panel_state()` for the chosen method, flavor or backend (e.g.
+`["pydeseq2"]` for Differential Expression with
+`method="pseudobulk_deseq2"`); `[]` otherwise.
 `sclab.read_step_history(adata)` reads the history that sclab saved in an
 AnnData.
 

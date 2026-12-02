@@ -144,11 +144,28 @@ def requirement(feature: str) -> str:
     return f"{', '.join(FEATURES[feature].modules)}: {install_command(feature)}"
 
 
-def missing(feature: str) -> str | None:
+class Missing(str):
+    """A reason (``str``) a step cannot run for lack of a package, carrying
+    ``needs``: the pip/micropip distributions to install (``panel_state``)."""
+
+    needs: list[str]
+
+    def __new__(cls, reason: str, needs=()):
+        self = super().__new__(cls, reason)
+        self.needs = list(needs)
+        return self
+
+    @classmethod
+    def of(cls, feature: str, reason: str | None = None) -> "Missing":
+        """``reason`` (default ``"Needs <requirement>"``) needing ``feature``."""
+        return cls(reason or f"Needs {requirement(feature)}", FEATURES[feature].pip)
+
+
+def missing(feature: str) -> Missing | None:
     """A step's :meth:`validate` reason if ``feature``'s packages are not installed."""
     if not _missing_modules(feature):
         return None
-    return f"Needs {requirement(feature)}"
+    return Missing.of(feature)
 
 
 class MissingDependency(ImportError):
@@ -163,7 +180,7 @@ def require(feature: str):
     """Raise :class:`MissingDependency` (an ``ImportError``) with the
     :func:`missing` reason, if any."""
     if reason := missing(feature):
-        raise MissingDependency(reason, FEATURES[feature].pip)
+        raise MissingDependency(reason, reason.needs)
 
 
 def optional_dependencies(print_table: bool = True):

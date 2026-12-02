@@ -15,7 +15,7 @@ from typing import Any
 
 from anndata import AnnData
 
-from ...._compat import missing
+from ...._compat import Missing, missing
 from ....event import EventClient, StepCancelled
 from ....event._broker import NullOutput
 from .. import schema
@@ -175,12 +175,14 @@ class Step(EventClient):
         ``params``: the values to resolve, by name (default: the panel's).
         Returns ``{"params": {name: {"value", "visible", "enabled", "label"
         (if it varies), and "options" ([label, value] pairs) or "min"/"max"}},
-        "unavailable", "reason", "warning", "error", "tool", "running", "actions": {name:
-        {"enabled", "tooltip"}}}``. The texts are plain text (not HTML), None
-        when there is none: ``unavailable``, why it cannot run here for lack
-        of a package (:meth:`unavailable`); ``reason``, why it cannot run with
-        these inputs (:meth:`validate`, unless it gave the ``unavailable``
-        text); ``warning`` (only when neither) and ``error`` (of the last run).
+        "unavailable", "needs", "reason", "warning", "error", "tool", "running",
+        "actions": {name: {"enabled", "tooltip"}}}``. The texts are plain text
+        (not HTML), None when there is none: ``unavailable``, why it cannot run
+        here for lack of a package (:meth:`unavailable`); ``reason``, why it
+        cannot run with these inputs (:meth:`validate`, unless it gave the
+        ``unavailable`` text); ``warning`` (only when neither) and ``error``
+        (of the last run). ``needs``: the pip/micropip distributions to
+        install for ``unavailable`` (``[]`` if none, or not pip-installable).
         """
         if self.params is None:
             raise TypeError(f"Step {self.description!r} declares no params")
@@ -202,7 +204,8 @@ class Step(EventClient):
         blocked = unavailable is not None or reason is not None
         return {
             "params": state,
-            "unavailable": unavailable,
+            "unavailable": None if unavailable is None else str(unavailable),
+            "needs": list(getattr(unavailable, "needs", [])),
             "reason": reason,
             "warning": None if blocked else self.warning(run),
             "error": None if self._error is None else self._error[0],
@@ -252,7 +255,9 @@ class Step(EventClient):
         data: replaying a history (:meth:`Processor.apply_step_history`)
         checks every recorded entry with it before applying any. Override
         (calling ``super()``) for packages a method, flavor or backend needs;
-        :meth:`validate` may return it too. The default is
+        :meth:`validate` may return it too. A :class:`sclab._compat.Missing`
+        (e.g. from ``sclab._compat.missing``) also gives the distributions to
+        install (``panel_state()["needs"]``). The default is
         :meth:`scanpy_missing`.
         """
         return self.scanpy_missing(params)
@@ -266,10 +271,11 @@ class Step(EventClient):
             return None
         for feature in ("scanpy", *features):
             if reason := missing(feature):
-                return (
+                return Missing(
                     f"{reason} (recorded with backend 'scanpy', not replayed with "
                     "sclab's native port as results may differ: run the step "
-                    "again to use it)"
+                    "again to use it)",
+                    reason.needs,
                 )
         return None
 

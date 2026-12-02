@@ -3,7 +3,7 @@ from typing import Any
 import pandas as pd
 
 from sclab import tools
-from sclab._compat import requirement
+from sclab._compat import Missing, requirement
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
@@ -45,14 +45,15 @@ METHOD_OPTIONS = tuple((METHOD_LABELS.get(m, m), m) for m in METHODS)
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def _unavailable(method: str) -> str | None:
+def _unavailable(method: str) -> Missing | None:
     """Why ``method`` cannot run here (a missing optional package), or None."""
-    if method == "pseudobulk_limma" and not pylimma_is_available():
-        return f"pseudobulk_limma needs {requirement('pylimma')}"
-    if method == "pseudobulk_edger" and not edgepython_is_available():
-        return f"pseudobulk_edger needs {requirement('edgepython')}"
-    if method == "pseudobulk_deseq2" and not pydeseq2_is_available():
-        return f"pseudobulk_deseq2 needs {requirement('pydeseq2')}"
+    for name, feature, available in (
+        ("pseudobulk_limma", "pylimma", pylimma_is_available),
+        ("pseudobulk_edger", "edgepython", edgepython_is_available),
+        ("pseudobulk_deseq2", "pydeseq2", pydeseq2_is_available),
+    ):
+        if method == name and not available():
+            return Missing.of(feature, f"{name} needs {requirement(feature)}")
     return None
 
 
