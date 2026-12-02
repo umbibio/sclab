@@ -1,6 +1,3 @@
-import re
-import tempfile
-from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -15,6 +12,10 @@ from sclab.tools.differential_expression import (
     edgepython_is_available,
     pylimma_is_available,
 )
+from sclab.tools.differential_expression._excel import (  # noqa: F401
+    _sheet_name,
+    excel_bytes,
+)
 from sclab.tools.differential_expression._differential_expression import (
     PSEUDOBULK_METHODS,
     SCANPY_METHODS,
@@ -25,7 +26,6 @@ from sclab.utils import (
     layer_options,
     looks_like_raw_counts,
     unscaled_layer,
-    write_excel,
     x_label,
 )
 
@@ -45,40 +45,6 @@ def _unavailable(method: str) -> str | None:
 def is_de_result(value) -> bool:
     """True for an ``adata.uns`` entry written by :func:`sclab.tools.de`."""
     return isinstance(value, dict) and "params" in value and "table" in value
-
-
-def _sheet_name(name: str, taken: set[str]) -> str:
-    """An Excel sheet name: no ``[]:*?/\\``, at most 31 characters, unique."""
-    base = re.sub(r"[\[\]:*?/\\]", "_", str(name))[:31] or "sheet"
-    out, i = base, 2
-    while out.lower() in taken:
-        out, i = f"{base[: 30 - len(str(i))]}~{i}", i + 1
-    taken.add(out.lower())
-    return out
-
-
-def excel_bytes(entry: dict) -> bytes:
-    """``entry`` (see :func:`is_de_result`) as an .xlsx file: a sheet per
-    contrast, then a ``params`` sheet."""
-    table: pd.DataFrame = entry["table"]
-    taken = {"params"}
-    sheets = {
-        _sheet_name(contrast, taken): df.drop(columns="contrast").set_index("gene")
-        for contrast, df in table.groupby("contrast", sort=False)
-    }
-    params = entry["params"]
-    sheets["params"] = pd.DataFrame(
-        {"value": [str(v) for v in params.values()]},
-        index=pd.Index(list(params), name="param"),
-    )
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "de.xlsx"
-        write_excel(
-            sheets,
-            path,
-            column_formats={"pct_cnd": "percentage", "pct_ref": "percentage"},
-        )
-        return path.read_bytes()
 
 
 def _groups(step, params) -> tuple:
