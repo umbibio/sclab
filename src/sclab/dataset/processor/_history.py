@@ -13,7 +13,13 @@ runs included), each a JSON-serializable dict::
         "shape_after": [n_obs, n_vars],
         "versions": {"sclab": "...", "scanpy": "...", "anndata": "..."},
         "slot": "neighbors_2",           # only if run from a workflow slot that
-    }                                    # is not the step's first (sclab.workflows)
+                                         # is not the step's first (sclab.workflows)
+        "slot_label": "Neighbors (BBKNN)",  # only if its starting values came
+    }                                    # from a slot: its label, else the step's
+
+``slot`` and ``slot_label`` are provenance only: a replay runs with the
+recorded ``params`` and records them again as they were. The workflow itself
+is never stored with the data.
 
 ``params`` are the merged fixed, widget and extra params passed to the step's
 ``function``, plus whatever the step's ``resolved_params`` hook adds: filled-in

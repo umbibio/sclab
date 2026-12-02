@@ -289,7 +289,7 @@ def test_switching_workflow_keeps_user_values():
     assert flavor(session) == "harmony"
     session.set_workflow(None)
     assert session.workflow is None and flavor(session) == "harmony"
-    assert session.adata.uns["sclab"]["workflow"] == {"name": "", "toml": ""}
+    assert "workflow" not in session.adata.uns.get("sclab", {})
 
 
 def test_params_set_equal_to_a_default_are_the_users():
@@ -337,17 +337,42 @@ def test_workflow_with_errors_is_refused():
         Session(make_adata(), workflow=bad)
 
 
-def test_dataset_remembers_its_workflow():
-    session = Session(make_adata(), workflow=EDITED)
-    stored = dict(session.adata.uns["sclab"]["workflow"])
-    assert stored == {"name": 'Edited "one" é', "toml": load(EDITED).to_toml()}
-    assert Session(session.adata).workflow == load(EDITED)
-    assert Session(session.adata, workflow="").workflow is None
-    assert Session(session.adata).workflow is None  # none is remembered too
+def test_dataset_never_stores_a_workflow(tmp_path):
+    import warnings
 
-    session.adata.uns["sclab"]["workflow"]["toml"] = "name = 1\nbogus = 2"
-    with pytest.warns(UserWarning, match="stored in adata.uns is ignored"):
-        assert Session(session.adata).workflow is None
+    import anndata
+
+    standard = workflows.builtin("standard")
+    for workflow in (EDITED, ""):  # "" is for the session only
+        session = Session(make_adata(), workflow=workflow)
+        session.run("QC")
+        assert "workflow" not in session.adata.uns["sclab"]
+        session.adata.write_h5ad(tmp_path / "saved.h5ad")
+        reopened = Session(anndata.read_h5ad(tmp_path / "saved.h5ad"))
+        assert reopened.workflow == standard
+
+    # a file saved by an older sclab, with its workflow: ignored, then dropped
+    for toml in (load(EDITED).to_toml(), "", "name = 1\nbogus = 2"):
+        adata = make_adata()
+        adata.uns["sclab"] = {"workflow": {"name": "old", "toml": toml}}
+        adata.write_h5ad(tmp_path / "old.h5ad")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")  # not even a warning
+            session = Session(anndata.read_h5ad(tmp_path / "old.h5ad"))
+        assert session.workflow == standard
+        session.run("QC")  # the next history write
+        assert "workflow" not in session.adata.uns["sclab"]
+        assert session.history()[0]["slot_label"] == "QC"  # Standard's slot
+
+
+def test_any_step_runs_from_any_workflow_with_any_params():
+    session = Session(make_adata(), workflow=REPEATED)  # lists only QC
+    session.run("QC")
+    for scale in (True, False):  # not listed, again, other params
+        entry = session.run("Preprocess", {"scale": scale})
+        assert entry["status"] == "success", entry["error"]
+        assert entry["params"]["scale"] is scale
+        assert "slot" not in entry and "slot_label" not in entry  # no slot
 
 
 def test_session_steps_follow_the_workflow():
@@ -399,6 +424,8 @@ def test_repeated_slots_keep_their_values_and_the_history_records_them():
     assert [first["params"]["min_genes"], strict["params"]["min_genes"]] == [1, 3]
     assert "slot" not in first and "slot" not in again  # the first slot
     assert strict["slot"] == "qc_strict"
+    labels = [e["slot_label"] for e in (first, strict, again)]
+    assert labels == ["QC", "QC (strict)", "QC"]  # the slot's label, else the step's
     assert again["params"]["min_cells"] == 0  # the strict slot's value stayed there
     state = session.panel_state("QC", slot="qc_strict")["params"]
     assert state["min_cells"]["value"] == 1
@@ -407,17 +434,24 @@ def test_repeated_slots_keep_their_values_and_the_history_records_them():
     with pytest.raises(KeyError):
         session.run("QC", slot="nope")
 
-    # replay, with or without the workflow: same entries, slot ids included
-    replayed = Session(make_adata(), workflow="")
-    replayed.replay(session.history())
-    keys = ("step", "params", "status", "slot")
-    assert [{k: e.get(k) for k in keys} for e in replayed.history()] == [
-        {k: e.get(k) for k in keys} for e in session.history()
+    # replay, without the workflow or with other labels: same entries, slot ids
+    # and labels included (as recorded: provenance)
+    renamed = REPEATED.replace('label = "QC (strict)"', 'label = "Renamed"')
+    keys = ("step", "params", "status", "slot", "slot_label")
+    for workflow in ("", renamed):
+        replayed = Session(make_adata(), workflow=workflow)
+        replayed.replay(session.history())
+        assert [{k: e.get(k) for k in keys} for e in replayed.history()] == [
+            {k: e.get(k) for k in keys} for e in session.history()
+        ]
+        assert replayed.to_code() == session.to_code()
+    # an old history (no slot ids nor labels) replays as before
+    old = [
+        {k: v for k, v in e.items() if k not in ("slot", "slot_label")}
+        for e in session.history()
     ]
-    assert replayed.to_code() == session.to_code()
-    # an old history (no slot ids) replays as before
-    old = [{k: v for k, v in e.items() if k != "slot"} for e in session.history()]
-    assert [e.get("slot") for e in Session(make_adata()).replay(old)] == [None] * 3
+    new = Session(make_adata()).replay(old)
+    assert [(e.get("slot"), e.get("slot_label")) for e in new] == [(None, None)] * 3
 
 
 # ---- dashboard ----------------------------------------------------------------
@@ -501,7 +535,8 @@ def test_dashboard_picker_and_import():
     assert processor.workflow.name == "QC twice"  # unchanged
 
     processor.workflow_dropdown.value = "transfer_metadata"
-    assert dash.dataset.adata.uns["sclab"]["workflow"]["name"] == "Transfer metadata"
+    assert processor.workflow.name == "Transfer metadata"
+    assert "workflow" not in dash.dataset.adata.uns.get("sclab", {})  # not stored
     assert not dash.broker.exceptions_log
 
 

@@ -92,10 +92,9 @@ class SCLabDashboard(GridBox):
     workflow : Workflow, str, Path or None, optional
         The workflow listing the steps (see :mod:`sclab.workflows`): a
         built-in's name ("standard", "transfer_metadata"), a ``.toml`` path or
-        URL, or a ``Workflow``. None: the one stored with the data (also
-        none, if stored), else Standard; "": none, the steps by group
-        (remembered with the data). Also chosen with the picker above the
-        steps ("(none)": none).
+        URL, or a ``Workflow``. None: Standard; "": none, the steps by group.
+        Also chosen with the picker above the steps ("(none)": none). Not
+        stored with the data: the history records what ran.
     max_barcodes : int or None, optional
         For a 10x ``.h5`` file path: load only the barcodes with the most
         counts, as the loader does (see :func:`sclab.io.read_adata`; the cap

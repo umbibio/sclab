@@ -85,15 +85,17 @@ class Session:
     workflow : Workflow, str, Path or None
         The active workflow (see :mod:`sclab.workflows` and
         :meth:`set_workflow`): a built-in's name (e.g. "standard"), a path,
-        a URL or TOML text. None: the one stored in ``adata.uns`` (also
-        none, if stored), else Standard; "": none (remembered in ``adata.uns``).
+        a URL or TOML text. None: the built-in Standard; "": none, for this
+        session. A guide, not a gate: any step runs with any params, and the
+        workflow is not stored in ``adata`` (the history records what ran).
 
     Steps are named by their ``description`` (as in the history), or
     ``name``. Steps run synchronously, background ones included. A step
     the workflow lists more than once runs from one of its slots with
     ``slot=<slot id>`` (:meth:`run`, :meth:`panel_state`): each slot keeps
     its own values, and the history records the slot id unless it is the
-    step's first slot.
+    step's first slot. Entries also record the label of the slot a run's
+    starting values came from (``slot_label``); provenance only.
     """
 
     def __init__(
@@ -143,7 +145,7 @@ class Session:
         """Make ``workflow`` the active one (as the ``workflow`` argument; None
         or "": none). Its slot defaults become the steps' defaults: params
         not set by :meth:`run` or :meth:`panel_state` take them, the others
-        keep their values. Stored in ``adata.uns["sclab"]["workflow"]``.
+        keep their values. Not stored in ``adata``.
         ``ValueError`` if it has errors (see ``Workflow.validate``)."""
         self.processor.set_workflow(workflow)
 

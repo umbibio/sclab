@@ -243,7 +243,7 @@ class Processor(ProcessorCore):
         from ...workflows import builtin
 
         self._builtin_workflows = builtin()
-        self._imported_workflow = None  # the last imported (or stored) one
+        self._imported_workflow = None  # the last imported one
         self._picking = False  # _sync_workflow_picker sets the value
         self.workflow_dropdown = Dropdown(
             description="Workflow",

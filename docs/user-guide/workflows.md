@@ -22,7 +22,7 @@ dashboard.processor.set_workflow("transfer_metadata")          # switch
 
 Headless, `Session(adata, workflow=...)`, `session.workflow` and `session.set_workflow(...)` do the same, with the same default; `session.steps()` lists the workflow's steps first, each with its `slots`.
 
-The active workflow is stored with the data, in `adata.uns["sclab"]["workflow"]` (its name and TOML text; both empty for none), so a saved `.h5ad` opens with the same workflow, or with none if none was chosen. A dataset without a stored workflow opens with Standard.
+A workflow is a guide, not a gate: any step runs, whether the workflow lists it or not, as often as you like, with any values. The dataset records only its history, never the workflow: a saved `.h5ad` opens with Standard (or the workflow you pass), and `workflow=""` turns workflows off for that session only. Files saved by older versions stored the workflow in `adata.uns["sclab"]["workflow"]`; it is ignored, and removed the next time a step runs.
 
 ## Built-in workflows
 
@@ -84,7 +84,7 @@ The checks are also available as `sclab.workflows.load(path).validate()`, which 
 
 ## Repeated steps
 
-A step can appear in more than one slot, e.g. Neighbors before and after Integration; give the slots different `label`s. Headless, run a slot with `session.run("Neighbors", slot="neighbors_2")`; each slot keeps its own values, and the history records the slot id (except for the step's first slot). The dashboard shows each step once, at its first slot whose condition holds.
+A step can appear in more than one slot, e.g. Neighbors before and after Integration; give the slots different `label`s. Headless, run a slot with `session.run("Neighbors", slot="neighbors_2")`; each slot keeps its own values, and the history records the slot id (except for the step's first slot). Each history entry of a run that started from a slot also records that slot's label (`slot_label`; the step's label if the slot has none). Both are a record of where the starting values came from: a replay uses the recorded parameters, whatever workflow is active. The dashboard shows each step once, at its first slot whose condition holds.
 
 ## Editing workflows from code
 

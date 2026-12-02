@@ -109,9 +109,10 @@ class ProcessorCore(EventClient):
     source, max_barcodes :
         Where the data was read from, and how (for the generated script).
     workflow : Workflow, str, Path or None
-        The active workflow (see :meth:`set_workflow`); None: the one stored
-        in ``adata.uns["sclab"]["workflow"]`` (none, if none was stored),
-        else the built-in Standard; "": none.
+        The active workflow (see :meth:`set_workflow`); None: the built-in
+        Standard; "": none. A guide, not stored with the data: the history
+        records what ran (an older file's ``adata.uns["sclab"]["workflow"]``
+        is ignored, and dropped at the next history write).
     """
 
     widgets = False  # the dashboard's Processor builds them
@@ -126,6 +127,7 @@ class ProcessorCore(EventClient):
     code_generator: Callable[[], str] | None = None
     workflow = None  # the active sclab.workflows.Workflow, see set_workflow
     _slot: str | None = None  # the workflow slot a step runs from (headless, replay)
+    _slot_label: str | None = None  # the recorded slot label, while replaying
 
     events = ["dspr_batch_key_change", *UI_REQUESTS]  # (old, new), see set_batch_key
 
@@ -159,11 +161,12 @@ class ProcessorCore(EventClient):
         self.set_batch_key(batch_key)
 
         # before the steps: their panels start with the workflow's defaults
-        self.workflow = self._initial_workflow(workflow)
+        self.workflow = self._checked_workflow(
+            "standard" if workflow is None else workflow
+        )
         registered_methods = get_sclab_methods(load=self.widgets)
         self.add_steps(registered_methods)
         self._update_code()  # the steps' code generators are known now
-        self._store_workflow()  # also none: a reopened dataset stays on none
         if self.workflow is not None:
             self._layout_steps()
             self._apply_plot(self.workflow.plot)
@@ -190,18 +193,6 @@ class ProcessorCore(EventClient):
         """The dashboard lists its steps as the active workflow says here."""
 
     # ---- workflow (see sclab.workflows) -------------------------------------
-    def _initial_workflow(self, workflow):
-        if workflow is not None:
-            return self._checked_workflow(workflow)
-        stored = self.dataset.adata.uns.get(_history.UNS_KEY, {}).get("workflow")
-        if stored is None:
-            return self._checked_workflow("standard")
-        try:  # a shared h5ad's workflow must not keep it from opening
-            return self._checked_workflow(stored["toml"])  # "": none
-        except Exception as e:
-            warnings.warn(f"The workflow stored in adata.uns is ignored: {e}")
-            return None
-
     def _checked_workflow(self, workflow):
         """``workflow`` loaded (None for None or ""); ``ValueError`` if it has errors."""
         from ...workflows import load
@@ -222,31 +213,20 @@ class ProcessorCore(EventClient):
             )
         return workflow
 
-    def _store_workflow(self):
-        uns = self.dataset.adata.uns.setdefault(_history.UNS_KEY, {})
-        if self.workflow is None:  # none chosen, not the default (Standard)
-            uns["workflow"] = {"name": "", "toml": ""}
-        else:
-            uns["workflow"] = {
-                "name": self.workflow.name,
-                "toml": self.workflow.to_toml(),
-            }
-
     def set_workflow(self, workflow):
         """Make ``workflow`` the active one (a :class:`~sclab.workflows.Workflow`,
         a built-in's name, a path, a URL or TOML text; None or "": none).
 
         Its slot ``defaults`` become the steps' defaults: a param the user has
         not changed takes the new default, the others keep their values. It
-        is stored in ``adata.uns["sclab"]["workflow"]`` (name and TOML text;
-        both "" for none).
+        is a guide, not a gate: any step runs with any params, and it is not
+        stored with the data (the history records what ran).
         ``ValueError`` if it has errors (see ``Workflow.validate``); then
         nothing changes.
         """
         from .step import Step
 
         self.workflow = self._checked_workflow(workflow)
-        self._store_workflow()
         self._layout_steps()
         for step in self.steps.values():
             if isinstance(step, Step):
@@ -442,13 +422,22 @@ class ProcessorCore(EventClient):
         first = next((sid for sid, _ in self._slots_of(name)), None)
         if self._slot is not None and self._slot != first:
             entry["slot"] = self._slot
+        # the label of the slot its starting values came from (provenance only)
+        slot = self._active_slot(name)
+        if self._replaying is not None:  # the recorded one, if any
+            label = self._slot_label
+        elif slot is not None:
+            label = slot.label or schema.step_title(self.steps[step_description])
+        else:
+            label = None
+        if label is not None:
+            entry["slot_label"] = label
         self.step_history.append(entry)
         if status == "success":  # before the sync, which tells the UI
             step = self.steps.get(step_description)
             index = len(self.step_history) - 1
             _results.register(self.dataset.adata, step, entry, index, self.steps)
         self._sync_step_history()
-        slot = self._active_slot(name)
         if status == "success" and slot is not None:
             self._apply_plot(slot.plot)
 
@@ -469,6 +458,7 @@ class ProcessorCore(EventClient):
     def _sync_step_history(self):
         uns = self.dataset.adata.uns.setdefault(_history.UNS_KEY, {})
         uns["history"] = _history.dumps_uns(self.step_history)
+        uns.pop("workflow", None)  # stored by older versions: never applied, dropped
         self._render_step_history()
         self._update_code()
         self.broker.publish("dset_state_change")
@@ -613,7 +603,8 @@ class ProcessorCore(EventClient):
             step = self.steps[step_description]
             n_recorded = len(self.step_history)
             self._replaying = f"step {i}/{N} ({step_description})"
-            self._slot = entry.get("slot")  # recorded again
+            self._slot = entry.get("slot")  # recorded again, as slot_label
+            self._slot_label = entry.get("slot_label")
             try:
                 step.run(**_accepted_params(step.function, entry["params"]))
             except Exception as e:  # e.g. refused by validate() before running
@@ -621,7 +612,7 @@ class ProcessorCore(EventClient):
             else:
                 cause, reason = None, self._replay_failure(entry, n_recorded)
             finally:
-                self._replaying = self._slot = None
+                self._replaying = self._slot = self._slot_label = None
             if reason:
                 raise RuntimeError(
                     f"Replay stopped at step {i}/{N} ({step_description}): {reason}. "
