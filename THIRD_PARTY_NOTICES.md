@@ -14,6 +14,7 @@ below. All of their licenses are compatible with GPL-3.0.
 | `src/sclab/preprocess/_bbknn.py` | [bbknn](https://github.com/Teichlab/bbknn), `bbknn/__init__.py` (`bbknn`) and `bbknn/matrix.py` (`bbknn`, `get_graph`, `compute_connectivities_umap`, `get_sparse_matrix_from_indices_distances_umap`, `trimming`), ported to numpy/scikit-learn (exact kNN; no annoy, pynndescent, numba) | 1.6.0 | MIT |
 | `src/sclab/tools/embedding/_umap_port.py` | [umap-learn](https://github.com/lmcinnes/umap), `umap/umap_.py` (`find_ab_params`, `make_epochs_per_sample`, `simplicial_set_embedding`), `umap/spectral.py` (`spectral_layout`, `multi_component_layout`, `component_layout`), `umap/layouts.py` (`optimize_layout_euclidean`), ported to numpy/scipy (no numba; vectorized per epoch); and scanpy, `src/scanpy/tools/_umap.py` (`umap`), `tools/_utils.py` (`_choose_representation`) | umap-learn 0.5.12, scanpy 1.12.5 | BSD-3-Clause |
 | `src/sclab/tools/differential_expression/_rank_genes_groups.py` | scanpy, `src/scanpy/tools/_rank_genes_groups.py` (`rank_genes_groups`), ported to numpy/scipy/scikit-learn (no numba) | 1.12.5 | BSD-3-Clause |
+| `src/sclab/tools/_score_genes.py` | scanpy, `src/scanpy/tools/_score_genes.py` (`score_genes`, `_check_score_genes_args`, `_score_genes_bins`, `_nan_means`), ported to numpy/scipy (no numba) | 1.12.6 | BSD-3-Clause |
 | `src/sclab/preprocess/_cca.py` (`_randomized_svd`) | [scikit-learn](https://github.com/scikit-learn/scikit-learn), `sklearn/utils/extmath.py` (`randomized_svd`, `randomized_range_finder`), ported to accept a `LinearOperator` | 1.8.0 | BSD-3-Clause |
 | `src/sclab/preprocess/_seurat_anchors.py` | [Seurat](https://github.com/satijalab/seurat), `R/integration5.R` (`RPCAIntegration`, `CCAIntegration`), `R/integration.R` (`FindIntegrationAnchors`, `FindAnchors_v3`, `FindNN`, `FindAnchorPairs`, `TopDimFeatures`, `FilterAnchors`, `ScoreAnchors`, `ReciprocalProject`, `ProjectSVD`, `IntegrateEmbeddings`, `PairwiseIntegrateReference`, `MapQueryData`, `CountAnchors`, `BuildSampleTree`, `RunIntegration`, `FindWeights`, ...), `R/dimensional_reduction.R` (`RunCCA`, `RunPCA`, `L2Dim`), `R/objects.R` (`Top`), `src/integration.cpp` (`CountAnchorSharedNeighbors`, `FindWeightsC`, `IntegrateDataC`), `src/data_manipulation.cpp` (`FastDenseRowScale`, `Standardize`), `src/pca.cpp` (`EigenGramPCA`), ported to numpy/scipy/scikit-learn (exact kNN; no annoy, irlba, Rcpp) | 6.0.0 | MIT |
 | `src/sclab/preprocess/_harmony.py` | [harmonypy](https://github.com/slowkow/harmonypy), `harmonypy/harmony.py`, modified (reference batches) | based on 0.0.10 | GPL-3.0-or-later |
@@ -26,8 +27,9 @@ below. All of their licenses are compatible with GPL-3.0.
 
 The files under `src/sclab/scanpy/`, `src/sclab/preprocess/_harmony_integrate.py`,
 `src/sclab/preprocess/_scanpy_port.py`, `src/sclab/tools/cluster/_leiden.py`,
-`src/sclab/tools/embedding/_umap_port.py` and
-`src/sclab/tools/differential_expression/_rank_genes_groups.py` are distributed
+`src/sclab/tools/embedding/_umap_port.py`,
+`src/sclab/tools/differential_expression/_rank_genes_groups.py` and
+`src/sclab/tools/_score_genes.py` are distributed
 under the following license:
 
 ```

@@ -143,7 +143,7 @@ REFERENCES: dict[str, dict] = {
         url="https://igraph.org",
     ),
     "satija2015": dict(
-        use="Highly variable genes (Seurat flavor)",
+        use="Highly variable genes (Seurat flavor); gene set scores (score_genes)",
         kind="article",
         authors=[
             ("Satija", "Rahul"),
