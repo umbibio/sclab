@@ -274,6 +274,40 @@ def test_switching_workflow_keeps_user_values():
     assert session.adata.uns["sclab"]["workflow"] == {"name": "", "toml": ""}
 
 
+def test_params_set_equal_to_a_default_are_the_users():
+    from sclab import SCLabDashboard
+
+    session = Session(make_adata())  # batched; Standard: rpca
+    for name in ("QC", "Preprocess", "PCA"):
+        session.run(name)
+    entry = session.run("Integration", {"flavor": "cca"})  # the step's own default
+    assert entry["status"] == "success", entry["error"]
+    assert entry["params"]["flavor"] == "cca"
+    assert "X_pca_cca" in session.adata.obsm and "X_pca_rpca" not in session.adata.obsm
+    session.set_workflow("")
+    session.set_workflow("standard")
+    assert flavor(session) == "cca"
+
+    other = Session(make_adata())  # equal to the workflow's default shown
+    assert flavor(other) == "rpca"
+    other.panel_state("Integration", {"flavor": "rpca"})
+    other.set_workflow("")
+    assert flavor(other) == "rpca"
+
+    # a replay under Standard runs the recorded params, headless and in the dashboard
+    keys = ("step", "params", "status")
+    recorded = [{k: e[k] for k in keys} for e in session.history()]
+    replayed = Session(make_adata())
+    replayed.replay(session.history())
+    assert [{k: e[k] for k in keys} for e in replayed.history()] == recorded
+    assert "X_pca_cca" in replayed.adata.obsm
+    dash = SCLabDashboard(make_adata())
+    dash.processor._loaded_step_history = session.history()
+    dash.processor.apply_step_history()
+    assert [{k: e[k] for k in keys} for e in dash.processor.step_history] == recorded
+    assert "X_pca_cca" in dash.dataset.adata.obsm
+
+
 def test_workflow_with_errors_is_refused():
     session = Session(make_adata(), workflow="standard")
     bad = load(EDITED)
@@ -448,6 +482,23 @@ def test_dashboard_picker_and_import():
 
     processor.workflow_dropdown.value = "transfer_metadata"
     assert dash.dataset.adata.uns["sclab"]["workflow"]["name"] == "Transfer metadata"
+    assert not dash.broker.exceptions_log
+
+
+def test_dashboard_reselected_step_default_survives_workflow_switches():
+    from sclab import SCLabDashboard
+
+    dash = SCLabDashboard(make_adata())  # Standard
+    processor = dash.processor
+    controls = processor.steps["Integration"].variable_controls
+    assert (controls["flavor"].value, controls["use_rep"].value) == ("rpca", None)
+    controls["flavor"].value = "cca"  # the user picks the step's own default
+    processor.workflow_dropdown.value = ""
+    processor.workflow_dropdown.value = "standard"
+    assert controls["flavor"].value == "cca"
+    for name in ("QC", "Preprocess", "PCA"):
+        processor.steps[name].run()
+    assert controls["use_rep"].value == "X_pca"  # untouched: still follows
     assert not dash.broker.exceptions_log
 
 

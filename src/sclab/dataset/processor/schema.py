@@ -13,13 +13,16 @@ step's current values, those of the params declared earlier already resolved.
 
 Rules of the resolved state (:func:`resolve`), the same in every UI:
 
-- A param whose default is a :class:`Source` follows it while it still holds
-  the previous default (the user did not choose another value) or while it is
-  disabled; e.g. a layer defaulting to the counts layer follows the setting.
+- A param the user never set follows its default: while it still holds the
+  value the last resolve gave it from the default, e.g. a layer defaulting to
+  the counts layer follows the setting. A value the user set (or a caller
+  passed as ``explicit``) is kept, also when it equals a default; a param
+  whose default is a :class:`Source` follows it anyway while it is disabled.
 - The active workflow's defaults (``parent.workflow_defaults(step)``, see
   :mod:`sclab.workflows`) replace the params' own; a param follows them as it
   follows a source, so switching workflow changes only untouched values.
-- A choice whose value is no longer offered becomes None; a multiple choice
+- A choice whose value is no longer offered takes its default if offered, else
+  None; an ``explicit`` value not offered becomes None. A multiple choice
   keeps the values still offered, and with ``select_new`` adds the new ones.
 - A hidden param is still passed to the step, unless ``omit_hidden``: then the
   step's function gets its own default, as if the control did not exist.
@@ -265,14 +268,16 @@ def option_pairs(options) -> list[tuple[str, Any]]:
     return [o if isinstance(o, tuple) else (str(o), o) for o in options]
 
 
-def resolve(step, values: dict) -> dict[str, dict]:
+def resolve(step, values: dict, explicit=()) -> dict[str, dict]:
     """The state of each of ``step.params`` given the current ``values``.
 
     Per param: ``value``, ``visible``, ``enabled``, ``label`` if it is a
     function, and ``options`` (as given by the source) for a :class:`Choice`,
-    ``min`` and ``max`` for an :class:`IntRange`. Remembers the last defaults
-    and options on ``step`` (``_schema_memory``), for the rules in the module
-    docstring.
+    ``min`` and ``max`` for an :class:`IntRange`. ``explicit``: the names of
+    the ``values`` the caller set, never replaced by a default (a widget's
+    value is the user's once it differs from the one a default gave it).
+    Remembers the values given from defaults and the options on ``step``
+    (``_schema_memory``), for the rules in the module docstring.
     """
     memory = step.__dict__.setdefault("_schema_memory", {})
     workflow_defaults = getattr(step.parent, "workflow_defaults", None)
@@ -288,22 +293,13 @@ def resolve(step, values: dict) -> dict[str, dict]:
         else:  # the active workflow's default (sclab.workflows); TOML has no tuples
             default = tuple(override) if isinstance(override, list) else override
         s = {"enabled": True if p.enabled is None else bool(p.enabled(step, values))}
-        if callable(p.default):  # follows the source unless the user chose
-            previous = memory.get(("default", p.name), _MISSING)
-            if value is _MISSING or value == previous or not s["enabled"]:
-                value = default
-            memory["default", p.name] = default
-        elif override is not _MISSING or ("default", p.name) in memory:
-            # a literal default a workflow changed: followed as a source's,
-            # also when the value it gave was not offered (it became None)
-            previous = memory.get(("default", p.name), p.default)  # first: its own
-            shown = memory.get(("followed", p.name), _MISSING)
-            if value is _MISSING or value == previous or value == shown:
-                value = default
-                followed[p.name] = True
-            memory["default", p.name] = default
-        elif value is _MISSING:
+        # untouched: it shows what a default gave it (also None, when that was not
+        # offered); not a value merely equal to a default, which may be the user's
+        shown = memory.get(("followed", p.name), _MISSING)
+        untouched = p.name not in explicit and value == shown
+        if value is _MISSING or untouched or (callable(p.default) and not s["enabled"]):
             value = default
+            followed[p.name] = True
 
         if isinstance(p, Choice):
             s["options"] = options = _value(p.options, step, values)
@@ -315,8 +311,10 @@ def resolve(step, values: dict) -> dict[str, dict]:
                     keep |= {v for v in offered if v not in seen}
                 value = tuple(v for v in offered if v in keep)
                 memory["options", p.name] = offered
-            elif value not in offered:
-                value = None
+            elif value not in offered:  # e.g. the options changed with another param
+                # a caller's explicit value is not swapped for another: None
+                value = None if p.name in explicit or default not in offered else default
+                followed[p.name] = True
         elif isinstance(p, IntRange):
             s["min"], s["max"] = lo, hi = (
                 _value(p.min, step, values),

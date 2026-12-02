@@ -150,10 +150,16 @@ class Step(EventClient):
         """The panel's values by name: ``values`` (the widgets' in the dashboard)."""
         return dict(self.values)
 
+    def _resolve(self, values: dict) -> dict:
+        """:func:`schema.resolve`; without widgets, ``values`` holds only what
+        callers set (run, panel_state, a replay...): theirs, never a default's."""
+        return schema.resolve(self, values, () if self._widgets else values.keys())
+
     def _sync_params(self):
         """Resolve ``params`` (see :func:`schema.resolve`) into ``values``."""
-        state = schema.resolve(self, self._current_values())
-        self.values = {k: s["value"] for k, s in state.items()}
+        state = self._resolve(self._current_values())
+        # only the values set: the others keep following their defaults
+        self.values = {k: s["value"] for k, s in state.items() if k in self.values}
         self._omitted = self._omitted_params(state)
 
     def _action_state(self, action: schema.Action, params: dict) -> dict:
@@ -180,7 +186,7 @@ class Step(EventClient):
             raise TypeError(f"Step {self.description!r} declares no params")
         if params is None:
             params = self._current_values()
-        state = schema.resolve(self, params)
+        state = self._resolve(params)
         omitted = self._omitted_params(state)
         run = {
             **self.fixed_params,
@@ -210,7 +216,7 @@ class Step(EventClient):
         """The params the panel passes to :meth:`function` (hidden ones omitted)."""
         if self.params is None:
             return {}
-        state = schema.resolve(self, self._current_values())
+        state = self._resolve(self._current_values())
         omitted = self._omitted_params(state)
         return {k: s["value"] for k, s in state.items() if k not in omitted}
 
