@@ -71,6 +71,18 @@ def test_builtins_are_valid_and_round_trip():
     assert transfer.slot("neighbors").defaults == {"group_by_batch": True}
 
 
+def test_to_toml_writes_non_ascii_as_is():
+    name = 'Neighbors · 2 \U0001f9ec "q" \\ \t\x7f'
+    wf = load(EDITED)
+    wf.name = name
+    text = wf.to_toml()
+    assert "Neighbors · 2 \U0001f9ec" in text  # not \u escapes
+    assert "\\u00b7" not in text and "\\U0001f9ec" not in text
+    assert "\x7f" not in text and "\\t" in text and '\\"q\\"' in text
+    assert load(text).name == name
+    assert load(text).to_dict() == wf.to_dict()
+
+
 def test_round_trip_toml_and_dict():
     wf = load(EDITED)
     assert wf.validate() == []

@@ -103,6 +103,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `check_counts` parameter on `pseudobulk_pylimma()`, `pseudobulk_limma()` and `pseudobulk_edger()` (default `True`) to reject non-count input
 
 ### Changed
+- `Workflow.to_toml()` writes non-ASCII characters as they are (TOML is UTF-8) instead of `\uXXXX` escapes; only control characters, `"` and `\` are escaped. Workflow files are read as UTF-8 on every platform.
 - Subsample Cells step: "Number of cells" defaults to 20,000 (was 10,000).
 - Dashboard Preprocess step: no highly variable genes are selected by default ("HVG methods" is empty); select methods to compute them. Steps that need them (PCA "Genes mask", Integration with rpca/cca_anchors, or mcca/procrustes on X) say so until Preprocess ran with HVG methods. The library defaults of `sclab.preprocess.preprocess` and `highly_variable_genes` are unchanged.
 - `sclab.tools.doublet_detection.scrublet` uses less memory: with the default z-score + arpack PCA, z-scoring and PCA run on the sparse matrix instead of scrublet's dense copies of the observed and simulated cells (same scores, calls and threshold up to rounding; other `scrub_doublets_kwargs` run scrublet unchanged). Peak memory over the input, one thread, exact neighbors: 6.2 → 3.9 GB on 38k cells × 30k genes (synthetic), 0.88 → 0.38 GB on 18.5k cells × 8.8k genes; same run time. On the synthetic data the peak is now scrublet's own (sparse) gene filtering.

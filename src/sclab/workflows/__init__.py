@@ -316,7 +316,9 @@ def builtin(name: str | None = None) -> "dict[str, Workflow] | Workflow":
     file's name, e.g. ``"standard"``, ``"transfer_metadata"``), or the one
     named ``name`` (its key or its name, any case)."""
     found = {
-        p.name.removesuffix(".toml"): Workflow.from_dict(tomllib.loads(p.read_text()))
+        p.name.removesuffix(".toml"): Workflow.from_dict(
+            tomllib.loads(p.read_text(encoding="utf-8"))
+        )
         for p in sorted(files(__name__).iterdir(), key=lambda p: p.name)
         if p.name.endswith(".toml")
     }
@@ -336,16 +338,16 @@ def load(source: "str | Path | Workflow") -> Workflow:
     if isinstance(source, Workflow):
         return source
     if isinstance(source, Path):
-        return _parse(source.read_text())
+        return _parse(source.read_text(encoding="utf-8"))
     from .._io import is_valid_url
 
     if is_valid_url(source):
         from .._io import fetch_file
 
-        return _parse(fetch_file(source, progress=False).getvalue().decode())
+        return _parse(fetch_file(source, progress=False).getvalue().decode("utf-8"))
     if "\n" not in source and "=" not in source:  # a file or a built-in
         if Path(source).is_file():
-            return _parse(Path(source).read_text())
+            return _parse(Path(source).read_text(encoding="utf-8"))
         if source.lower() in (names := _builtin_names()):
             return builtin(source)
         raise ValueError(
@@ -456,8 +458,14 @@ def _copy(value):
     return value
 
 
+def _string(text: str) -> str:
+    """A TOML basic string: UTF-8 as is, escapes only for control characters,
+    ``"`` and ``\\`` (JSON's, which are TOML's; TOML also forbids DEL)."""
+    return json.dumps(text, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
 def _key(key: str) -> str:
-    return key if _BARE_KEY.fullmatch(key) else json.dumps(key)
+    return key if _BARE_KEY.fullmatch(key) else _string(key)
 
 
 def _toml_value(value) -> str:
@@ -468,7 +476,7 @@ def _toml_value(value) -> str:
     if isinstance(value, float):
         return repr(value)  # 0.5, 1e-05, inf, nan: all TOML floats
     if isinstance(value, str):
-        return json.dumps(value)  # its escapes are TOML's basic string escapes
+        return _string(value)
     if isinstance(value, list | tuple):
         return "[" + ", ".join(_toml_value(v) for v in value) + "]"
     if isinstance(value, dict):
