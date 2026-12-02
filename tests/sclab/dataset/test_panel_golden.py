@@ -8,8 +8,8 @@ snapshot with ``SCLAB_UPDATE_GOLDEN=1`` and review the diff of
 ``golden/panels.json``.
 
 Packages whose presence changes panels are pinned, so the snapshot does not
-depend on the environment: the doublet detection backends are all
-"installed", scanorama is "missing".
+depend on the environment: the doublet detection backends and the
+pseudobulk DE packages are all "installed", scanorama is "missing".
 """
 
 import json
@@ -22,6 +22,7 @@ import pytest
 from ipywidgets import Accordion, Box, Widget
 
 import sclab._compat as compat
+import sclab.examples.processor_steps._differential_expression as de_mod
 import sclab.examples.processor_steps._doublet_detection as detection_mod
 from sclab import SCLabDashboard
 
@@ -115,6 +116,8 @@ def pinned(monkeypatch, tmp_path):
         "scrublet_is_available",
     ):
         monkeypatch.setattr(detection_mod, name, lambda: True)
+    for name in ("pylimma_is_available", "edgepython_is_available"):
+        monkeypatch.setattr(de_mod, name, lambda: True)
     original = compat.missing
     monkeypatch.setattr(
         compat,
@@ -153,7 +156,33 @@ def take_snapshots() -> dict:
     snaps["reloaded"] = snapshot(dash)
     dash.counts_layer_dropdown.value = "raw"
     snaps["counts_layer_changed"] = snapshot(dash)
+
+    # the Differential Expression panel as its controls change
+    de = dash.processor.steps["Differential Expression"]
+    for scenario, values in DE_CHOICES:
+        for key, value in values.items():
+            if key == "counts_layer":
+                dash.counts_layer_dropdown.value = value
+            else:
+                de.variable_controls[key].value = value
+        snaps[scenario] = {"Analysis": {"Differential expression": record(de.controls)}}
     return snaps
+
+
+# scenario, then the values set in order (as a user would)
+DE_CHOICES = [
+    ("de_groupby", {"groupby": "grp"}),
+    (
+        "de_pseudobulk",
+        {"groups": ("B",), "reference": "A", "method": "pseudobulk_limma"},
+    ),
+    ("de_sample_key", {"sample_key": "quadrant", "override_layer": True}),
+    ("de_override", {"layer": "counts", "method": "t-test"}),
+    ("de_override_counts_layer", {"counts_layer": "counts"}),
+    ("de_regroup", {"override_layer": False, "groupby": "scrublet_label"}),
+    ("de_cell_identity", {"cell_identity": "grp", "name": "x"}),
+    ("de_no_groupby", {"groupby": None}),
+]
 
 
 def test_step_panels_match_the_golden_snapshot(pinned):

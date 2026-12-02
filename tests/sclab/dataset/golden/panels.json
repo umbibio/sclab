@@ -10817,5 +10817,1513 @@
     ]
    }
   }
+ },
+ "de_groupby": {
+  "Analysis": {
+   "Differential expression": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "wilcoxon",
+      "disabled": false,
+      "options": [
+       [
+        "wilcoxon",
+        "wilcoxon"
+       ],
+       [
+        "t-test",
+        "t-test"
+       ],
+       [
+        "logreg",
+        "logreg"
+       ],
+       [
+        "pseudobulk_limma",
+        "pseudobulk_limma"
+       ],
+       [
+        "pseudobulk_edger",
+        "pseudobulk_edger"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Group by",
+      "value": "grp",
+      "disabled": false,
+      "options": [
+       [
+        "None",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Conditions",
+      "value": [],
+      "rows": 5,
+      "disabled": false,
+      "options": [
+       [
+        "A",
+        "A"
+       ],
+       [
+        "B",
+        "B"
+       ],
+       [
+        "C",
+        "C"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Reference",
+      "value": "rest",
+      "disabled": false,
+      "options": [
+       [
+        "rest",
+        "rest"
+       ],
+       [
+        "A",
+        "A"
+       ],
+       [
+        "B",
+        "B"
+       ],
+       [
+        "C",
+        "C"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Cell identity",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Override layer (counts_normt_log1p)",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (wilcoxon)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
+ },
+ "de_pseudobulk": {
+  "Analysis": {
+   "Differential expression": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "pseudobulk_limma",
+      "disabled": false,
+      "options": [
+       [
+        "wilcoxon",
+        "wilcoxon"
+       ],
+       [
+        "t-test",
+        "t-test"
+       ],
+       [
+        "logreg",
+        "logreg"
+       ],
+       [
+        "pseudobulk_limma",
+        "pseudobulk_limma"
+       ],
+       [
+        "pseudobulk_edger",
+        "pseudobulk_edger"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Group by",
+      "value": "grp",
+      "disabled": false,
+      "options": [
+       [
+        "None",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Conditions",
+      "value": [
+       "B"
+      ],
+      "rows": 5,
+      "disabled": false,
+      "options": [
+       [
+        "A",
+        "A"
+       ],
+       [
+        "B",
+        "B"
+       ],
+       [
+        "C",
+        "C"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Reference",
+      "value": "A",
+      "disabled": false,
+      "options": [
+       [
+        "rest",
+        "rest"
+       ],
+       [
+        "A",
+        "A"
+       ],
+       [
+        "B",
+        "B"
+       ],
+       [
+        "C",
+        "C"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Cell identity",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Sample key",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Replicas",
+      "value": 3,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Override layer (raw)",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 pylimma (limma-voom)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
+ },
+ "de_sample_key": {
+  "Analysis": {
+   "Differential expression": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "pseudobulk_limma",
+      "disabled": false,
+      "options": [
+       [
+        "wilcoxon",
+        "wilcoxon"
+       ],
+       [
+        "t-test",
+        "t-test"
+       ],
+       [
+        "logreg",
+        "logreg"
+       ],
+       [
+        "pseudobulk_limma",
+        "pseudobulk_limma"
+       ],
+       [
+        "pseudobulk_edger",
+        "pseudobulk_edger"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Group by",
+      "value": "grp",
+      "disabled": false,
+      "options": [
+       [
+        "None",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Conditions",
+      "value": [
+       "B"
+      ],
+      "rows": 5,
+      "disabled": false,
+      "options": [
+       [
+        "A",
+        "A"
+       ],
+       [
+        "B",
+        "B"
+       ],
+       [
+        "C",
+        "C"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Reference",
+      "value": "A",
+      "disabled": false,
+      "options": [
+       [
+        "rest",
+        "rest"
+       ],
+       [
+        "A",
+        "A"
+       ],
+       [
+        "B",
+        "B"
+       ],
+       [
+        "C",
+        "C"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Cell identity",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Sample key",
+      "value": "quadrant",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Override layer (raw)",
+      "value": true,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "raw",
+      "disabled": false,
+      "options": [
+       [
+        "X (counts_normt_log1p_scale)",
+        "X"
+       ],
+       [
+        "counts",
+        "counts"
+       ],
+       [
+        "counts_normt_log1p",
+        "counts_normt_log1p"
+       ],
+       [
+        "raw",
+        "raw"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 pylimma (limma-voom)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
+ },
+ "de_override": {
+  "Analysis": {
+   "Differential expression": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "t-test",
+      "disabled": false,
+      "options": [
+       [
+        "wilcoxon",
+        "wilcoxon"
+       ],
+       [
+        "t-test",
+        "t-test"
+       ],
+       [
+        "logreg",
+        "logreg"
+       ],
+       [
+        "pseudobulk_limma",
+        "pseudobulk_limma"
+       ],
+       [
+        "pseudobulk_edger",
+        "pseudobulk_edger"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Group by",
+      "value": "grp",
+      "disabled": false,
+      "options": [
+       [
+        "None",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Conditions",
+      "value": [
+       "B"
+      ],
+      "rows": 5,
+      "disabled": false,
+      "options": [
+       [
+        "A",
+        "A"
+       ],
+       [
+        "B",
+        "B"
+       ],
+       [
+        "C",
+        "C"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Reference",
+      "value": "A",
+      "disabled": false,
+      "options": [
+       [
+        "rest",
+        "rest"
+       ],
+       [
+        "A",
+        "A"
+       ],
+       [
+        "B",
+        "B"
+       ],
+       [
+        "C",
+        "C"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Cell identity",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Override layer (counts_normt_log1p)",
+      "value": true,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts",
+      "disabled": false,
+      "options": [
+       [
+        "X (counts_normt_log1p_scale)",
+        "X"
+       ],
+       [
+        "counts",
+        "counts"
+       ],
+       [
+        "counts_normt_log1p",
+        "counts_normt_log1p"
+       ],
+       [
+        "raw",
+        "raw"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (t-test)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Layer 'counts' looks like raw counts, but t-test needs log-normalized data: run the Preprocess step, or choose a pseudobulk method</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
+ },
+ "de_override_counts_layer": {
+  "Analysis": {
+   "Differential expression": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "t-test",
+      "disabled": false,
+      "options": [
+       [
+        "wilcoxon",
+        "wilcoxon"
+       ],
+       [
+        "t-test",
+        "t-test"
+       ],
+       [
+        "logreg",
+        "logreg"
+       ],
+       [
+        "pseudobulk_limma",
+        "pseudobulk_limma"
+       ],
+       [
+        "pseudobulk_edger",
+        "pseudobulk_edger"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Group by",
+      "value": "grp",
+      "disabled": false,
+      "options": [
+       [
+        "None",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Conditions",
+      "value": [
+       "B"
+      ],
+      "rows": 5,
+      "disabled": false,
+      "options": [
+       [
+        "A",
+        "A"
+       ],
+       [
+        "B",
+        "B"
+       ],
+       [
+        "C",
+        "C"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Reference",
+      "value": "A",
+      "disabled": false,
+      "options": [
+       [
+        "rest",
+        "rest"
+       ],
+       [
+        "A",
+        "A"
+       ],
+       [
+        "B",
+        "B"
+       ],
+       [
+        "C",
+        "C"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Cell identity",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Override layer (counts_normt_log1p)",
+      "value": true,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts",
+      "disabled": false,
+      "options": [
+       [
+        "X (counts_normt_log1p_scale)",
+        "X"
+       ],
+       [
+        "counts",
+        "counts"
+       ],
+       [
+        "counts_normt_log1p",
+        "counts_normt_log1p"
+       ],
+       [
+        "raw",
+        "raw"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (t-test)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Layer 'counts' looks like raw counts, but t-test needs log-normalized data: run the Preprocess step, or choose a pseudobulk method</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
+ },
+ "de_regroup": {
+  "Analysis": {
+   "Differential expression": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "t-test",
+      "disabled": false,
+      "options": [
+       [
+        "wilcoxon",
+        "wilcoxon"
+       ],
+       [
+        "t-test",
+        "t-test"
+       ],
+       [
+        "logreg",
+        "logreg"
+       ],
+       [
+        "pseudobulk_limma",
+        "pseudobulk_limma"
+       ],
+       [
+        "pseudobulk_edger",
+        "pseudobulk_edger"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Group by",
+      "value": "scrublet_label",
+      "disabled": false,
+      "options": [
+       [
+        "None",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Conditions",
+      "value": [],
+      "rows": 5,
+      "disabled": false,
+      "options": [
+       [
+        "doublet",
+        "doublet"
+       ],
+       [
+        "singlet",
+        "singlet"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Reference",
+      "value": "rest",
+      "disabled": false,
+      "options": [
+       [
+        "rest",
+        "rest"
+       ],
+       [
+        "doublet",
+        "doublet"
+       ],
+       [
+        "singlet",
+        "singlet"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Cell identity",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Override layer (counts_normt_log1p)",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (t-test)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
+ },
+ "de_cell_identity": {
+  "Analysis": {
+   "Differential expression": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "t-test",
+      "disabled": false,
+      "options": [
+       [
+        "wilcoxon",
+        "wilcoxon"
+       ],
+       [
+        "t-test",
+        "t-test"
+       ],
+       [
+        "logreg",
+        "logreg"
+       ],
+       [
+        "pseudobulk_limma",
+        "pseudobulk_limma"
+       ],
+       [
+        "pseudobulk_edger",
+        "pseudobulk_edger"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Group by",
+      "value": "scrublet_label",
+      "disabled": false,
+      "options": [
+       [
+        "None",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Conditions",
+      "value": [],
+      "rows": 5,
+      "disabled": false,
+      "options": [
+       [
+        "doublet",
+        "doublet"
+       ],
+       [
+        "singlet",
+        "singlet"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Reference",
+      "value": "rest",
+      "disabled": false,
+      "options": [
+       [
+        "rest",
+        "rest"
+       ],
+       [
+        "doublet",
+        "doublet"
+       ],
+       [
+        "singlet",
+        "singlet"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Cell identity",
+      "value": "grp",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Override layer (counts_normt_log1p)",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "x",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (t-test)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
+ },
+ "de_no_groupby": {
+  "Analysis": {
+   "Differential expression": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "t-test",
+      "disabled": false,
+      "options": [
+       [
+        "wilcoxon",
+        "wilcoxon"
+       ],
+       [
+        "t-test",
+        "t-test"
+       ],
+       [
+        "logreg",
+        "logreg"
+       ],
+       [
+        "pseudobulk_limma",
+        "pseudobulk_limma"
+       ],
+       [
+        "pseudobulk_edger",
+        "pseudobulk_edger"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Group by",
+      "disabled": false,
+      "options": [
+       [
+        "None",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Conditions",
+      "value": [],
+      "rows": 5,
+      "disabled": false,
+      "options": [
+       [
+        "",
+        ""
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Reference",
+      "value": "",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        ""
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Cell identity",
+      "value": "grp",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Override layer (counts_normt_log1p)",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "x",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (t-test)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a 'Group by' column with at least 2 groups</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
  }
 }
