@@ -249,7 +249,8 @@ def test_standard_integration_runs_rpca_on_the_pca_once_it_exists():
     assert state["params"]["use_rep"]["value"] is None  # no X_pca yet
     assert state["reason"] is not None
     for name in ("QC", "Preprocess", "PCA"):
-        session.run(name)
+        # rPCA anchors use the HVGs, which Preprocess no longer selects by default
+        session.run(name, {"hvg_methods": ["seurat"]} if name == "Preprocess" else None)
     state = session.panel_state("Integration")
     values = {k: s["value"] for k, s in state["params"].items()}
     assert (values["flavor"], values["use_rep"]) == ("rpca", "X_pca")

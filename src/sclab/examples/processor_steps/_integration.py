@@ -104,10 +104,14 @@ class Integration(ProcessorStepBase):
             return f"No representation {use_rep!r} in the data"
         hvg = "highly_variable" in adata.var
         if flavor in SEURAT and not hvg:
-            return "Run Preprocess first: anchors use the highly variable genes"
+            return (
+                "Run Preprocess with HVG methods first: "
+                "anchors use the highly variable genes"
+            )
         if flavor in NBATCH_CCA and use_rep is None and not hvg:
             return (
-                "Run Preprocess first (this uses the highly variable genes) "
+                "Run Preprocess with HVG methods first (this uses the highly "
+                "variable genes) "
                 "or choose a 'Use representation'"
             )
         reference = params.get("reference_batch")

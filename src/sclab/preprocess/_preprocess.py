@@ -7,7 +7,7 @@ from tqdm.auto import tqdm
 
 from .._citations import record_citations
 from ..utils import set_x_name
-from ._hvg import highly_variable_genes, hvg_citations
+from ._hvg import available_hvg_methods, highly_variable_genes, hvg_citations
 from ._qc import _empty, _qc_counts, _subset_like
 from ._scanpy_port import get_pp
 
@@ -70,7 +70,9 @@ def preprocess(
     hvg_methods : str or sequence of str, optional
         HVG flavors: ``"seurat"``, ``"cell_ranger"``, ``"seurat_v3"``,
         ``"seurat_v3_paper"``. Default ``("seurat", "seurat_v3_paper")``
-        (``seurat_v3_paper`` selects as many genes as ``seurat``).
+        (``seurat_v3_paper`` selects as many genes as ``seurat``). Without
+        ``scikit-misc`` the seurat_v3 flavors are dropped with a
+        ``UserWarning`` (``"seurat"`` if none remain).
     hvg_combine : {"union", "intersection"}, optional
         How the methods' selections are combined. Default ``"union"``.
     n_top_genes : int or None, optional
@@ -132,6 +134,8 @@ def preprocess(
     https://doi.org/10.1038/ncomms14049
     """
     pp = get_pp(backend)
+    if compute_hvg:  # once: one warning, and the citations of what runs
+        hvg_methods = available_hvg_methods(hvg_methods)
     if compute_hvg and group_by is not None:  # before adata is changed
         methods = {hvg_methods} if isinstance(hvg_methods, str) else set(hvg_methods)
         if clash := sorted(methods & set(map(str, adata.obs[group_by].unique()))):

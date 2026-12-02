@@ -28,6 +28,8 @@ from ..test_background_jobs import FakeLoop
 from ..test_utils import run_step as strict_run_step
 from ..test_utils import simple_loop_adata
 
+# Preprocess selects no HVGs by default; PCA masks and Integration need them
+HVG = ("seurat", "seurat_v3_paper")
 
 # --------------------------------------------------------------------------
 # helpers
@@ -78,7 +80,9 @@ def capture(dash: SCLabDashboard, event: str) -> list:
 def dash() -> SCLabDashboard:
     d = SCLabDashboard(make_adata(), workflow="")  # the steps' own defaults
     for name in ["QC", "Preprocess", "PCA"]:
-        _, ok = run_step(d, name)
+        # Preprocess selects no HVGs by default; PCA masks and Integration need them
+        params = {"hvg_methods": HVG} if name == "Preprocess" else {}
+        _, ok = run_step(d, name, **params)
         assert ok, name
     return d
 
@@ -171,7 +175,8 @@ class TestQCPreprocessMatchLibrary:
 
         strict_run_step(d, "QC", **qc_params)
         library_qc(expected, counts_layer="counts", **qc_params)
-        strict_run_step(d, "Preprocess", **step_params)
+        # the step's default is no HVGs, the library's is two methods
+        strict_run_step(d, "Preprocess", hvg_methods=HVG, **step_params)
         library_preprocess(expected, counts_layer="counts", **library_params)
 
         got = d.dataset.adata
@@ -319,7 +324,8 @@ class TestPCA:
     def test_reference_batch_hvg_without_log1p_layer(self):
         d = SCLabDashboard(make_adata())
         for name in ["QC", "Preprocess"]:
-            strict_run_step(d, name)
+            params = {"hvg_methods": HVG} if name == "Preprocess" else {}
+            strict_run_step(d, name, **params)
         adata = d.dataset.adata
         assert "counts_log1p" not in adata.layers  # Preprocess does not store it
         old_style = adata.copy()  # older sclab stored it: same result
@@ -337,7 +343,8 @@ class TestPCA:
     def test_matches_library_pca(self, mask_var, reference_batch):
         d = SCLabDashboard(make_adata())
         for name in ["QC", "Preprocess"]:
-            strict_run_step(d, name)
+            params = {"hvg_methods": HVG} if name == "Preprocess" else {}
+            strict_run_step(d, name, **params)
         adata = d.dataset.adata
         expected = adata.copy()
         library_pca(

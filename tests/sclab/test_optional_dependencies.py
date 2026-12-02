@@ -166,12 +166,34 @@ def test_neighbors_group_by_batch_runs_without_bbknn(without_optional):
     assert sys.modules["scanpy"] is None and sys.modules["bbknn"] is None
 
 
+def test_hvg_falls_back_without_skmisc(monkeypatch):
+    monkeypatch.setitem(sys.modules, "skmisc", None)
+    adata = make_adata()
+    with pytest.warns(UserWarning, match="seurat_v3_paper.*using seurat"):
+        df = sclab.preprocess.highly_variable_genes(
+            adata, ("seurat", "seurat_v3_paper"), inplace=False, backend="native"
+        )
+    assert list(df.columns) == ["highly_variable_seurat", "highly_variable"]
+    with pytest.warns(UserWarning, match="seurat_v3"):
+        df = sclab.preprocess.highly_variable_genes(
+            adata, "seurat_v3", inplace=False, backend="native"
+        )
+    assert list(df.columns) == ["highly_variable_seurat", "highly_variable"]
+    with pytest.warns(UserWarning, match="seurat_v3_paper"):
+        sclab.preprocess.preprocess(adata, counts_layer="counts", backend="native")
+    assert "highly_variable_seurat" in adata.var
+    assert "highly_variable_seurat_v3_paper" not in adata.var
+    assert "stuart2019" not in adata.uns["sclab"]["citations"]
+
+
 def test_seurat_v3_hvg_needs_skmisc(monkeypatch):
     monkeypatch.setitem(sys.modules, "skmisc", None)
     reason = "HVG seurat_v3_paper needs skmisc: pip install scikit-misc"
     d = SCLabDashboard(make_adata(), counts_layer="counts", batch_key="grp")
     step = d.processor.steps["Preprocess"]
-    assert step._reason == reason  # the default methods
+    assert step._reason is None  # the default: no HVGs
+    step.variable_controls["hvg_methods"].value = ("seurat", "seurat_v3_paper")
+    assert step._reason == reason
     step.variable_controls["hvg_methods"].value = ("seurat", "cell_ranger")
     assert step._reason is None
     step.variable_controls["hvg_methods"].value = ()
@@ -184,8 +206,15 @@ def test_seurat_v3_hvg_needs_skmisc(monkeypatch):
     d.broker.publish("dset_var_dataframe_change", d.dataset.adata.var)
     pca.variable_controls["mask_var"].value = "highly_variable"
     assert pca._reason.endswith("need skmisc: pip install scikit-misc"), pca._reason
-    with pytest.raises(ImportError, match="Needs skmisc"):
-        sclab.preprocess.highly_variable_genes(make_adata(), backend="native")
+    with pytest.raises(ImportError, match="Needs skmisc"):  # not through the fallback
+        sclab.preprocess._scanpy_port._hvg_seurat_v3(
+            make_adata(),
+            flavor="seurat_v3",
+            layer="counts",
+            n_top_genes=100,
+            batch_key=None,
+            inplace=False,
+        )
 
 
 @pytest.mark.skipif(not pylimma_is_available(), reason="pylimma not installed")

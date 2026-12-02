@@ -1,3 +1,4 @@
+import warnings
 from collections.abc import Sequence
 
 import numpy as np
@@ -5,6 +6,7 @@ import pandas as pd
 from anndata import AnnData
 
 from .._citations import record_citations
+from .._compat import missing
 from ._scanpy_port import get_pp
 
 # flavor -> its citation key
@@ -21,6 +23,28 @@ def hvg_citations(methods: str | Sequence[str]) -> tuple[str, ...]:
     """The citation keys of the HVG ``methods``."""
     methods = (methods,) if isinstance(methods, str) else methods
     return tuple(dict.fromkeys(HVG_METHODS[m] for m in methods))
+
+
+def available_hvg_methods(methods: str | Sequence[str]) -> tuple[str, ...]:
+    """``methods`` as a tuple without the flavors that can't run here.
+
+    The seurat_v3 flavors need ``scikit-misc`` (not installed e.g. in Pyodide):
+    without it they are dropped with a ``UserWarning`` naming them, and
+    ``("seurat",)`` is used if none remain. Unknown flavors are kept (the
+    caller validates).
+    """
+    methods = (methods,) if isinstance(methods, str) else tuple(methods)
+    dropped = tuple(m for m in methods if m.startswith("seurat_v3"))
+    if not dropped or not missing("skmisc"):
+        return methods
+    kept = tuple(m for m in methods if m not in dropped) or ("seurat",)
+    warnings.warn(
+        f"HVG flavors {', '.join(dropped)} need scikit-misc, which is not "
+        f"installed: using {', '.join(kept)} instead",
+        UserWarning,
+        stacklevel=3,
+    )
+    return tuple(dict.fromkeys(kept))
 
 
 def highly_variable_genes(
@@ -43,7 +67,9 @@ def highly_variable_genes(
     - ``"seurat"`` (Satija et al. 2015) and ``"cell_ranger"`` (Zheng et al.
       2017): dispersion-based, on ``log1p_layer``;
     - ``"seurat_v3"`` and ``"seurat_v3_paper"`` (Stuart et al. 2019):
-      normalized variance on ``counts_layer``; need ``scikit-misc``.
+      normalized variance on ``counts_layer``; need ``scikit-misc``. Without
+      it they are dropped from ``methods`` with a ``UserWarning`` (``"seurat"``
+      is used if none remain).
 
     Parameters
     ----------
@@ -103,6 +129,7 @@ def highly_variable_genes(
     methods = (methods,) if isinstance(methods, str) else tuple(methods)
     if not methods or any(m not in HVG_METHODS for m in methods):
         raise ValueError(f"methods must be among {tuple(HVG_METHODS)}, got {methods}")
+    methods = available_hvg_methods(methods)
     if combine not in HVG_COMBINE:
         raise ValueError(f"combine must be one of {HVG_COMBINE}, got {combine!r}")
     pp = get_pp(backend)

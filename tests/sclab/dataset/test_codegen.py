@@ -21,7 +21,8 @@ from sclab.tools.doublet_detection import scrublet_is_available
 from ..test_utils import run_step, simple_loop_adata
 from .test_selection_provenance import box, keep, label, lasso
 
-BASE = [("QC", {}), ("Preprocess", {}), ("PCA", {})]
+HVG = ("seurat", "seurat_v3_paper")  # Preprocess: no HVGs by default
+BASE = [("QC", {}), ("Preprocess", {"hvg_methods": HVG}), ("PCA", {})]
 
 
 def make_adata() -> AnnData:
@@ -166,6 +167,7 @@ def test_pipeline_with_selections_roundtrip(n_vertices):
                     "Preprocess",
                     {
                         "group_by": "batch",
+                        "hvg_methods": HVG,
                         "normalization_method": "Weighted library size",
                         "regress_n_genes": True,
                         "n_top_genes": "40",
@@ -177,7 +179,10 @@ def test_pipeline_with_selections_roundtrip(n_vertices):
         pytest.param(
             [
                 ("QC", {}),
-                ("Preprocess", {"normalization_method": "No normalization"}),
+                (
+                    "Preprocess",
+                    {"hvg_methods": HVG, "normalization_method": "No normalization"},
+                ),
                 (
                     "PCA",
                     {
