@@ -13,6 +13,7 @@ __all__ = [
     "SCLabDashboard",
     "session",
     "Workspace",
+    "workflows",
 ]
 
 __version__ = "0.5.0.dev24"
@@ -27,5 +28,6 @@ __getattr__, __dir__ = lazy_attrs(
         "SCLabDashboard": "._sclab:SCLabDashboard",
         "session": ".session",
         "Workspace": "._workspace:Workspace",
+        "workflows": ".workflows",
     },
 )

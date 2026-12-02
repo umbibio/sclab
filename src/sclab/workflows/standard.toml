@@ -1,0 +1,30 @@
+sclab_workflow = 1
+name = "Standard"
+description = "QC to clustering; with batches, Seurat rPCA integration and metadata transfer"
+
+[[steps]]
+step = "qc"
+
+[[steps]]
+step = "preprocess"
+
+[[steps]]
+step = "pca"
+
+[[steps]]
+step = "integration"
+when = "has_batches"
+defaults = { flavor = "rpca" }  # Seurat reciprocal PCA anchors
+
+[[steps]]
+step = "neighbors"
+
+[[steps]]
+step = "umap"
+
+[[steps]]
+step = "cluster"
+
+[[steps]]
+step = "transfer_metadata"
+when = "has_batches"

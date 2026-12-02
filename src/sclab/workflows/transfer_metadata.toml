@@ -1,0 +1,27 @@
+sclab_workflow = 1
+name = "Transfer metadata"
+description = "Map labels from a reference sample onto the other samples"
+
+[[steps]]
+step = "qc"
+
+[[steps]]
+step = "preprocess"
+
+[[steps]]
+step = "pca"
+
+# pairwise CCA on the HVGs of X ("Use representation" keeps the step's
+# default, "X (HVGs)": TOML has no None to write it)
+[[steps]]
+step = "integration"
+when = "has_batches"
+defaults = { flavor = "cca" }
+
+[[steps]]
+step = "neighbors"
+defaults = { group_by_batch = true }  # BBKNN
+
+[[steps]]
+step = "transfer_metadata"
+when = "has_batches"
