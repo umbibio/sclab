@@ -1,11 +1,15 @@
+from importlib.metadata import version
+
 import numpy as np
 import pandas as pd
 import pytest
 from anndata import AnnData
+from packaging.version import Version
 from scipy.sparse import csr_matrix
 
 import sclab
 import sclab._compat as compat
+import sclab.tools.differential_expression._pseudobulk_pydeseq2 as module
 from sclab.tools.differential_expression import (
     _edger_preprocessing,
     pseudobulk_pydeseq2,
@@ -144,3 +148,16 @@ def test_missing_package_says_how_to_install(monkeypatch, adata):
         pseudobulk_pydeseq2(adata, "grp", "B", "A")
     assert compat.missing("pydeseq2").startswith("Needs pydeseq2")
     assert compat.FEATURES["pydeseq2"].extra == "de-deseq2"
+
+
+@pytest.mark.skipif(
+    not pydeseq2_is_available() or Version(version("pydeseq2")) < Version("0.7.0"),
+    reason="pydeseq2 >= 0.7.0 needed (older ones pass inner_max_num_threads always)",
+)
+def test_threading_backend_under_wasm_gives_the_same_table(monkeypatch, adata):
+    # Pyodide has no loky: pydeseq2 must be given joblib's threading backend
+    default = pseudobulk_pydeseq2(adata, "grp", "B", "A")
+    monkeypatch.setattr(module, "IS_WASM", True)
+    assert module._inference(1)._backend == "threading"
+    threaded = pseudobulk_pydeseq2(adata, "grp", "B", "A")
+    pd.testing.assert_frame_equal(default["B_vs_A"], threaded["B_vs_A"])

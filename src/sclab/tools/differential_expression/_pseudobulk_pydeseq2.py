@@ -6,7 +6,7 @@ from anndata import AnnData
 from scipy.sparse import issparse
 
 from ..._citations import cites
-from ..._compat import require
+from ..._compat import IS_WASM, require
 from ..utils import aggregate_and_filter
 from . import _edger_preprocessing
 from ._pseudobulk_helpers import pseudobulk_contrasts, validate_counts_layer
@@ -190,6 +190,23 @@ def pseudobulk_pydeseq2(
     )
 
 
+def _inference(n_cpus: int):
+    """pydeseq2's inference object; joblib's threading backend under Pyodide.
+
+    pydeseq2 defaults to the "loky" process backend, which Pyodide does not have:
+    joblib falls back to threading, and pydeseq2's
+    ``parallel_backend(..., inner_max_num_threads=1)`` then asserts. Naming the
+    threading backend avoids it in pydeseq2 0.7.0, which passes that argument only
+    for "loky" (0.5.4 passes it always: no backend but loky works there, so Pyodide
+    needs pydeseq2 >= 0.7.0, which micropip installs). Natively "loky" is kept.
+    ``backend`` and ``inference`` exist in 0.5.4 and 0.7.0; results are identical.
+    """
+    from pydeseq2.default_inference import DefaultInference
+
+    # Pyodide has no loky; pydeseq2 0.7.0 then needs an explicit threading backend
+    return DefaultInference(n_cpus=n_cpus, backend="threading" if IS_WASM else "loky")
+
+
 def _fit_deseq2(aggr_adata: AnnData, design: pd.DataFrame, n_cpus: int, verbosity: int):
     from pydeseq2.dds import DeseqDataSet
 
@@ -206,7 +223,7 @@ def _fit_deseq2(aggr_adata: AnnData, design: pd.DataFrame, n_cpus: int, verbosit
         counts=pd.DataFrame(counts.T, index=aggr_adata.obs_names, columns=genes),
         metadata=pd.DataFrame(index=aggr_adata.obs_names),
         design=design,
-        n_cpus=n_cpus,
+        inference=_inference(n_cpus),
         quiet=verbosity < 2,
     )
     dds.deseq2()
@@ -220,6 +237,6 @@ def _wald_test(dds, design: pd.DataFrame, cnd: str, ref: str, genes, n_cpus: int
     contrast[design.columns.get_loc(cnd)] = 1.0
     contrast[design.columns.get_loc(ref)] = -1.0
 
-    stats = DeseqStats(dds, contrast=contrast, n_cpus=n_cpus, quiet=True)
+    stats = DeseqStats(dds, contrast=contrast, inference=_inference(n_cpus), quiet=True)
     stats.summary()
     return stats.results_df.sort_values("pvalue", kind="stable")
