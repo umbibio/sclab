@@ -1861,3 +1861,21 @@ class TestDifferentialExpressionResults:
             )["gene"]
         )
         dash.main_content.selected_index = 0
+
+
+def test_de_method_dropdown_shows_labels_for_unchanged_values():
+    from sclab.examples.processor_steps._differential_expression import (
+        METHOD_LABELS,
+        METHODS,
+    )
+
+    d = SCLabDashboard(make_adata(120, 40))
+    control = d.processor.steps[DE].variable_controls["method"]
+    assert [v for _, v in control.options] == list(METHODS)
+    shown = dict((v, label) for label, v in control.options)
+    assert shown["wilcoxon"] == "Wilcoxon" and shown["t-test"] == "t-test"
+    assert shown["logreg"] == "Logistic regression"
+    assert shown["pseudobulk_limma"] == "Pseudobulk limma"
+    assert shown["pseudobulk_edger"] == "Pseudobulk edgeR"
+    assert METHOD_LABELS["pseudobulk_deseq2"] == "Pseudobulk DESeq2"
+    assert control.value == "wilcoxon"  # the value, as the history records it

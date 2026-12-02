@@ -31,6 +31,17 @@ from sclab.utils import (
 )
 
 METHODS = (*SCANPY_METHODS, *PSEUDOBULK_METHODS)
+# the dropdown shows these; the values (history, generated code) are the methods'
+METHOD_LABELS = {
+    "wilcoxon": "Wilcoxon",
+    "t-test": "t-test",
+    "logreg": "Logistic regression",
+    "pseudobulk_limma": "Pseudobulk limma",
+    "pseudobulk_edger": "Pseudobulk edgeR",
+    "pseudobulk_deseq2": "Pseudobulk DESeq2",
+}
+# a method without a label (e.g. one a newer version adds) shows its value
+METHOD_OPTIONS = tuple((METHOD_LABELS.get(m, m), m) for m in METHODS)
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -116,7 +127,7 @@ class DifferentialExpression(ProcessorStepBase):
     title = "Differential expression"
     background = True
     params = [
-        schema.Choice("method", "Method", METHODS, "wilcoxon"),
+        schema.Choice("method", "Method", METHOD_OPTIONS, "wilcoxon"),
         schema.Choice("groupby", "Group by", schema.ObsColumns(), None),
         schema.Choice("groups", "Conditions", _groups, (), multiple=True, rows=5),
         schema.Choice("reference", "Reference", _references, _reference),
@@ -159,6 +170,9 @@ class DifferentialExpression(ProcessorStepBase):
 
             results = DifferentialExpressionResults(parent.dataset)
         super().__init__(parent, results=results)
+        if layer := (getattr(self, "variable_controls", None) or {}).get("layer"):
+            # a short label: the width goes to the options ("X (counts_..._scale)")
+            layer.style.description_width = "50px"
 
     def _auto_layer(self, method: str | None) -> str:
         """The layer ``method`` uses unless overridden: the counts for the

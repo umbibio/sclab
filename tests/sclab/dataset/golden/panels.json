@@ -1904,7 +1904,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -1912,15 +1912,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [
@@ -4127,7 +4127,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -4135,15 +4135,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [
@@ -6398,7 +6398,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -6406,15 +6406,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [
@@ -8632,7 +8632,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -8640,15 +8640,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [
@@ -10849,7 +10849,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -10857,15 +10857,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [
@@ -11128,7 +11128,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -11136,15 +11136,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [
@@ -11307,7 +11307,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -11315,15 +11315,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [
@@ -11523,7 +11523,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -11531,15 +11531,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [
@@ -11754,7 +11754,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -11762,15 +11762,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [
@@ -11960,7 +11960,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -11968,15 +11968,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [
@@ -12166,7 +12166,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -12174,15 +12174,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [
@@ -12337,7 +12337,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -12345,15 +12345,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [
@@ -12509,7 +12509,7 @@
       "disabled": false,
       "options": [
        [
-        "wilcoxon",
+        "Wilcoxon",
         "wilcoxon"
        ],
        [
@@ -12517,15 +12517,15 @@
         "t-test"
        ],
        [
-        "logreg",
+        "Logistic regression",
         "logreg"
        ],
        [
-        "pseudobulk_limma",
+        "Pseudobulk limma",
         "pseudobulk_limma"
        ],
        [
-        "pseudobulk_edger",
+        "Pseudobulk edgeR",
         "pseudobulk_edger"
        ],
        [

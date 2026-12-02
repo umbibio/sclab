@@ -104,6 +104,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `check_counts` parameter on `pseudobulk_pylimma()`, `pseudobulk_limma()` and `pseudobulk_edger()` (default `True`) to reject non-count input
 
 ### Changed
+- Differential Expression step: the Method dropdown shows "Wilcoxon", "t-test", "Logistic regression", "Pseudobulk limma" and "Pseudobulk edgeR"; the values in the history and generated code are unchanged. The Layer dropdown has a shorter label column, so long layer names fit.
 - `Workflow.to_toml()` writes non-ASCII characters as they are (TOML is UTF-8) instead of `\uXXXX` escapes; only control characters, `"` and `\` are escaped. Workflow files are read as UTF-8 on every platform.
 - Subsample Cells step: "Number of cells" defaults to 20,000 (was 10,000).
 - Dashboard Preprocess step: no highly variable genes are selected by default ("HVG methods" is empty); select methods to compute them. Steps that need them (PCA "Genes mask", Integration with rpca/cca_anchors, or mcca/procrustes on X) say so until Preprocess ran with HVG methods. The library defaults of `sclab.preprocess.preprocess` and `highly_variable_genes` are unchanged.
