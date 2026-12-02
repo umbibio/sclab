@@ -505,23 +505,26 @@ class TestIntegration:
         control = dash.processor.steps["Integration"].variable_controls["use_rep"]
         assert "X_pca" in dash.dataset.adata.obsm
         assert control.value is None
-        assert dict(control.options)["X (HVGs)"] is None
+        assert dict(control.options)["X"] is None
         assert "X_pca" in dict(control.options)
 
     def test_use_rep_shows_x_selected_with_value_none(self, dash):
         step = dash.processor.steps["Integration"]
         control = step.variable_controls["use_rep"]
-        assert (control.index, control.label) == (0, "X (HVGs)")
+        assert (control.index, control.label) == (0, "X")
         assert step.variable_params["use_rep"] is None
         assert step.panel_state()["params"]["use_rep"]["value"] is None
         control.value = "X_pca"
         control.value = None  # a blank dropdown, until the step syncs it
         step._sync_params()
-        assert (control.index, control.label) == (0, "X (HVGs)")
+        assert (control.index, control.label) == (0, "X")
         assert step.variable_params["use_rep"] is None
 
-    def test_cca_on_x(self, dash):
-        _, ok = run_step(
+    @pytest.mark.parametrize("mask_var", ["highly_variable", None])
+    def test_cca_on_x(self, dash, mask_var):
+        from sclab.preprocess import cca_integrate
+
+        step, ok = run_step(
             dash,
             "Integration",
             use_rep=None,
@@ -529,10 +532,64 @@ class TestIntegration:
             flavor="cca",
             reference_batch=None,
             max_iters=5,
+            mask_var=mask_var,
         )
         assert ok
-        Z = dash.dataset.adata.obsm["X_cca"]
-        assert Z.shape[0] == dash.dataset.adata.n_obs and np.isfinite(Z).all()
+        adata = dash.dataset.adata
+        Z = adata.obsm["X_cca"]
+        assert Z.shape[0] == adata.n_obs and np.isfinite(Z).all()
+        params = dash.processor.step_history[-1]["params"]
+        assert params["mask_var"] == mask_var
+        assert f"mask_var={mask_var!r}".replace("'", '"') in step.to_code(params)
+        # the library call the step records gives the same result
+        expected = adata.copy()
+        cca_integrate(expected, "batch", mask_var=mask_var, adjusted_basis="check")
+        np.testing.assert_array_equal(expected.obsm["check"], Z)
+
+    def test_cca_on_x_code_of_a_history_before_mask_var(self, dash):
+        step = dash.processor.steps["Integration"]
+        old = dict(
+            use_rep=None,
+            group_by="batch",
+            flavor="cca",
+            reference_batch=None,
+            max_iters=5,
+            random_state=0,
+        )
+        assert "mask_var=None" in step.to_code(old)  # it ran on all genes
+        assert 'mask_var="highly_variable"' in step.to_code({**old, "flavor": "mcca"})
+
+    def test_genes_default_follows_the_data(self, dash):
+        step = dash.processor.steps["Integration"]
+        state = step.panel_state()["params"]["mask_var"]
+        assert state["value"] == "highly_variable"  # dash has HVGs
+        assert state["options"] == [
+            ["Highly variable genes", "highly_variable"],
+            ["All genes", None],
+        ]
+        no_hvg = SCLabDashboard(make_adata(120, 40), workflow="")
+        rpca = no_hvg.processor.steps["Integration"].panel_state({"flavor": "rpca"})
+        no_hvg_state = rpca["params"]["mask_var"]
+        assert (no_hvg_state["value"], no_hvg_state["visible"]) == (None, True)
+        harmony = step.panel_state({"flavor": "harmony", "use_rep": "X_pca"})
+        assert harmony["params"]["mask_var"]["visible"] is False  # no genes read
+
+    def test_all_genes_warns_it_can_be_slow(self, dash):
+        step = dash.processor.steps["Integration"]
+        params = dict(
+            use_rep="X_pca",
+            group_by="batch",
+            flavor="rpca",
+            reference_batch=None,
+            max_iters=5,
+            random_state=0,
+        )
+        assert step.warning({**params, "mask_var": "highly_variable"}) is None
+        assert step.warning({**params, "mask_var": None}) == (
+            "All 400 genes: can be slow and memory-heavy with many genes"
+        )
+        harmony = {**params, "flavor": "harmony", "mask_var": None}
+        assert step.warning(harmony) is None  # reads no genes
 
     @pytest.mark.parametrize("flavor", ["rpca", "cca_anchors"])
     @pytest.mark.parametrize("reference_batch", [None, "b1"])
@@ -588,7 +645,41 @@ class TestIntegration:
             random_state=0,
         )
         d.dataset.adata.obsm["X_pca"] = np.zeros((120, 5))
-        assert "highly variable genes" in step.validate({**params, "use_rep": "X_pca"})
+        params["use_rep"] = "X_pca"
+        assert "highly variable genes" in step.validate(
+            {**params, "mask_var": "highly_variable"}
+        )
+        # all genes: not blocked by the lack of HVGs (the default without them)
+        assert step.panel_state()["params"]["mask_var"]["value"] is None
+        reason = step.validate({**params, "mask_var": None})
+        assert "highly variable" not in (reason or "")
+
+    @pytest.mark.parametrize("flavor", ["rpca", "cca_anchors"])
+    def test_seurat_anchors_on_all_genes(self, dash, flavor):
+        from sclab.preprocess import seurat_integrate
+
+        step, ok = run_step(
+            dash,
+            "Integration",
+            use_rep="X_pca",
+            group_by="batch",
+            flavor=flavor,
+            reference_batch=None,
+            max_iters=5,
+            mask_var=None,
+        )
+        assert ok
+        adata = dash.dataset.adata
+        params = dash.processor.step_history[-1]["params"]
+        assert params["mask_var"] is None
+        assert "mask_var=None" in step.to_code(params)
+        expected = adata.copy()
+        method = "rpca" if flavor == "rpca" else "cca"
+        seurat_integrate(
+            expected, "batch", method=method, mask_var=None, adjusted_basis="check"
+        )
+        Z = adata.obsm[f"X_pca_{flavor}"]
+        np.testing.assert_array_equal(expected.obsm["check"], Z)
 
     @pytest.mark.parametrize("flavor", ["rpca", "cca_anchors"])
     @pytest.mark.parametrize("reference_batch", [None, "b1"])
@@ -694,9 +785,14 @@ class TestIntegration:
         finally:
             obs["batch"] = original
         d = SCLabDashboard(make_adata(120, 40))  # no Preprocess: no HVGs
+        params = {**params, "flavor": "procrustes"}
         assert "highly variable genes" in d.processor.steps["Integration"].validate(
-            {**params, "flavor": "procrustes"}
+            {**params, "mask_var": "highly_variable"}
         )
+        # all 40 genes: more than n_components=30
+        assert d.processor.steps["Integration"].validate(
+            {**params, "mask_var": None}
+        ) is None
 
     def test_cca_with_reference_batch_is_refused(self, dash, shifted_embedding):
         before = set(dash.dataset.adata.obsm)

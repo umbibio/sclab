@@ -111,6 +111,18 @@ def test_estimate_types_and_monotonic(step, params):
     assert estimate(step, params, small, platform="wasm")["memory_bytes"] > 0
 
 
+@pytest.mark.parametrize("flavor, use_rep", [("rpca", "X_pca"), ("cca", None)])
+def test_integration_on_all_genes_reads_more(flavor, use_rep):
+    adata = fake(1000)  # 500 of 2000 genes highly variable
+    params = {"flavor": flavor, "use_rep": use_rep, "group_by": "pair"}
+    hvg = estimate("integration", {**params, "mask_var": "highly_variable"}, adata)
+    every = estimate("integration", {**params, "mask_var": None}, adata)
+    assert "X HVGs 1k×500" in hvg["basis"] and "X genes 1k×2000" in every["basis"]
+    assert every["memory_bytes"] > hvg["memory_bytes"]
+    # recorded before mask_var: the HVGs
+    assert estimate("integration", params, adata) == hvg
+
+
 def test_no_model():
     est = estimate(
         "integration", {"flavor": "scanorama", "group_by": "batch"}, fake(100)

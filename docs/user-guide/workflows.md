@@ -26,8 +26,8 @@ The active workflow is stored with the data, in `adata.uns["sclab"]["workflow"]`
 
 ## Built-in workflows
 
-- **Standard** (`"standard"`): QC, Preprocess, PCA, Integration, Neighbors, UMAP, Cluster, Transfer Metadata. Integration and Transfer Metadata are listed only when the data has batches; Integration then starts with Seurat's reciprocal PCA on the PCA (`flavor = "rpca"`, `use_rep = "X_pca"`).
-- **Transfer metadata** (`"transfer_metadata"`): QC, Preprocess, PCA, Integration (pairwise CCA on the highly variable genes of X), Neighbors grouped by batch (BBKNN), Transfer Metadata.
+- **Standard** (`"standard"`): QC, Preprocess, PCA, Integration, Neighbors, UMAP, Cluster, Transfer Metadata. Integration and Transfer Metadata are listed only when the data has batches; Integration then starts with Seurat's reciprocal PCA on the PCA (`flavor = "rpca"`, `use_rep = "X_pca"`), anchored on the highly variable genes that its Preprocess selects (`hvg_methods = ["seurat", "seurat_v3_paper"]`; seurat alone without scikit-misc).
+- **Transfer metadata** (`"transfer_metadata"`): QC, Preprocess, PCA, Integration (pairwise CCA on X: its highly variable genes if Preprocess selected them, else all genes), Neighbors grouped by batch (BBKNN), Transfer Metadata.
 
 Their files, in `sclab/workflows/`, double as examples.
 

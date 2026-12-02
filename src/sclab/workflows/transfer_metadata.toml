@@ -11,8 +11,9 @@ step = "preprocess"
 [[steps]]
 step = "pca"
 
-# pairwise CCA on the HVGs of X ("Use representation" keeps the step's
-# default, "X (HVGs)": TOML has no None to write it)
+# pairwise CCA on X ("Use representation" keeps the step's default, "X":
+# TOML has no None to write it); "Genes": the HVGs if Preprocess selected
+# them, else all genes
 [[steps]]
 step = "integration"
 when = "has_batches"

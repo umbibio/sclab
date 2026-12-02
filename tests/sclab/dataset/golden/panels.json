@@ -137,7 +137,10 @@
      {
       "type": "SelectMultiple",
       "description": "HVG methods",
-      "value": [],
+      "value": [
+       "seurat",
+       "seurat_v3_paper"
+      ],
       "rows": 4,
       "tooltip": "Select none to skip highly variable genes",
       "disabled": false,
@@ -232,7 +235,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: normalize_total, log1p, scale</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: highly_variable_genes, normalize_total, log1p, scale</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -343,7 +346,7 @@
       "disabled": false,
       "options": [
        [
-        "X (HVGs)",
+        "X",
         null
        ],
        [
@@ -439,6 +442,22 @@
        [
         "procrustes",
         "procrustes"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "disabled": false,
+      "options": [
+       [
+        "Highly variable genes",
+        "highly_variable"
+       ],
+       [
+        "All genes",
+        null
        ]
       ],
       "width": "98%"
@@ -2305,7 +2324,10 @@
      {
       "type": "SelectMultiple",
       "description": "HVG methods",
-      "value": [],
+      "value": [
+       "seurat",
+       "seurat_v3_paper"
+      ],
       "rows": 4,
       "tooltip": "Select none to skip highly variable genes",
       "disabled": false,
@@ -2400,7 +2422,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: normalize_total, log1p, scale</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: highly_variable_genes, normalize_total, log1p, scale</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -2437,6 +2459,18 @@
        [
         "",
         null
+       ],
+       [
+        "highly_variable",
+        "highly_variable"
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
        ]
       ],
       "width": "98%"
@@ -2512,7 +2546,7 @@
       "disabled": false,
       "options": [
        [
-        "X (HVGs)",
+        "X",
         null
        ],
        [
@@ -2617,6 +2651,23 @@
       "width": "98%"
      },
      {
+      "type": "Dropdown",
+      "description": "Genes",
+      "value": "highly_variable",
+      "disabled": false,
+      "options": [
+       [
+        "Highly variable genes",
+        "highly_variable"
+       ],
+       [
+        "All genes",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "IntText",
       "description": "Max iterations",
       "value": 20,
@@ -2628,7 +2679,7 @@
      {
       "type": "Button",
       "description": "Run",
-      "disabled": true,
+      "disabled": false,
       "button_style": "primary",
       "width": "98%"
      },
@@ -2642,7 +2693,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Run Preprocess with HVG methods first: anchors use the highly variable genes</span>",
+      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -4545,7 +4596,10 @@
      {
       "type": "SelectMultiple",
       "description": "HVG methods",
-      "value": [],
+      "value": [
+       "seurat",
+       "seurat_v3_paper"
+      ],
       "rows": 4,
       "tooltip": "Select none to skip highly variable genes",
       "disabled": false,
@@ -4640,7 +4694,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: normalize_total, log1p, scale</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: highly_variable_genes, normalize_total, log1p, scale</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -4677,6 +4731,18 @@
        [
         "",
         null
+       ],
+       [
+        "highly_variable",
+        "highly_variable"
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
        ]
       ],
       "width": "98%"
@@ -4752,7 +4818,7 @@
       "disabled": false,
       "options": [
        [
-        "X (HVGs)",
+        "X",
         null
        ],
        [
@@ -4861,6 +4927,23 @@
       "width": "98%"
      },
      {
+      "type": "Dropdown",
+      "description": "Genes",
+      "value": "highly_variable",
+      "disabled": false,
+      "options": [
+       [
+        "Highly variable genes",
+        "highly_variable"
+       ],
+       [
+        "All genes",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "IntText",
       "description": "Max iterations",
       "value": 20,
@@ -4872,7 +4955,7 @@
      {
       "type": "Button",
       "description": "Run",
-      "disabled": true,
+      "disabled": false,
       "button_style": "primary",
       "width": "98%"
      },
@@ -4886,7 +4969,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Run Preprocess with HVG methods first: anchors use the highly variable genes</span>",
+      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -6828,7 +6911,10 @@
      {
       "type": "SelectMultiple",
       "description": "HVG methods",
-      "value": [],
+      "value": [
+       "seurat",
+       "seurat_v3_paper"
+      ],
       "rows": 4,
       "tooltip": "Select none to skip highly variable genes",
       "disabled": false,
@@ -6923,7 +7009,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: normalize_total, log1p, scale</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: highly_variable_genes, normalize_total, log1p, scale</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -6960,6 +7046,18 @@
        [
         "",
         null
+       ],
+       [
+        "highly_variable",
+        "highly_variable"
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
        ]
       ],
       "width": "98%"
@@ -7458,7 +7556,7 @@
       "disabled": false,
       "options": [
        [
-        "X (HVGs)",
+        "X",
         null
        ],
        [
@@ -7549,6 +7647,23 @@
        [
         "procrustes",
         "procrustes"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "value": "highly_variable",
+      "disabled": false,
+      "options": [
+       [
+        "Highly variable genes",
+        "highly_variable"
+       ],
+       [
+        "All genes",
+        null
        ]
       ],
       "width": "98%"
@@ -9045,7 +9160,10 @@
      {
       "type": "SelectMultiple",
       "description": "HVG methods",
-      "value": [],
+      "value": [
+       "seurat",
+       "seurat_v3_paper"
+      ],
       "rows": 4,
       "tooltip": "Select none to skip highly variable genes",
       "disabled": false,
@@ -9140,7 +9258,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: normalize_total, log1p, scale</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: highly_variable_genes, normalize_total, log1p, scale</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -9177,6 +9295,18 @@
        [
         "",
         null
+       ],
+       [
+        "highly_variable",
+        "highly_variable"
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
        ]
       ],
       "width": "98%"
@@ -9675,7 +9805,7 @@
       "disabled": false,
       "options": [
        [
-        "X (HVGs)",
+        "X",
         null
        ],
        [
@@ -9766,6 +9896,23 @@
        [
         "procrustes",
         "procrustes"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "value": "highly_variable",
+      "disabled": false,
+      "options": [
+       [
+        "Highly variable genes",
+        "highly_variable"
+       ],
+       [
+        "All genes",
+        null
        ]
       ],
       "width": "98%"

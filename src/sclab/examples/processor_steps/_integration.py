@@ -9,7 +9,21 @@ from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
 
 SEURAT = {"rpca": "rpca", "cca_anchors": "cca"}  # flavor: seurat_integrate method
-NBATCH_CCA = ("mcca", "procrustes")  # N-batch CCA flavors, on the HVGs of X by default
+NBATCH_CCA = ("mcca", "procrustes")  # N-batch CCA flavors, on the genes of X by default
+GENES = {"Highly variable genes": "highly_variable", "All genes": None}  # mask_var
+
+
+def _reads_genes(params: dict) -> bool:
+    """The run reads genes of X: the anchors, or CCA on X (no 'Use representation')."""
+    flavor = params.get("flavor")
+    on_x = params.get("use_rep") is None and flavor in ("cca", *NBATCH_CCA)
+    return flavor in SEURAT or on_x
+
+
+def _hvg_default(step, params) -> str | None:
+    """The highly variable genes if the data has them, else all genes."""
+    var = step.parent.dataset.adata.var
+    return "highly_variable" if "highly_variable" in var else None
 
 
 class Integration(ProcessorStepBase):
@@ -44,21 +58,24 @@ class Integration(ProcessorStepBase):
       ``scanorama`` and ``scanpy`` are installed. Under Pyodide it is shown
       disabled, with the reason (no annoy or numba there).
 
-    ``"mcca"`` and ``"procrustes"`` build a new embedding from features: with
-    no ``Use representation`` they use the highly variable genes of ``X`` (key
-    ``X_{flavor}``), otherwise the chosen representation.
+    ``"cca"``, ``"mcca"`` and ``"procrustes"`` build a new embedding from
+    features: with no ``Use representation`` they use the genes of ``X`` (key
+    ``X_{flavor}``), otherwise the chosen representation. ``Genes``
+    (``mask_var``) chooses which genes of ``X`` these and the anchor flavors
+    use: the highly variable ones (the default when the data has them) or all
+    genes (the default otherwise; slower and heavier with many genes).
     """
 
     parent: ProcessorCore
     name: str = "integration"
     description: str = "Integration"
     params = [
-        # None (the default): X, the highly variable genes of X
+        # None (the default): X, the genes chosen in mask_var
         schema.Choice(
             "use_rep",
             "Use representation",
             lambda step, params: {
-                "X (HVGs)": None,
+                "X": None,
                 **{k: k for k in schema.ObsmKeys()(step, params)},
             },
         ),
@@ -68,6 +85,14 @@ class Integration(ProcessorStepBase):
             "reference_batch", "Reference batch", schema.ObsValues("group_by")
         ),
         schema.Choice("flavor", "Flavor", lambda step, params: step.flavors, "cca"),
+        # the genes of X the anchors / CCA on X use (None: all); recorded
+        schema.Choice(
+            "mask_var",
+            "Genes",
+            GENES,
+            _hvg_default,
+            visible=lambda step, params: _reads_genes(params),
+        ),
         schema.Int("max_iters", "Max iterations", 20),
     ]
 
@@ -102,17 +127,11 @@ class Integration(ProcessorStepBase):
             return "Choose a 'Use representation' (run PCA first)"
         if use_rep is not None and use_rep not in adata.obsm:
             return f"No representation {use_rep!r} in the data"
-        hvg = "highly_variable" in adata.var
-        if flavor in SEURAT and not hvg:
+        mask_var = params.get("mask_var") if _reads_genes(params) else None
+        if mask_var is not None and mask_var not in adata.var:
             return (
-                "Run Preprocess with HVG methods first: "
-                "anchors use the highly variable genes"
-            )
-        if flavor in NBATCH_CCA and use_rep is None and not hvg:
-            return (
-                "Run Preprocess with HVG methods first (this uses the highly "
-                "variable genes) "
-                "or choose a 'Use representation'"
+                "Run Preprocess with HVG methods first for the highly variable "
+                "genes, or choose 'Genes': All genes"
             )
         reference = params.get("reference_batch")
         if reference is not None:
@@ -126,11 +145,12 @@ class Integration(ProcessorStepBase):
             from sclab.preprocess import mcca_integrate
             from sclab.preprocess._cca_integrate import nbatch_problem
 
-            n_features = (
-                adata.var["highly_variable"].sum()
-                if use_rep is None
-                else adata.obsm[use_rep].shape[1]
-            )
+            if use_rep is not None:
+                n_features = adata.obsm[use_rep].shape[1]
+            elif mask_var is None:
+                n_features = adata.n_vars
+            else:
+                n_features = adata.var[mask_var].sum()
             counts = obs[group_by].value_counts(sort=False)
             return nbatch_problem(
                 counts[counts > 0].to_dict(),
@@ -150,6 +170,12 @@ class Integration(ProcessorStepBase):
             )
         return None
 
+    def warning(self, params: dict) -> str | None:
+        if _reads_genes(params) and params.get("mask_var") is None:
+            n = self.parent.dataset.adata.n_vars
+            return f"All {n:,} genes: can be slow and memory-heavy with many genes"
+        return None
+
     def tool(self, params: dict) -> str:
         return {
             "cca": "Python · sclab.preprocess.cca_integrate",
@@ -165,11 +191,13 @@ class Integration(ProcessorStepBase):
 
     @staticmethod
     def _kwargs(
-        use_rep, group_by, flavor, reference_batch, max_iters, random_state
+        use_rep, group_by, flavor, reference_batch, max_iters, random_state, mask_var
     ) -> dict:
         basis = use_rep or "X"
         kwargs = dict(key=group_by, basis=basis, adjusted_basis=f"{basis}_{flavor}")
         if flavor == "cca":
+            if use_rep is None:
+                kwargs.update(mask_var=mask_var)
             kwargs.update(reference_batch=reference_batch, random_state=random_state)
         elif flavor == "harmony":
             kwargs.update(
@@ -181,11 +209,12 @@ class Integration(ProcessorStepBase):
             kwargs.update(
                 method=SEURAT[flavor],
                 reference_batch=reference_batch,
+                mask_var=mask_var,
                 random_state=random_state,
             )
         elif flavor in NBATCH_CCA:
             if use_rep is None:
-                kwargs.update(mask_var="highly_variable")
+                kwargs.update(mask_var=mask_var)
             if flavor == "procrustes":
                 kwargs.update(reference_batch=reference_batch)
             kwargs.update(random_state=random_state)
@@ -201,6 +230,8 @@ class Integration(ProcessorStepBase):
             "procrustes": "sclab.preprocess.procrustes_integrate",
             "scanorama": "sc.external.pp.scanorama_integrate",
         }
+        # histories from before mask_var: what ran then (cca: all genes)
+        legacy = None if params["flavor"] == "cca" else "highly_variable"
         kwargs = self._kwargs(
             params["use_rep"],
             params["group_by"],
@@ -208,6 +239,7 @@ class Integration(ProcessorStepBase):
             params["reference_batch"],
             params["max_iters"],
             params["random_state"],
+            params.get("mask_var", legacy),
         )
         return call(functions[params["flavor"]], ADATA, **kwargs)
 
@@ -227,10 +259,17 @@ class Integration(ProcessorStepBase):
         reference_batch: str | None,
         max_iters: int,
         random_state: int = 0,
+        mask_var: str | None = "highly_variable",
     ):
         adata = self.parent.dataset.adata
         kwargs = self._kwargs(
-            use_rep, group_by, flavor, reference_batch, max_iters, random_state
+            use_rep,
+            group_by,
+            flavor,
+            reference_batch,
+            max_iters,
+            random_state,
+            mask_var,
         )
 
         self.broker.std_output.clear_output(wait=False)

@@ -61,6 +61,9 @@ def test_builtins_are_valid_and_round_trip():
         "cluster",
         "transfer_metadata",
     ]
+    assert standard.slot("preprocess").defaults == {
+        "hvg_methods": ["seurat", "seurat_v3_paper"]
+    }
     integration = standard.slot("integration")
     assert (integration.when, integration.defaults) == (
         "has_batches",
@@ -261,11 +264,13 @@ def test_standard_integration_runs_rpca_on_the_pca_once_it_exists():
     assert state["params"]["use_rep"]["value"] is None  # no X_pca yet
     assert state["reason"] is not None
     for name in ("QC", "Preprocess", "PCA"):
-        # rPCA anchors use the HVGs, which Preprocess no longer selects by default
-        session.run(name, {"hvg_methods": ["seurat"]} if name == "Preprocess" else None)
+        session.run(name)  # Standard's Preprocess selects HVGs, for the anchors
+    hvg = session.history()[1]["params"]["hvg_methods"]
+    assert list(hvg) == ["seurat", "seurat_v3_paper"]
     state = session.panel_state("Integration")
     values = {k: s["value"] for k, s in state["params"].items()}
     assert (values["flavor"], values["use_rep"]) == ("rpca", "X_pca")
+    assert values["mask_var"] == "highly_variable"
     assert state["reason"] is None and state["unavailable"] is None
     entry = session.run("Integration")
     assert entry["status"] == "success", entry["error"]
@@ -431,9 +436,11 @@ def flavor_value(panel) -> str:
 def test_dashboard_standard_reproduces_the_panels():
     from sclab import SCLabDashboard
 
-    plain = SCLabDashboard(no_batch_adata(), workflow="")
+    plain = panels(SCLabDashboard(no_batch_adata(), workflow=""))
     dash = SCLabDashboard(no_batch_adata())  # Standard: the default
-    assert panels(dash) == panels(plain)
+    standard = panels(dash)
+    # Standard's Preprocess selects HVGs (none without a workflow)
+    assert {t for t in plain if plain[t] != standard[t]} == {"Preprocess"}
     processor = dash.processor
     assert processor.main_accordion.titles == (
         "Selection controls",
@@ -445,10 +452,10 @@ def test_dashboard_standard_reproduces_the_panels():
     assert "Integration" in processor.main_accordion.children[2].titles
     assert processor.workflow_dropdown.value == "standard"
 
-    # with batches: only Integration's flavor (and its status and tool lines)
+    # with batches: also Integration's flavor (and its status and tool lines)
     plain = panels(SCLabDashboard(make_adata(), workflow=""))
     batches = panels(SCLabDashboard(make_adata()))
-    assert {t for t in plain if plain[t] != batches[t]} == {"Integration"}
+    assert {t for t in plain if plain[t] != batches[t]} == {"Preprocess", "Integration"}
     assert flavor_value(plain["Integration"]) == "cca"
     assert flavor_value(batches["Integration"]) == "rpca"
 

@@ -186,8 +186,9 @@ def test_integration_from_the_report(raw):
 
     adata.obs["sample"] = pd.Categorical(["s1", "s2"] * (adata.n_obs // 2))
     raw.broker.publish("dset_metadata_change", raw.dataset.metadata, "sample")
-    assert not step.run_button.disabled  # cca on X
-    assert step.status.value == ""
+    assert not step.run_button.disabled  # cca on X: all genes, no HVGs here
+    assert c["mask_var"].value is None
+    assert "Warning: All 40 genes: can be slow" in step.status.value
 
     c["flavor"].value = "harmony"
     assert "Choose a 'Use representation'" in step.status.value

@@ -40,7 +40,7 @@ def _show_none_option(widget: Widget, options) -> None:
     """Select a labeled option whose value is None, if there is one.
 
     A Dropdown whose value is None has no selected index and renders blank. At
-    its labeled None option (e.g. "X (HVGs)") the index selects that option
+    its labeled None option (e.g. "X") the index selects that option
     while the value stays None, so params, history and code are unchanged.
     """
     if isinstance(widget, Dropdown) and widget.value is None:

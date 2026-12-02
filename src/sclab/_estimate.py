@@ -87,11 +87,6 @@ def _counts_layer(adata: AnnData, params: dict) -> str:
     return layer if layer in adata.layers else "X"
 
 
-def _n_hvg(adata: AnnData) -> int:
-    hvg = adata.var.get("highly_variable")
-    return int(hvg.sum()) if hvg is not None else adata.n_vars
-
-
 def _n_groups(adata: AnnData, column: str | None) -> int:
     if column is None or column not in adata.obs:
         return 1
@@ -141,9 +136,12 @@ def _model(step: str, params: dict, adata: AnnData):
         if use_rep is not None and flavor not in ("rpca", "cca_anchors"):
             width = adata.obsm[use_rep].shape[1] if use_rep in adata.obsm else 0
             what, q["nnz"] = use_rep, n_obs * width
-        else:  # the anchors and X-based CCA flavors read the HVGs of X
-            width, what = _n_hvg(adata), "X HVGs"
-            q["nnz"] = _nnz(adata.X) * width / max(n_vars, 1)  # the HVGs' share
+        else:  # the anchors and X-based CCA flavors read the mask_var genes of X
+            mask = params.get("mask_var", "highly_variable")  # older histories: HVGs
+            hvg = mask is not None and mask in adata.var
+            width = int(adata.var[mask].sum()) if hvg else n_vars
+            what = "X HVGs" if hvg else "X genes"
+            q["nnz"] = _nnz(adata.X) * width / max(n_vars, 1)  # the genes' share
         column = params.get("group_by")
         sizes = (
             adata.obs[column].value_counts().to_numpy(float)

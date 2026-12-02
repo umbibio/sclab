@@ -809,12 +809,12 @@ class TestControlRefreshCallbacks:
         # the Standard workflow (the default) runs Integration's rPCA on X_pca
         integration = proc.steps["Integration"].variable_controls["use_rep"]
         assert integration.value == "X_pca"
-        # the step's own default stays X (HVGs): pairwise CCA runs on X
+        # the step's own default stays X: pairwise CCA runs on X
         proc.set_workflow("")
         assert integration.value is None
         options = dict(integration.options)
-        assert options["X (HVGs)"] is None
-        assert set(options) - {"X (HVGs)"} == set(dash.dataset.adata.obsm)
+        assert options["X"] is None
+        assert set(options) - {"X"} == set(dash.dataset.adata.obsm)
 
     def test_second_data_dict_change_keeps_neighbors_use_rep(self, proc, dash):
         dash.dataset.adata.obsm["X_pca"] = np.zeros((40, 4))
