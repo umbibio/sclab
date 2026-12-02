@@ -2455,6 +2455,7 @@
      {
       "type": "Dropdown",
       "description": "Use representation",
+      "value": "X_pca",
       "disabled": false,
       "options": [
        [
@@ -2574,7 +2575,7 @@
      {
       "type": "Button",
       "description": "Run",
-      "disabled": true,
+      "disabled": false,
       "button_style": "primary",
       "width": "98%"
      },
@@ -2588,7 +2589,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use representation' (run PCA first)</span>",
+      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -4638,6 +4639,7 @@
      {
       "type": "Dropdown",
       "description": "Use representation",
+      "value": "X_pca",
       "disabled": false,
       "options": [
        [
@@ -4761,7 +4763,7 @@
      {
       "type": "Button",
       "description": "Run",
-      "disabled": true,
+      "disabled": false,
       "button_style": "primary",
       "width": "98%"
      },
@@ -4775,7 +4777,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use representation' (run PCA first)</span>",
+      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },

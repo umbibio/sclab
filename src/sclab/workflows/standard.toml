@@ -14,7 +14,7 @@ step = "pca"
 [[steps]]
 step = "integration"
 when = "has_batches"
-defaults = { flavor = "rpca" }  # Seurat reciprocal PCA anchors
+defaults = { flavor = "rpca", use_rep = "X_pca" }  # Seurat reciprocal PCA anchors
 
 [[steps]]
 step = "neighbors"

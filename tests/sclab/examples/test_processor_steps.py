@@ -73,7 +73,7 @@ def capture(dash: SCLabDashboard, event: str) -> list:
 
 @pytest.fixture(scope="module")
 def dash() -> SCLabDashboard:
-    d = SCLabDashboard(make_adata())
+    d = SCLabDashboard(make_adata(), workflow="")  # the steps' own defaults
     for name in ["QC", "Preprocess", "PCA"]:
         _, ok = run_step(d, name)
         assert ok, name

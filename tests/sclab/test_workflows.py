@@ -64,7 +64,7 @@ def test_builtins_are_valid_and_round_trip():
     integration = standard.slot("integration")
     assert (integration.when, integration.defaults) == (
         "has_batches",
-        {"flavor": "rpca"},
+        {"flavor": "rpca", "use_rep": "X_pca"},
     )
     transfer = found["transfer_metadata"]
     assert transfer.slot("integration").defaults == {"flavor": "cca"}
@@ -243,6 +243,22 @@ def test_session_standard_sets_rpca_only_with_batches():
     assert flavor(Session(no_batch_adata())) == "cca"
 
 
+def test_standard_integration_runs_rpca_on_the_pca_once_it_exists():
+    session = Session(make_adata())  # batched; Standard
+    state = session.panel_state("Integration")
+    assert state["params"]["use_rep"]["value"] is None  # no X_pca yet
+    assert state["reason"] is not None
+    for name in ("QC", "Preprocess", "PCA"):
+        session.run(name)
+    state = session.panel_state("Integration")
+    values = {k: s["value"] for k, s in state["params"].items()}
+    assert (values["flavor"], values["use_rep"]) == ("rpca", "X_pca")
+    assert state["reason"] is None and state["unavailable"] is None
+    entry = session.run("Integration")
+    assert entry["status"] == "success", entry["error"]
+    assert "X_pca_rpca" in session.adata.obsm
+
+
 def test_switching_workflow_keeps_user_values():
     session = Session(make_adata(), workflow="standard")
     assert session.workflow.name == "Standard"
@@ -295,7 +311,7 @@ def test_session_steps_follow_the_workflow():
             "label": "Integration",
             "when": "has_batches",
             "active": False,
-            "defaults": {"flavor": "rpca"},
+            "defaults": {"flavor": "rpca", "use_rep": "X_pca"},
         }
     ]
     plain = Session(no_batch_adata(), workflow="").steps()
