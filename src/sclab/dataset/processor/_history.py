@@ -12,7 +12,8 @@ runs included), each a JSON-serializable dict::
         "shape_before": [n_obs, n_vars],
         "shape_after": [n_obs, n_vars],
         "versions": {"sclab": "...", "scanpy": "...", "anndata": "..."},
-    }
+        "slot": "neighbors_2",           # only if run from a workflow slot that
+    }                                    # is not the step's first (sclab.workflows)
 
 ``params`` are the merged fixed, widget and extra params passed to the step's
 ``function``, plus whatever the step's ``resolved_params`` hook adds: filled-in

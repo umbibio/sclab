@@ -16,6 +16,9 @@ Rules of the resolved state (:func:`resolve`), the same in every UI:
 - A param whose default is a :class:`Source` follows it while it still holds
   the previous default (the user did not choose another value) or while it is
   disabled; e.g. a layer defaulting to the counts layer follows the setting.
+- The active workflow's defaults (``parent.workflow_defaults(step)``, see
+  :mod:`sclab.workflows`) replace the params' own; a param follows them as it
+  follows a source, so switching workflow changes only untouched values.
 - A choice whose value is no longer offered becomes None; a multiple choice
   keeps the values still offered, and with ``select_new`` adds the new ones.
 - A hidden param is still passed to the step, unless ``omit_hidden``: then the
@@ -272,16 +275,32 @@ def resolve(step, values: dict) -> dict[str, dict]:
     docstring.
     """
     memory = step.__dict__.setdefault("_schema_memory", {})
+    workflow_defaults = getattr(step.parent, "workflow_defaults", None)
+    overrides = workflow_defaults(step) if workflow_defaults else {}
     values = dict(values)
     state = {}
+    followed = {}
     for p in step.params:
         value = values.get(p.name, _MISSING)
-        default = _value(p.default, step, values)
+        override = overrides.get(p.name, _MISSING)
+        if override is _MISSING:
+            default = _value(p.default, step, values)
+        else:  # the active workflow's default (sclab.workflows); TOML has no tuples
+            default = tuple(override) if isinstance(override, list) else override
         s = {"enabled": True if p.enabled is None else bool(p.enabled(step, values))}
         if callable(p.default):  # follows the source unless the user chose
             previous = memory.get(("default", p.name), _MISSING)
             if value is _MISSING or value == previous or not s["enabled"]:
                 value = default
+            memory["default", p.name] = default
+        elif override is not _MISSING or ("default", p.name) in memory:
+            # a literal default a workflow changed: followed as a source's,
+            # also when the value it gave was not offered (it became None)
+            previous = memory.get(("default", p.name), p.default)  # first: its own
+            shown = memory.get(("followed", p.name), _MISSING)
+            if value is _MISSING or value == previous or value == shown:
+                value = default
+                followed[p.name] = True
             memory["default", p.name] = default
         elif value is _MISSING:
             value = default
@@ -306,6 +325,10 @@ def resolve(step, values: dict) -> dict[str, dict]:
             value = tuple(min(max(v, lo), hi) for v in value)
 
         values[p.name] = s["value"] = value
+        if p.name in followed:
+            memory["followed", p.name] = value
+        else:
+            memory.pop(("followed", p.name), None)
         s["visible"] = True if p.visible is None else bool(p.visible(step, values))
         if callable(p.label):
             s["label"] = p.label(step, values)

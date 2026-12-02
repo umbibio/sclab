@@ -108,6 +108,9 @@ class ProcessorCore(EventClient):
         The obs column of batches; None: "batch" if there is one, "": none.
     source, max_barcodes :
         Where the data was read from, and how (for the generated script).
+    workflow : Workflow, str, Path or None
+        The active workflow (see :meth:`set_workflow`); None: the one stored
+        in ``adata.uns["sclab"]["workflow"]``, if any; "": none.
     """
 
     widgets = False  # the dashboard's Processor builds them
@@ -120,6 +123,8 @@ class ProcessorCore(EventClient):
     _replaying: str | None = None  # "step i/N (name)" while apply_step_history runs it
     # replaces history_to_code in generate_code, e.g. a Workspace's merge script
     code_generator: Callable[[], str] | None = None
+    workflow = None  # the active sclab.workflows.Workflow, see set_workflow
+    _slot: str | None = None  # the workflow slot a step runs from (headless, replay)
 
     events = ["dspr_batch_key_change", *UI_REQUESTS]  # (old, new), see set_batch_key
 
@@ -130,6 +135,7 @@ class ProcessorCore(EventClient):
         batch_key: str | None = None,
         source: str | None = None,
         max_barcodes: int | None = None,
+        workflow=None,
     ):
         self.dataset = dataset
         self.source = source  # path or URL the data was loaded from, for the script
@@ -151,9 +157,15 @@ class ProcessorCore(EventClient):
         self.batch_key = self.batch_values = None
         self.set_batch_key(batch_key)
 
+        # before the steps: their panels start with the workflow's defaults
+        self.workflow = self._initial_workflow(workflow)
         registered_methods = get_sclab_methods(load=self.widgets)
         self.add_steps(registered_methods)
         self._update_code()  # the steps' code generators are known now
+        if self.workflow is not None:
+            self._store_workflow()
+            self._layout_steps()
+            self._apply_plot(self.workflow.plot)
 
     def _build_widgets(self):
         """The dashboard builds its widgets here, before the steps."""
@@ -172,6 +184,112 @@ class ProcessorCore(EventClient):
 
     def _update_code(self):
         """The dashboard renders its script here."""
+
+    def _layout_steps(self):
+        """The dashboard lists its steps as the active workflow says here."""
+
+    # ---- workflow (see sclab.workflows) -------------------------------------
+    def _initial_workflow(self, workflow):
+        if workflow is not None:
+            return self._checked_workflow(workflow)
+        stored = self.dataset.adata.uns.get(_history.UNS_KEY, {}).get("workflow")
+        if not stored:
+            return None
+        try:  # a shared h5ad's workflow must not keep it from opening
+            return self._checked_workflow(stored["toml"])
+        except Exception as e:
+            warnings.warn(f"The workflow stored in adata.uns is ignored: {e}")
+            return None
+
+    def _checked_workflow(self, workflow):
+        """``workflow`` loaded (None for None or ""); ``ValueError`` if it has errors."""
+        from ...workflows import load
+
+        if workflow is None or workflow == "":
+            return None
+        workflow = load(workflow)
+        built = [
+            st.step if isinstance(st, _UnavailableStep) else type(st)
+            for st in self.steps.values()
+            if getattr(st, "name", None)  # not filter_rows, apply_label
+        ]
+        steps = [schema.step_schema(s) for s in built] or None  # None: registered
+        if errors := workflow.errors(steps):
+            lines = [f"slot {e['slot']}, {e['field']}: {e['message']}" for e in errors]
+            raise ValueError(
+                f"Workflow {workflow.name!r} has errors:\n" + "\n".join(lines)
+            )
+        return workflow
+
+    def _store_workflow(self):
+        uns = self.dataset.adata.uns.setdefault(_history.UNS_KEY, {})
+        if self.workflow is None:
+            uns.pop("workflow", None)
+        else:
+            uns["workflow"] = {
+                "name": self.workflow.name,
+                "toml": self.workflow.to_toml(),
+            }
+
+    def set_workflow(self, workflow):
+        """Make ``workflow`` the active one (a :class:`~sclab.workflows.Workflow`,
+        a built-in's name, a path, a URL or TOML text; None or "": none).
+
+        Its slot ``defaults`` become the steps' defaults: a param the user has
+        not changed takes the new default, the others keep their values. It
+        is stored in ``adata.uns["sclab"]["workflow"]`` (name and TOML text).
+        ``ValueError`` if it has errors (see ``Workflow.validate``); then
+        nothing changes.
+        """
+        from .step import Step
+
+        self.workflow = self._checked_workflow(workflow)
+        self._store_workflow()
+        self._layout_steps()
+        for step in self.steps.values():
+            if isinstance(step, Step):
+                step.refresh()  # the dashboard's panels take the new defaults
+        if self.workflow is not None:
+            self._apply_plot(self.workflow.plot)
+
+    def condition(self, when: str | None) -> bool:
+        """Whether a workflow slot's ``when`` holds: None; "has_batches", a batch
+        key with at least 2 values; "has_counts", the counts layer exists."""
+        if when == "has_batches":
+            return len(self.batch_values or ()) >= 2
+        if when == "has_counts":
+            return self.dataset.counts_layer in self.dataset.adata.layers
+        return when is None
+
+    def _slots_of(self, name: str) -> list:
+        """``(id, slot)`` of the active workflow's slots of the step ``name``."""
+        wf = self.workflow
+        if wf is None:
+            return []
+        return [(sid, s) for sid, s in zip(wf.ids(), wf.steps) if s.step == name]
+
+    def _active_slot(self, name: str | None):
+        """The workflow slot the step ``name`` runs from: ``_slot`` (headless,
+        replay), else its first slot whose ``when`` holds; None if none."""
+        slots = self._slots_of(name)
+        for sid, slot in slots:
+            if sid == self._slot:
+                return slot
+        return next((s for _, s in slots if self.condition(s.when)), None)
+
+    def workflow_defaults(self, step) -> dict:
+        """The active workflow's defaults for ``step`` (of its active slot)."""
+        slot = self._active_slot(step.name)
+        return {} if slot is None else slot.defaults
+
+    def _apply_plot(self, plot: dict):
+        """Set the plot controls a workflow's ``plot`` table names (the
+        dashboard's plotter does; unknown keys are ignored)."""
+        from ...workflows import PLOT_KEYS
+
+        for key, value in plot.items():
+            if key in PLOT_KEYS:  # one at a time: a bad value does not stop the rest
+                self.broker.publish("ctrl_value_change_request", **{key: value})
 
     def _instantiate(self, step: type | LazyStep):
         """A ``step`` class built for this processor, or an :class:`_UnavailableStep`."""
@@ -317,8 +435,16 @@ class ProcessorCore(EventClient):
             shape_before,
             self.dataset.adata.shape,
         )
+        # the workflow slot it ran from, unless the step's first (or only) one
+        name = getattr(self.steps.get(step_description), "name", None)
+        first = next((sid for sid, _ in self._slots_of(name)), None)
+        if self._slot is not None and self._slot != first:
+            entry["slot"] = self._slot
         self.step_history.append(entry)
         self._sync_step_history()
+        slot = self._active_slot(name)
+        if status == "success" and slot is not None:
+            self._apply_plot(slot.plot)
 
     def data_hash(self) -> str:
         """``history_hash`` of the steps that changed the data.
@@ -481,6 +607,7 @@ class ProcessorCore(EventClient):
             step = self.steps[step_description]
             n_recorded = len(self.step_history)
             self._replaying = f"step {i}/{N} ({step_description})"
+            self._slot = entry.get("slot")  # recorded again
             try:
                 step.run(**_accepted_params(step.function, entry["params"]))
             except Exception as e:  # e.g. refused by validate() before running
@@ -488,7 +615,7 @@ class ProcessorCore(EventClient):
             else:
                 cause, reason = None, self._replay_failure(entry, n_recorded)
             finally:
-                self._replaying = None
+                self._replaying = self._slot = None
             if reason:
                 raise RuntimeError(
                     f"Replay stopped at step {i}/{N} ({step_description}): {reason}. "

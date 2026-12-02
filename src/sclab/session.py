@@ -17,7 +17,9 @@ unavailable, with the reason.
 """
 
 import importlib
-from typing import Any, Callable
+from contextlib import contextmanager
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Callable
 
 from anndata import AnnData
 
@@ -27,6 +29,9 @@ from .dataset.processor._core import ProcessorCore, _UnavailableStep
 from .dataset.processor.schema import step_schema
 from .dataset.processor.step import BasicProcessorStep
 from .utils import layer_keys
+
+if TYPE_CHECKING:
+    from .workflows import Workflow
 
 __all__ = ["Session", "read_step_history"]
 
@@ -57,9 +62,18 @@ class Session:
         Work on a copy of ``adata``. Default is False.
     source, max_barcodes :
         Where the data was read from, and how (for :meth:`to_code`).
+    workflow : Workflow, str, Path or None
+        The active workflow (see :mod:`sclab.workflows` and
+        :meth:`set_workflow`): a built-in's name (e.g. "standard"), a path,
+        a URL or TOML text. None: the one stored in ``adata.uns``, if any;
+        "": none.
 
     Steps are named by their ``description`` (as in the history), or
-    ``name``. Steps run synchronously, background ones included.
+    ``name``. Steps run synchronously, background ones included. A step
+    the workflow lists more than once runs from one of its slots with
+    ``slot=<slot id>`` (:meth:`run`, :meth:`panel_state`): each slot keeps
+    its own values, and the history records the slot id unless it is the
+    step's first slot.
     """
 
     def __init__(
@@ -71,6 +85,7 @@ class Session:
         copy: bool = False,
         source: str | None = None,
         max_barcodes: int | None = None,
+        workflow: "Workflow | str | Path | None" = None,
     ):
         # as SCLabDashboard: the arguments, else the stored settings, else defaults
         stored = dict(adata.uns.get(_history.UNS_KEY, {}).get("settings", {}))
@@ -83,8 +98,13 @@ class Session:
             batch_key = stored_key
         self.dataset = DatasetCore(adata, counts_layer=str(counts_layer), copy=copy)
         self.processor = ProcessorCore(
-            self.dataset, batch_key=batch_key, source=source, max_barcodes=max_barcodes
+            self.dataset,
+            batch_key=batch_key,
+            source=source,
+            max_barcodes=max_barcodes,
+            workflow=workflow,
         )
+        self._slot_values: dict[str, tuple[dict, dict]] = {}  # see _in_slot
 
     @property
     def adata(self) -> AnnData:
@@ -93,6 +113,46 @@ class Session:
     @property
     def broker(self):
         return self.dataset.broker
+
+    @property
+    def workflow(self) -> "Workflow | None":
+        """The active workflow (see :meth:`set_workflow`), or None."""
+        return self.processor.workflow
+
+    def set_workflow(self, workflow: "Workflow | str | Path | None") -> None:
+        """Make ``workflow`` the active one (as the ``workflow`` argument; None
+        or "": none). Its slot defaults become the steps' defaults: params
+        not set by :meth:`run` or :meth:`panel_state` take them, the others
+        keep their values. Stored in ``adata.uns["sclab"]["workflow"]``.
+        ``ValueError`` if it has errors (see ``Workflow.validate``)."""
+        self.processor.set_workflow(workflow)
+
+    @contextmanager
+    def _in_slot(self, st, slot: str | int | None):
+        """``st`` as the workflow's ``slot``: its defaults, and its own values
+        unless it is the step's first slot (that one uses the step's)."""
+        if slot is None:
+            yield
+            return
+        wf = self.workflow
+        if wf is None:
+            raise ValueError("No workflow: set one to run a step from a slot")
+        sid = wf.ids()[wf.index(slot)]
+        slots = [i for i, _ in self.processor._slots_of(st.name)]
+        if sid not in slots:
+            raise ValueError(f"Slot {sid!r} is not a slot of {st.description!r}")
+        first = sid == slots[0]
+        own = st.values, st.__dict__.get("_schema_memory", {})
+        if not first:
+            st.values, st._schema_memory = self._slot_values.get(sid, ({}, {}))
+        self.processor._slot = sid
+        try:
+            yield
+        finally:
+            self.processor._slot = None
+            if not first:
+                self._slot_values[sid] = st.values, st._schema_memory
+                st.values, st._schema_memory = own
 
     def _step(self, step: str, available: bool = True):
         steps = self.processor.steps
@@ -111,7 +171,13 @@ class Session:
         ``available``, ``unavailable`` (why not, or None) and ``needs`` (the
         pip/micropip distributions to install for it, else []; empty too when
         the step cannot run here for another reason). Hidden steps (shown
-        inside another step's panel) are left out."""
+        inside another step's panel) are left out.
+
+        With a workflow, the steps it lists come first, in its order, and each
+        step has ``slots``: its slots in the workflow (``id``, ``index``,
+        ``label``, ``when``, ``active``: whether ``when`` holds, and
+        ``defaults``); [] for the steps it does not list."""
+        ids = self.workflow.ids() if self.workflow else []
         out = []
         for st in self.processor.steps.values():
             if isinstance(st, BasicProcessorStep):  # filter_rows, apply_label
@@ -122,10 +188,28 @@ class Session:
                 continue
             reason = (str(st.error) or repr(st.error)) if missing else None
             needs = st.needs if missing else []
+            slots = [
+                {
+                    "id": sid,
+                    "index": ids.index(sid),
+                    "label": slot.label or schema["label"],
+                    "when": slot.when,
+                    "active": self.processor.condition(slot.when),
+                    "defaults": dict(slot.defaults),
+                }
+                for sid, slot in self.processor._slots_of(schema["name"])
+            ]
             out.append(
-                {**schema, "available": not missing, "unavailable": reason, "needs": needs}
+                {
+                    **schema,
+                    "available": not missing,
+                    "unavailable": reason,
+                    "needs": needs,
+                    "slots": slots,
+                }
             )
-        return out
+        # sorted is stable: the steps the workflow does not list keep their order
+        return sorted(out, key=lambda s: s["slots"][0]["index"] if s["slots"] else 1e9)
 
     def refresh(self) -> None:
         """Re-check which steps are available, after installing packages (e.g.
@@ -134,22 +218,29 @@ class Session:
         importlib.invalidate_caches()  # so find_spec sees the new packages
         self.processor.refresh_availability()
 
-    def panel_state(self, step: str, params: dict | None = None) -> dict:
+    def panel_state(
+        self, step: str, params: dict | None = None, *, slot: str | None = None
+    ) -> dict:
         """The step's panel as plain data (see ``Step.panel_state``), with
-        ``params`` (by name; the others keep their values) set as its values."""
+        ``params`` (by name; the others keep their values) set as its values.
+        ``slot``: the workflow slot (id) whose panel it is."""
         st = self._step(step)
-        if params is not None:
-            st.values = {**st.values, **params}
-        return st.panel_state()
+        with self._in_slot(st, slot):
+            if params is not None:
+                st.values = {**st.values, **params}
+            return st.panel_state()
 
     def _new_entry(self, n: int) -> dict | None:
         history = self.processor.step_history
         return dict(history[-1]) if len(history) > n else None
 
-    def run(self, step: str, params: dict | None = None) -> dict | None:
+    def run(
+        self, step: str, params: dict | None = None, *, slot: str | None = None
+    ) -> dict | None:
         """Run the step with ``params`` (by name; the others keep their values),
         as its Run button does. Returns the new history entry (None if the
         step records none); its ``status`` is "failed" if the step raised.
+        ``slot``: the workflow slot (id) it runs from (see the class doc).
 
         Raises ``ValueError`` if the step cannot run with these params (the
         panel's ``reason``)."""
@@ -158,9 +249,10 @@ class Session:
         if isinstance(st, BasicProcessorStep):  # filter_rows, apply_label
             st.run(**(params or {}))
         else:
-            if params:
-                st.values = {**st.values, **params}
-            st.run()
+            with self._in_slot(st, slot):
+                if params:
+                    st.values = {**st.values, **params}
+                st.run()
         return self._new_entry(n)
 
     def run_action(
