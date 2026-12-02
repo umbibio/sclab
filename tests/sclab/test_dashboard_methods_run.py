@@ -36,7 +36,7 @@ class TestWorkflow:
         run_step(dashboard, "QC")
 
     def test_preprocess(self, dashboard: SCLabDashboard):
-        run_step(dashboard, "Preprocess")
+        run_step(dashboard, "Preprocess", hvg_methods=("seurat", "seurat_v3_paper"))
 
     def test_pca(self, dashboard: SCLabDashboard):
         run_step(dashboard, "PCA")

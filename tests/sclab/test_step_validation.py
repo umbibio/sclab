@@ -143,7 +143,8 @@ def test_differential_expression_pseudobulk_needs_the_de_extra(raw, monkeypatch)
     monkeypatch.setattr(de_step, "edgepython_is_available", lambda: False)
     monkeypatch.setattr(de_step, "pylimma_is_available", lambda: False)
     monkeypatch.setattr(de_step, "pydeseq2_is_available", lambda: False)
-    assert set(c["method"].options) == {  # offered, and disabled with the reason
+    # offered (as labels of these values), and disabled with the reason
+    assert {v for _, v in c["method"].options} == {
         "wilcoxon",
         "t-test",
         "logreg",
