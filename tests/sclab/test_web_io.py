@@ -221,3 +221,161 @@ def test_open_zarr_path_and_url(tmp_path, server):
     np.testing.assert_array_equal(
         gene_values(remote, 3), adata.X[:, 3].toarray().ravel()
     )
+
+
+# --------------------------------------------------------------------------
+# read_adata(progress=..., lazy=True), load_x
+# --------------------------------------------------------------------------
+def rich_adata() -> ad.AnnData:
+    """make_adata plus a sparse and a dense layer, raw, varm and uns."""
+    adata = make_adata(n_obs=200, n_vars=50)
+    adata.layers["counts"] = adata.X.copy()
+    adata.layers["dense"] = adata.X.toarray() * 2
+    adata.raw = adata
+    adata.varm["loadings"] = np.ones((adata.n_vars, 3))
+    adata.uns["params"] = {"a": 1, "b": np.arange(3)}
+    return adata
+
+
+def assert_identical(a: ad.AnnData, b: ad.AnnData) -> None:
+    from anndata.tests.helpers import assert_equal
+
+    assert_equal(a, b)
+    assert list(a.layers) == list(b.layers)
+    for x, y in [(a.X, b.X), *((a.layers[k], b.layers[k]) for k in a.layers)]:
+        assert type(x) is type(y) and x.dtype == y.dtype
+        if sp.issparse(x):
+            assert x.indices.dtype == y.indices.dtype
+            assert x.indptr.dtype == y.indptr.dtype
+
+
+def write(adata, path, how):
+    if how == "web":
+        write_web_zarr(adata, path)
+    elif how == "zarr":
+        adata.write_zarr(path)
+    else:
+        adata.write_h5ad(path, compression="gzip")
+
+
+@pytest.fixture
+def small_pieces(monkeypatch):
+    import sclab._io
+
+    monkeypatch.setattr(sclab._io, "_PIECE_BYTES", 4096)  # many pieces
+
+
+@pytest.mark.usefixtures("small_pieces")
+@pytest.mark.parametrize(
+    ("how", "suffix"), [("web", ".zarr"), ("zarr", ".zarr"), ("h5ad", ".h5ad")]
+)
+def test_read_adata_progress_same_result_monotonic(tmp_path, how, suffix):
+    path = tmp_path / f"x{suffix}"
+    write(rich_adata(), path, how)
+    calls = []
+    back = read_adata(path, progress=lambda done, total: calls.append((done, total)))
+    assert_identical(read_adata(path), back)
+
+    done = [d for d, _ in calls]
+    total = calls[0][1]
+    assert len(calls) >= 8 and done[0] == 0 and done[-1] == total  # 7 arrays
+    assert all(t == total for _, t in calls) and done == sorted(done)
+    arrays = [back.layers["dense"]] + [
+        getattr(m, p)
+        for m in (back.X, back.layers["counts"])
+        for p in ("data", "indices", "indptr")
+    ]
+    assert total == sum(a.nbytes for a in arrays)  # decoded bytes, X and layers
+
+
+@pytest.mark.usefixtures("small_pieces")
+def test_arrays_read_in_whole_chunk_pieces(tmp_path):
+    from anndata.io import read_elem, write_elem
+
+    from sclab._io import _read_x_and_layers
+
+    X = make_adata(n_obs=400).X  # ~12,000 values
+    group = zarr.open_group(tmp_path / "g.zarr", mode="w")
+    write_elem(group, "X", X, dataset_kwargs={"chunks": (1000,)})
+    calls = []
+    back = _read_x_and_layers(group, lambda *a: calls.append(a))["X"]
+    assert_identical(ad.AnnData(read_elem(group["X"])), ad.AnnData(back))
+    # data (float32) and indices (int32): 4 kB pieces = 1,000 values, one chunk
+    n_values = -(-X.nnz // 1000)
+    assert len(calls) == 1 + 2 * n_values + 1  # + indptr in one piece
+    assert calls[-1][0] == calls[-1][1]
+
+
+def test_read_adata_progress_url(server):
+    folder, base = server
+    rich_adata().write_h5ad(folder / "x.h5ad")
+    calls = []
+    back = read_adata(f"{base}/x.h5ad", progress=lambda *a: calls.append(a))
+    assert_identical(read_adata(folder / "x.h5ad"), back)
+    assert calls[-1][0] == calls[-1][1] > 0
+
+
+class Cancelled(Exception):
+    pass
+
+
+def cancel_after(n):
+    calls = []
+
+    def progress(done, total):
+        calls.append(done)
+        if len(calls) > n:
+            raise Cancelled
+
+    return progress
+
+
+@pytest.mark.usefixtures("small_pieces")
+@pytest.mark.parametrize("suffix", [".zarr", ".h5ad"])
+def test_read_adata_cancel(tmp_path, suffix):
+    path = tmp_path / f"x{suffix}"
+    write(rich_adata(), path, "web" if suffix == ".zarr" else "h5ad")
+    with pytest.raises(Cancelled):
+        read_adata(path, progress=cancel_after(3))
+    assert_identical(read_adata(path), read_adata(path, progress=lambda *a: None))
+
+
+@pytest.mark.usefixtures("small_pieces")
+def test_lazy_read_then_load_x_equals_eager(tmp_path):
+    from sclab.io import load_x
+
+    path = tmp_path / "web.zarr"
+    write_web_zarr(rich_adata(), path)
+    eager = read_adata(path)
+
+    lazy = read_adata(path, lazy=True)
+    assert lazy.X is None and list(lazy.layers) == []
+    pd.testing.assert_frame_equal(lazy.obs, eager.obs)
+    pd.testing.assert_frame_equal(lazy.var, eager.var)  # var_names promoted too
+    np.testing.assert_array_equal(lazy.obsm["X_umap"], eager.obsm["X_umap"])
+    assert lazy.raw is not None and lazy.uns["params"]["a"] == 1
+    with pytest.raises(ValueError, match="no X to load"):
+        load_x(lazy.copy())  # copies do not carry the store
+
+    # cancelled: nothing changes, and loading again works
+    with pytest.raises(Cancelled):
+        load_x(lazy, progress=cancel_after(3))
+    assert lazy.X is None and list(lazy.layers) == []
+
+    calls = []
+    load_x(lazy, progress=lambda *a: calls.append(a))
+    assert calls[-1][0] == calls[-1][1]
+    assert_identical(eager, lazy)
+    with pytest.raises(ValueError, match="no X to load"):
+        load_x(lazy)  # loaded already
+
+
+def test_lazy_is_for_zarr_only(tmp_path):
+    from sclab.io import load_x
+
+    adata = make_adata()
+    adata.write_h5ad(tmp_path / "x.h5ad")
+    with pytest.raises(ValueError, match="lazy"):
+        read_adata(tmp_path / "x.h5ad", lazy=True)
+    with pytest.raises(ValueError, match="no X to load"):
+        load_x(adata)

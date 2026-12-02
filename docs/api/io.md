@@ -15,3 +15,7 @@ Reading and writing data via `sclab.io`.
 ---
 
 ::: sclab.io.open_zarr
+
+---
+
+::: sclab.io.load_x

@@ -30,7 +30,12 @@ def suffix_of(name: str | Path) -> str:
 
 
 def read_adata(
-    path: str | Path, var_names: str = "gene_ids", max_barcodes: int | None = None
+    path: str | Path,
+    var_names: str = "gene_ids",
+    max_barcodes: int | None = None,
+    *,
+    progress: Callable[[int, int], None] | None = None,
+    lazy: bool = False,
 ) -> AnnData:
     """Read an AnnData object from a local file or an http(s) URL.
 
@@ -68,6 +73,26 @@ def read_adata(
         cut-off) and ``totals``: the counts of all barcodes in the file,
         sorted descending (float32), for a barcode-rank (knee) plot. Default
         None: read all barcodes.
+    progress : callable, optional
+        ``.zarr`` and ``.h5ad`` (also URLs, after the download): called as
+        ``progress(bytes_read, bytes_total)`` while X and the layers are read
+        in pieces of about 32 MB: first with 0, then after each piece, last
+        with ``bytes_read == bytes_total``. The bytes are the decoded
+        (uncompressed) sizes of the arrays of X and the layers, exact, from
+        the store's metadata; not the bytes transferred. obs, var, obsm, uns
+        and the rest are read before, without calls. 10x ``.h5``, mtx folders
+        and files written by anndata < 0.8 are read whole, without calls.
+        **To cancel**, raise an exception from ``progress`` (e.g. when a
+        cancel flag is set): it propagates out of ``read_adata``, which
+        returns nothing, so no partially read data is left (a downloaded
+        temporary file is removed). Default None: read X and the layers whole,
+        as before.
+    lazy : bool, optional
+        ``.zarr`` only: read everything but X and the layers. ``adata.X`` is
+        None and ``adata.layers`` empty until :func:`load_x`; meanwhile
+        :func:`gene_values` (with :func:`open_zarr`) and
+        :func:`sclab.tools.group_summary` read single genes from the store's
+        gene-major copies. Default False.
 
     Returns
     -------
@@ -79,7 +104,24 @@ def read_adata(
     ValueError
         If the file extension is not ``.h5``, ``.h5ad``, ``.zarr``, or an
         empty string (directory); if ``max_barcodes`` is not a positive
-        integer, or is set for a file other than a 10x ``.h5``.
+        integer, or is set for a file other than a 10x ``.h5``; if ``lazy``
+        is set for a file other than a ``.zarr`` store written by anndata
+        >= 0.8.
+
+    Examples
+    --------
+    In a web worker, with a cancel flag set from the page:
+
+    >>> def report(done, total):
+    ...     if cancelled:
+    ...         raise RuntimeError("cancelled")  # any exception cancels
+    ...     post_progress(done / total if total else 1.0)
+    >>> adata = sclab.io.read_adata(url, progress=report)
+
+    View first, load later:
+
+    >>> adata = sclab.io.read_adata(url, lazy=True)  # adata.X is None
+    >>> sclab.io.load_x(adata, progress=report)
     """
     from anndata import read_zarr
 
@@ -93,13 +135,15 @@ def read_adata(
         raise ValueError(
             f"max_barcodes must be a positive integer, not {max_barcodes!r}"
         )
+    if lazy and Path(urlparse(str(path)).path).suffix != ".zarr":
+        raise ValueError(f"lazy=True is for .zarr stores only, not {str(path)!r}")
 
     if _is_http(path):
         suffix = Path(urlparse(path).path).suffix
         if suffix in _URL_SUFFIXES:  # download to a temporary file and read that
             with tempfile.TemporaryDirectory() as tmpdir:
                 path = _download_url(path, tmpdir)
-                return read_adata(path, var_names, max_barcodes)
+                return read_adata(path, var_names, max_barcodes, progress=progress)
         if suffix != ".zarr":
             supported = ", ".join((*_URL_SUFFIXES, ".zarr"))
             raise ValueError(
@@ -116,8 +160,16 @@ def read_adata(
     match suffix:
         case ".h5":
             adata = _read_10x_h5(path, max_barcodes)
+        case ".h5ad" if progress is not None:
+            import h5py
+
+            with h5py.File(path, "r") as f:
+                adata = _read_in_parts(f, progress, lazy, lambda: read_h5ad(path))
         case ".h5ad":
             adata = read_h5ad(path)
+        case ".zarr" if progress is not None or lazy:
+            group = open_zarr(path)
+            adata = _read_in_parts(group, progress, lazy, lambda: read_zarr(group))
         case ".zarr":
             adata = read_zarr(open_zarr(path))
         case "":
@@ -254,6 +306,126 @@ def open_zarr(path: str | Path):
 
 
 _zarr_group = open_zarr  # the old private name
+
+# read_adata(progress=...): X and the layers are read in pieces of about this
+# many decoded bytes; progress (and so cancelling) happens between pieces.
+_PIECE_BYTES = 32_000_000
+# the store a lazy read_adata left X and the layers in (gone once loaded;
+# copies and views of the AnnData do not carry it)
+_LAZY_ATTR = "_sclab_zarr"
+
+
+def _read_in_parts(group, progress, lazy: bool, read_whole) -> AnnData:
+    """:func:`read_adata` of an open zarr group or h5py file: what
+    ``anndata.read_zarr``/``read_h5ad`` build, X and the layers read last, in
+    pieces (or, ``lazy``, not at all). ``read_whole()`` reads older layouts."""
+    from anndata.io import read_elem
+
+    if group.attrs.get("encoding-type") != "anndata":  # anndata < 0.8
+        if lazy:
+            raise ValueError("lazy=True needs a store written by anndata >= 0.8")
+        return read_whole()
+    adata = AnnData(
+        **{k: read_elem(group[k]) for k in group if k not in ("X", "layers")}
+    )
+    setattr(adata, _LAZY_ATTR, group)
+    if not lazy:
+        load_x(adata, progress)
+    return adata
+
+
+def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -> None:
+    """Load X and the layers of an AnnData read with ``read_adata(..., lazy=True)``.
+
+    Reads them from the store the AnnData was read from, in place, in pieces
+    of about 32 MB. Afterwards ``adata`` is what :func:`read_adata` without
+    ``lazy`` returns (with the obs, var and uns changes made meanwhile).
+
+    Parameters
+    ----------
+    adata : AnnData
+        Returned by ``read_adata(..., lazy=True)``, X not loaded yet. Copies
+        and views of it (``adata.copy()``, ``adata[cells]``) cannot load X.
+    progress : callable, optional
+        ``progress(bytes_read, bytes_total)``, as in :func:`read_adata`;
+        raise from it to cancel: ``adata`` is then left unchanged (X still
+        None, no layers) and ``load_x`` can be called again.
+
+    Raises
+    ------
+    ValueError
+        If ``adata`` was not read lazily or its X is loaded already, or its
+        shape changed since.
+    """
+    group = getattr(adata, _LAZY_ATTR, None)
+    if group is None:
+        raise ValueError(
+            "adata has no X to load: it was not read with read_adata(lazy=True), "
+            "is a copy or view of such an AnnData, or X is loaded already"
+        )
+    arrays = _read_x_and_layers(group, progress)
+    X = arrays.pop("X", None)
+    for name, layer in arrays.items():  # raises if adata's shape changed
+        adata.layers[name.removeprefix("layers/")] = layer
+    if X is not None:  # after the layers: anndata >= 0.13 lists X as layers[None]
+        adata.X = X
+    delattr(adata, _LAZY_ATTR)
+
+
+def _read_x_and_layers(group, progress) -> dict:
+    """``{"X": X, "layers/<name>": layer}`` of a zarr/h5py group, each as
+    ``anndata.io.read_elem`` reads it, arrays read in pieces with progress."""
+    import scipy.sparse as sp
+    from anndata import settings
+    from anndata.io import read_elem
+
+    elems = {"X": group["X"]} if "X" in group else {}
+    if "layers" in group:
+        elems |= {f"layers/{k}": group["layers"][k] for k in group["layers"]}
+    parts = ("data", "indices", "indptr")  # of a csr/csc group; X/csc is not read
+    sparse_ = ("csr_matrix", "csc_matrix")
+
+    def arrays_of(elem) -> list:
+        encoding = elem.attrs.get("encoding-type")
+        if encoding in sparse_:
+            return [elem[p] for p in parts]
+        return [elem] if encoding == "array" else []
+
+    total = sum(int(a.nbytes) for e in elems.values() for a in arrays_of(e))
+    done = 0
+
+    def read(arr) -> np.ndarray:
+        nonlocal done
+        out = np.empty(arr.shape, arr.dtype)
+        rows = max(_PIECE_BYTES * len(out) // max(out.nbytes, 1), 1)
+        chunk = (getattr(arr, "chunks", None) or (1,))[0]  # whole chunks per piece
+        step = max(rows // chunk, 1) * chunk
+        for start in range(0, len(out), step):
+            out[start : start + step] = arr[start : start + step]
+            done += out[start : start + step].nbytes
+            if progress is not None:
+                progress(done, total)
+        return out
+
+    if progress is not None:
+        progress(0, total)
+    result = {}
+    for name, elem in elems.items():
+        encoding = elem.attrs.get("encoding-type")
+        if encoding == "array":
+            result[name] = read(elem)
+        elif encoding in sparse_:  # as anndata's sparse_dataset(elem).to_memory()
+            sparray = getattr(settings, "use_sparse_array_on_read", False)
+            kind = "array" if sparray else "matrix"
+            cls = getattr(sp, f"{encoding[:3]}_{kind}")
+            m = cls(
+                tuple(int(n) for n in elem.attrs["shape"]), dtype=elem["data"].dtype
+            )
+            m.data, m.indices, m.indptr = (read(elem[p]) for p in parts)
+            result[name] = m
+        else:  # e.g. a dataframe layer: not in bytes_total
+            result[name] = read_elem(elem)
+    return result
 
 
 def is_mtx_dir(path: str | Path) -> bool:
