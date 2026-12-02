@@ -1045,6 +1045,20 @@ wheels = [
 ]
 
 [[package]]
+name = "formulaic-contrasts"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "formulaic" },
+    { name = "pandas" },
+    { name = "session-info" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/28/e6/4850976c248746062cfaa08628b3ec5ba3dfcab3d6ecd0d3886c36c04681/formulaic_contrasts-1.0.0.tar.gz", hash = "sha256:0a575a810bf1fba28938259d86a3ae2ae90cb9826fca84b9409085170862f701", size = 123794, upload-time = "2024-12-15T13:44:06.844Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/40/7b/639411281256c84e8111bf6cb9676c44dbf5d8ad4cb042f4359b7e7b9e74/formulaic_contrasts-1.0.0-py3-none-any.whl", hash = "sha256:e1220d315cf446bdec9385375ca4da43896e4ba68114ebea1b2a37efa5d097f5", size = 10054, upload-time = "2024-12-15T13:44:05.454Z" },
+]
+
+[[package]]
 name = "fqdn"
 version = "1.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3328,6 +3342,27 @@ wheels = [
 ]
 
 [[package]]
+name = "pydeseq2"
+version = "0.7.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anndata" },
+    { name = "formulaic" },
+    { name = "formulaic-contrasts" },
+    { name = "matplotlib" },
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "scikit-learn" },
+    { name = "scipy" },
+    { name = "scverse-misc" },
+    { name = "session-info2" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/34/f1/99030bef4ee904a5cf4a9faad80fe5a8aabf06a566434fff7de094b8c527/pydeseq2-0.7.0.tar.gz", hash = "sha256:e5e8803b44069f9a16a1e2df3a0afbc80aab81605c3f8c8ed411ecde8b2b4fee", size = 812980, upload-time = "2026-11-25T10:24:56.752Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/49/ef/fa0c261c9c27d4c31c6565923040510bc61195b4c1642cdc568b8320919b/pydeseq2-0.7.0-py3-none-any.whl", hash = "sha256:e14198de30173940f0cf2048cdf06f2d917f7b3e151fa214b4385ae3f8d40f39", size = 54810, upload-time = "2026-11-25T10:24:55.316Z" },
+]
+
+[[package]]
 name = "pygments"
 version = "2.21.0"
 source = { registry = "https://pypi.org/simple" }
@@ -4186,7 +4221,7 @@ wheels = [
 
 [[package]]
 name = "sclab"
-version = "0.5.0.dev25"
+version = "0.5.0.dev26"
 source = { editable = "." }
 dependencies = [
     { name = "anndata" },
@@ -4212,6 +4247,9 @@ bbknn = [
 ]
 de = [
     { name = "pylimma" },
+]
+de-deseq2 = [
+    { name = "pydeseq2" },
 ]
 de-edger = [
     { name = "edgepython" },
@@ -4261,7 +4299,7 @@ dev = [
     { name = "ripser" },
     { name = "ruff" },
     { name = "scanpy", extra = ["harmony", "leiden", "scrublet", "skmisc"] },
-    { name = "sclab", extra = ["bbknn", "de", "de-edger", "doublets", "jupyter", "r", "scanpy"] },
+    { name = "sclab", extra = ["bbknn", "de", "de-deseq2", "de-edger", "doublets", "jupyter", "r", "scanpy"] },
     { name = "scrublet" },
 ]
 docs = [
@@ -4290,6 +4328,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26.4" },
     { name = "pandas", specifier = ">=2.1.1" },
     { name = "plotly", specifier = ">=5.10" },
+    { name = "pydeseq2", marker = "extra == 'de-deseq2'", specifier = ">=0.5.4" },
     { name = "pylimma", marker = "extra == 'de'", specifier = ">=0.2.0" },
     { name = "pyscdblfinder", marker = "extra == 'scdblfinder-py'", specifier = ">=0.3.2" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8.3.4" },
@@ -4304,7 +4343,7 @@ requires-dist = [
     { name = "xarray", marker = "extra == 'lazy'", specifier = ">=2023.1.0" },
     { name = "xlsxwriter", specifier = ">=3.0.5" },
 ]
-provides-extras = ["bbknn", "de", "de-edger", "doublets", "jupyter", "jscatter", "lazy", "r", "scanpy", "scdblfinder-py", "test"]
+provides-extras = ["bbknn", "de", "de-edger", "de-deseq2", "doublets", "jupyter", "jscatter", "lazy", "r", "scanpy", "scdblfinder-py", "test"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -4322,7 +4361,7 @@ dev = [
     { name = "ripser", specifier = ">=0.6.12" },
     { name = "ruff", specifier = ">=0.9.4" },
     { name = "scanpy", extras = ["harmony", "leiden", "scrublet", "skmisc"], specifier = ">=1.10.4" },
-    { name = "sclab", extras = ["bbknn", "de", "de-edger", "doublets", "jupyter", "r", "scanpy"] },
+    { name = "sclab", extras = ["bbknn", "de", "de-deseq2", "de-edger", "doublets", "jupyter", "r", "scanpy"] },
     { name = "scrublet", specifier = ">=0.2.3" },
 ]
 docs = [
@@ -4393,6 +4432,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/c5/f0/184b4b5f8d00f2a92cf96eec8967a3d550b52cf94362dad1100df9e48d57/send2trash-2.1.0.tar.gz", hash = "sha256:1c72b39f09457db3c05ce1d19158c2cbef4c32b8bedd02c155e49282b7ea7459", size = 17255, upload-time = "2026-01-14T06:27:36.056Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1c/78/504fdd027da3b84ff1aecd9f6957e65f35134534ccc6da8628eb71e76d3f/send2trash-2.1.0-py3-none-any.whl", hash = "sha256:0da2f112e6d6bb22de6aa6daa7e144831a4febf2a87261451c4ad849fe9a873c", size = 17610, upload-time = "2026-01-14T06:27:35.218Z" },
+]
+
+[[package]]
+name = "session-info"
+version = "1.0.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "stdlib-list" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f5/dc/4a0c85aee2034be368d3ca293a563128122dde6db6e1bc9ca9ef3472c731/session_info-1.0.1.tar.gz", hash = "sha256:d71950d5a8ce7f7f7d5e86aa208c148c4e50b5440b77d5544d422b48e4f3ed41", size = 24663, upload-time = "2025-04-11T16:08:43.504Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c5/c4/f6b7c0ec5241a2bde90c7ba1eca6ba44f8488bcedafe9072c79593015ec0/session_info-1.0.1-py3-none-any.whl", hash = "sha256:451d191e51816070b9f21a6ff3f6eb5d6015ae2738e8db63ac4e6398260a5838", size = 9119, upload-time = "2025-04-11T16:08:42.612Z" },
 ]
 
 [[package]]
@@ -4501,6 +4552,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/cc/f5/b9b47f3c688a8af1b199af96e098b8f20897a60b45187c57ce6fcde77a5f/statsmodels-0.15.0-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:583eb2a46f7c7a5c34a26715c8b6d92199bfb4f04623db5fff9902a3c7c832d3", size = 11934786, upload-time = "2026-08-30T07:41:46.809Z" },
     { url = "https://files.pythonhosted.org/packages/c4/08/608871f18bc18c6cba0b484e81fd25a023ef3ca6541f6793ec839fa49e1f/statsmodels-0.15.0-cp315-cp315t-win_amd64.whl", hash = "sha256:38038823fbe86f11e09433b4a0f4af5f102327c3137a1604b002ce3cf722a31f", size = 11549124, upload-time = "2026-08-30T16:05:53.179Z" },
     { url = "https://files.pythonhosted.org/packages/e3/eb/90a506dbee5cde669e2ef28565ff6b7a0791ab415eab2da82f92d033cccc/statsmodels-0.15.0-cp315-cp315t-win_arm64.whl", hash = "sha256:90df413d7e09474f7e7cbf8807440c1bf76298cdd9daabf9141f76d7627c9151", size = 11021454, upload-time = "2026-08-30T16:06:08.124Z" },
+]
+
+[[package]]
+name = "stdlib-list"
+version = "0.12.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/8c/25/f1540879c8815387980e56f973e54605bd924612399ace31487f7444171c/stdlib_list-0.12.0.tar.gz", hash = "sha256:517824f27ee89e591d8ae7c1dd9ff34f672eae50ee886ea31bb8816d77535675", size = 60923, upload-time = "2025-10-24T19:21:22.849Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3b/3d/2970b27a11ae17fb2d353e7a179763a2fe6f37d6d2a9f4d40104a2f132e9/stdlib_list-0.12.0-py3-none-any.whl", hash = "sha256:df2d11e97f53812a1756fb5510393a11e3b389ebd9239dc831c7f349957f62f2", size = 87615, upload-time = "2025-10-24T19:21:20.619Z" },
 ]
 
 [[package]]
