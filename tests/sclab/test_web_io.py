@@ -147,6 +147,53 @@ def test_write_web_zarr_needs_x(tmp_path):
         write_web_zarr(ad.AnnData(obs=pd.DataFrame(index=["a"])), tmp_path / "w.zarr")
 
 
+def test_gene_values_of_layers(tmp_path):
+    adata = make_adata(n_vars=40)
+    adata.layers["counts"] = adata.X.copy()
+    adata.layers["log"] = np.log1p(adata.X.toarray())  # dense: written as CSR
+    adata.layers["other"] = adata.X * 3
+    path = tmp_path / "web.zarr"
+    write_web_zarr(adata, path, csc_layers=["counts", "log"])
+    group = zarr.open_group(path, mode="r")
+    for layer in ("counts", "log"):
+        dense = adata.layers[layer]
+        dense = dense if isinstance(dense, np.ndarray) else dense.toarray()
+        for j in range(adata.n_vars):
+            np.testing.assert_array_equal(gene_values(group, j, layer), dense[:, j])
+    np.testing.assert_array_equal(
+        gene_values(path, "G7", layer="X"), adata.X[:, 7].toarray().ravel()
+    )
+    with pytest.raises(KeyError, match="csc_layers=\\['other'\\]"):
+        gene_values(group, 0, layer="other")
+
+    back = ad.read_zarr(path)  # anndata ignores the copies
+    assert sp.issparse(back.layers["log"]) and back.layers["log"].format == "csr"
+    np.testing.assert_array_equal(back.layers["log"].toarray(), adata.layers["log"])
+    assert "csc" not in group["layers/other"]
+    with pytest.raises(KeyError, match="nope"):
+        write_web_zarr(adata, tmp_path / "w2.zarr", csc_layers=["nope"])
+
+
+def test_write_web_zarr_default_csc_layer_and_raw(tmp_path):
+    from sclab.utils import set_x_name
+
+    adata = make_adata(n_vars=40)
+    adata.raw = adata  # 40 genes; X keeps 30
+    adata = adata[:, :30].copy()
+    adata.layers["counts_log1p"] = adata.X.copy()
+    write_web_zarr(adata, tmp_path / "plain.zarr")  # X not scaled: X/csc only
+    assert "csc" not in zarr.open_group(tmp_path / "plain.zarr")["layers/counts_log1p"]
+
+    set_x_name(adata, "counts_log1p_scale", scaled=True)
+    write_web_zarr(adata, tmp_path / "web.zarr")
+    group = zarr.open_group(tmp_path / "web.zarr", mode="r")
+    assert "csc" in group["layers/counts_log1p"]  # what Gene Expression plots
+    back = ad.read_zarr(tmp_path / "web.zarr")
+    assert back.raw.shape == (adata.n_obs, 40)  # raw/X is raw's, not X
+    np.testing.assert_array_equal(back.raw.X.toarray(), adata.raw.X.toarray())
+    assert "csc" not in group["raw/X"]
+
+
 # --------------------------------------------------------------------------
 # read_adata: local .zarr and URLs
 # --------------------------------------------------------------------------

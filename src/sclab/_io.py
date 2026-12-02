@@ -4,7 +4,7 @@ import os
 import sys
 import tempfile
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -734,7 +734,9 @@ def get_file_hash(file_path, algorithm="sha256") -> str:
 _WEB_SHARD_BYTES = 64_000_000
 
 
-def write_web_zarr(adata: AnnData, path: str | Path) -> None:
+def write_web_zarr(
+    adata: AnnData, path: str | Path, csc_layers: Sequence[str] | None = None
+) -> None:
     """Write ``adata`` to a ``.zarr`` store laid out for reading over HTTP.
 
     ``anndata.read_zarr`` and :func:`read_adata` read the store as usual. The
@@ -759,11 +761,17 @@ def write_web_zarr(adata: AnnData, path: str | Path) -> None:
       (checked with anndata 0.13: ``read_zarr``, ``read_lazy``,
       ``sparse_dataset``); a top-level group would make ``read_zarr`` fail,
       and one under ``uns`` would be loaded with it.
+    - The layers in ``csc_layers`` are written as X is: CSR (a dense layer is
+      converted, so it reads back sparse) with a gene-major copy at
+      ``layers/<name>/csc``, which ``gene_values(..., layer=name)`` reads.
     - obs, var, obsm and the rest are written as ``anndata.write_zarr``
       writes them.
 
-    X is never densified; building the CSC copy holds about one more X in
-    memory while it is written.
+    X is never densified; building a CSC copy holds about one more X (or
+    layer) in memory while it is written. A CSC copy takes more space than
+    its CSR matrix, as its small chunks compress less: on synthetic data
+    (20,000 to 80,000 cells, 3,000 genes, 16% non-zero) 1.6x to 2.1x for
+    counts and 3.0x to 3.5x for log-normalized values.
 
     Parameters
     ----------
@@ -771,26 +779,45 @@ def write_web_zarr(adata: AnnData, path: str | Path) -> None:
         The data. ``adata.X`` must be set.
     path : str or Path
         The ``.zarr`` folder to write; replaced if it exists.
+    csc_layers : sequence of str, optional
+        Layers that also get a gene-major copy. Default None: the layer the
+        dashboard's Gene Expression step plots by default
+        (:func:`sclab.utils.unscaled_layer`: the log-normalized layer kept
+        when X is scaled), if that is a layer and not X; else none. ``[]``:
+        none.
+
+    Raises
+    ------
+    ValueError
+        If ``adata.X`` is None.
+    KeyError
+        If a name in ``csc_layers`` is not a layer.
     """
     import anndata as ad
     import scipy.sparse as sp
     import zarr
     from anndata.experimental import write_dispatched
 
+    from .utils import unscaled_layer
+
     if adata.X is None:
         raise ValueError("write_web_zarr needs adata.X")
-    X = adata.X
-    if not (sp.issparse(X) and X.format == "csr"):
-        X = sp.csr_matrix(X)
-    per_gene = max(X.nnz / max(X.shape[1], 1), 1)
-    chunk = int(np.clip(2 ** np.ceil(np.log2(per_gene)), 4096, 1 << 20))
+    if csc_layers is None:
+        default = unscaled_layer(adata)
+        csc_layers = [] if default == "X" else [default]
+    if missing := [k for k in csc_layers if k not in adata.layers]:
+        raise KeyError(f"csc_layers not in adata.layers: {missing}")
+    gene_major = {"/X", *(f"/layers/{k}" for k in csc_layers)}
 
     def callback(write, group, key, elem, *, dataset_kwargs, iospec):
-        if key.lstrip("/") != "X":
+        if f"{group.name.rstrip('/')}/{key}" not in gene_major:
             return write(group, key, elem, dataset_kwargs=dataset_kwargs)
-        ad.io.write_elem(group, "X", X, dataset_kwargs=dataset_kwargs)
+        M = elem if sp.issparse(elem) and elem.format == "csr" else sp.csr_matrix(elem)
+        per_gene = max(M.nnz / max(M.shape[1], 1), 1)
+        chunk = int(np.clip(2 ** np.ceil(np.log2(per_gene)), 4096, 1 << 20))
+        ad.io.write_elem(group, key, M, dataset_kwargs=dataset_kwargs)
         csc_kwargs = {**dataset_kwargs, "chunks": (chunk,)}
-        ad.io.write_elem(group["X"], "csc", X.tocsc(), dataset_kwargs=csc_kwargs)
+        ad.io.write_elem(group[key], "csc", M.tocsc(), dataset_kwargs=csc_kwargs)
 
     with (
         ad.settings.override(write_csr_csc_indices_with_min_possible_dtype=True),
@@ -803,7 +830,7 @@ def write_web_zarr(adata: AnnData, path: str | Path) -> None:
         zarr.consolidate_metadata(root.store)
 
 
-def gene_values(store, gene: str | int) -> np.ndarray:
+def gene_values(store, gene: str | int, layer: str | None = None) -> np.ndarray:
     """One gene's values in every cell, from a :func:`write_web_zarr` store.
 
     Reads only ``X/csc/indptr[j:j + 2]`` and that gene's ``data``/``indices``
@@ -814,17 +841,32 @@ def gene_values(store, gene: str | int) -> np.ndarray:
     ----------
     store : str, Path or zarr.Group
         The store: a local path or an http(s) URL (opened as
-        :func:`read_adata` opens it), or an open zarr group.
+        :func:`open_zarr` opens it), or an open zarr group.
     gene : str or int
         A name in ``var_names`` (as written) or a column position.
+    layer : str or None, optional
+        Read this layer's gene-major copy (``layers/<layer>/csc``, written by
+        ``write_web_zarr(..., csc_layers=[layer])``) instead of X's. None or
+        ``"X"``: X. Default None.
 
     Returns
     -------
     numpy.ndarray
-        The gene's column of X, length ``n_obs``, X's dtype.
+        The gene's column of X (or the layer), length ``n_obs``, its dtype.
+
+    Raises
+    ------
+    KeyError
+        If ``gene`` is not a var name, or the store has no gene-major copy
+        of ``layer``.
+
+    Examples
+    --------
+    >>> group = sclab.io.open_zarr(url)
+    >>> values = sclab.io.gene_values(group, "CD3E", layer="counts")
     """
     import zarr
-    from anndata.io import read_elem, sparse_dataset
+    from anndata.io import read_elem
 
     group = store if isinstance(store, zarr.Group) else open_zarr(store)
     if isinstance(gene, str):
@@ -832,5 +874,17 @@ def gene_values(store, gene: str | int) -> np.ndarray:
         names = pd.Index(read_elem(var[var.attrs["_index"]]))
         gene = names.get_loc(gene)
     # a slice, not [gene]: list indexing reads all of X (web data-path spike)
-    column = sparse_dataset(group["X/csc"])[:, gene : gene + 1]
+    column = _gene_major(group, layer)[:, gene : gene + 1]
     return column.toarray().ravel()
+
+
+def _gene_major(group, layer: str | None):
+    """The gene-major (CSC) copy of X or ``layer`` in a :func:`write_web_zarr`
+    store, as an ``anndata`` sparse dataset (nothing read yet)."""
+    from anndata.io import sparse_dataset
+
+    key = "X/csc" if layer in (None, "X") else f"layers/{layer}/csc"
+    if key not in group:
+        hint = "" if key == "X/csc" else f"; write_web_zarr(csc_layers=[{layer!r}])"
+        raise KeyError(f"No gene-major copy {key!r} in the store{hint}")
+    return sparse_dataset(group[key])
