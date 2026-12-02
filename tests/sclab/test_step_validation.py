@@ -197,7 +197,8 @@ def test_integration_from_the_report(raw):
 def test_integration_defaults_to_the_batch_key():
     adata = simple_loop_adata(n_obs=60, n_vars=20)
     adata.obs["sample"] = pd.Categorical(["s1", "s2"] * 30)
-    d = SCLabDashboard(adata, batch_key="sample")
+    # the step's own CCA default, not the Standard workflow's rPCA
+    d = SCLabDashboard(adata, batch_key="sample", workflow="")
     step = d.processor.steps["Integration"]
     assert step.variable_controls["group_by"].value == "sample"
     assert not step.run_button.disabled
@@ -217,7 +218,7 @@ def batched():
     adata = simple_loop_adata(n_obs=120, n_vars=40)
     adata.obs["batch"] = pd.Categorical(["b1", "b2"] * 60)
     adata.obsm["X_emb"] = np.random.default_rng(0).normal(size=(120, 3))
-    d = SCLabDashboard(adata)
+    d = SCLabDashboard(adata, workflow="")  # the step's own CCA default
     d.processor.steps["Integration"].variable_controls["use_rep"].value = "X_emb"
     return d
 

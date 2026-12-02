@@ -110,7 +110,8 @@ class ProcessorCore(EventClient):
         Where the data was read from, and how (for the generated script).
     workflow : Workflow, str, Path or None
         The active workflow (see :meth:`set_workflow`); None: the one stored
-        in ``adata.uns["sclab"]["workflow"]``, if any; "": none.
+        in ``adata.uns["sclab"]["workflow"]`` (none, if none was stored),
+        else the built-in Standard; "": none.
     """
 
     widgets = False  # the dashboard's Processor builds them
@@ -162,8 +163,8 @@ class ProcessorCore(EventClient):
         registered_methods = get_sclab_methods(load=self.widgets)
         self.add_steps(registered_methods)
         self._update_code()  # the steps' code generators are known now
+        self._store_workflow()  # also none: a reopened dataset stays on none
         if self.workflow is not None:
-            self._store_workflow()
             self._layout_steps()
             self._apply_plot(self.workflow.plot)
 
@@ -193,10 +194,10 @@ class ProcessorCore(EventClient):
         if workflow is not None:
             return self._checked_workflow(workflow)
         stored = self.dataset.adata.uns.get(_history.UNS_KEY, {}).get("workflow")
-        if not stored:
-            return None
+        if stored is None:
+            return self._checked_workflow("standard")
         try:  # a shared h5ad's workflow must not keep it from opening
-            return self._checked_workflow(stored["toml"])
+            return self._checked_workflow(stored["toml"])  # "": none
         except Exception as e:
             warnings.warn(f"The workflow stored in adata.uns is ignored: {e}")
             return None
@@ -223,8 +224,8 @@ class ProcessorCore(EventClient):
 
     def _store_workflow(self):
         uns = self.dataset.adata.uns.setdefault(_history.UNS_KEY, {})
-        if self.workflow is None:
-            uns.pop("workflow", None)
+        if self.workflow is None:  # none chosen, not the default (Standard)
+            uns["workflow"] = {"name": "", "toml": ""}
         else:
             uns["workflow"] = {
                 "name": self.workflow.name,
@@ -237,7 +238,8 @@ class ProcessorCore(EventClient):
 
         Its slot ``defaults`` become the steps' defaults: a param the user has
         not changed takes the new default, the others keep their values. It
-        is stored in ``adata.uns["sclab"]["workflow"]`` (name and TOML text).
+        is stored in ``adata.uns["sclab"]["workflow"]`` (name and TOML text;
+        both "" for none).
         ``ValueError`` if it has errors (see ``Workflow.validate``); then
         nothing changes.
         """

@@ -155,8 +155,10 @@ def test_editing_helpers():
     wf.add_slot("pca", index=1)
     assert wf.ids() == ["qc", "pca", "neighbors"]
 
+    assert [s.id for s in wf.steps] == wf.ids()  # explicit: an editor follows them
     copy = wf.duplicate_slot("neighbors")
     assert wf.ids() == ["qc", "pca", "neighbors", "neighbors_2"]
+    assert copy.id == "neighbors_2"
     assert copy.defaults == {"n_neighbors": 5} and copy.label == "Neighbors (PCA)"
     copy.defaults["n_neighbors"] = 7  # its own copy
     assert wf.slot("neighbors").defaults == {"n_neighbors": 5}
@@ -178,6 +180,18 @@ def test_editing_helpers():
     with pytest.raises(ValueError, match="Unknown keys in slot: 'colour'"):
         wf.set_slot(0, colour="red")
     assert wf.validate() == []
+    assert load(wf.to_toml()) == wf  # ids kept
+    assert 'id = "nb_late"' in wf.to_toml()
+
+
+def test_ids_are_written_only_when_explicit():
+    standard = workflows.builtin("standard")
+    assert "id =" not in standard.to_toml()  # generated ids: not written
+    standard.add_slot("neighbors", index=4, label="Neighbors (PCA)")
+    assert standard.ids()[4:6] == ["neighbors_2", "neighbors"]  # explicit wins
+    text = standard.to_toml()
+    assert text.count("id =") == 1 and 'id = "neighbors_2"' in text
+    assert load(text).ids() == standard.ids()
 
 
 # ---- defaults: step < workflow < user ---------------------------------------------
@@ -222,9 +236,11 @@ def flavor(session, **kw):
 
 
 def test_session_standard_sets_rpca_only_with_batches():
-    assert flavor(Session(make_adata())) == "cca"  # the step's own default
+    assert flavor(Session(make_adata(), workflow="")) == "cca"  # the step's own
     assert flavor(Session(make_adata(), workflow="standard")) == "rpca"
-    assert flavor(Session(no_batch_adata(), workflow="standard")) == "cca"
+    assert flavor(Session(make_adata())) == "rpca"  # Standard: the default
+    assert Session(make_adata()).workflow == workflows.builtin("standard")
+    assert flavor(Session(no_batch_adata())) == "cca"
 
 
 def test_switching_workflow_keeps_user_values():
@@ -239,7 +255,7 @@ def test_switching_workflow_keeps_user_values():
     assert flavor(session) == "harmony"
     session.set_workflow(None)
     assert session.workflow is None and flavor(session) == "harmony"
-    assert "workflow" not in session.adata.uns["sclab"]
+    assert session.adata.uns["sclab"]["workflow"] == {"name": "", "toml": ""}
 
 
 def test_workflow_with_errors_is_refused():
@@ -259,6 +275,7 @@ def test_dataset_remembers_its_workflow():
     assert stored == {"name": 'Edited "one" é', "toml": load(EDITED).to_toml()}
     assert Session(session.adata).workflow == load(EDITED)
     assert Session(session.adata, workflow="").workflow is None
+    assert Session(session.adata).workflow is None  # none is remembered too
 
     session.adata.uns["sclab"]["workflow"]["toml"] = "name = 1\nbogus = 2"
     with pytest.warns(UserWarning, match="stored in adata.uns is ignored"):
@@ -281,7 +298,7 @@ def test_session_steps_follow_the_workflow():
             "defaults": {"flavor": "rpca"},
         }
     ]
-    plain = Session(no_batch_adata()).steps()
+    plain = Session(no_batch_adata(), workflow="").steps()
     assert [s["slots"] for s in plain] == [[]] * len(plain)
 
     def by_name(entries):  # the entries otherwise unchanged: a field added
@@ -351,8 +368,8 @@ def flavor_value(panel) -> str:
 def test_dashboard_standard_reproduces_the_panels():
     from sclab import SCLabDashboard
 
-    plain = SCLabDashboard(no_batch_adata())
-    dash = SCLabDashboard(no_batch_adata(), workflow="standard")
+    plain = SCLabDashboard(no_batch_adata(), workflow="")
+    dash = SCLabDashboard(no_batch_adata())  # Standard: the default
     assert panels(dash) == panels(plain)
     processor = dash.processor
     assert processor.main_accordion.titles == (
@@ -366,8 +383,8 @@ def test_dashboard_standard_reproduces_the_panels():
     assert processor.workflow_dropdown.value == "standard"
 
     # with batches: only Integration's flavor (and its status and tool lines)
-    plain = panels(SCLabDashboard(make_adata()))
-    batches = panels(SCLabDashboard(make_adata(), workflow="standard"))
+    plain = panels(SCLabDashboard(make_adata(), workflow=""))
+    batches = panels(SCLabDashboard(make_adata()))
     assert {t for t in plain if plain[t] != batches[t]} == {"Integration"}
     assert flavor_value(plain["Integration"]) == "cca"
     assert flavor_value(batches["Integration"]) == "rpca"
@@ -389,7 +406,7 @@ def upload(name: str, content: bytes) -> dict:
 def test_dashboard_picker_and_import():
     from sclab import SCLabDashboard
 
-    dash = SCLabDashboard(make_adata())
+    dash = SCLabDashboard(make_adata(), workflow="")
     processor = dash.processor
     integration = processor.steps["Integration"].variable_controls["flavor"]
     groups = processor.main_accordion.titles

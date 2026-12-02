@@ -1,254 +1,6 @@
 {
  "raw": {
-  "Processing": {
-   "Attach metadata": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "DataLoader",
-      "children": [
-       {
-        "type": "Tab",
-        "children": [
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "Select",
-            "description": "",
-            "rows": 10,
-            "disabled": false,
-            "options": [],
-            "width": "100%"
-           },
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Button",
-              "description": "Load",
-              "disabled": false,
-              "button_style": "success",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "or type a path (relative to this folder)",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Go",
-              "disabled": false,
-              "button_style": "",
-              "width": "60px"
-             }
-            ]
-           }
-          ]
-         },
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "https://.../data.h5ad",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Download",
-              "disabled": false,
-              "button_style": "",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "",
-            "placeholder": "\u200b"
-           }
-          ]
-         },
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "FileUpload",
-            "description": "Upload",
-            "value": [],
-            "disabled": false,
-            "button_style": "",
-            "width": "200px"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
-            "placeholder": "\u200b"
-           }
-          ]
-         }
-        ]
-       },
-       {
-        "type": "HTML",
-        "description": "",
-        "value": "",
-        "placeholder": "\u200b"
-       },
-       {
-        "type": "Output",
-        "width": "95%"
-       }
-      ]
-     },
-     {
-      "type": "Text",
-      "description": "Table",
-      "value": "",
-      "placeholder": "pick a file",
-      "disabled": true,
-      "continuous_update": true,
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Target",
-      "value": "obs",
-      "disabled": false,
-      "options": [
-       [
-        "cells (obs)",
-        "obs"
-       ],
-       [
-        "genes (var)",
-        "var"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Table key",
-      "disabled": false,
-      "options": [
-       [
-        "",
-        null
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Dataset key",
-      "disabled": false,
-      "options": [
-       [
-        "obs_names (index)",
-        null
-       ],
-       [
-        "quadrant",
-        "quadrant"
-       ],
-       [
-        "poisson",
-        "poisson"
-       ],
-       [
-        "batch",
-        "batch"
-       ],
-       [
-        "grp",
-        "grp"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "SelectMultiple",
-      "description": "Columns",
-      "value": [],
-      "rows": 5,
-      "disabled": false,
-      "options": [],
-      "width": "98%"
-     },
-     {
-      "type": "Checkbox",
-      "description": "Overwrite",
-      "value": false,
-      "disabled": false,
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Attach metadata",
-      "disabled": true,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.add_metadata</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
+  "Standard": {
    "QC": {
     "type": "VBox",
     "children": [
@@ -664,7 +416,7 @@
      {
       "type": "Dropdown",
       "description": "Flavor",
-      "value": "cca",
+      "value": "rpca",
       "disabled": false,
       "options": [
        [
@@ -706,21 +458,21 @@
      {
       "type": "Button",
       "description": "Run",
-      "disabled": false,
+      "disabled": true,
       "button_style": "primary",
       "width": "98%"
      },
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.cca_integrate</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.seurat_integrate (Seurat RPCA anchors)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
      {
       "type": "HTML",
       "description": "",
-      "value": "",
+      "value": "<span style='color:#b26a00'>Choose a 'Use representation' (run PCA first)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -822,6 +574,93 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Choose a 'Use representation' (run PCA first)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "UMAP": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "IntText",
+      "description": "N components",
+      "value": 2,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Zero center",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Run the Neighbors step first</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Cluster": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "FloatSlider",
+      "description": "Resolution",
+      "value": 1.0,
+      "min": 0.1,
+      "max": 10.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Run the Neighbors step first</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -964,29 +803,233 @@
       "width": "98%"
      }
     ]
-   },
-   "UMAP": {
+   }
+  },
+  "More steps": {
+   "Attach metadata": {
     "type": "VBox",
     "children": [
      {
-      "type": "IntText",
-      "description": "N components",
-      "value": 2,
-      "step": 1,
+      "type": "DataLoader",
+      "children": [
+       {
+        "type": "Tab",
+        "children": [
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "Select",
+            "description": "",
+            "rows": 10,
+            "disabled": false,
+            "options": [],
+            "width": "100%"
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Button",
+              "description": "Load",
+              "disabled": false,
+              "button_style": "success",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "or type a path (relative to this folder)",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Go",
+              "disabled": false,
+              "button_style": "",
+              "width": "60px"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "https://.../data.h5ad",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Download",
+              "disabled": false,
+              "button_style": "",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "",
+            "placeholder": "\u200b"
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "FileUpload",
+            "description": "Upload",
+            "value": [],
+            "disabled": false,
+            "button_style": "",
+            "width": "200px"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+            "placeholder": "\u200b"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "HTML",
+        "description": "",
+        "value": "",
+        "placeholder": "\u200b"
+       },
+       {
+        "type": "Output",
+        "width": "95%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Table",
+      "value": "",
+      "placeholder": "pick a file",
+      "disabled": true,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Target",
+      "value": "obs",
       "disabled": false,
-      "continuous_update": false,
+      "options": [
+       [
+        "cells (obs)",
+        "obs"
+       ],
+       [
+        "genes (var)",
+        "var"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Table key",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Dataset key",
+      "disabled": false,
+      "options": [
+       [
+        "obs_names (index)",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "batch",
+        "batch"
+       ],
+       [
+        "grp",
+        "grp"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Columns",
+      "value": [],
+      "rows": 5,
+      "disabled": false,
+      "options": [],
       "width": "98%"
      },
      {
       "type": "Checkbox",
-      "description": "Zero center",
+      "description": "Overwrite",
       "value": false,
       "disabled": false,
       "width": "98%"
      },
      {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
       "type": "Button",
-      "description": "Run",
+      "description": "Attach metadata",
       "disabled": true,
       "button_style": "primary",
       "width": "98%"
@@ -994,55 +1037,14 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.add_metadata</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Run the Neighbors step first</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
-   "Cluster": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "FloatSlider",
-      "description": "Resolution",
-      "value": 1.0,
-      "min": 0.1,
-      "max": 10.0,
-      "step": 0.1,
-      "disabled": false,
-      "continuous_update": true,
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Run",
-      "disabled": true,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#b26a00'>Run the Neighbors step first</span>",
+      "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -1201,9 +1203,7 @@
       "width": "98%"
      }
     ]
-   }
-  },
-  "Analysis": {
+   },
    "Gene expression": {
     "type": "VBox",
     "children": [
@@ -2100,263 +2100,7 @@
   }
  },
  "processed": {
-  "Processing": {
-   "Attach metadata": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "DataLoader",
-      "children": [
-       {
-        "type": "Tab",
-        "children": [
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "Select",
-            "description": "",
-            "rows": 10,
-            "disabled": false,
-            "options": [],
-            "width": "100%"
-           },
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Button",
-              "description": "Load",
-              "disabled": false,
-              "button_style": "success",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "or type a path (relative to this folder)",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Go",
-              "disabled": false,
-              "button_style": "",
-              "width": "60px"
-             }
-            ]
-           }
-          ]
-         },
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "https://.../data.h5ad",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Download",
-              "disabled": false,
-              "button_style": "",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "",
-            "placeholder": "\u200b"
-           }
-          ]
-         },
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "FileUpload",
-            "description": "Upload",
-            "value": [],
-            "disabled": false,
-            "button_style": "",
-            "width": "200px"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
-            "placeholder": "\u200b"
-           }
-          ]
-         }
-        ]
-       },
-       {
-        "type": "HTML",
-        "description": "",
-        "value": "",
-        "placeholder": "\u200b"
-       },
-       {
-        "type": "Output",
-        "width": "95%"
-       }
-      ]
-     },
-     {
-      "type": "Text",
-      "description": "Table",
-      "value": "",
-      "placeholder": "pick a file",
-      "disabled": true,
-      "continuous_update": true,
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Target",
-      "value": "obs",
-      "disabled": false,
-      "options": [
-       [
-        "cells (obs)",
-        "obs"
-       ],
-       [
-        "genes (var)",
-        "var"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Table key",
-      "disabled": false,
-      "options": [
-       [
-        "",
-        null
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Dataset key",
-      "disabled": false,
-      "options": [
-       [
-        "obs_names (index)",
-        null
-       ],
-       [
-        "quadrant",
-        "quadrant"
-       ],
-       [
-        "poisson",
-        "poisson"
-       ],
-       [
-        "batch",
-        "batch"
-       ],
-       [
-        "grp",
-        "grp"
-       ],
-       [
-        "n_genes_by_counts",
-        "n_genes_by_counts"
-       ],
-       [
-        "n_genes",
-        "n_genes"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "SelectMultiple",
-      "description": "Columns",
-      "value": [],
-      "rows": 5,
-      "disabled": false,
-      "options": [],
-      "width": "98%"
-     },
-     {
-      "type": "Checkbox",
-      "description": "Overwrite",
-      "value": false,
-      "disabled": false,
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Attach metadata",
-      "disabled": true,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.add_metadata</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
+  "Standard": {
    "QC": {
     "type": "VBox",
     "children": [
@@ -2788,7 +2532,7 @@
      {
       "type": "Dropdown",
       "description": "Flavor",
-      "value": "cca",
+      "value": "rpca",
       "disabled": false,
       "options": [
        [
@@ -2830,21 +2574,21 @@
      {
       "type": "Button",
       "description": "Run",
-      "disabled": false,
+      "disabled": true,
       "button_style": "primary",
       "width": "98%"
      },
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.cca_integrate</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.seurat_integrate (Seurat RPCA anchors)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
      {
       "type": "HTML",
       "description": "",
-      "value": "",
+      "value": "<span style='color:#b26a00'>Choose a 'Use representation' (run PCA first)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -2944,6 +2688,93 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 bbknn (scanpy.external.pp.bbknn)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "UMAP": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "IntText",
+      "description": "N components",
+      "value": 2,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Zero center",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Cluster": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "FloatSlider",
+      "description": "Resolution",
+      "value": 1.0,
+      "min": 0.1,
+      "max": 10.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -3109,41 +2940,232 @@
       "width": "98%"
      }
     ]
-   },
-   "UMAP": {
+   }
+  },
+  "More steps": {
+   "Attach metadata": {
     "type": "VBox",
     "children": [
      {
-      "type": "IntText",
-      "description": "N components",
-      "value": 2,
-      "step": 1,
+      "type": "DataLoader",
+      "children": [
+       {
+        "type": "Tab",
+        "children": [
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "Select",
+            "description": "",
+            "rows": 10,
+            "disabled": false,
+            "options": [],
+            "width": "100%"
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Button",
+              "description": "Load",
+              "disabled": false,
+              "button_style": "success",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "or type a path (relative to this folder)",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Go",
+              "disabled": false,
+              "button_style": "",
+              "width": "60px"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "https://.../data.h5ad",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Download",
+              "disabled": false,
+              "button_style": "",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "",
+            "placeholder": "\u200b"
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "FileUpload",
+            "description": "Upload",
+            "value": [],
+            "disabled": false,
+            "button_style": "",
+            "width": "200px"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+            "placeholder": "\u200b"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "HTML",
+        "description": "",
+        "value": "",
+        "placeholder": "\u200b"
+       },
+       {
+        "type": "Output",
+        "width": "95%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Table",
+      "value": "",
+      "placeholder": "pick a file",
+      "disabled": true,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Target",
+      "value": "obs",
       "disabled": false,
-      "continuous_update": false,
+      "options": [
+       [
+        "cells (obs)",
+        "obs"
+       ],
+       [
+        "genes (var)",
+        "var"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Table key",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Dataset key",
+      "disabled": false,
+      "options": [
+       [
+        "obs_names (index)",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "batch",
+        "batch"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "n_genes_by_counts",
+        "n_genes_by_counts"
+       ],
+       [
+        "n_genes",
+        "n_genes"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Columns",
+      "value": [],
+      "rows": 5,
+      "disabled": false,
+      "options": [],
       "width": "98%"
      },
      {
       "type": "Checkbox",
-      "description": "Zero center",
+      "description": "Overwrite",
       "value": false,
       "disabled": false,
       "width": "98%"
      },
      {
-      "type": "Button",
-      "description": "Run",
-      "disabled": false,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
       "type": "HTML",
       "description": "",
       "value": "",
@@ -3151,43 +3173,23 @@
       "width": "98%"
      },
      {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
-   "Cluster": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "FloatSlider",
-      "description": "Resolution",
-      "value": 1.0,
-      "min": 0.1,
-      "max": 10.0,
-      "step": 0.1,
-      "disabled": false,
-      "continuous_update": true,
-      "width": "98%"
-     },
-     {
       "type": "Button",
-      "description": "Run",
-      "disabled": false,
+      "description": "Attach metadata",
+      "disabled": true,
       "button_style": "primary",
       "width": "98%"
      },
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.add_metadata</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
      {
       "type": "HTML",
       "description": "",
-      "value": "",
+      "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -3350,9 +3352,7 @@
       "width": "98%"
      }
     ]
-   }
-  },
-  "Analysis": {
+   },
    "Gene expression": {
     "type": "VBox",
     "children": [
@@ -4279,267 +4279,7 @@
   }
  },
  "doublet_calls": {
-  "Processing": {
-   "Attach metadata": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "DataLoader",
-      "children": [
-       {
-        "type": "Tab",
-        "children": [
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "Select",
-            "description": "",
-            "rows": 10,
-            "disabled": false,
-            "options": [],
-            "width": "100%"
-           },
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Button",
-              "description": "Load",
-              "disabled": false,
-              "button_style": "success",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "or type a path (relative to this folder)",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Go",
-              "disabled": false,
-              "button_style": "",
-              "width": "60px"
-             }
-            ]
-           }
-          ]
-         },
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "https://.../data.h5ad",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Download",
-              "disabled": false,
-              "button_style": "",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "",
-            "placeholder": "\u200b"
-           }
-          ]
-         },
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "FileUpload",
-            "description": "Upload",
-            "value": [],
-            "disabled": false,
-            "button_style": "",
-            "width": "200px"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
-            "placeholder": "\u200b"
-           }
-          ]
-         }
-        ]
-       },
-       {
-        "type": "HTML",
-        "description": "",
-        "value": "",
-        "placeholder": "\u200b"
-       },
-       {
-        "type": "Output",
-        "width": "95%"
-       }
-      ]
-     },
-     {
-      "type": "Text",
-      "description": "Table",
-      "value": "",
-      "placeholder": "pick a file",
-      "disabled": true,
-      "continuous_update": true,
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Target",
-      "value": "obs",
-      "disabled": false,
-      "options": [
-       [
-        "cells (obs)",
-        "obs"
-       ],
-       [
-        "genes (var)",
-        "var"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Table key",
-      "disabled": false,
-      "options": [
-       [
-        "",
-        null
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Dataset key",
-      "disabled": false,
-      "options": [
-       [
-        "obs_names (index)",
-        null
-       ],
-       [
-        "quadrant",
-        "quadrant"
-       ],
-       [
-        "poisson",
-        "poisson"
-       ],
-       [
-        "batch",
-        "batch"
-       ],
-       [
-        "grp",
-        "grp"
-       ],
-       [
-        "n_genes_by_counts",
-        "n_genes_by_counts"
-       ],
-       [
-        "n_genes",
-        "n_genes"
-       ],
-       [
-        "scrublet_label",
-        "scrublet_label"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "SelectMultiple",
-      "description": "Columns",
-      "value": [],
-      "rows": 5,
-      "disabled": false,
-      "options": [],
-      "width": "98%"
-     },
-     {
-      "type": "Checkbox",
-      "description": "Overwrite",
-      "value": false,
-      "disabled": false,
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Attach metadata",
-      "disabled": true,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.add_metadata</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
+  "Standard": {
    "QC": {
     "type": "VBox",
     "children": [
@@ -4979,7 +4719,7 @@
      {
       "type": "Dropdown",
       "description": "Flavor",
-      "value": "cca",
+      "value": "rpca",
       "disabled": false,
       "options": [
        [
@@ -5021,21 +4761,21 @@
      {
       "type": "Button",
       "description": "Run",
-      "disabled": false,
+      "disabled": true,
       "button_style": "primary",
       "width": "98%"
      },
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.cca_integrate</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.seurat_integrate (Seurat RPCA anchors)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
      {
       "type": "HTML",
       "description": "",
-      "value": "",
+      "value": "<span style='color:#b26a00'>Choose a 'Use representation' (run PCA first)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -5135,6 +4875,93 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 bbknn (scanpy.external.pp.bbknn)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "UMAP": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "IntText",
+      "description": "N components",
+      "value": 2,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Zero center",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Cluster": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "FloatSlider",
+      "description": "Resolution",
+      "value": 1.0,
+      "min": 0.1,
+      "max": 10.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -5308,41 +5135,236 @@
       "width": "98%"
      }
     ]
-   },
-   "UMAP": {
+   }
+  },
+  "More steps": {
+   "Attach metadata": {
     "type": "VBox",
     "children": [
      {
-      "type": "IntText",
-      "description": "N components",
-      "value": 2,
-      "step": 1,
+      "type": "DataLoader",
+      "children": [
+       {
+        "type": "Tab",
+        "children": [
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "Select",
+            "description": "",
+            "rows": 10,
+            "disabled": false,
+            "options": [],
+            "width": "100%"
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Button",
+              "description": "Load",
+              "disabled": false,
+              "button_style": "success",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "or type a path (relative to this folder)",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Go",
+              "disabled": false,
+              "button_style": "",
+              "width": "60px"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "https://.../data.h5ad",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Download",
+              "disabled": false,
+              "button_style": "",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "",
+            "placeholder": "\u200b"
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "FileUpload",
+            "description": "Upload",
+            "value": [],
+            "disabled": false,
+            "button_style": "",
+            "width": "200px"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+            "placeholder": "\u200b"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "HTML",
+        "description": "",
+        "value": "",
+        "placeholder": "\u200b"
+       },
+       {
+        "type": "Output",
+        "width": "95%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Table",
+      "value": "",
+      "placeholder": "pick a file",
+      "disabled": true,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Target",
+      "value": "obs",
       "disabled": false,
-      "continuous_update": false,
+      "options": [
+       [
+        "cells (obs)",
+        "obs"
+       ],
+       [
+        "genes (var)",
+        "var"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Table key",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Dataset key",
+      "disabled": false,
+      "options": [
+       [
+        "obs_names (index)",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "batch",
+        "batch"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "n_genes_by_counts",
+        "n_genes_by_counts"
+       ],
+       [
+        "n_genes",
+        "n_genes"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Columns",
+      "value": [],
+      "rows": 5,
+      "disabled": false,
+      "options": [],
       "width": "98%"
      },
      {
       "type": "Checkbox",
-      "description": "Zero center",
+      "description": "Overwrite",
       "value": false,
       "disabled": false,
       "width": "98%"
      },
      {
-      "type": "Button",
-      "description": "Run",
-      "disabled": false,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
       "type": "HTML",
       "description": "",
       "value": "",
@@ -5350,43 +5372,23 @@
       "width": "98%"
      },
      {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
-   "Cluster": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "FloatSlider",
-      "description": "Resolution",
-      "value": 1.0,
-      "min": 0.1,
-      "max": 10.0,
-      "step": 0.1,
-      "disabled": false,
-      "continuous_update": true,
-      "width": "98%"
-     },
-     {
       "type": "Button",
-      "description": "Run",
-      "disabled": false,
+      "description": "Attach metadata",
+      "disabled": true,
       "button_style": "primary",
       "width": "98%"
      },
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.add_metadata</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
      {
       "type": "HTML",
       "description": "",
-      "value": "",
+      "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -5556,9 +5558,7 @@
       "width": "98%"
      }
     ]
-   }
-  },
-  "Analysis": {
+   },
    "Gene expression": {
     "type": "VBox",
     "children": [
@@ -6497,263 +6497,7 @@
   }
  },
  "reloaded": {
-  "Processing": {
-   "Attach metadata": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "DataLoader",
-      "children": [
-       {
-        "type": "Tab",
-        "children": [
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "Select",
-            "description": "",
-            "rows": 10,
-            "disabled": false,
-            "options": [],
-            "width": "100%"
-           },
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Button",
-              "description": "Load",
-              "disabled": false,
-              "button_style": "success",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "or type a path (relative to this folder)",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Go",
-              "disabled": false,
-              "button_style": "",
-              "width": "60px"
-             }
-            ]
-           }
-          ]
-         },
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "https://.../data.h5ad",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Download",
-              "disabled": false,
-              "button_style": "",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "",
-            "placeholder": "\u200b"
-           }
-          ]
-         },
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "FileUpload",
-            "description": "Upload",
-            "value": [],
-            "disabled": false,
-            "button_style": "",
-            "width": "200px"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
-            "placeholder": "\u200b"
-           }
-          ]
-         }
-        ]
-       },
-       {
-        "type": "HTML",
-        "description": "",
-        "value": "",
-        "placeholder": "\u200b"
-       },
-       {
-        "type": "Output",
-        "width": "95%"
-       }
-      ]
-     },
-     {
-      "type": "Text",
-      "description": "Table",
-      "value": "",
-      "placeholder": "pick a file",
-      "disabled": true,
-      "continuous_update": true,
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Target",
-      "value": "obs",
-      "disabled": false,
-      "options": [
-       [
-        "cells (obs)",
-        "obs"
-       ],
-       [
-        "genes (var)",
-        "var"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Table key",
-      "disabled": false,
-      "options": [
-       [
-        "",
-        null
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Dataset key",
-      "disabled": false,
-      "options": [
-       [
-        "obs_names (index)",
-        null
-       ],
-       [
-        "quadrant",
-        "quadrant"
-       ],
-       [
-        "poisson",
-        "poisson"
-       ],
-       [
-        "grp",
-        "grp"
-       ],
-       [
-        "n_genes_by_counts",
-        "n_genes_by_counts"
-       ],
-       [
-        "n_genes",
-        "n_genes"
-       ],
-       [
-        "scrublet_label",
-        "scrublet_label"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "SelectMultiple",
-      "description": "Columns",
-      "value": [],
-      "rows": 5,
-      "disabled": false,
-      "options": [],
-      "width": "98%"
-     },
-     {
-      "type": "Checkbox",
-      "description": "Overwrite",
-      "value": false,
-      "disabled": false,
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Attach metadata",
-      "disabled": true,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.add_metadata</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
+  "Standard": {
    "QC": {
     "type": "VBox",
     "children": [
@@ -7090,6 +6834,450 @@
      }
     ]
    },
+   "Neighbors": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Use representation",
+      "value": "X_pca",
+      "disabled": false,
+      "options": [
+       [
+        "Y_array2",
+        "Y_array2"
+       ],
+       [
+        "Y_array4",
+        "Y_array4"
+       ],
+       [
+        "Y_array6",
+        "Y_array6"
+       ],
+       [
+        "Y_array8",
+        "Y_array8"
+       ],
+       [
+        "X_pca",
+        "X_pca"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "IntText",
+      "description": "N neighbors",
+      "value": 20,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "IntRangeSlider",
+      "description": "Use dims",
+      "value": [
+       1,
+       10
+      ],
+      "min": 1,
+      "max": 30,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Metric",
+      "value": "euclidean",
+      "disabled": false,
+      "options": [
+       [
+        "euclidean",
+        "euclidean"
+       ],
+       [
+        "cosine",
+        "cosine"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp.neighbors</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "UMAP": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "IntText",
+      "description": "N components",
+      "value": 2,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Zero center",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Cluster": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "FloatSlider",
+      "description": "Resolution",
+      "value": 1.0,
+      "min": 0.1,
+      "max": 10.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  },
+  "More steps": {
+   "Attach metadata": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "DataLoader",
+      "children": [
+       {
+        "type": "Tab",
+        "children": [
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "Select",
+            "description": "",
+            "rows": 10,
+            "disabled": false,
+            "options": [],
+            "width": "100%"
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Button",
+              "description": "Load",
+              "disabled": false,
+              "button_style": "success",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "or type a path (relative to this folder)",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Go",
+              "disabled": false,
+              "button_style": "",
+              "width": "60px"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "https://.../data.h5ad",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Download",
+              "disabled": false,
+              "button_style": "",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "",
+            "placeholder": "\u200b"
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "FileUpload",
+            "description": "Upload",
+            "value": [],
+            "disabled": false,
+            "button_style": "",
+            "width": "200px"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+            "placeholder": "\u200b"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "HTML",
+        "description": "",
+        "value": "",
+        "placeholder": "\u200b"
+       },
+       {
+        "type": "Output",
+        "width": "95%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Table",
+      "value": "",
+      "placeholder": "pick a file",
+      "disabled": true,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Target",
+      "value": "obs",
+      "disabled": false,
+      "options": [
+       [
+        "cells (obs)",
+        "obs"
+       ],
+       [
+        "genes (var)",
+        "var"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Table key",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Dataset key",
+      "disabled": false,
+      "options": [
+       [
+        "obs_names (index)",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "n_genes_by_counts",
+        "n_genes_by_counts"
+       ],
+       [
+        "n_genes",
+        "n_genes"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Columns",
+      "value": [],
+      "rows": 5,
+      "disabled": false,
+      "options": [],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Overwrite",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Attach metadata",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.add_metadata</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Integration": {
     "type": "VBox",
     "children": [
@@ -7221,105 +7409,6 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Choose a 'Group by' column with at least 2 batches</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
-   "Neighbors": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "Dropdown",
-      "description": "Use representation",
-      "value": "X_pca",
-      "disabled": false,
-      "options": [
-       [
-        "Y_array2",
-        "Y_array2"
-       ],
-       [
-        "Y_array4",
-        "Y_array4"
-       ],
-       [
-        "Y_array6",
-        "Y_array6"
-       ],
-       [
-        "Y_array8",
-        "Y_array8"
-       ],
-       [
-        "X_pca",
-        "X_pca"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "IntText",
-      "description": "N neighbors",
-      "value": 20,
-      "step": 1,
-      "disabled": false,
-      "continuous_update": false,
-      "width": "98%"
-     },
-     {
-      "type": "IntRangeSlider",
-      "description": "Use dims",
-      "value": [
-       1,
-       10
-      ],
-      "min": 1,
-      "max": 30,
-      "step": 1,
-      "disabled": false,
-      "continuous_update": true,
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Metric",
-      "value": "euclidean",
-      "disabled": false,
-      "options": [
-       [
-        "euclidean",
-        "euclidean"
-       ],
-       [
-        "cosine",
-        "cosine"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Run",
-      "disabled": false,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp.neighbors</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -7470,93 +7559,6 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Choose a 'Group by'</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
-   "UMAP": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "IntText",
-      "description": "N components",
-      "value": 2,
-      "step": 1,
-      "disabled": false,
-      "continuous_update": false,
-      "width": "98%"
-     },
-     {
-      "type": "Checkbox",
-      "description": "Zero center",
-      "value": false,
-      "disabled": false,
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Run",
-      "disabled": false,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
-   "Cluster": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "FloatSlider",
-      "description": "Resolution",
-      "value": 1.0,
-      "min": 0.1,
-      "max": 10.0,
-      "step": 0.1,
-      "disabled": false,
-      "continuous_update": true,
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Run",
-      "disabled": false,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -7730,9 +7732,7 @@
       "width": "98%"
      }
     ]
-   }
-  },
-  "Analysis": {
+   },
    "Gene expression": {
     "type": "VBox",
     "children": [
@@ -8658,263 +8658,7 @@
   }
  },
  "counts_layer_changed": {
-  "Processing": {
-   "Attach metadata": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "DataLoader",
-      "children": [
-       {
-        "type": "Tab",
-        "children": [
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "Select",
-            "description": "",
-            "rows": 10,
-            "disabled": false,
-            "options": [],
-            "width": "100%"
-           },
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Button",
-              "description": "Load",
-              "disabled": false,
-              "button_style": "success",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "or type a path (relative to this folder)",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Go",
-              "disabled": false,
-              "button_style": "",
-              "width": "60px"
-             }
-            ]
-           }
-          ]
-         },
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "https://.../data.h5ad",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Download",
-              "disabled": false,
-              "button_style": "",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "",
-            "placeholder": "\u200b"
-           }
-          ]
-         },
-         {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "FileUpload",
-            "description": "Upload",
-            "value": [],
-            "disabled": false,
-            "button_style": "",
-            "width": "200px"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
-            "placeholder": "\u200b"
-           }
-          ]
-         }
-        ]
-       },
-       {
-        "type": "HTML",
-        "description": "",
-        "value": "",
-        "placeholder": "\u200b"
-       },
-       {
-        "type": "Output",
-        "width": "95%"
-       }
-      ]
-     },
-     {
-      "type": "Text",
-      "description": "Table",
-      "value": "",
-      "placeholder": "pick a file",
-      "disabled": true,
-      "continuous_update": true,
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Target",
-      "value": "obs",
-      "disabled": false,
-      "options": [
-       [
-        "cells (obs)",
-        "obs"
-       ],
-       [
-        "genes (var)",
-        "var"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Table key",
-      "disabled": false,
-      "options": [
-       [
-        "",
-        null
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Dataset key",
-      "disabled": false,
-      "options": [
-       [
-        "obs_names (index)",
-        null
-       ],
-       [
-        "quadrant",
-        "quadrant"
-       ],
-       [
-        "poisson",
-        "poisson"
-       ],
-       [
-        "grp",
-        "grp"
-       ],
-       [
-        "n_genes_by_counts",
-        "n_genes_by_counts"
-       ],
-       [
-        "n_genes",
-        "n_genes"
-       ],
-       [
-        "scrublet_label",
-        "scrublet_label"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "SelectMultiple",
-      "description": "Columns",
-      "value": [],
-      "rows": 5,
-      "disabled": false,
-      "options": [],
-      "width": "98%"
-     },
-     {
-      "type": "Checkbox",
-      "description": "Overwrite",
-      "value": false,
-      "disabled": false,
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Attach metadata",
-      "disabled": true,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.add_metadata</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
+  "Standard": {
    "QC": {
     "type": "VBox",
     "children": [
@@ -9251,6 +8995,450 @@
      }
     ]
    },
+   "Neighbors": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Use representation",
+      "value": "X_pca",
+      "disabled": false,
+      "options": [
+       [
+        "Y_array2",
+        "Y_array2"
+       ],
+       [
+        "Y_array4",
+        "Y_array4"
+       ],
+       [
+        "Y_array6",
+        "Y_array6"
+       ],
+       [
+        "Y_array8",
+        "Y_array8"
+       ],
+       [
+        "X_pca",
+        "X_pca"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "IntText",
+      "description": "N neighbors",
+      "value": 20,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "IntRangeSlider",
+      "description": "Use dims",
+      "value": [
+       1,
+       10
+      ],
+      "min": 1,
+      "max": 30,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Metric",
+      "value": "euclidean",
+      "disabled": false,
+      "options": [
+       [
+        "euclidean",
+        "euclidean"
+       ],
+       [
+        "cosine",
+        "cosine"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp.neighbors</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "UMAP": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "IntText",
+      "description": "N components",
+      "value": 2,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Zero center",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Cluster": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "FloatSlider",
+      "description": "Resolution",
+      "value": 1.0,
+      "min": 0.1,
+      "max": 10.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  },
+  "More steps": {
+   "Attach metadata": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "DataLoader",
+      "children": [
+       {
+        "type": "Tab",
+        "children": [
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "Select",
+            "description": "",
+            "rows": 10,
+            "disabled": false,
+            "options": [],
+            "width": "100%"
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Button",
+              "description": "Load",
+              "disabled": false,
+              "button_style": "success",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "or type a path (relative to this folder)",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Go",
+              "disabled": false,
+              "button_style": "",
+              "width": "60px"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "https://.../data.h5ad",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Download",
+              "disabled": false,
+              "button_style": "",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "",
+            "placeholder": "\u200b"
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "FileUpload",
+            "description": "Upload",
+            "value": [],
+            "disabled": false,
+            "button_style": "",
+            "width": "200px"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+            "placeholder": "\u200b"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "HTML",
+        "description": "",
+        "value": "",
+        "placeholder": "\u200b"
+       },
+       {
+        "type": "Output",
+        "width": "95%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Table",
+      "value": "",
+      "placeholder": "pick a file",
+      "disabled": true,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Target",
+      "value": "obs",
+      "disabled": false,
+      "options": [
+       [
+        "cells (obs)",
+        "obs"
+       ],
+       [
+        "genes (var)",
+        "var"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Table key",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Dataset key",
+      "disabled": false,
+      "options": [
+       [
+        "obs_names (index)",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "n_genes_by_counts",
+        "n_genes_by_counts"
+       ],
+       [
+        "n_genes",
+        "n_genes"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Columns",
+      "value": [],
+      "rows": 5,
+      "disabled": false,
+      "options": [],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Overwrite",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Attach metadata",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.add_metadata</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Integration": {
     "type": "VBox",
     "children": [
@@ -9382,105 +9570,6 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Choose a 'Group by' column with at least 2 batches</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
-   "Neighbors": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "Dropdown",
-      "description": "Use representation",
-      "value": "X_pca",
-      "disabled": false,
-      "options": [
-       [
-        "Y_array2",
-        "Y_array2"
-       ],
-       [
-        "Y_array4",
-        "Y_array4"
-       ],
-       [
-        "Y_array6",
-        "Y_array6"
-       ],
-       [
-        "Y_array8",
-        "Y_array8"
-       ],
-       [
-        "X_pca",
-        "X_pca"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "IntText",
-      "description": "N neighbors",
-      "value": 20,
-      "step": 1,
-      "disabled": false,
-      "continuous_update": false,
-      "width": "98%"
-     },
-     {
-      "type": "IntRangeSlider",
-      "description": "Use dims",
-      "value": [
-       1,
-       10
-      ],
-      "min": 1,
-      "max": 30,
-      "step": 1,
-      "disabled": false,
-      "continuous_update": true,
-      "width": "98%"
-     },
-     {
-      "type": "Dropdown",
-      "description": "Metric",
-      "value": "euclidean",
-      "disabled": false,
-      "options": [
-       [
-        "euclidean",
-        "euclidean"
-       ],
-       [
-        "cosine",
-        "cosine"
-       ]
-      ],
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Run",
-      "disabled": false,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp.neighbors</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -9631,93 +9720,6 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Choose a 'Group by'</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
-   "UMAP": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "IntText",
-      "description": "N components",
-      "value": 2,
-      "step": 1,
-      "disabled": false,
-      "continuous_update": false,
-      "width": "98%"
-     },
-     {
-      "type": "Checkbox",
-      "description": "Zero center",
-      "value": false,
-      "disabled": false,
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Run",
-      "disabled": false,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "Output",
-      "width": "98%"
-     }
-    ]
-   },
-   "Cluster": {
-    "type": "VBox",
-    "children": [
-     {
-      "type": "FloatSlider",
-      "description": "Resolution",
-      "value": 1.0,
-      "min": 0.1,
-      "max": 10.0,
-      "step": 0.1,
-      "disabled": false,
-      "continuous_update": true,
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Run",
-      "disabled": false,
-      "button_style": "primary",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
-      "placeholder": "\u200b",
-      "width": "98%"
-     },
-     {
-      "type": "HTML",
-      "description": "",
-      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -9891,9 +9893,7 @@
       "width": "98%"
      }
     ]
-   }
-  },
-  "Analysis": {
+   },
    "Gene expression": {
     "type": "VBox",
     "children": [

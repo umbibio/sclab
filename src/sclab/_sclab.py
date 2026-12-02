@@ -92,9 +92,10 @@ class SCLabDashboard(GridBox):
     workflow : Workflow, str, Path or None, optional
         The workflow listing the steps (see :mod:`sclab.workflows`): a
         built-in's name ("standard", "transfer_metadata"), a ``.toml`` path or
-        URL, or a ``Workflow``. None: the one stored with the data, if any,
-        else none (the steps by group); "": none. Also chosen with the picker
-        above the steps.
+        URL, or a ``Workflow``. None: the one stored with the data (also
+        none, if stored), else Standard; "": none, the steps by group
+        (remembered with the data). Also chosen with the picker above the
+        steps ("(none)": none).
 
     Notes
     -----

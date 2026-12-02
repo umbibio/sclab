@@ -4,21 +4,25 @@ A workflow is a template for an analysis: which steps are listed first, in what 
 
 ## Choosing a workflow
 
-In the dashboard, pick one in the **Workflow** dropdown above the steps, or import a `.toml` file with **Import…**. The steps the workflow lists appear in its order, under its name; the other steps stay available under **More steps**. With "(none)", the steps are listed by group (Processing, Analysis) as before.
+**Standard** is the default workflow. In the dashboard, pick another in the **Workflow** dropdown above the steps, or import a `.toml` file with **Import…**. The steps the workflow lists appear in its order, under its name; the other steps stay available under **More steps**.
+
+To turn workflows off, pick **(none)** in the dropdown, or pass `workflow=""`: the steps are then listed by group (Processing, Analysis), each with its own defaults.
 
 From code:
 
 ```python
 from sclab import SCLabDashboard
 
-dashboard = SCLabDashboard(adata, workflow="standard")       # a built-in
-dashboard = SCLabDashboard(adata, workflow="my_workflow.toml")  # a file or URL
+dashboard = SCLabDashboard(adata)                              # Standard
+dashboard = SCLabDashboard(adata, workflow="transfer_metadata")  # a built-in
+dashboard = SCLabDashboard(adata, workflow="my_workflow.toml")   # a file or URL
+dashboard = SCLabDashboard(adata, workflow="")                 # none
 dashboard.processor.set_workflow("transfer_metadata")          # switch
 ```
 
-Headless, `Session(adata, workflow=...)`, `session.workflow` and `session.set_workflow(...)` do the same; `session.steps()` lists the workflow's steps first, each with its `slots`.
+Headless, `Session(adata, workflow=...)`, `session.workflow` and `session.set_workflow(...)` do the same, with the same default; `session.steps()` lists the workflow's steps first, each with its `slots`.
 
-The active workflow is stored with the data, in `adata.uns["sclab"]["workflow"]` (its name and TOML text), so a saved `.h5ad` opens with the same workflow. Pass `workflow=""` to open it without one.
+The active workflow is stored with the data, in `adata.uns["sclab"]["workflow"]` (its name and TOML text; both empty for none), so a saved `.h5ad` opens with the same workflow, or with none if none was chosen. A dataset without a stored workflow opens with Standard.
 
 ## Built-in workflows
 
@@ -100,4 +104,4 @@ assert wf.errors() == []
 open("my_workflow.toml", "w").write(wf.to_toml())
 ```
 
-`to_dict()` / `Workflow.from_dict()` convert to and from JSON-able data.
+`to_dict()` / `Workflow.from_dict()` convert to and from JSON-able data. `add_slot` and `duplicate_slot` give the new slot a unique `id` (written to the file), so an editor can follow slots as they move; slots without an `id` get `"<step>"`, `"<step>_2"`, ... (not written).

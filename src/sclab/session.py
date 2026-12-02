@@ -65,8 +65,8 @@ class Session:
     workflow : Workflow, str, Path or None
         The active workflow (see :mod:`sclab.workflows` and
         :meth:`set_workflow`): a built-in's name (e.g. "standard"), a path,
-        a URL or TOML text. None: the one stored in ``adata.uns``, if any;
-        "": none.
+        a URL or TOML text. None: the one stored in ``adata.uns`` (also
+        none, if stored), else Standard; "": none (remembered in ``adata.uns``).
 
     Steps are named by their ``description`` (as in the history), or
     ``name``. Steps run synchronously, background ones included. A step
