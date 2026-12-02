@@ -50,3 +50,28 @@ def test_explicit_zeros_are_not_expressed_and_errors():
         group_summary(adata, ["g0", "nope"], "grp")
     with pytest.raises(KeyError):
         group_summary(adata, ["g0"], "no_column")
+
+
+def test_lazy_zarr_same_as_loaded(tmp_path):
+    pytest.importorskip("zarr")
+    from sclab.io import load_x, read_adata, write_web_zarr
+
+    adata = make_adata(sparse.csr_matrix)
+    adata.layers["other"] = adata.X.copy()
+    path = tmp_path / "web.zarr"
+    write_web_zarr(adata, path, csc_layers=["double"])
+    lazy = read_adata(path, lazy=True)
+    assert lazy.X is None
+    eager = read_adata(path)
+    genes = ["g5", "g1", "g5", "g0"]
+    for layer in (None, "double"):
+        pd.testing.assert_frame_equal(
+            group_summary(lazy, genes, "grp", layer=layer),
+            group_summary(eager, genes, "grp", layer=layer),
+            check_exact=True,
+        )
+    assert group_summary(lazy, [], "grp").empty
+    with pytest.raises(KeyError, match="csc_layers"):
+        group_summary(lazy, genes, "grp", layer="other")
+    load_x(lazy)  # in memory from now on: any layer
+    assert len(group_summary(lazy, genes, "grp", layer="other")) == 12

@@ -16,6 +16,11 @@ def group_summary(
     The numbers behind a dot plot. Only the columns of ``genes`` are read, so
     a sparse matrix stays sparse.
 
+    ``adata`` may be read with ``sclab.io.read_adata(..., lazy=True)``, X
+    not loaded: the genes are then read from the store's gene-major copy of
+    X or of ``layer`` (see :func:`sclab.io.gene_values`), a few small reads
+    per gene, with the same result as with X loaded.
+
     Parameters
     ----------
     adata : AnnData
@@ -44,7 +49,8 @@ def group_summary(
     ------
     KeyError
         If ``groupby`` is not an obs column, ``layer`` is not a layer, or a
-        gene is not in ``adata.var_names``.
+        gene is not in ``adata.var_names``; with X not loaded, if the store
+        has no gene-major copy of ``layer``.
 
     Examples
     --------
@@ -55,8 +61,13 @@ def group_summary(
     idx = adata.var_names.get_indexer(genes)
     if missing := [g for g, i in zip(genes, idx) if i < 0]:
         raise KeyError(f"Genes not in adata.var_names: {missing}")
-    X = adata.X if layer in (None, "X") else adata.layers[layer]
-    X = sparse.csr_matrix(X[:, idx]) if sparse.issparse(X) else np.asarray(X[:, idx])
+    from .._io import _lazy_gene_columns
+
+    X = _lazy_gene_columns(adata, idx, layer)  # None unless X is not loaded
+    if X is None:
+        X = adata.X if layer in (None, "X") else adata.layers[layer]
+        X = X[:, idx]
+    X = sparse.csr_matrix(X) if sparse.issparse(X) else np.asarray(X)
 
     groups = pd.Categorical(adata.obs[groupby])
     codes = groups.codes

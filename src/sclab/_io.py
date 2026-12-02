@@ -885,6 +885,26 @@ def _gene_major(group, layer: str | None):
 
     key = "X/csc" if layer in (None, "X") else f"layers/{layer}/csc"
     if key not in group:
-        hint = "" if key == "X/csc" else f"; write_web_zarr(csc_layers=[{layer!r}])"
+        hint = f"; write_web_zarr(csc_layers=[{layer!r}])"
+        if key == "X/csc":
+            hint = " (stores written by write_web_zarr have it)"
         raise KeyError(f"No gene-major copy {key!r} in the store{hint}")
     return sparse_dataset(group[key])
+
+
+def _lazy_gene_columns(adata: AnnData, idx, layer: str | None):
+    """Columns ``idx`` of X (or ``layer``) as CSR, read from the gene-major
+    copy in the store of an AnnData read with ``read_adata(lazy=True)``;
+    None if ``adata`` holds its X (not lazy, or loaded)."""
+    import scipy.sparse as sp
+
+    group = getattr(adata, _LAZY_ATTR, None)
+    if group is None:
+        return None
+    columns = _gene_major(group, layer)
+    if tuple(columns.shape) != adata.shape:
+        raise ValueError(f"adata's shape changed since read: {columns.shape}")
+    pieces = [columns[:, j : j + 1] for j in idx]  # slices: see gene_values
+    if not pieces:
+        return sp.csr_matrix((adata.n_obs, 0), dtype=columns.dtype)
+    return sp.hstack(pieces, format="csr")
