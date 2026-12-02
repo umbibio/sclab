@@ -11,6 +11,7 @@ unavailable, with the reason.
 >>> [st["description"] for st in s.steps() if st["available"]]
 ['QC', 'Preprocess', 'PCA', ...]
 >>> s.panel_state("QC", {"min_genes": 10})["reason"]
+>>> s.estimate("QC")["memory_bytes"]  # rough peak extra memory of a run
 >>> s.run("QC", {"min_genes": 10})
 {'step': 'QC', 'params': {...}, 'status': 'success', ...}
 >>> print(s.to_code())
@@ -228,7 +229,35 @@ class Session:
         with self._in_slot(st, slot):
             if params is not None:
                 st.values = {**st.values, **params}
-            return st.panel_state()
+            state = st.panel_state()
+            blocked = state["unavailable"] or state["reason"]
+            state["estimate"] = None if blocked else self._estimate(st)
+            return state
+
+    def _resolved(self, st) -> dict:
+        """The params a run of ``st`` would record (its panel's values)."""
+        return st.resolved_params(st._control_params())
+
+    def _estimate(self, st) -> dict:
+        from ._estimate import estimate
+
+        return estimate(st.name, self._resolved(st), self.adata)
+
+    def estimate(self, step: str, params: dict | None = None) -> dict:
+        """Rough peak extra memory and time of running the step with
+        ``params`` (by name; the others keep their values), without running
+        it: :func:`sclab.estimate` on the params the run would record. Also
+        in :meth:`panel_state` as ``"estimate"`` (None while the step cannot
+        run)."""
+        st = self._step(step)
+        # resolving params updates the step's values and schema memory: restored
+        values, memory = st.values, dict(st.__dict__.get("_schema_memory", {}))
+        if params is not None:
+            st.values = {**values, **params}
+        try:
+            return self._estimate(st)
+        finally:
+            st.values, st._schema_memory = values, memory
 
     def _new_entry(self, n: int) -> dict | None:
         history = self.processor.step_history

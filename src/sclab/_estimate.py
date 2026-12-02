@@ -1,0 +1,253 @@
+"""Rough peak memory and time of a step, from the data's shape only.
+
+:func:`estimate` evaluates a linear model per step (and flavor or method) on
+shape quantities: cells, genes, stored values (nnz) of the matrix the step
+reads, highly variable genes, representation width, neighbors, batches. The
+coefficients (:mod:`sclab._estimate_coef`) are fitted by
+``benchmarks/step_resources.py`` on synthetic raw counts, measured natively
+(single-threaded, peak RSS above the RSS before the step); :data:`PLATFORMS`
+scales them for Pyodide. Nothing is computed on the data: an estimate is cheap.
+"""
+
+import numpy as np
+from anndata import AnnData
+
+from . import _compat
+from ._estimate_coef import COEF
+
+__all__ = ["estimate", "PLATFORMS"]
+
+# The quantities each model uses, for memory and for time (see _model).
+# shortcut: fitted on sclab's native ports (what Pyodide runs); with scanpy
+# installed, Neighbors (pynndescent, numba) can take ~0.1-0.3 GB more and
+# numba's first compile adds seconds. Add "<key>:scanpy" models if it matters.
+# shortcut: fixed group counts in the benchmark, so the per-group terms of DE
+# and pseudobulk are calibrated at one group count; re-measure if that matters.
+FORMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "qc": (("1", "nnz", "obs"), ("1", "nnz", "obs")),
+    "preprocess": (("1", "nnz", "obs", "vars"), ("1", "nnz", "obs_vars")),
+    "pca": (("1", "nnz", "obs_w"), ("1", "nnz_w")),
+    "neighbors": (("1", "obs", "obs_k"), ("1", "obs_k", "obs2_d")),
+    "neighbors_bbknn": (("1", "obs", "obs_k"), ("1", "obs_k", "obs2_d")),
+    "umap": (("1", "obs", "edges"), ("1", "obs", "edges")),
+    "cluster": (("1", "obs", "edges"), ("1", "edges")),
+    **{
+        f"integration_{flavor}": (("1", "nnz", "obs_w"), ("1", "nnz", "obs_w", "pairs"))
+        for flavor in ("cca", "harmony", "rpca", "cca_anchors", "mcca", "procrustes")
+    },
+    "doublet_detection_scrublet": (("1", "nnz", "obs"), ("1", "nnz", "obs2")),
+    **{
+        f"differential_expression_{m}": (
+            ("1", "nnz", "obs_g", "vars_g"),
+            ("1", "nnz_g"),  # each contrast reads the values
+        )
+        for m in ("wilcoxon", "t-test", "logreg")
+    },
+    **{
+        f"differential_expression_{m}": (("1", "nnz", "vars_s"), ("1", "nnz", "vars_s"))
+        for m in ("pseudobulk_limma", "pseudobulk_edger")
+    },
+}
+
+# (memory, time) factors on the native fit, per platform: "*" for the models
+# not listed. wasm: Pyodide (node) runs of one real dataset (37,947 cells,
+# 8.8k genes, 15M values) against native runs of the same data:
+# - time 3: DE wilcoxon (262 s vs 106 s/31 contrasts natively, per contrast),
+#   Neighbors (11.8 s vs 4.1 s; 31.6 s at 64.4k cells: also quadratic)
+# - scrublet: +977 MB vs 1,871 MB, 192-218 s vs 50 s (exact k-NN, no annoy)
+# - qc: load+QC of 5 files peaked 0.8-2.0 GB vs 0.7-1.5 GB natively
+# - preprocess: a 49M-value file failed (4 GB) after QC: at least 2x native
+# - "*" memory 1.5: unmeasured, between those
+PLATFORMS: dict[str, dict[str, tuple[float, float]]] = {
+    "native": {"*": (1.0, 1.0)},
+    "wasm": {
+        "*": (1.5, 3.0),
+        "qc": (1.0, 3.0),
+        "preprocess": (2.0, 3.0),
+        "doublet_detection_scrublet": (0.55, 4.0),
+    },
+}
+
+
+def _nnz(M) -> int:
+    nnz = getattr(M, "nnz", None)
+    return int(nnz) if nnz is not None else int(np.prod(M.shape))  # dense: all
+
+
+def _matrix(adata: AnnData, layer: str | None):
+    """The layer (``"X"`` or None: ``X``); else the stored counts layer."""
+    if layer in (None, "X"):
+        return adata.X
+    return adata.layers[layer]
+
+
+def _counts_layer(adata: AnnData, params: dict) -> str:
+    stored = adata.uns.get("sclab", {}).get("settings", {}).get("counts_layer")
+    layer = params.get("layer") or stored or "counts"
+    return layer if layer in adata.layers else "X"
+
+
+def _n_hvg(adata: AnnData) -> int:
+    hvg = adata.var.get("highly_variable")
+    return int(hvg.sum()) if hvg is not None else adata.n_vars
+
+
+def _n_groups(adata: AnnData, column: str | None) -> int:
+    if column is None or column not in adata.obs:
+        return 1
+    return max(int(adata.obs[column].nunique()), 1)
+
+
+def _graph_edges(adata: AnnData) -> int:
+    key = adata.uns.get("neighbors", {}).get("connectivities_key", "connectivities")
+    return _nnz(adata.obsp[key]) if key in adata.obsp else 0
+
+
+def _model(step: str, params: dict, adata: AnnData):
+    """``(model key, quantities, what was read)`` for ``step`` (its ``name``)
+    with the recorded ``params``; key None when there is no model."""
+    n_obs, n_vars = adata.shape
+    q = {"1": 1.0, "obs": n_obs, "vars": n_vars, "obs_vars": n_obs * n_vars}
+    key, read = step, None
+
+    def matrix(layer):
+        M = _matrix(adata, layer)
+        q["nnz"] = _nnz(M)
+        return f"{layer or 'X'} {_short(M.shape[0])}×{_short(M.shape[1])}, {_short(q['nnz'])} nnz"
+
+    if step in ("qc", "preprocess"):
+        read = matrix(_counts_layer(adata, params))
+    elif step == "pca":
+        read = matrix("X")
+        mask = params.get("mask_var")
+        width = int(adata.var[mask].sum()) if mask in adata.var else n_vars
+        q["nnz"] = q["nnz"] * width / max(n_vars, 1)  # the masked genes' share
+        n_comps = int(params.get("n_comps") or 30)
+        q.update(obs_w=n_obs * n_comps, nnz_w=q["nnz"] * n_comps)
+    elif step == "neighbors":
+        dims = params.get("dims") or (1, 10)
+        d = int(dims[1]) - int(dims[0]) + 1
+        k = int(params.get("n_neighbors") or 20)
+        if params.get("group_by_batch") and params.get("batch_key"):
+            key = "neighbors_bbknn"
+        q.update(obs_k=n_obs * k, obs2_d=float(n_obs) ** 2 * d)
+        read = f"{params.get('use_rep')} {_short(n_obs)}×{d}, k={k}"
+    elif step in ("umap", "cluster"):
+        q["edges"] = _graph_edges(adata)
+        read = f"graph {_short(n_obs)} cells, {_short(q['edges'])} edges"
+    elif step == "integration":
+        flavor = params.get("flavor")
+        use_rep = params.get("use_rep")
+        if use_rep is not None and flavor not in ("rpca", "cca_anchors"):
+            width = adata.obsm[use_rep].shape[1] if use_rep in adata.obsm else 0
+            what, q["nnz"] = use_rep, n_obs * width
+        else:  # the anchors and X-based CCA flavors read the HVGs of X
+            width, what = _n_hvg(adata), "X HVGs"
+            q["nnz"] = _nnz(adata.X) * width / max(n_vars, 1)  # the HVGs' share
+        column = params.get("group_by")
+        sizes = (
+            adata.obs[column].value_counts().to_numpy(float)
+            if column in adata.obs
+            else np.array([n_obs], float)
+        )
+        q.update(obs_w=n_obs * width, pairs=(sizes.sum() ** 2 - (sizes**2).sum()))
+        key = f"integration_{flavor}"
+        read = f"{what} {_short(n_obs)}×{width}, {len(sizes)} batches"
+    elif step == "doublet_detection":
+        key = f"doublet_detection_{params.get('flavor')}"
+        read = matrix(_counts_layer(adata, params))
+        q["obs2"] = float(n_obs) ** 2
+    elif step == "differential_expression":
+        method = params.get("method")
+        key = f"differential_expression_{method}"
+        layer = params.get("layer")
+        read = matrix(layer if layer is not None else "X")
+        groups = params.get("groups")
+        n_contrasts = (
+            len(groups)
+            if groups and groups != "all"
+            else _n_groups(adata, params.get("groupby"))
+            - (params.get("reference") not in (None, "rest"))
+        ) * _n_groups(adata, params.get("cell_identity"))
+        n_samples = (
+            _n_groups(adata, params.get("sample_key"))
+            if params.get("sample_key")
+            else int(params.get("replicas_per_group") or 3)
+        )
+        n_pb = _n_groups(adata, params.get("groupby")) * n_samples
+        q.update(
+            obs_g=n_obs * n_contrasts,
+            vars_g=n_vars * n_contrasts,
+            nnz_g=q["nnz"] * n_contrasts,
+            vars_s=n_vars * n_pb * _n_groups(adata, params.get("cell_identity")),
+        )
+    else:
+        return None, q, None
+    return (key if key in FORMS else None), q, read
+
+
+def _short(n: float) -> str:
+    """12345 -> "12k", 1.2e8 -> "120M"."""
+    for unit, size in (("G", 1e9), ("M", 1e6), ("k", 1e3)):
+        if n >= size:
+            return f"{n / size:.3g}{unit}"
+    return f"{n:.0f}"
+
+
+def _gb(n: float) -> str:
+    return f"{n / 1e9:.2g} GB" if n >= 1e8 else f"{n / 1e6:.0f} MB"
+
+
+def estimate(
+    step: str, params: dict | None, adata: AnnData, *, platform: str | None = None
+) -> dict:
+    """Rough peak extra memory and time of running ``step`` on ``adata``.
+
+    Parameters
+    ----------
+    step : str
+        The step's ``name`` (e.g. ``"pca"``) or description (e.g. ``"PCA"``).
+    params : dict or None
+        The step's params as recorded in the history (e.g. by
+        :meth:`sclab.session.Session.estimate`, which resolves them): the
+        layer, flavor or method, ``n_neighbors``, ``dims``, ``group_by`` ...
+        Missing ones take the step's usual defaults.
+    adata : AnnData
+        The data the step would run on. Only shapes are read.
+    platform : {"native", "wasm"} or None
+        Scale the native fit for this platform. None: this one (wasm under
+        Pyodide).
+
+    Returns
+    -------
+    dict
+        ``memory_bytes``: the expected peak memory above the current usage
+        while the step runs (int), ``seconds_hint``: a rough single-threaded
+        run time (float), ``basis``: the model in words, e.g. ``"~ 0.9 GB: X
+        38k×20k, 120M nnz"``. ``memory_bytes`` and ``seconds_hint`` are None
+        for steps (or flavors) without a model.
+
+    Notes
+    -----
+    Fitted on synthetic counts (5k–50k cells, 10k–20k genes, 1k–2k values
+    per cell): expect a factor of 2 either way, more far outside that range.
+    The wasm factors (:data:`PLATFORMS`) come from a few Pyodide runs of
+    one real dataset; most steps use the default factor.
+    """
+    params = dict(params or {})
+    name = step.lower().replace(" ", "_")  # "Doublet Detection" -> its name
+    key, q, read = _model(name, params, adata)
+    if key not in COEF:
+        return {"memory_bytes": None, "seconds_hint": None, "basis": "no model"}
+    if platform is None:
+        platform = "wasm" if _compat.IS_WASM else "native"
+    factors = PLATFORMS[platform]
+    mem_factor, time_factor = factors.get(key, factors["*"])
+    mem_coef, time_coef = COEF[key]
+    memory = max(sum(c * q[f] for f, c in mem_coef.items()), 0.0) * mem_factor
+    seconds = max(sum(c * q[f] for f, c in time_coef.items()), 0.0) * time_factor
+    return {
+        "memory_bytes": int(memory),
+        "seconds_hint": round(seconds, 1),
+        "basis": f"~ {_gb(memory)}: {read}",
+    }

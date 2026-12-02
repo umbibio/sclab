@@ -1,10 +1,11 @@
 from ._citations import active_citations, citation, known_citations
-from ._compat import optional_dependencies
+from ._compat import SLOW_ABOVE_N_CELLS, optional_dependencies
 from ._lazy import lazy_attrs
 
 __all__ = [
     "active_citations",
     "citation",
+    "estimate",
     "io",
     "known_citations",
     "methods",
@@ -12,6 +13,7 @@ __all__ = [
     "read_step_history",
     "SCLabDashboard",
     "session",
+    "SLOW_ABOVE_N_CELLS",
     "Workspace",
     "workflows",
 ]
@@ -22,6 +24,7 @@ __version__ = "0.5.0.dev25"
 __getattr__, __dir__ = lazy_attrs(
     __name__,
     {
+        "estimate": "._estimate:estimate",
         "io": ".io",
         "methods": ".methods",
         "read_step_history": ".session:read_step_history",

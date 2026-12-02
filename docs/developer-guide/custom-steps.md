@@ -155,3 +155,22 @@ Steps are named by their `description`. They run synchronously, background
 steps included. A step that builds its own widgets is listed as unavailable.
 `sclab.read_step_history(adata)` reads the history that sclab saved in an
 AnnData.
+
+### Resource estimates
+
+`session.estimate(step, params=None)` (also `panel_state()["estimate"]`, None
+while the step cannot run) and `sclab.estimate(step, params, adata)` give a
+rough peak memory and time of a run, from the data's shape only:
+
+```python
+session.estimate("Doublet Detection", {"flavor": "scrublet"})
+# {"memory_bytes": 2188800000, "seconds_hint": 25.2,
+#  "basis": "~ 2.2 GB: counts 20k×20k, 40M nnz"}
+```
+
+`memory_bytes` is the expected peak above the current usage, `seconds_hint`
+a single-threaded time; both are None for steps without a model. Expect a
+factor of 2 either way. Under Pyodide they are scaled for wasm. The models
+are fitted by `benchmarks/step_resources.py` (see its docstring to re-run it).
+`sclab.SLOW_ABOVE_N_CELLS` (20,000) is the cell count above which the exact
+k-NN of Neighbors and scrublet gets slow in the browser.

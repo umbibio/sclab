@@ -1,0 +1,156 @@
+"""sclab.estimate: per-step peak memory and time from the data's shape."""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from anndata import AnnData
+from scipy import sparse
+
+import sclab
+from sclab._estimate import COEF, _model, estimate
+from sclab.session import Session
+
+from .dataset.test_codegen import make_adata
+
+KEYS = {"memory_bytes", "seconds_hint", "basis"}
+
+# (step, params): one per model
+CASES = [
+    ("qc", {"layer": "counts"}),
+    ("preprocess", {"layer": "counts"}),
+    ("pca", {"n_comps": 30, "mask_var": "highly_variable"}),
+    ("neighbors", {"use_rep": "X_pca", "n_neighbors": 20, "dims": (1, 10)}),
+    (
+        "neighbors",
+        {
+            "use_rep": "X_pca",
+            "n_neighbors": 20,
+            "dims": (1, 10),
+            "group_by_batch": True,
+            "batch_key": "batch",
+        },
+    ),  # fmt: skip
+    ("umap", {}),
+    ("cluster", {}),
+    ("integration", {"flavor": "cca", "use_rep": None, "group_by": "pair"}),
+    *[
+        ("integration", {"flavor": f, "use_rep": "X_pca", "group_by": "batch"})
+        for f in ("harmony", "rpca", "cca_anchors")
+    ],
+    *[
+        ("integration", {"flavor": f, "use_rep": None, "group_by": "batch"})
+        for f in ("mcca", "procrustes")
+    ],
+    ("doublet_detection", {"flavor": "scrublet", "layer": "counts"}),
+    *[
+        ("differential_expression", {"method": m, "groupby": "celltype", "layer": "X"})
+        for m in ("wilcoxon", "t-test", "logreg")
+    ],
+    *[
+        (
+            "differential_expression",
+            {
+                "method": m,
+                "groupby": "celltype",
+                "sample_key": "batch",
+                "layer": "counts",
+            },
+        )
+        for m in ("pseudobulk_limma", "pseudobulk_edger")
+    ],
+]
+
+
+def fake(n_obs: int, per_cell: int = 100, n_vars: int = 2000) -> AnnData:
+    """Shapes only: what the modelled steps read."""
+    rng = np.random.default_rng(0)
+    X = sparse.csr_matrix(rng.random((n_obs, n_vars), np.float32) < per_cell / n_vars)
+    obs = pd.DataFrame(
+        {
+            "batch": pd.Categorical(np.arange(n_obs) % 3),
+            "pair": pd.Categorical(np.arange(n_obs) % 2),
+            "celltype": pd.Categorical(np.arange(n_obs) % 5),
+        },
+        index=[str(i) for i in range(n_obs)],
+    )
+    adata = AnnData(X, obs=obs)
+    adata.layers["counts"] = X
+    adata.var["highly_variable"] = np.arange(n_vars) < 500
+    adata.obsm["X_pca"] = np.zeros((n_obs, 30), np.float32)
+    edges = rng.integers(n_obs, size=(n_obs, 20)).ravel()
+    indptr = np.arange(0, edges.size + 1, 20)
+    adata.obsp["connectivities"] = sparse.csr_matrix(
+        (np.ones(edges.size, np.float32), edges, indptr), (n_obs, n_obs)
+    )
+    adata.uns["neighbors"] = {"connectivities_key": "connectivities"}
+    return adata
+
+
+def test_every_model_has_a_case():
+    small = fake(300)
+    assert {_model(step, params, small)[0] for step, params in CASES} == set(COEF)
+
+
+@pytest.mark.parametrize("step, params", CASES)
+def test_estimate_types_and_monotonic(step, params):
+    small, more_cells, more_values = fake(1000), fake(4000), fake(1000, per_cell=400)
+    est = estimate(step, params, small)
+    assert set(est) == KEYS
+    assert isinstance(est["memory_bytes"], int) and est["memory_bytes"] > 0
+    assert isinstance(est["seconds_hint"], float)
+    assert est["basis"].startswith("~ ")
+    for bigger in (more_cells, more_values):
+        assert estimate(step, params, bigger)["memory_bytes"] >= est["memory_bytes"]
+    assert estimate(step, params, more_cells)["memory_bytes"] > est["memory_bytes"]
+    # wasm: the native fit scaled
+    assert estimate(step, params, small, platform="wasm")["memory_bytes"] > 0
+
+
+def test_no_model():
+    est = estimate(
+        "integration", {"flavor": "scanorama", "group_by": "batch"}, fake(100)
+    )
+    assert est == {"memory_bytes": None, "seconds_hint": None, "basis": "no model"}
+    assert estimate("Some Plugin", {}, fake(100))["memory_bytes"] is None
+
+
+def test_public_names():
+    assert sclab.estimate is estimate
+    assert sclab.SLOW_ABOVE_N_CELLS == 20_000
+
+
+def test_session_estimate_and_panel_state():
+    session = Session(make_adata())
+    for name in ("QC", "Preprocess", "PCA", "Neighbors"):
+        est = session.estimate(name)
+        assert set(est) == KEYS and isinstance(est["memory_bytes"], int)
+        assert session.panel_state(name)["estimate"] == est
+        if name != "Neighbors":  # (numba's first compile is slow)
+            session.run(name)
+    # an estimate does not change the panel's values
+    session.estimate("UMAP", {"n_components": 3})
+    assert session.panel_state("UMAP")["params"]["n_components"]["value"] == 2
+    # blocked: no estimate
+    state = session.panel_state(DE := "Differential Expression", {"groupby": None})
+    assert state["reason"] and state["estimate"] is None
+    assert set(session.estimate(DE, {"groupby": "grp"})) == KEYS
+
+
+@pytest.mark.skipif(
+    not Path("/proc/self/clear_refs").exists(), reason="needs Linux peak RSS"
+)
+def test_within_a_factor_of_2_of_the_measured_peak():
+    sys.path.insert(0, str(Path(__file__).parents[2] / "benchmarks"))
+    try:
+        from step_resources import PeakMemory, make_counts
+    finally:
+        sys.path.pop(0)
+    session = Session(make_counts(10_000, 10_000, 1000))
+    session.run("QC")
+    predicted = session.estimate("Preprocess")["memory_bytes"]
+    with PeakMemory() as mem:
+        session.run("Preprocess")
+    assert 0.5 <= predicted / mem.peak <= 2, (predicted, mem.peak)

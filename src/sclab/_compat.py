@@ -10,6 +10,10 @@ from typing import NamedTuple
 
 IS_WASM = sys.platform == "emscripten"  # Pyodide: no threads, no native extensions
 
+# Pyodide runtime hint: above this many cells the exact k-NN (Neighbors,
+# scrublet) gets slow (minutes), as its time grows with the square of the cells
+SLOW_ABOVE_N_CELLS = 20_000
+
 
 class Feature(NamedTuple):
     used_by: str  # what needs it, for the user
