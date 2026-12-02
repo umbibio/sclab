@@ -37,8 +37,10 @@ FORMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "cluster": (("1", "obs", "edges"), ("1", "edges")),
     **{
         f"integration_{flavor}": (("1", "nnz", "obs_w"), ("1", "nnz", "obs_w", "pairs"))
-        for flavor in ("cca", "harmony", "rpca", "cca_anchors", "mcca", "procrustes")
+        for flavor in ("cca", "rpca", "cca_anchors", "mcca", "procrustes")
     },
+    # harmony: k-means and iterations over cells × components (not the batch pairs)
+    "integration_harmony": (("1", "nnz"), ("obs_w",)),
     "doublet_detection_scrublet": (("1", "nnz", "obs"), ("1", "nnz", "obs2")),
     **{
         f"differential_expression_{m}": (
@@ -51,6 +53,11 @@ FORMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         f"differential_expression_{m}": (("1", "nnz", "vars_s"), ("1", "nnz", "vars_s"))
         for m in ("pseudobulk_limma", "pseudobulk_edger")
     },
+    # DESeq2 fits every gene's model for every sample, once per contrast
+    "differential_expression_pseudobulk_deseq2": (
+        ("1", "nnz", "vars_s"),
+        ("1", "nnz", "vars_sc"),
+    ),
 }
 
 # (memory, time) factors on the native fit, per platform: "*" for the models
@@ -67,6 +74,24 @@ FORMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 #   subset_hvg: <= 133 MB vs 128 MB native (the union kept 2,427 genes): ~1.0,
 #   the native fit's per-value and per-gene terms alone already exceed 133 MB
 #   at 1.6, so subset_hvg has its own factor
+# - the web app, Pyodide 314.0.7, MCA D0 after Preprocess, PCA, Neighbors and
+#   Cluster at 37,947 and 10,000 cells (8,804 / 8,270 genes; fresh runtime per
+#   step; memory: wasm buffer after minus live heap before, an upper bound and
+#   coarse at 10k; one thread, no numba):
+#   - cluster: 188 MB / 3.1 s at 38k against 240 MB / 8.4 s natively (the
+#     synthetic D0 shape; 1.07M edges): 0.8, time 1.0 (leiden runs inline)
+#   - harmony: 320 MB / 104 s (38k), 169 MB / 44 s (10k). Natively 262 MB and
+#     103 s (38k), 70 MB and 13 s (10k) on the synthetic counts: harmonypy runs
+#     3-12 iterations there (3 where the batches mix at once) and the fit uses
+#     the runs that went to the 10-iteration limit (10k, 38k); real data
+#     costs 1.4-2.8x that fit: 2.1 in time, memory 1.25
+#   - wilcoxon (30 leiden clusters at 38k): 330 MB / 179 s: 0.8 and 2.4
+#     (the earlier 3 came from 31 contrasts of an older build); neighbors, umap
+#     (and the default factors for t-test, logreg) were within 1.3
+#   - pseudobulk_deseq2 (2 groups x 6 samples, 2 contrasts): 603 MB / 50 s
+#     (38k), 164 MB / 37 s (10k) against 544 MB / 55 s and 154 MB / 40 s
+#     natively on the same design: 1.1 in memory, 1.0 in time. It also keeps
+#     +147 MB (10k) and +424 MB (38k) after the run (not in the peak)
 # - "*" memory 1.5: unmeasured, between those
 PLATFORMS: dict[str, dict[str, tuple[float, float]]] = {
     "native": {"*": (1.0, 1.0)},
@@ -76,6 +101,10 @@ PLATFORMS: dict[str, dict[str, tuple[float, float]]] = {
         "preprocess": (1.6, 3.0),
         "preprocess_subset_hvg": (1.0, 3.0),
         "doublet_detection_scrublet": (0.55, 4.0),
+        "cluster": (0.8, 1.0),
+        "integration_harmony": (1.25, 2.1),
+        "differential_expression_wilcoxon": (0.8, 2.4),
+        "differential_expression_pseudobulk_deseq2": (1.1, 1.0),
     },
 }
 
@@ -194,6 +223,7 @@ def _model(step: str, params: dict, adata: AnnData):
             vars_g=n_vars * n_contrasts,
             nnz_g=q["nnz"] * n_contrasts,
             vars_s=n_vars * n_pb * _n_groups(adata, params.get("cell_identity")),
+            vars_sc=n_vars * n_pb * n_contrasts,  # a model fit per contrast
         )
     else:
         return None, q, None

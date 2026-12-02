@@ -61,7 +61,7 @@ CASES = [
                 "layer": "counts",
             },
         )
-        for m in ("pseudobulk_limma", "pseudobulk_edger")
+        for m in ("pseudobulk_limma", "pseudobulk_edger", "pseudobulk_deseq2")
     ],
 ]
 
@@ -217,3 +217,77 @@ def mca_d0() -> AnnData:
 def test_wasm_within_1_3_of_measured_in_pyodide(step, params, measured_mb):
     predicted = estimate(step, params, mca_d0(), platform="wasm")["memory_bytes"]
     assert 1 / 1.3 <= predicted / (measured_mb * 1e6) <= 1.3, predicted
+
+
+def d0_processed(n_obs=37_947, n_vars=8_804, per_cell=356, n_leiden=30) -> AnnData:
+    """MCA D0 after Preprocess, PCA, Neighbors and Cluster: 8,804 genes, 13.5M
+    values (15.1M × 8,804 / 9,857), a 30-component PCA, k = 20 neighbors (1.02M
+    graph edges, as the web app's estimates imply), 30 leiden clusters, a
+    random 2-way "batch" and 6-way "sample"."""
+    rng = np.random.default_rng(0)
+    k = np.arange(n_obs * per_cell, dtype=np.int64)
+    indices = ((k % per_cell) * 24 + k // per_cell % 24).astype(np.int32) % n_vars
+    indptr = np.arange(0, n_obs * per_cell + 1, per_cell, dtype=np.int32)
+    ones = np.ones(n_obs * per_cell, np.float32)
+    X = sparse.csr_matrix((ones, indices, indptr), (n_obs, n_vars))
+    obs = pd.DataFrame(
+        {
+            "leiden": pd.Categorical(rng.integers(n_leiden, size=n_obs)),
+            "batch": pd.Categorical(rng.integers(2, size=n_obs)),
+            "sample": pd.Categorical(rng.integers(6, size=n_obs)),
+        },
+        index=map(str, range(n_obs)),
+    )
+    adata = AnnData(X, obs=obs)
+    adata.layers["counts"] = X
+    adata.obsm["X_pca"] = np.zeros((n_obs, 30), np.float32)
+    per_row = 27  # edges per cell
+    edges = rng.integers(n_obs, size=n_obs * per_row)
+    adata.obsp["connectivities"] = sparse.csr_matrix(
+        (np.ones(edges.size, np.float32), edges, np.arange(0, edges.size + 1, per_row)),
+        (n_obs, n_obs),
+    )
+    adata.uns["neighbors"] = {"connectivities_key": "connectivities"}
+    return adata
+
+
+DESEQ2 = {
+    "method": "pseudobulk_deseq2",
+    "groupby": "batch",
+    "sample_key": "sample",
+    "layer": "counts",
+}
+# Pyodide 314.0.7 in node, MCA D0 after Preprocess, PCA, Neighbors and Cluster
+# (37,947 cells; fresh runtime each; wasm buffer after minus live heap before,
+# so memory is an upper bound)
+D0_38K = [
+    ("neighbors", {"use_rep": "X_pca", "n_neighbors": 20}, 111, 10.4),
+    ("umap", {}, 222, 50.5),
+    ("cluster", {}, 188, 3.1),
+    (
+        "integration",
+        {"flavor": "harmony", "use_rep": "X_pca", "group_by": "batch"},
+        320,
+        103.9,
+    ),
+    (
+        "differential_expression",
+        {"method": "wilcoxon", "groupby": "leiden", "layer": "X"},
+        330,
+        179.0,
+    ),
+    ("differential_expression", DESEQ2, 603, 50.3),
+]
+
+
+@pytest.mark.parametrize(
+    "step, params, measured_mb, measured_s",
+    D0_38K,
+    ids=["neighbors", "umap", "cluster", "harmony", "wilcoxon", "pseudobulk_deseq2"],
+)
+def test_wasm_within_1_5_of_measured_in_pyodide_at_38k(
+    step, params, measured_mb, measured_s
+):
+    est = estimate(step, params, d0_processed(), platform="wasm")
+    assert 1 / 1.5 <= est["memory_bytes"] / (measured_mb * 1e6) <= 1.5, est
+    assert 1 / 1.5 <= est["seconds_hint"] / measured_s <= 1.5, est

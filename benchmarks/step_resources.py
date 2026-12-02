@@ -92,15 +92,17 @@ STEPS = [
     ],
     *[
         (f"differential_expression_{m}", DE, {"method": m, "groupby": "celltype", "sample_key": "batch"}, False, None)
-        for m in ("pseudobulk_limma", "pseudobulk_edger")
+        for m in ("pseudobulk_limma", "pseudobulk_edger", "pseudobulk_deseq2")
     ],
+    # 2 groups crossed with 6 samples (a paired design), as the web app's runs
+    ("differential_expression_pseudobulk_deseq2", DE, {"method": "pseudobulk_deseq2", "groupby": "group", "sample_key": "sample"}, False, None),
 ]  # fmt: skip
 
 
 def make_counts(n_obs, n_vars=20000, per_cell=2000, n_batches=3, n_types=8, seed=0):
     """Synthetic raw counts: ``per_cell`` genes per cell (float32 CSR), cell
-    types and batches changing the genes' rates; obs "celltype", "batch" and
-    "pair" (2 batches)."""
+    types and batches changing the genes' rates; obs "celltype", "batch",
+    "pair" (2 batches) and, random, "group" (2) and "sample" (6)."""
     import anndata
     import pandas as pd
 
@@ -131,6 +133,8 @@ def make_counts(n_obs, n_vars=20000, per_cell=2000, n_batches=3, n_types=8, seed
             "celltype": pd.Categorical([f"t{t}" for t in types]),
             "batch": pd.Categorical([f"b{b}" for b in batches]),
             "pair": pd.Categorical([f"p{b % 2}" for b in batches]),
+            "group": pd.Categorical([f"g{g}" for g in rng.integers(2, size=n_obs)]),
+            "sample": pd.Categorical([f"s{s}" for s in rng.integers(6, size=n_obs)]),
         },
         index=[f"c{i}" for i in range(n_obs)],
     )
