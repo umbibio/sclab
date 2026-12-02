@@ -4,6 +4,7 @@ This module re-exports the main public functions for working with pseudotime-bas
 analyses in single-cell data, including:
 
 - :func:`pseudotime` — compute pseudotime from a low-dimensional embedding.
+- :func:`drawn_path` — each cell's position along a path drawn on a 2D plot.
 - :func:`density_dynamics` — detect density peaks/valleys along pseudotime.
 - :func:`real_time` — convert pseudotime to real time via density normalization.
 - :func:`expression_dynamics` — compute per-cell gene turnover from expression.
@@ -14,6 +15,7 @@ analyses in single-cell data, including:
 
 from . import utils
 from ._density_dynamics import density_dynamics, real_time
+from ._drawn_path import drawn_path
 from ._expression_dynamics import expression_dynamics
 from ._pseudotime._pseudotime import pseudotime
 from ._pseudotime._timeseries import piecewise_rescale
@@ -22,6 +24,7 @@ from .utils.periodic_genes import periodic_genes
 __all__ = [
     "expression_dynamics",
     "density_dynamics",
+    "drawn_path",
     "periodic_genes",
     "piecewise_rescale",
     "pseudotime",

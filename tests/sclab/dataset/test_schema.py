@@ -271,6 +271,7 @@ def test_migrated_steps_have_plain_panel_states(dash):
         "Differential Expression",
         "Gene Expression",
         "Attach Metadata",
+        "Guided Pseudotime",
     }
     for step in steps:
         state = step.panel_state()
@@ -313,6 +314,21 @@ def test_text_with_options_is_a_combobox_keeping_offered_values(dash):
     )
     params = {p["name"]: p for p in s.step_schema(type(step))["params"]}
     assert params["gene_input"]["options"] == {"source": "dynamic"}
+
+
+def test_log_float_is_a_log_slider_and_data_has_no_control(dash):
+    step = dash.processor.steps["Guided Pseudotime"]
+    slider = step.variable_controls["residue_threshold"]
+    assert type(slider).__name__ == "FloatLogSlider"
+    assert (slider.min, slider.max, slider.base, slider.value) == (-3, 0, 10, 1.0)
+    guide = step.variable_controls["guide"]
+    assert guide.value is None and guide not in step.controls_list
+    path = {"path": "auto", "basis": "X_pca", "dims": [0, 1]}
+    guide.value = path  # set by drawing
+    assert step.variable_params["guide"] == path
+    params = {p["name"]: p for p in s.step_schema(type(step))["params"]}
+    assert params["residue_threshold"]["log"] is True
+    assert params["guide"]["type"] == "Data"
 
 
 def test_transfer_metadata_shows_periodic_controls_for_numeric_columns(dash):

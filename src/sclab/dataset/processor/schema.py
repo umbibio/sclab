@@ -40,6 +40,7 @@ __all__ = [
     "BatchValues",
     "Choice",
     "CountsLayer",
+    "Data",
     "Float",
     "Int",
     "IntRange",
@@ -207,12 +208,14 @@ class Int(Param):
 
 @dataclass
 class Float(Param):
-    """A number; with both ``min`` and ``max``, a slider."""
+    """A number; with both ``min`` and ``max``, a slider (``log``: on a log
+    scale, base 10; ``step`` then in powers of 10)."""
 
     default: float = 0.0
     min: float | None = None
     max: float | None = None
     step: float | None = None
+    log: bool = False
 
 
 @dataclass
@@ -242,6 +245,15 @@ class Choice(Param):
     multiple: bool = False
     rows: int | None = None
     select_new: bool = False  # multiple: options that appear are selected
+
+
+@dataclass
+class Data(Param):
+    """A JSON value the user sets through an interaction rather than a control
+    (e.g. a path drawn on the plot): the dashboard shows no control for it,
+    another UI passes it. None: not set."""
+
+    default: Any = None
 
 
 @dataclass

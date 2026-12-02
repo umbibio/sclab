@@ -2142,9 +2142,9 @@
       "type": "Text",
       "description": "Key added",
       "value": "pseudotime",
-      "placeholder": "",
+      "placeholder": "\u200b",
       "disabled": false,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -4362,14 +4362,6 @@
       "disabled": false,
       "options": [
        [
-        "counts",
-        "counts"
-       ],
-       [
-        "counts_normt_log1p",
-        "counts_normt_log1p"
-       ],
-       [
         "Y_array2",
         "Y_array2"
        ],
@@ -4418,9 +4410,9 @@
       "type": "Text",
       "description": "Key added",
       "value": "pseudotime",
-      "placeholder": "",
+      "placeholder": "\u200b",
       "disabled": false,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -6681,14 +6673,6 @@
       "disabled": false,
       "options": [
        [
-        "counts",
-        "counts"
-       ],
-       [
-        "counts_normt_log1p",
-        "counts_normt_log1p"
-       ],
-       [
         "Y_array2",
         "Y_array2"
        ],
@@ -6737,9 +6721,9 @@
       "type": "Text",
       "description": "Key added",
       "value": "pseudotime",
-      "placeholder": "",
+      "placeholder": "\u200b",
       "disabled": false,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -8939,6 +8923,7 @@
      {
       "type": "Dropdown",
       "description": "Use representation",
+      "value": "X_pca",
       "disabled": false,
       "options": [
        [
@@ -8990,9 +8975,9 @@
       "type": "Text",
       "description": "Key added",
       "value": "pseudotime",
-      "placeholder": "",
+      "placeholder": "\u200b",
       "disabled": false,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -9005,7 +8990,7 @@
      {
       "type": "Button",
       "description": "Compute pseudotime",
-      "disabled": true,
+      "disabled": false,
       "button_style": "",
       "width": "98%"
      },
@@ -9019,7 +9004,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use representation'</span>",
+      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -11192,6 +11177,7 @@
      {
       "type": "Dropdown",
       "description": "Use representation",
+      "value": "X_pca",
       "disabled": false,
       "options": [
        [
@@ -11243,9 +11229,9 @@
       "type": "Text",
       "description": "Key added",
       "value": "pseudotime",
-      "placeholder": "",
+      "placeholder": "\u200b",
       "disabled": false,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -11258,7 +11244,7 @@
      {
       "type": "Button",
       "description": "Compute pseudotime",
-      "disabled": true,
+      "disabled": false,
       "button_style": "",
       "width": "98%"
      },
@@ -11272,7 +11258,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use representation'</span>",
+      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -14080,6 +14066,7 @@
      {
       "type": "Dropdown",
       "description": "Use representation",
+      "value": "X_pca",
       "disabled": false,
       "options": [
        [
@@ -14131,9 +14118,9 @@
       "type": "Text",
       "description": "Key added",
       "value": "pseudotime",
-      "placeholder": "",
+      "placeholder": "\u200b",
       "disabled": false,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -14160,7 +14147,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use representation'</span>",
+      "value": "<span style='color:#b26a00'>Finish drawing first</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -14216,6 +14203,7 @@
      {
       "type": "Dropdown",
       "description": "Use representation",
+      "value": "X_pca",
       "disabled": false,
       "options": [
        [
@@ -14267,23 +14255,23 @@
       "type": "Text",
       "description": "Key added",
       "value": "pseudotime",
-      "placeholder": "",
+      "placeholder": "\u200b",
       "disabled": false,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {
       "type": "Button",
       "description": "Plot signal",
-      "disabled": true,
-      "button_style": "",
+      "disabled": false,
+      "button_style": "info",
       "width": "98%"
      },
      {
       "type": "Button",
       "description": "Compute pseudotime",
-      "disabled": true,
-      "button_style": "",
+      "disabled": false,
+      "button_style": "primary",
       "width": "98%"
      },
      {
@@ -14296,15 +14284,15 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Choose a 'Use representation'</span>",
+      "value": "",
       "placeholder": "\u200b",
       "width": "98%"
      },
      {
       "type": "Button",
       "description": "Plot fitted pseudotime curve",
-      "disabled": true,
-      "button_style": "",
+      "disabled": false,
+      "button_style": "info",
       "width": "98%"
      },
      {
@@ -14374,6 +14362,14 @@
        [
         "X_pca",
         "X_pca"
+       ],
+       [
+        "pseudotime_path",
+        "pseudotime_path"
+       ],
+       [
+        "pseudotime_path_derivative",
+        "pseudotime_path_derivative"
        ]
       ],
       "width": "98%"
@@ -14404,9 +14400,9 @@
       "type": "Text",
       "description": "Key added",
       "value": "pseudotime",
-      "placeholder": "",
+      "placeholder": "\u200b",
       "disabled": false,
-      "continuous_update": true,
+      "continuous_update": false,
       "width": "98%"
      },
      {

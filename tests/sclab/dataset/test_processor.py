@@ -798,8 +798,9 @@ class TestControlRefreshCallbacks:
         assert "fancy" in control.options
 
     def test_data_dict_change_selects_x_pca_by_default(self, proc, dash):
-        # a step without params: matched by its description
-        control = proc.steps["Guided Pseudotime"].variable_controls["use_rep"]
+        # a control of a step without params: matched by its description
+        control = Dropdown(options={"": None}, description="Use representation")
+        proc.all_controls_list.append(control)
         dash.dataset.adata.obsm["X_pca"] = np.zeros((40, 2))
         proc.dset_data_dict_change_callback()
         assert control.value == "X_pca"
@@ -807,8 +808,8 @@ class TestControlRefreshCallbacks:
 
     @pytest.mark.parametrize("label", ["Use rep:", "Use representation"])
     def test_use_rep_dropdowns_are_matched_by_either_label(self, proc, dash, label):
-        control = proc.steps["Guided Pseudotime"].variable_controls["use_rep"]
-        control.description = label
+        control = Dropdown(options={"": None}, description=label)
+        proc.all_controls_list.append(control)
         dash.dataset.adata.obsm["X_pca"] = np.zeros((40, 2))
         proc.dset_data_dict_change_callback()
         assert control.value == "X_pca"
@@ -819,9 +820,10 @@ class TestControlRefreshCallbacks:
     def test_data_dict_change_selects_x_pca_in_schema_steps(self, proc, dash):
         dash.dataset.adata.obsm["X_pca"] = np.zeros((40, 2))
         dash.broker.publish("dset_data_dict_change", dash.dataset.data_dict)
-        neighbors = proc.steps["Neighbors"].variable_controls["use_rep"]
-        assert neighbors.value == "X_pca"
-        assert set(neighbors.options) == set(dash.dataset.adata.obsm)
+        for step in ("Neighbors", "Guided Pseudotime"):
+            control = proc.steps[step].variable_controls["use_rep"]
+            assert control.value == "X_pca"
+            assert set(control.options) == set(dash.dataset.adata.obsm)
         # the Standard workflow (the default) runs Integration's rPCA on X_pca
         integration = proc.steps["Integration"].variable_controls["use_rep"]
         assert integration.value == "X_pca"

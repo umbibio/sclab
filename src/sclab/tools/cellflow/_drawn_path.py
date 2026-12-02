@@ -1,0 +1,313 @@
+"""A path drawn on a 2D plot of the cells: each cell's position along it.
+
+Guided Pseudotime's guide. The path is SVG path data in the plot's
+coordinates (``"M x,y L x,y ..."``, as plotly's drawn shapes give it; the
+pieces of a path drawn in several strokes concatenated), smoothed as the
+dashboard's plotter smooths it, or ``"auto"``: a closed path fitted around
+the cells. The coordinates of the cells are ``adata.obsm[basis]``'s columns
+``dims`` (positions), or the obs columns ``dims`` if ``basis`` is None, as in
+:func:`sclab.tools.select_polygon`.
+"""
+
+import re
+from collections.abc import Sequence
+
+import numpy as np
+import pandas as pd
+from anndata import AnnData
+from numpy import float64, floating
+from numpy.typing import NDArray
+from scipy.interpolate import BSpline, make_smoothing_spline
+
+_2PI = 2 * np.pi
+AUTO = "auto"
+
+
+def make_periodic_smoothing_spline(
+    x: NDArray[float64],
+    y: NDArray[float64],
+    t_range: tuple[float, float],
+    w: NDArray[float64] | None = None,
+    lam: float | None = None,
+    n_reps: int = 5,
+) -> BSpline:
+    assert n_reps % 2 == 1
+
+    o = np.argsort(x)
+    x, y = x[o], y[o]
+
+    tmin, tmax = t_range
+    tspan = tmax - tmin
+
+    mask = np.logical_and((x >= tmin), (x < tmax))
+    x, y = x[mask], y[mask]
+    n = x.size
+
+    xx = np.concatenate([x + i * tspan for i in range(n_reps)])
+    yy = np.tile(y, n_reps)
+    ww = np.tile(w, n_reps) if w is not None else None
+    bspl = make_smoothing_spline(xx, yy, ww, lam)
+    t, c, k = bspl.tck
+
+    N = n_reps // 2
+    t = t - tspan * N
+    t = t[n * N : -n * N + 1]
+    c = c[n * N : -n * N + 1]
+
+    return BSpline(t, c, k)
+
+
+def smooth_path(path: str):
+    """The drawn ``path`` smoothed: ``(raw, display, times, points, closed)``.
+
+    ``raw``: the strokes joined by straight lines (an svgpathtools Path), its
+    end moved to its start if they nearly meet (``closed``); ``display``: the
+    smoothed path to draw (10 points per vertex); ``points``: the smoothed
+    path at ``times`` (100 per vertex, from 0 to 1), complex ``x + 1j * y``.
+    None for a path of fewer than 2 segments.
+    """
+    import svgpathtools as spt
+
+    raw = spt.Path()
+    for stroke in re.findall(r"M[^M]*", path):
+        p = spt.parse_path(stroke)
+        if len(raw) > 0:
+            raw.append(spt.Line(raw[-1].end, p[0].start))
+        raw.extend(p)
+
+    pi, pf = raw[0].start, raw[-1].end
+    if np.abs(pf - pi) / raw.length() < 0.01:
+        raw[-1].end = pi
+
+    n = len(raw) + 1
+    if n < 3:
+        return None
+
+    p = np.array([raw[0].start] + [line.end for line in raw])
+    closed = p[-1] == p[0]
+
+    if n >= 5:
+        X = np.array([[line.start, line.end] for line in raw])
+        t = np.abs(np.diff(X))
+        t = np.insert(np.cumsum(t / t.sum()), 0, 0)
+        if closed:
+            px_bspl = make_periodic_smoothing_spline(
+                t[:-1], p.real[:-1], t_range=(0, 1), lam=1 / 5e3 / n
+            )
+            py_bspl = make_periodic_smoothing_spline(
+                t[:-1], p.imag[:-1], t_range=(0, 1), lam=1 / 5e3 / n
+            )
+            t = np.linspace(0, 1, 10 * n) % 1
+        else:
+            px_bspl = make_smoothing_spline(t, p.real, lam=1 / 1e3 / n)
+            py_bspl = make_smoothing_spline(t, p.imag, lam=1 / 1e3 / n)
+            t = np.linspace(0, 1, 10 * n)
+        x, y = px_bspl(t), py_bspl(t)
+
+        points = x + 1j * y
+        display = spt.Path()
+        display.extend([spt.Line(start, end) for start, end in zip(points, points[1:])])
+
+    else:
+        display = raw
+
+    times = np.linspace(0, 1, 100 * n)
+    if n >= 5:
+        points = px_bspl(times) + 1j * py_bspl(times)
+    else:
+        points = np.array([raw.point(t) for t in times])
+    return raw, display, times, points, closed
+
+
+def auto_path(data_points: NDArray[floating]):
+    """A closed path fitted around 2D ``data_points`` (an array of 2 columns):
+    ``(times, points)``, the points complex ``x + 1j * y``."""
+    from .pseudotime_tools import periodic_parameter
+    from .utils.interpolate import NDFourier
+
+    ordr_points_array = periodic_parameter(data_points) / _2PI
+    F = NDFourier(t_range=(0, 1), grid_size=128, smoothing_fn=np.median)
+    F.fit(ordr_points_array, data_points)
+
+    T = np.linspace(0, 1, 1024 + 1)
+    path_points_array = F(T)
+    return T, path_points_array[:, 0] + 1j * path_points_array[:, 1]
+
+
+def project_on_path(
+    time_points: NDArray[floating],
+    data_points: NDArray,
+    path_points: NDArray,
+    index: pd.Index,
+) -> tuple[pd.Series, pd.Series]:
+    """Each cell's position along the path (between its 3 nearest path points)
+    and its distance to it, NaN where it projects outside: ``(position,
+    residue)``. Points are complex ``x + 1j * y``."""
+    T = time_points
+    X = data_points
+    P = path_points
+
+    idxs = np.sort(np.argsort(np.abs(X[:, None] - P[None, :]), axis=1)[:, :3], axis=1)
+
+    drawn_path = pd.Series(index=index, dtype=float)
+    drawn_path_residue = pd.Series(index=index, dtype=float)
+
+    T1, T2, T3 = T[idxs].T
+    P1, P2, P3 = P[idxs].T
+
+    A = P2 - P1
+    B = X - P1
+    C = P2 - X
+    d = B.real * A.real + B.imag * A.imag
+    e = A.real * C.real + A.imag * C.imag
+    gap = np.abs(B - d * A / np.abs(A) ** 2)
+    m = mask1 = (d > 0) * (e > 0)
+    pseudotime = T1[m] + d[m] / np.abs(A[m]) * (T2[m] - T1[m])
+    drawn_path.loc[m] = pseudotime
+    drawn_path.loc[m] = pseudotime
+    drawn_path_residue.loc[m] = gap[m]
+
+    if (~mask1).sum() > 0:
+        A = P3[~mask1] - P1[~mask1]
+        B = X[~mask1] - P1[~mask1]
+        C = P3[~mask1] - X[~mask1]
+        d = B.real * A.real + B.imag * A.imag
+        e = A.real * C.real + A.imag * C.imag
+        gap = np.abs(B - d * A / np.abs(A) ** 2)
+        m = mask2 = np.zeros_like(mask1)
+        mask2[~mask1] = submsk = (d > 0) * (e > 0)
+        pseudotime = T1[m] + d[submsk] / np.abs(A[submsk]) * (T3[m] - T1[m])
+        drawn_path.loc[m] = pseudotime
+        drawn_path_residue.loc[m] = gap[submsk]
+
+    return drawn_path, drawn_path_residue
+
+
+def filter_by_residue(
+    drawn_path: pd.Series, drawn_path_residue: pd.Series, residue_threshold: float
+) -> pd.Series:
+    """``drawn_path`` without the cells far from the path (NaN): those whose
+    distance, relative to the largest, is over ``residue_threshold``, and the
+    outliers above a jump of the distances."""
+    drawn_path = drawn_path.copy()
+
+    x = drawn_path_residue / drawn_path_residue.max()
+    drawn_path.loc[x > residue_threshold] = np.nan
+
+    # detecting outliers: points with projection to the curve, but that are not
+    # part of the cluster of points where the user drew the path
+    x = drawn_path_residue.loc[drawn_path.notna()]
+    x = x[~np.isnan(x)].values
+    # sort in descending order
+    x = np.sort(x)[::-1]
+    # normalize
+    y = x / x.max()
+    # detect jumps in the normalized values
+    d = y[:-1] - y[1:]
+    if (d > 0.25).any():
+        # if there is a spike in the residue values, and the spike is larger than
+        # 25% of the maximum residue value, then remove the points with residue
+        # values larger than the threshold
+        thr = x[:-1][d > 0.25].min()
+        drawn_path.loc[drawn_path_residue >= thr] = np.nan
+    return drawn_path
+
+
+def _cells(adata: AnnData, basis: str | None, dims: Sequence, auto: bool):
+    """The plotted coordinates of the cells, as the dashboard's plotter has
+    them (same dtypes): complex ``x + 1j * y``, from the columns; for
+    "auto", the 2 columns of the array of all."""
+    if basis is None:  # the numeric obs columns
+        X = adata.obs.select_dtypes(include="number")
+        columns = X.columns.get_indexer(list(dims))
+    else:
+        X = adata.obsm[basis]
+        X = X if isinstance(X, pd.DataFrame) else pd.DataFrame(np.asarray(X))
+        columns = list(dims)
+    if auto:
+        return X.values[:, columns]
+    x, y = (X.iloc[:, i].values for i in columns)
+    return x + 1j * y
+
+
+def path_is_closed(path: str) -> bool:
+    """Whether the drawn ``path`` (or "auto") is closed: its ends nearly meet."""
+    if path == AUTO:
+        return True
+    smoothed = smooth_path(path)
+    return bool(smoothed is not None and smoothed[4])
+
+
+def project_path(
+    adata: AnnData,
+    path: str,
+    basis: str | None,
+    dims: Sequence = (0, 1),
+) -> tuple[pd.Series, pd.Series, bool]:
+    """Each cell's position along the drawn ``path`` and its distance to it
+    (see :func:`project_on_path`), and whether the path is closed."""
+    if path == AUTO:
+        data_points = _cells(adata, basis, dims, auto=True)
+        times, points = auto_path(data_points)
+        cells = data_points[:, 0] + 1j * data_points[:, 1]
+        closed = True
+    else:
+        smoothed = smooth_path(path)
+        if smoothed is None:
+            raise ValueError("The path needs at least 2 segments")
+        _, _, times, points, closed = smoothed
+        cells = _cells(adata, basis, dims, auto=False)
+    position, residue = project_on_path(times, cells, points, adata.obs_names)
+    return position, residue, bool(closed)
+
+
+def drawn_path(
+    adata: AnnData,
+    path: str,
+    basis: str | None,
+    dims: Sequence[int] | Sequence[str] = (0, 1),
+    residue_threshold: float = 1.0,
+) -> np.ndarray:
+    """Set ``adata.obs["drawn_path"]``: each cell's position along a path drawn
+    on a 2D plot of the cells, from 0 to 1 (NaN for cells far from it).
+
+    What Guided Pseudotime's "Start drawing" and "Automatic drawing" do;
+    :func:`sclab.tools.cellflow.pseudotime` then fits it
+    (``t_key="drawn_path"``).
+
+    Parameters
+    ----------
+    adata : AnnData
+        Annotated data matrix.
+    path : str
+        SVG path data in the plot's coordinates (``"M x,y L x,y ..."``; the
+        strokes of a path drawn in several concatenated), smoothed as the
+        dashboard smooths a drawn path; a path whose ends nearly meet is
+        closed (periodic). Or ``"auto"``: a closed path fitted around the
+        cells.
+    basis : str or None
+        Key of ``adata.obsm`` holding the plotted coordinates (e.g.
+        ``"X_umap"``). If None, ``dims`` are ``adata.obs`` column names.
+    dims : sequence of int or str, optional
+        Columns of ``adata.obsm[basis]`` (positions) or obs column names (if
+        ``basis`` is None) on the x and y axes. Default ``(0, 1)``.
+    residue_threshold : float, optional
+        Cells farther from the path than this fraction of the largest
+        distance are left out (NaN), as are outliers beyond a jump in the
+        distances. Default 1.0.
+
+    Returns
+    -------
+    numpy.ndarray
+        Boolean mask of the cells near the path (those with a position).
+
+    Also sets ``adata.uns["drawn_path"]`` to ``{"t_range": [0.0, 1.0],
+    "periodic": closed, "path_is_closed": closed}``.
+    """
+    position, residue, closed = project_path(adata, path, basis, dims)
+    position = filter_by_residue(position, residue, residue_threshold)
+    adata.obs["drawn_path"] = position.clip(0, 1)
+    adata.uns["drawn_path"] = dict(
+        t_range=[0.0, 1.0], periodic=closed, path_is_closed=closed
+    )
+    return position.notna().to_numpy()

@@ -1,4 +1,4 @@
-from .._methods_registry import LazyStep, register_sclab_method
+from .._methods_registry import register_sclab_method
 from ..examples.processor_steps import (
     PCA,
     QC,
@@ -12,7 +12,7 @@ from ..examples.processor_steps import (
     Preprocess,
     SubsampleCells,
 )
-from ..gui.components import AttachMetadata, TransferMetadata
+from ..gui.components import AttachMetadata, GuidedPseudotime, TransferMetadata
 
 __all__ = [
     "QC",
@@ -29,27 +29,6 @@ __all__ = [
     "GuidedPseudotime",
     "AttachMetadata",
 ]
-
-# steps whose panels are widgets (they declare no params): imported when a
-# dashboard is built or the name is used, so a headless session imports no
-# widget library. name, description and title are the classes'.
-_NOTEBOOK_ONLY = {
-    "GuidedPseudotime": LazyStep(
-        "sclab.gui.components._guided_pseudotime:GuidedPseudotime",
-        name="guided_pseudotime",
-        description="Guided Pseudotime",
-        title="Guided pseudotime",
-    ),
-}
-
-
-def __getattr__(name: str):
-    if name in _NOTEBOOK_ONLY:
-        return _NOTEBOOK_ONLY[name].load()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-lazy = _NOTEBOOK_ONLY
 
 # order: the accordion's (and the pipeline strip's) order. The pipeline steps
 # use multiples of 10 (Integration, needed only with batches, sits between PCA
@@ -70,6 +49,4 @@ register_sclab_method("Processing", order=80, short_label="Subsample")(Subsample
 
 register_sclab_method("Analysis", short_label="Expression")(GeneExpression)
 register_sclab_method("Analysis", short_label="DE")(DifferentialExpression)
-register_sclab_method("Analysis", short_label="Pseudotime")(lazy["GuidedPseudotime"])
-
-del lazy
+register_sclab_method("Analysis", short_label="Pseudotime")(GuidedPseudotime)

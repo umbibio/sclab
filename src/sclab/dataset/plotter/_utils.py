@@ -3,45 +3,11 @@ from typing import Literal, NamedTuple
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-from numpy import float64
 from numpy.typing import NDArray
-from scipy.interpolate import BSpline, make_smoothing_spline
+
+from ...tools.cellflow._drawn_path import make_periodic_smoothing_spline  # noqa: F401
 from scipy.ndimage import gaussian_filter
 from sklearn.neighbors import KernelDensity
-
-
-def make_periodic_smoothing_spline(
-    x: NDArray[float64],
-    y: NDArray[float64],
-    t_range: tuple[float, float],
-    w: NDArray[float64] | None = None,
-    lam: float | None = None,
-    n_reps: int = 5,
-) -> BSpline:
-    assert n_reps % 2 == 1
-
-    o = np.argsort(x)
-    x, y = x[o], y[o]
-
-    tmin, tmax = t_range
-    tspan = tmax - tmin
-
-    mask = np.logical_and((x >= tmin), (x < tmax))
-    x, y = x[mask], y[mask]
-    n = x.size
-
-    xx = np.concatenate([x + i * tspan for i in range(n_reps)])
-    yy = np.tile(y, n_reps)
-    ww = np.tile(w, n_reps) if w is not None else None
-    bspl = make_smoothing_spline(xx, yy, ww, lam)
-    t, c, k = bspl.tck
-
-    N = n_reps // 2
-    t = t - tspan * N
-    t = t[n * N : -n * N + 1]
-    c = c[n * N : -n * N + 1]
-
-    return BSpline(t, c, k)
 
 
 class DensityResult(NamedTuple):

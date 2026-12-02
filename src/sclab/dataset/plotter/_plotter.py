@@ -7,7 +7,6 @@ import plotly.colors as pc
 import plotly.express as px
 import plotly.graph_objects as go
 import plotly.io as pio
-import svgpathtools as spt
 from ipywidgets.widgets import (
     HTML,
     Box,
@@ -22,10 +21,10 @@ from ipywidgets.widgets import (
 from pandas.api.types import is_any_real_numeric_dtype, is_bool_dtype
 from plotly.graph_objs.scatter import Marker as Marker2D
 from plotly.graph_objs.scatter3d import Marker as Marker3D
-from scipy.interpolate import make_smoothing_spline
 
 from ..._compat import install_command
 from ...event import EventBroker, EventClient
+from ...tools.cellflow._drawn_path import smooth_path
 from ...utils._widgets import Download, FullscreenButton, ResizeNotifier
 from .._dataset import SCLabDataset
 from ._backends import (
@@ -45,7 +44,6 @@ from ._views import ViewGallery
 from ._utils import (
     COLOR_DISCRETE_SEQUENCE,
     _make_density_heatmap,
-    make_periodic_smoothing_spline,
     rotate_multiple_steps,
 )
 
@@ -1585,50 +1583,12 @@ class Plotter(GridBox, EventClient):
         if not shapes:
             return
 
-        path = spt.Path()
-        for shape in shapes:
-            p = spt.parse_path(shape["path"])
-            if len(path) > 0:
-                path.append(spt.Line(path[-1].end, p[0].start))
-            path.extend(p)
-
-        pi, pf = path[0].start, path[-1].end
-        if np.abs(pf - pi) / path.length() < 0.01:
-            path[-1].end = pi
-
-        n = len(path) + 1
-        if n < 3:
+        # the strokes, one SVG path: Guided Pseudotime records it
+        drawn = "".join(shape["path"] for shape in shapes)
+        smoothed = smooth_path(drawn)
+        if smoothed is None:
             return
-
-        p = np.array([path[0].start] + [line.end for line in path])
-        path_is_closed = p[-1] == p[0]
-
-        if n >= 5:
-            X = np.array([[line.start, line.end] for line in path])
-            t = np.abs(np.diff(X))
-            t = np.insert(np.cumsum(t / t.sum()), 0, 0)
-            if path_is_closed:
-                px_bspl = make_periodic_smoothing_spline(
-                    t[:-1], p.real[:-1], t_range=(0, 1), lam=1 / 5e3 / n
-                )
-                py_bspl = make_periodic_smoothing_spline(
-                    t[:-1], p.imag[:-1], t_range=(0, 1), lam=1 / 5e3 / n
-                )
-                t = np.linspace(0, 1, 10 * n) % 1
-            else:
-                px_bspl = make_smoothing_spline(t, p.real, lam=1 / 1e3 / n)
-                py_bspl = make_smoothing_spline(t, p.imag, lam=1 / 1e3 / n)
-                t = np.linspace(0, 1, 10 * n)
-            x, y = px_bspl(t), py_bspl(t)
-
-            points = x + 1j * y
-            spath = spt.Path()
-            spath.extend(
-                [spt.Line(start, end) for start, end in zip(points, points[1:])]
-            )
-
-        else:
-            spath = path
+        path, spath, times, points, path_is_closed = smoothed
 
         s1 = {
             "editable": False,
@@ -1675,12 +1635,6 @@ class Plotter(GridBox, EventClient):
 
         self.g._send_relayout_msg({"shapes": (s1, s2)})
 
-        times = np.linspace(0, 1, 100 * n)
-        if n >= 5:
-            points = px_bspl(times) + 1j * py_bspl(times)
-        else:
-            points = np.array([path.point(t) for t in times])
-
         col_x: str = self.controls.selected_axes.children[0].value
         col_y: str = self.controls.selected_axes.children[1].value
         x = self.data_for_plot[col_x].values
@@ -1696,6 +1650,7 @@ class Plotter(GridBox, EventClient):
             data_points=X,
             path_points=P,
             path_is_closed=path_is_closed,
+            path=drawn,
         )
 
     def dplt_plot_figure_request_callback(

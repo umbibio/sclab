@@ -1,25 +1,45 @@
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pandas as pd
-import plotly.express as px
-import plotly.graph_objects as go
-from ipywidgets import Button, Dropdown, FloatLogSlider, FloatSlider, HBox, Layout, Text
 from numpy import floating
 from numpy.typing import NDArray
-from plotly.subplots import make_subplots
 
-from sclab.dataset.processor import Processor
-from sclab.dataset.processor._codegen import ADATA, call
+from sclab.dataset.processor import ProcessorCore, schema
+from sclab.dataset.processor._codegen import ADATA, Name, call, literal
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
+
+if TYPE_CHECKING:
+    from ipywidgets import Button
 
 # TODO: remove self.drawn_path and self.drawn_path_residue from the class
 #       and add them to the dataset as _drawn_path and _drawn_path_residue
 
 
-_2PI = 2 * np.pi
 # the buttons' labels tell whether a path is being drawn / a signal plot is open
 START_DRAWING = "Start drawing"
 PLOT_SIGNAL = "Plot signal"
+PATH_CHUNK = 76  # characters of the path per line of the generated code
+AUTO = "auto"  # the guide's path of "Automatic drawing"
+
+
+def _guide_problem(adata, guide) -> str | None:
+    """Why ``guide`` (see GuidedPseudotime) cannot be used on ``adata``, or None."""
+    if not isinstance(guide, dict) or not isinstance(guide.get("path"), str):
+        return "The path must be a dict with 'path', 'basis' and 'dims'"
+    basis, dims = guide.get("basis"), list(guide.get("dims", (0, 1)))
+    if len(dims) != 2:
+        return "The path needs 2 'dims'"
+    if basis is None:
+        missing = [d for d in dims if d not in adata.obs]
+        return f"No obs column {missing[0]!r} to draw the path on" if missing else None
+    if basis not in adata.obsm:
+        return f"No representation {basis!r} to draw the path on"
+    width = adata.obsm[basis].shape[1]
+    if not all(isinstance(d, int) and 0 <= d < width for d in dims):
+        return f"'dims' must be 2 column positions of {basis!r}"
+    return None
 
 
 class GuidedPseudotime(ProcessorStepBase):
@@ -46,57 +66,48 @@ class GuidedPseudotime(ProcessorStepBase):
 
     Results are stored in ``adata.obs[key_added]`` and the fitted path
     coordinates in ``adata.obsm["{key_added}_path"]``.
+
+    The path is the ``guide`` param, which drawing sets: ``{"path": <SVG
+    path data in the plot's coordinates, or "auto">, "basis": <obsm key, None
+    for obs columns>, "dims": <the x and y columns>}``, the arguments of
+    :func:`sclab.tools.cellflow.drawn_path`, which a run calls first (so the
+    history replays it). Without a guide (a path drawn on a rotated plot, or
+    a history from before sclab recorded it), a run uses the existing
+    ``adata.obs["drawn_path"]``.
     """
 
-    parent: Processor
+    parent: ProcessorCore
     name: str = "guided_pseudotime"
     description: str = "Guided Pseudotime"
     title = "Guided pseudotime"
 
     run_button_description = "Compute pseudotime"
+    params = [
+        schema.Float(
+            "residue_threshold", "Filter by distance", 1.0, min=0.001, max=1.0, log=True
+        ),
+        schema.Choice(
+            "use_rep",
+            "Use representation",
+            schema.ObsmKeys(),
+            schema.ObsmKeys(prefer="X_pca"),
+        ),
+        schema.Float("roughness", "Roughness", 0.0, min=0.0, max=3.0, step=0.05),
+        schema.Float("min_snr", "SNR", 0.25, min=0.0, max=1.0, step=0.05),
+        schema.Text("key_added", "Key added", "pseudotime"),
+        schema.Data(
+            "guide",
+            "Path",
+            help="The path drawn on the plot: {'path', 'basis', 'dims'}",
+        ),
+    ]
 
-    def __init__(self, parent: Processor) -> None:
-        variable_controls = dict(
-            residue_threshold=FloatLogSlider(
-                value=1,
-                min=-3,
-                max=0,
-                description="Filter by distance",
-                continuous_update=True,
-            ),
-            use_rep=Dropdown(
-                options=tuple(parent.dataset.adata.obsm.keys()),
-                value=None,
-                description="Use representation",
-            ),
-            roughness=FloatSlider(
-                value=0,
-                min=0,
-                max=3,
-                step=0.05,
-                description="Roughness",
-                continuous_update=False,
-            ),
-            min_snr=FloatSlider(
-                value=0.25,
-                min=0,
-                max=1,
-                step=0.05,
-                description="SNR",
-                continuous_update=False,
-            ),
-            key_added=Text(
-                value="pseudotime",
-                description="Key added",
-                placeholder="",
-            ),
-        )
-
-        super().__init__(
-            parent=parent,
-            fixed_params={},
-            variable_controls=variable_controls,
-        )
+    def __init__(self, parent: ProcessorCore) -> None:
+        super().__init__(parent=parent)
+        if not self._widgets:
+            return
+        for key in ("roughness", "min_snr"):  # a fit per change: when released
+            self.variable_controls[key].continuous_update = False
         self.run_button.button_style = ""
         self.estimate_start_time_button.layout.visibility = "hidden"
         self.estimate_start_time_button.layout.height = "0px"
@@ -110,15 +121,12 @@ class GuidedPseudotime(ProcessorStepBase):
             self.guarded(self.send_fitted_pseudotime_plot)
         )
         self.variable_controls["use_rep"].observe(
-            self.update_buttons_state, names="value", type="change"
+            self._on_use_rep_change, names="value", type="change"
         )
         self.variable_controls["residue_threshold"].observe(
             self.guarded(self._assign_drawn_path_values), names="value", type="change"
         )
 
-        self.variable_controls["use_rep"].observe(
-            self.close_signal_plot, names="value", type="change"
-        )
         self.variable_controls["roughness"].observe(
             self.close_signal_plot, names="value", type="change"
         )
@@ -127,6 +135,8 @@ class GuidedPseudotime(ProcessorStepBase):
         )
 
     def make_controls(self):
+        from ipywidgets import Button, HBox, Layout
+
         self.start_drawing_button = Button(
             description=START_DRAWING, button_style="primary"
         )
@@ -158,12 +168,14 @@ class GuidedPseudotime(ProcessorStepBase):
             disabled=True,
         )
 
+        c = self.variable_controls
         self.controls_list = [
             HBox(
                 [self.auto_drawing_button, self.start_drawing_button],
                 layout=Layout(flex_flow="row wrap"),
             ),
-            *self.variable_controls.values(),
+            *(c[k] for k in ("residue_threshold", "use_rep", "roughness")),
+            *(c[k] for k in ("min_snr", "key_added")),
             self.plot_signal,
             self.run_button,
             self.status,
@@ -177,11 +189,28 @@ class GuidedPseudotime(ProcessorStepBase):
         adata = self.parent.dataset.adata
         if params.get("use_rep") not in adata.obsm:
             return "Choose a 'Use representation'"
-        if self.start_drawing_button.description != START_DRAWING:
+        if self._widgets and self.start_drawing_button.description != START_DRAWING:
             return "Finish drawing first"
+        guide = params.get("guide")
+        if guide is not None:
+            return _guide_problem(adata, guide)
         if "drawn_path" not in adata.uns or "drawn_path" not in adata.obs:
             return "Draw a path first (Start drawing or Automatic drawing)"
         return None
+
+    def _on_use_rep_change(self, *_):
+        if self._syncing:  # options updated: see _sync_params
+            return
+        self.update_buttons_state()
+        self.close_signal_plot()
+
+    def _sync_params(self):
+        # new options (e.g. an obsm key added) briefly reset the dropdown's
+        # value: act only on a change that remains
+        before = self.variable_controls["use_rep"].value if self._widgets else None
+        super()._sync_params()
+        if self._widgets and self.variable_controls["use_rep"].value != before:
+            self._on_use_rep_change()
 
     def update_buttons_state(self, *args, **kwargs):
         self.refresh()  # the Run button: see validate
@@ -210,7 +239,7 @@ class GuidedPseudotime(ProcessorStepBase):
         self.plot_fitted_pseudotime_curve.disabled = False
         self.plot_fitted_pseudotime_curve.button_style = "info"
 
-    def toggle_drawing_callback(self, _: Button | None = None):
+    def toggle_drawing_callback(self, _: "Button | None" = None):
         if self.start_drawing_button.description == START_DRAWING:
             self.start_drawing_button.disabled = False
             self.start_drawing_button.button_style = "warning"
@@ -233,7 +262,7 @@ class GuidedPseudotime(ProcessorStepBase):
                 + " pseudotime**."
             )
 
-    def estimate_periodic_pseudotime_start(self, _: Button | None = None):
+    def estimate_periodic_pseudotime_start(self, _: "Button | None" = None):
         from ...tools.cellflow._pseudotime._pseudotime import (
             estimate_periodic_pseudotime_start,
         )
@@ -245,7 +274,11 @@ class GuidedPseudotime(ProcessorStepBase):
         )
         self.estimate_start_time_button.button_style = "success"
 
-    def send_signal_plot(self, _: Button | None = None):
+    def send_signal_plot(self, _: "Button | None" = None):
+        import plotly.express as px
+        import plotly.graph_objects as go
+        from plotly.subplots import make_subplots
+
         from ...tools.cellflow.utils.interpolate import NDBSpline
 
         if self.plot_signal.description == PLOT_SIGNAL:
@@ -345,10 +378,15 @@ class GuidedPseudotime(ProcessorStepBase):
         self.broker.publish("dplt_plot_figure_request", figure=None)
 
     def resolved_params(self, params: dict) -> dict:
+        from ...tools.cellflow._drawn_path import path_is_closed
+
         resolved = super().resolved_params(params)
-        resolved["periodic"] = self.parent.dataset.adata.uns["drawn_path"][
-            "path_is_closed"
-        ]
+        guide = resolved.get("guide")
+        if guide is not None:
+            resolved["periodic"] = path_is_closed(guide["path"])
+        else:
+            uns = self.parent.dataset.adata.uns
+            resolved["periodic"] = uns["drawn_path"]["path_is_closed"]
         return resolved
 
     def tool(self, params: dict) -> str:
@@ -367,11 +405,32 @@ class GuidedPseudotime(ProcessorStepBase):
             roughness=params["roughness"],
             key_added=params["key_added"],
         )
-        return (
-            '# needs adata.obs["drawn_path"], the path drawn in the dashboard: it\n'
-            "# cannot be regenerated from code, save it with the data to rerun this\n"
-            + code
+        guide = params.get("guide")
+        if guide is None:
+            return (
+                '# needs adata.obs["drawn_path"], the path drawn in the dashboard: it\n'
+                "# cannot be regenerated from code, save it with the data to rerun this\n"
+                + code
+            )
+        path = guide["path"]
+        chunks = [path[i : i + PATH_CHUNK] for i in range(0, len(path), PATH_CHUNK)]
+        drawn = call(
+            "sclab.tools.cellflow.drawn_path",
+            ADATA,
+            Name("path"),
+            guide["basis"],
+            dims=list(guide["dims"]),
+            residue_threshold=params["residue_threshold"],
         )
+        lines = ["path = (", *(f"    {literal(c)}" for c in chunks), ")"]
+        return "\n".join(["# the path drawn on the plot", *lines, drawn, code])
+
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        key = params.get("key_added")
+        location = {"obs": [key], "obsm": f"{key}_path"}
+        title = f"Pseudotime ({key})"
+        return [{"kind": "obs_columns", "location": location, "title": title}]
 
     def function(
         self,
@@ -379,19 +438,25 @@ class GuidedPseudotime(ProcessorStepBase):
         roughness: float,
         min_snr: float,
         key_added: str,
+        guide: dict | None = None,
+        residue_threshold: float = 1.0,
         **kwargs,
     ):
-        from ...tools.cellflow import pseudotime
+        from ...tools.cellflow import drawn_path, pseudotime
 
-        self.plot_signal.description = PLOT_SIGNAL
-        self.plot_signal.button_style = "info"
+        adata = self.parent.dataset.adata
+        if self._widgets:
+            self.plot_signal.description = PLOT_SIGNAL
+            self.plot_signal.button_style = "info"
 
-        periodic = self.parent.dataset.adata.uns["drawn_path"]["path_is_closed"]
+        if guide is not None:  # the positions the drawing previewed
+            drawn_path(adata, residue_threshold=residue_threshold, **guide)
+        periodic = adata.uns["drawn_path"]["path_is_closed"]
 
         self.output.clear_output(wait=True)
         with capture(self.output):
             pseudotime(
-                adata=self.parent.dataset.adata,
+                adata=adata,
                 use_rep=use_rep,
                 t_key="drawn_path",
                 t_range=(0.0, 1.0),
@@ -407,6 +472,8 @@ class GuidedPseudotime(ProcessorStepBase):
         self.broker.publish(
             "dset_metadata_change", self.parent.dataset.metadata, key_added
         )
+        if not self._widgets:
+            return
 
         self.send_fitted_pseudotime_plot()
         self.update_output("")
@@ -439,31 +506,13 @@ class GuidedPseudotime(ProcessorStepBase):
         )
 
     def _assign_drawn_path_values(self, *args, **kwargs):
+        from ...tools.cellflow._drawn_path import filter_by_residue
+
         dataset = self.parent.dataset
-
-        drawn_path = self.drawn_path.copy()
-        drawn_path_residue = self.drawn_path_residue.copy()
-
         residue_threshold = self.variable_controls["residue_threshold"].value
-        x = drawn_path_residue / drawn_path_residue.max()
-        drawn_path.loc[x > residue_threshold] = np.nan
-
-        # detecting outliers: points with projection to the curve, but that are not
-        # part of the cluster of points where the user drew the path
-        x = drawn_path_residue.loc[drawn_path.notna()]
-        x = x[~np.isnan(x)].values
-        # sort in descending order
-        x = np.sort(x)[::-1]
-        # normalize
-        y = x / x.max()
-        # detect jumps in the normalized values
-        d = y[:-1] - y[1:]
-        if (d > 0.25).any():
-            # if there is a spike in the residue values, and the spike is larger than
-            # 25% of the maximum residue value, then remove the points with residue
-            # values larger than the threshold
-            thr = x[:-1][d > 0.25].min()
-            drawn_path.loc[drawn_path_residue >= thr] = np.nan
+        drawn_path = filter_by_residue(
+            self.drawn_path, self.drawn_path_residue, residue_threshold
+        )
 
         selected: NDArray = drawn_path.notna().values
         if selected.any():
@@ -476,21 +525,35 @@ class GuidedPseudotime(ProcessorStepBase):
         if publish_change:
             self.broker.publish("dset_metadata_change", dataset.metadata)
 
+    def _plot_guide(self, path: str) -> dict | None:
+        """The guide (see the class doc) of ``path`` drawn on the plot now: on
+        its x and y axes, or its first 2 columns for "auto". None where the
+        plotted coordinates are not a basis's columns (a rotated plot)."""
+        controls = self.parent.plotter.controls
+        key = self.parent.dataset._selected_data_key
+        if not key or controls.rotate_steps.value:
+            return None
+        columns = self.parent.dataset.data.columns
+        if path == AUTO:
+            dims = list(columns[:2])
+        else:
+            dims = [d.value for d in controls.selected_axes.children[:2]]
+        if key == "metadata":  # obs columns
+            return {"path": path, "basis": None, "dims": dims}
+        dims = [int(columns.get_loc(d)) for d in dims]
+        return {"path": path, "basis": key, "dims": dims}
+
     def _automatic_periodic_path_drawing(self, *args, **kwargs):
-        from ...tools.cellflow.pseudotime_tools import periodic_parameter
-        from ...tools.cellflow.utils.interpolate import NDFourier
+        import plotly.graph_objects as go
+
+        from ...tools.cellflow._drawn_path import auto_path
 
         data_points_array = self.parent.plotter.data_for_plot.values[:, :2]
-        ordr_points_array = periodic_parameter(data_points_array) / _2PI
-        F = NDFourier(t_range=(0, 1), grid_size=128, smoothing_fn=np.median)
-        F.fit(ordr_points_array, data_points_array)
-
-        T = time_points = np.linspace(0, 1, 1024 + 1)
-        path_points_array = F(time_points)
+        T, P = auto_path(data_points_array)
 
         X = data_points_array[:, 0] + 1j * data_points_array[:, 1]
-        P = path_points_array[:, 0] + 1j * path_points_array[:, 1]
         self._compute_drawn_path(T, X, P, path_is_closed=True)
+        self.variable_controls["guide"].value = self._plot_guide(AUTO)
         self._assign_drawn_path_values()
         line = go.Scattergl(x=P.real, y=P.imag, mode="lines", line_color="black")
         self.broker.publish("dplt_add_trace_request", trace=line)
@@ -502,49 +565,12 @@ class GuidedPseudotime(ProcessorStepBase):
         path_points: NDArray[floating],
         path_is_closed: bool,
     ):
+        from ...tools.cellflow._drawn_path import project_on_path
+
         dataset = self.parent.dataset
-
-        T = time_points
-        X = data_points
-        P = path_points
-
-        idxs = np.sort(
-            np.argsort(np.abs(X[:, None] - P[None, :]), axis=1)[:, :3], axis=1
+        self.drawn_path, self.drawn_path_residue = project_on_path(
+            time_points, data_points, path_points, dataset._metadata.index
         )
-
-        drawn_path = pd.Series(index=dataset._metadata.index, dtype=float)
-        drawn_path_residue = pd.Series(index=dataset._metadata.index, dtype=float)
-
-        T1, T2, T3 = T[idxs].T
-        P1, P2, P3 = P[idxs].T
-
-        A = P2 - P1
-        B = X - P1
-        C = P2 - X
-        d = B.real * A.real + B.imag * A.imag
-        e = A.real * C.real + A.imag * C.imag
-        gap = np.abs(B - d * A / np.abs(A) ** 2)
-        m = mask1 = (d > 0) * (e > 0)
-        pseudotime = T1[m] + d[m] / np.abs(A[m]) * (T2[m] - T1[m])
-        drawn_path.loc[m] = pseudotime
-        drawn_path.loc[m] = pseudotime
-        drawn_path_residue.loc[m] = gap[m]
-
-        if (~mask1).sum() > 0:
-            A = P3[~mask1] - P1[~mask1]
-            B = X[~mask1] - P1[~mask1]
-            C = P3[~mask1] - X[~mask1]
-            d = B.real * A.real + B.imag * A.imag
-            e = A.real * C.real + A.imag * C.imag
-            gap = np.abs(B - d * A / np.abs(A) ** 2)
-            m = mask2 = np.zeros_like(mask1)
-            mask2[~mask1] = submsk = (d > 0) * (e > 0)
-            pseudotime = T1[m] + d[submsk] / np.abs(A[submsk]) * (T3[m] - T1[m])
-            drawn_path.loc[m] = pseudotime
-            drawn_path_residue.loc[m] = gap[submsk]
-
-        self.drawn_path = drawn_path.copy()
-        self.drawn_path_residue = drawn_path_residue.copy()
 
         dataset.adata.uns["drawn_path"] = dict(
             t_range=[0.0, 1.0],
@@ -559,8 +585,13 @@ class GuidedPseudotime(ProcessorStepBase):
         data_points: NDArray[floating],
         path_points: NDArray[floating],
         path_is_closed: bool,
+        path: str | None = None,
     ):
+        import plotly.graph_objects as go
+
         self._compute_drawn_path(time_points, data_points, path_points, path_is_closed)
+        guide = None if path is None else self._plot_guide(path)
+        self.variable_controls["guide"].value = guide
         self._assign_drawn_path_values()
         line = go.Scattergl(
             x=path_points.real, y=path_points.imag, mode="lines", line_color="black"

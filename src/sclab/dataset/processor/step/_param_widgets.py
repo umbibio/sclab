@@ -1,10 +1,14 @@
 """ipywidgets for the params of a step's schema (see :mod:`..schema`)."""
 
+from contextlib import nullcontext
+from math import log10
+
 from ipywidgets import (
     BoundedIntText,
     Checkbox,
     Combobox,
     Dropdown,
+    FloatLogSlider,
     FloatSlider,
     FloatText,
     IntRangeSlider,
@@ -13,6 +17,7 @@ from ipywidgets import (
     Text,
     Widget,
 )
+from traitlets import Any, HasTraits
 
 from .. import schema
 
@@ -51,6 +56,17 @@ def _show_none_option(widget: Widget, options) -> None:
                 return
 
 
+class DataValue(HasTraits):
+    """The value of a :class:`schema.Data` param in the dashboard: no control
+    shown (not a widget); the step sets it, e.g. from a path drawn on the plot."""
+
+    value = Any(None)
+    description = ""
+
+    def hold_sync(self):
+        return nullcontext()
+
+
 def make_widget(p: schema.Param, state: dict) -> Widget:
     """The control of ``p``, in its resolved ``state`` (see :func:`schema.resolve`)."""
     kw = dict(value=state["value"], description=state.get("label", p.label))
@@ -66,6 +82,10 @@ def make_widget(p: schema.Param, state: dict) -> Widget:
             widget = BoundedIntText(**bounds, **kw)
         case schema.Int():
             widget = IntText(**kw)
+        case schema.Float(log=True) if len(bounds) == 2:  # bounds as exponents
+            step = {} if p.step is None else {"step": p.step}
+            exponents = {k: log10(v) for k, v in bounds.items()}
+            widget = FloatLogSlider(**exponents, **step, **kw)
         case schema.Float() if len(bounds) == 2:
             step = {} if p.step is None else {"step": p.step}
             widget = FloatSlider(**bounds, **step, **kw)
@@ -86,6 +106,8 @@ def make_widget(p: schema.Param, state: dict) -> Widget:
             widget = SelectMultiple(options=options, rows=rows, **kw)
         case schema.Choice():
             widget = Dropdown(options=state["options"], **kw)
+        case schema.Data():
+            widget = DataValue(value=state["value"])
         case schema.IntRange():
             widget = IntRangeSlider(min=state["min"], max=state["max"], **kw)
         case _:

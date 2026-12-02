@@ -45,11 +45,12 @@ default, and optionally `help` (a short tooltip).
 | Parameter | Shown as |
 |---|---|
 | `Int(name, label, default, min=None, max=None)` | a number field (bounded if `min` or `max` is given) |
-| `Float(name, label, default, min=None, max=None, step=None)` | a number field, or a slider with both `min` and `max` |
+| `Float(name, label, default, min=None, max=None, step=None, log=False)` | a number field, or a slider with both `min` and `max` (`log=True`: on a log scale) |
 | `Bool(name, label, default)` | a checkbox |
 | `Text(name, label, default, placeholder="", options=None)` | a text field; with `options` (e.g. gene names), typed with completion, keeping only an offered value |
 | `Choice(name, label, options, default, multiple=False)` | a dropdown, or a list to select several values |
 | `IntRange(name, label, default, min, max)` | a range slider |
+| `Data(name, label, default=None)` | no control: a JSON value the step sets from an interaction (e.g. a path drawn on the plot); another UI passes it |
 
 `options` is a list of values, a list of `(label, value)` pairs, or a
 `{label: value}` dict.
@@ -203,6 +204,12 @@ headless:
   `session.run("Attach Metadata", {"path": "uploads/meta.csv", "key": "sample"})`.
   `on` (the table's key column) defaults to its first column, `columns` to
   the others.
+- Guided Pseudotime: `guide`, the path drawn on the plot,
+  `{"path": <SVG path data in the plot's coordinates, or "auto">,
+  "basis": <obsm key, or None for obs columns>, "dims": [x, y]}`, e.g.
+  `session.run("Guided Pseudotime", {"use_rep": "X_pca", "guide":
+  {"path": "auto", "basis": "X_umap", "dims": [0, 1]}})`.
+  `sclab.tools.cellflow.drawn_path` gives the positions a drawing previews.
 - Gene Expression draws nothing headless: it records the view;
   `sclab.utils.gene_values(adata, gene, layer)` gives the values to plot.
 

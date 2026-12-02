@@ -155,7 +155,7 @@ class ProcessorStepBase(Step):
             return
 
         from ipywidgets import HTML as HTMLWidget
-        from ipywidgets import Button, Output
+        from ipywidgets import Button, Output, Widget
 
         from ._param_widgets import make_widget, set_label_width
 
@@ -183,7 +183,7 @@ class ProcessorStepBase(Step):
         self.action_buttons = {a.name: self._action_button(a) for a in self.actions}
 
         self.controls_list = [
-            *self.variable_controls.values(),
+            *(c for c in self.variable_controls.values() if isinstance(c, Widget)),
             self.run_button,
             *self.action_buttons.values(),
             self.status,

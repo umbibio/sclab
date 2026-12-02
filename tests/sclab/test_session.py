@@ -7,12 +7,14 @@ import pytest
 import sclab
 from sclab import SCLabDashboard
 from sclab.dataset.processor._codegen import LOAD_PLACEHOLDER
+from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.session import Session
 from sclab.tools.differential_expression import pylimma_is_available
 
 from .dataset.test_codegen import assert_same_adata, make_adata, run_steps
 from .dataset.test_combine_doublets_step import with_calls
 from .test_imports import run_without_ui
+from .test_utils import simple_loop_adata
 
 PIPELINE = [
     ("QC", {}),
@@ -26,6 +28,31 @@ PIPELINE = [
 
 def without_time(history):
     return [{k: v for k, v in e.items() if k != "time"} for e in history]
+
+
+class WidgetStep(ProcessorStepBase):
+    """A step that builds its own widgets (no params): notebook only."""
+
+    name = "widget_step"
+    description = "Widget Step"
+    category = "Analysis"
+
+    def __init__(self, parent):
+        from ipywidgets import IntText
+
+        super().__init__(parent, {}, {"n": IntText()})
+
+    def function(self, n):
+        pass
+
+
+@pytest.fixture
+def widget_step(monkeypatch):
+    """WidgetStep registered, as a plugin's step."""
+    from sclab._methods_registry import methods_registry
+
+    steps = [*methods_registry["Analysis"], WidgetStep]
+    monkeypatch.setitem(methods_registry, "Analysis", steps)
 
 
 def test_headless_runs_equal_dashboard_runs():
@@ -174,6 +201,101 @@ def test_attach_metadata_says_why_a_table_cannot_be_used(tmp_path, monkeypatch):
     assert state["params"]["on"]["options"] == [["", None]]
 
 
+GP = "Guided Pseudotime"
+# a closed path drawn around the loop of Y_array2 (as plotly's drawopenpath gives it)
+CIRCLE = "M1,0L0.7,0.7L0,1L-0.7,0.7L-1,0L-0.7,-0.7L0,-1L0.7,-0.7L1,0"
+
+
+def draw(dash, path: str):
+    """Draw ``path`` on the dashboard's plot of Y_array2, as a user would."""
+    gp = dash.processor.steps[GP]
+    dash.plotter.controls.dict["data_key"].value = "Y_array2"
+    gp.start_drawing_button.click()
+    dash.plotter.dplt_layout_shapes_change_callback([{"name": "", "path": path}])
+    gp.start_drawing_button.click()
+    return gp
+
+
+@pytest.mark.parametrize("path", [CIRCLE, "auto"])
+def test_headless_guided_pseudotime_equals_dashboard_runs(path):
+    adata = simple_loop_adata(n_obs=1000, n_vars=50)  # auto needs 1000 cells here
+    dash = SCLabDashboard(adata.copy())
+    if path == "auto":
+        dash.plotter.controls.dict["data_key"].value = "Y_array2"
+        dash.processor.steps[GP].auto_drawing_button.click()
+    else:
+        draw(dash, path)
+    preview = dash.dataset.adata.obs["drawn_path"].copy()
+    guide = {"path": path, "basis": "Y_array2", "dims": [0, 1]}
+    shown = adata.copy()  # drawing shows the positions the guide gives
+    sclab.tools.cellflow.drawn_path(shown, **guide)
+    pd.testing.assert_series_equal(shown.obs["drawn_path"], preview)
+    runs = [(GP, {"use_rep": "Y_array4", "residue_threshold": 0.5})]
+    run_steps(dash, runs)
+    assert dash.processor.step_history[-1]["params"]["guide"] == guide
+    # the run recomputes the path from the guide: the positions drawing showed
+    filtered = dash.dataset.adata.obs["drawn_path"]
+    assert filtered.notna().sum() <= preview.notna().sum()
+
+    session = Session(adata.copy())
+    state = session.panel_state(GP)
+    assert state["reason"] == "Choose a 'Use representation'"
+    assert state["params"]["guide"]["value"] is None
+    params = {"use_rep": "Y_array4", "residue_threshold": 0.5, "guide": guide}
+    assert session.panel_state(GP, params)["reason"] is None
+    assert session.run(GP, params)["status"] == "success"
+
+    assert_same_adata(dash.dataset.adata, session.adata)
+    for key in ("drawn_path", "pseudotime"):
+        np.testing.assert_array_equal(
+            dash.dataset.adata.obs[key], session.adata.obs[key]
+        )
+    assert without_time(session.history()) == without_time(dash.processor.step_history)
+    assert session.history()[-1]["params"]["periodic"] is True
+    assert session.to_code() == dash.generate_code()
+    (result,) = [r for r in session.results() if r["step"] == GP]
+    assert result["location"] == {"obs": ["pseudotime"], "obsm": "pseudotime_path"}
+
+    target = Session(adata.copy())  # the history replays
+    target.replay(session.history())
+    np.testing.assert_array_equal(
+        target.adata.obs["pseudotime"], session.adata.obs["pseudotime"]
+    )
+    namespace = {"input_adata": adata.copy()}  # and so does the generated code
+    exec(session.to_code().replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    np.testing.assert_array_equal(
+        namespace["adata"].obs["pseudotime"], session.adata.obs["pseudotime"]
+    )
+
+
+def test_guided_pseudotime_preview_equals_the_guides_positions():
+    """The drawing's preview (from the plotter's points) and a run (from the
+    recorded guide) put the cells at the same positions."""
+    from sclab.tools.cellflow import drawn_path
+
+    adata = make_adata()
+    dash = SCLabDashboard(adata.copy())
+    gp = draw(dash, CIRCLE)
+    preview = dash.dataset.adata.obs["drawn_path"].copy()
+    guide = gp.variable_controls["guide"].value
+    drawn_path(adata, **guide)
+    pd.testing.assert_series_equal(adata.obs["drawn_path"], preview)
+    assert adata.uns["drawn_path"]["path_is_closed"]
+
+
+def test_guided_pseudotime_says_why_a_guide_cannot_be_used():
+    session = Session(make_adata())
+    base = {"use_rep": "Y_array4"}
+    for guide, reason in [
+        ({"path": CIRCLE, "basis": "nope", "dims": [0, 1]}, "No representation"),
+        ({"path": CIRCLE, "basis": "Y_array2", "dims": [0, 5]}, "'dims' must be"),
+        ({"path": CIRCLE, "basis": None, "dims": ["time", "x"]}, "No obs column 'x'"),
+        ("M0,0L1,1", "The path must be a dict"),
+    ]:
+        state = session.panel_state(GP, {**base, "guide": guide})
+        assert state["reason"].startswith(reason), state["reason"]
+
+
 def test_differential_expression_says_why_it_cannot_run(monkeypatch):
     from sclab.examples.processor_steps import _differential_expression as de
 
@@ -221,21 +343,19 @@ def test_panel_state_needs_a_doublet_flavors_package(monkeypatch):
     assert session.panel_state("QC")["needs"] == []
 
 
-def test_steps_lists_categories_and_unavailable_steps():
+def test_steps_lists_categories_and_unavailable_steps(widget_step):
     steps = {st["description"]: st for st in Session(make_adata()).steps()}
     assert steps["QC"]["category"] == "pipeline" and steps["QC"]["available"]
     assert steps["Doublet Detection"]["category"] == "processing"
     assert "Combine Doublet Calls" not in steps  # hidden: in Doublet Detection's panel
     assert "filter_rows" not in steps
-    for name in ("Guided Pseudotime",):
-        assert (
-            not steps[name]["available"]
-            and "Notebook only" in steps[name]["unavailable"]
-        )
-    assert steps["Guided Pseudotime"]["category"] == "analysis"
+    step = steps["Widget Step"]
+    assert not step["available"] and "Notebook only" in step["unavailable"]
+    assert step["category"] == "analysis"
     with pytest.raises(RuntimeError, match="not available"):
-        Session(make_adata()).run("Guided Pseudotime")
-    for name in ("Gene Expression", "Attach Metadata"):  # migrated: they declare params
+        Session(make_adata()).run("Widget Step")
+    migrated = ("Gene Expression", "Attach Metadata", "Guided Pseudotime")
+    for name in migrated:  # they declare params
         assert steps[name]["available"] and steps[name]["needs"] == []
         assert steps[name]["unavailable"] is None
 
@@ -358,7 +478,7 @@ def test_keep_only_hvgs_replays_and_needs_hvg_methods():
     assert_same_adata(source.adata, target.adata)
 
 
-def test_refresh_makes_steps_available_after_install(monkeypatch):
+def test_refresh_makes_steps_available_after_install(monkeypatch, widget_step):
     from sclab.examples.processor_steps import _doublet_detection as dd
 
     installed = {"scrublet": False}
@@ -372,8 +492,8 @@ def test_refresh_makes_steps_available_after_install(monkeypatch):
     entry = steps["Doublet Detection"]
     assert not entry["available"] and "scrublet" in entry["needs"]
     assert steps["QC"]["available"] and steps["QC"]["needs"] == []
-    assert not steps["Guided Pseudotime"]["available"]  # notebook only: no package
-    assert steps["Guided Pseudotime"]["needs"] == []
+    assert not steps["Widget Step"]["available"]  # notebook only: no package
+    assert steps["Widget Step"]["needs"] == []
 
     session.run("QC")
     history = session.history()
