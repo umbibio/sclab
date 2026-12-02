@@ -54,7 +54,7 @@ from ipywidgets.widgets import (
 from . import _compat
 from ._io import peek_shape, read_adata
 from ._sclab import DataLoader, SCLabDashboard, _close_tree, _live_widget_ids
-from .dataset.processor import _history
+from .dataset.processor import _history, _results
 from .dataset.processor._codegen import _imports, _load_line, history_to_code, literal
 from .dataset.processor._history import UNS_KEY
 from .preprocess import merge_datasets, merge_preview
@@ -385,8 +385,10 @@ class Workspace(VBox):
             adata = read_adata(entry.cache_path)
         else:
             adata = read_adata(entry.source, max_barcodes=entry.max_barcodes)
-        history = _with_load_entry(_history.loads_uns(adata), entry, adata.shape)
+        old = _history.loads_uns(adata)
+        history = _with_load_entry(old, entry, adata.shape)
         adata.uns.setdefault(UNS_KEY, {})["history"] = _history.dumps_uns(history)
+        _results.shift_history(adata, len(history) - len(old))  # the load entry
         return adata
 
     def history(self, name: str) -> list[dict]:

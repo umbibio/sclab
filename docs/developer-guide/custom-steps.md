@@ -110,6 +110,39 @@ def plot_summary(self):
     ...
 ```
 
+## Declaring results
+
+After a successful run, sclab records what a step produced in
+`adata.uns["sclab"]["results"]`, so other interfaces can list the results
+without knowing each step (`sclab.read_results(adata)`,
+`Session.results()`). A step declares them with a static `outputs` method:
+one dict per result, with a `kind` (`"table"`, `"obs_columns"`,
+`"var_columns"`, `"embedding"` or `"graph"`), the `location` of the data and
+a `title`. For a step that adds an obs column:
+
+```python
+@staticmethod
+def outputs(params, adata):
+    return [
+        {
+            "kind": "obs_columns",
+            "location": {"obs": ["scaled_total"]},
+            "title": f"Scaled totals (factor {params['factor']})",
+        }
+    ]
+```
+
+`params` are the run's recorded params. `location` maps `obs`/`var` (column
+lists), `obsm`/`varm`/`uns` (a key), `obsp`/`varp`/`layers` (key lists) to
+where the data is, and `"table"` to a table inside `uns[location["uns"]]`.
+Keys not in the data are left out, so list optional outputs too. sclab adds
+`id`, `step`, `history` (the history entry's index) and `created`. A record
+replaces earlier ones that share a key with it (a re-run overwriting the same
+data), and records whose data is gone are not returned. It is a static
+method because data saved before results were recorded get their records
+rebuilt from the history, without an instance. Steps without `outputs`
+record no results.
+
 ## Registering a step
 
 Steps registered with `register_sclab_method` are added to every dashboard

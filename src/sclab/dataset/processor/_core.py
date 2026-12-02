@@ -23,7 +23,7 @@ import pandas as pd
 from ..._methods_registry import LazyStep, get_sclab_methods
 from ...event import EventClient
 from .._dataset import DatasetCore
-from . import _codegen, _history, schema
+from . import _codegen, _history, _results, schema
 from ._selection_code import selection_mask, store_selection, stored_selections
 
 if TYPE_CHECKING:
@@ -443,6 +443,10 @@ class ProcessorCore(EventClient):
         if self._slot is not None and self._slot != first:
             entry["slot"] = self._slot
         self.step_history.append(entry)
+        if status == "success":  # before the sync, which tells the UI
+            step = self.steps.get(step_description)
+            index = len(self.step_history) - 1
+            _results.register(self.dataset.adata, step, entry, index, self.steps)
         self._sync_step_history()
         slot = self._active_slot(name)
         if status == "success" and slot is not None:

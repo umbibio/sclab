@@ -236,6 +236,14 @@ class DoubletDetection(ProcessorStepBase):
             random_state=params["random_state"],
         )
 
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        flavor = params.get("flavor")
+        obs = [f"{flavor}_{k}" for k in ("label", "score", "cluster")]
+        location = {"obs": obs}
+        title = f"Doublet calls ({flavor})"
+        return [{"kind": "obs_columns", "location": location, "title": title}]
+
     def function(
         self,
         flavor: str,

@@ -105,6 +105,12 @@ class PCA(ProcessorStepBase):
             **native_backend(params),
         )
 
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        location = {"obsm": "X_pca", "varm": "PCs", "uns": "pca"}
+        title = f"PCA ({params.get('n_comps')} components)"
+        return [{"kind": "embedding", "location": location, "title": title}]
+
     def function(
         self,
         n_comps: int = 30,

@@ -54,6 +54,12 @@ class Cluster(ProcessorStepBase):
             **native_backend(params),
         )
 
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        title = f"Leiden clusters (resolution {params.get('resolution')})"
+        location = {"obs": ["leiden"]}
+        return [{"kind": "obs_columns", "location": location, "title": title}]
+
     def function(
         self, resolution: float = 1.0, random_state: int = 0, backend: str = "auto"
     ):

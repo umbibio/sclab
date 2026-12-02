@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, Callable
 from anndata import AnnData
 
 from .dataset._dataset import DatasetCore
-from .dataset.processor import _history
+from .dataset.processor import _history, _results
 from .dataset.processor._core import ProcessorCore, _UnavailableStep
 from .dataset.processor.schema import step_schema
 from .dataset.processor.step import BasicProcessorStep
@@ -34,7 +34,7 @@ from .utils import layer_keys
 if TYPE_CHECKING:
     from .workflows import Workflow
 
-__all__ = ["Session", "read_step_history"]
+__all__ = ["Session", "read_results", "read_step_history"]
 
 
 def read_step_history(adata: AnnData) -> list[dict]:
@@ -44,6 +44,25 @@ def read_step_history(adata: AnnData) -> list[dict]:
     lists (e.g. the cells of a selection) are summarized there.
     """
     return _history.loads_uns(adata)
+
+
+def read_results(adata: AnnData) -> list[dict]:
+    """The results sclab's steps produced in ``adata``, one dict per result.
+
+    Each record says where a step put its data (nothing is moved)::
+
+        {"id": "obsm:X_2Dumap", "step": "UMAP", "kind": "embedding",
+         "location": {"obsm": "X_2Dumap"}, "title": "UMAP (2D)",
+         "history": 5, "created": "2026-12-02T10:15:42+01:00"}
+
+    ``kind`` is one of ``"table"``, ``"obs_columns"``, ``"var_columns"``,
+    ``"embedding"``, ``"graph"``; ``history`` is the index of the
+    :func:`read_step_history` entry that made it. Results whose data was
+    removed are left out. For data saved before sclab recorded results, they
+    are reconstructed from the step history (not written to ``adata``). See
+    :mod:`sclab.dataset.processor._results`.
+    """
+    return _results.read(adata)
 
 
 class Session:
@@ -330,6 +349,11 @@ class Session:
     def history(self) -> list[dict[str, Any]]:
         """The steps run (and those recorded in ``adata``), one dict each."""
         return [dict(e) for e in self.processor.step_history]
+
+    def results(self) -> list[dict]:
+        """The results the steps produced, as :func:`read_results` (with this
+        session's steps, custom ones included, for older data)."""
+        return _results.read(self.adata, self.processor.steps)
 
     def to_code(self) -> str:
         """A Python script reproducing the history (as the dashboard's Code)."""

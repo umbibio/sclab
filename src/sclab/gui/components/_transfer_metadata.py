@@ -96,6 +96,14 @@ class TransferMetadata(ProcessorStepBase):
             weight_by=params["weight_by"],
         )
 
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        new = f"transferred_{params.get('column')}"
+        location = {"obs": [new, f"{new}_error", f"{new}_proportion"]}
+        source = params.get("source_group")
+        title = f"Transferred {params.get('column')} (from {source})"
+        return [{"kind": "obs_columns", "location": location, "title": title}]
+
     def function(
         self,
         group_key: str,

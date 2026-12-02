@@ -279,6 +279,17 @@ class DifferentialExpression(ProcessorStepBase):
             "sclab.tools.de", ADATA, params["groupby"], **self._de_kwargs(params)
         )
 
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        key = params.get("key_added")
+        table = adata.uns.get(key, {}).get("table") if key else None
+        if table is None:
+            return []
+        contrasts = ", ".join(map(str, table["contrast"].unique()))
+        location = {"uns": key, "table": "table"}
+        title = f"Differential expression: {contrasts}"
+        return [{"kind": "table", "location": location, "title": title}]
+
     def function(self, random_state: int = 0, **params):
         resolved = self.resolved_params({**params, "random_state": random_state})
         kwargs = self._de_kwargs(resolved)

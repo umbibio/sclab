@@ -69,6 +69,18 @@ class QC(ProcessorStepBase):
             **native_backend(params),
         )
 
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        obs = ["n_genes_by_counts", "total_counts", "n_genes", "barcode_rank"]
+        var = ["n_cells_by_counts", "mean_counts", "pct_dropout_by_counts"]
+        var += ["total_counts", "n_cells"]
+        cells = {"kind": "obs_columns", "location": {"obs": obs}}
+        genes = {"kind": "var_columns", "location": {"var": var}}
+        return [
+            {**cells, "title": "Cell QC metrics"},
+            {**genes, "title": "Gene QC metrics"},
+        ]
+
     def function(
         self,
         layer: str | None = None,

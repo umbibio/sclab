@@ -366,6 +366,22 @@ class Step(EventClient):
         """
         return None
 
+    @staticmethod
+    def outputs(params: dict, adata: AnnData) -> list[dict]:
+        """What a successful run with ``params`` produced, for the results
+        registry (see :mod:`sclab.dataset.processor._results`).
+
+        Called after the run with its recorded params (see
+        :meth:`resolved_params`) and the dataset's adata; also on the class,
+        to reconstruct the records of data saved before results were
+        recorded, so it must not use ``self``: keep it a ``staticmethod``.
+        Return one dict per result, ``{"kind": ..., "location": ...,
+        "title": ...}`` (kind: one of ``"table"``, ``"obs_columns"``,
+        ``"var_columns"``, ``"embedding"``, ``"graph"``). Keys of the
+        location not in the data are left out. The default: none.
+        """
+        return []
+
     def run(self, **extra_params):
         """Run the step now, on this thread, also if it is a background step.
 

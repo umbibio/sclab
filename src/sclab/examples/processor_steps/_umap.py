@@ -50,6 +50,12 @@ class UMAP(ProcessorStepBase):
             **native_backend(params),
         )
 
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        n = params.get("n_components", 2)
+        location = {"obsm": f"X_{n}Dumap"}
+        return [{"kind": "embedding", "location": location, "title": f"UMAP ({n}D)"}]
+
     def function(
         self,
         n_components: int = 2,

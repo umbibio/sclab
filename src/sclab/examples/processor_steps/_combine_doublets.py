@@ -138,6 +138,12 @@ class CombineDoublets(ProcessorStepBase):
             key_added=KEY,
         )
 
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        location = {"obs": [LABEL, f"{KEY}_n_calls"]}
+        title = f"Combined doublet calls ({params.get('rule', 'any')})"
+        return [{"kind": "obs_columns", "location": location, "title": title}]
+
     def function(self, methods: tuple[str, ...], rule: str = "any"):
         combine_doublets(
             self.parent.dataset.adata, methods=list(methods), rule=rule, key_added=KEY

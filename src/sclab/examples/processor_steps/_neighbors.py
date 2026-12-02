@@ -109,6 +109,15 @@ class Neighbors(ProcessorStepBase):
             **native_backend(params),
         )
 
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        location = {"obsp": ["connectivities", "distances"], "uns": "neighbors"}
+        bbknn = params.get("group_by_batch") and params.get("batch_key")
+        graph = "BBKNN graph" if bbknn else "Neighbor graph"
+        k = params.get("n_neighbors")
+        title = f"{graph} ({params.get('use_rep')}, {k} neighbors)"
+        return [{"kind": "graph", "location": location, "title": title}]
+
     def function(
         self,
         n_neighbors: int = 20,

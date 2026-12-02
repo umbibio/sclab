@@ -207,6 +207,14 @@ class Integration(ProcessorStepBase):
         )
         return call(functions[params["flavor"]], ADATA, **kwargs)
 
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        flavor = params.get("flavor")
+        key = f"{params.get('use_rep') or 'X'}_{flavor}"
+        location = {"obsm": key, "obs": [f"{key}_anchor_score"]}  # anchor flavors
+        title = f"Integrated embedding ({flavor}, by {params.get('group_by')})"
+        return [{"kind": "embedding", "location": location, "title": title}]
+
     def function(
         self,
         use_rep: str | None,
