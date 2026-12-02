@@ -170,8 +170,40 @@ def take_snapshots() -> dict:
             else:
                 de.variable_controls[key].value = value
         snaps[scenario] = {"Analysis": {"Differential expression": record(de.controls)}}
+
+    # Gene Expression, Attach Metadata and Guided Pseudotime as they are used
+    ge = dash.processor.steps["Gene Expression"]
+    ge.variable_controls["gene_input"].value = ge.variable_controls[
+        "gene_input"
+    ].options[3]
+    ge.variable_controls["time_key"].value = "time"
+    snaps["ge_gene"] = {"More steps": {"Gene expression": record(ge.controls)}}
+
+    pd.DataFrame({"grp": ["A", "B"], "site": ["x", "y"], "age": [1, 2]}).to_csv(
+        "meta.csv", index=False
+    )
+    am = dash.processor.steps["Attach Metadata"]
+    am._on_file(Path("meta.csv"))
+    snaps["am_table"] = {"More steps": {"Attach metadata": record(am.controls)}}
+    am.variable_controls["key"].value = "grp"
+    snaps["am_matched"] = {"More steps": {"Attach metadata": record(am.controls)}}
+
+    gp = dash.processor.steps["Guided Pseudotime"]
+    dash.plotter.controls.dict["data_key"].value = "Y_array2"  # the loop
+    gp.start_drawing_button.click()
+    snaps["gp_drawing"] = {"More steps": {"Guided pseudotime": record(gp.controls)}}
+    dash.plotter.dplt_layout_shapes_change_callback([{"name": "", "path": CIRCLE}])
+    gp.start_drawing_button.click()
+    snaps["gp_drawn"] = {"More steps": {"Guided pseudotime": record(gp.controls)}}
+    gp.variable_controls["residue_threshold"].value = 0.5
+    gp.variable_controls["use_rep"].value = "Y_array4"
+    run_step(dash, "Guided Pseudotime")
+    snaps["gp_run"] = {"More steps": {"Guided pseudotime": record(gp.controls)}}
     return snaps
 
+
+# a closed path drawn around the loop of Y_array2
+CIRCLE = "M1,0L0.7,0.7L0,1L-0.7,0.7L-1,0L-0.7,-0.7L0,-1L0.7,-0.7L1,0"
 
 # scenario, then the values set in order (as a user would)
 DE_CHOICES = [

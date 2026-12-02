@@ -12831,5 +12831,1648 @@
     ]
    }
   }
+ },
+ "ge_gene": {
+  "More steps": {
+   "Gene expression": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Combobox",
+      "description": "Gene",
+      "value": "var_0004",
+      "placeholder": "Type gene name",
+      "disabled": false,
+      "continuous_update": true,
+      "n_options": 300,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts_normt_log1p",
+      "disabled": false,
+      "options": [
+       [
+        "X (counts_normt_log1p_scale)",
+        "X"
+       ],
+       [
+        "counts",
+        "counts"
+       ],
+       [
+        "counts_normt_log1p",
+        "counts_normt_log1p"
+       ],
+       [
+        "raw",
+        "raw"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Horizontal axis",
+      "value": "time",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "time",
+        "time"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "drawn_path",
+        "drawn_path"
+       ],
+       [
+        "n_genes_by_counts",
+        "n_genes_by_counts"
+       ],
+       [
+        "total_counts",
+        "total_counts"
+       ],
+       [
+        "n_genes",
+        "n_genes"
+       ],
+       [
+        "barcode_rank",
+        "barcode_rank"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ],
+       [
+        "is_selected",
+        "is_selected"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Color scale",
+      "value": "Oryel",
+      "disabled": false,
+      "options": [
+       [
+        "Aggrnyl",
+        "Aggrnyl"
+       ],
+       [
+        "Aggrnyl_r",
+        "Aggrnyl_r"
+       ],
+       [
+        "Agsunset",
+        "Agsunset"
+       ],
+       [
+        "Agsunset_r",
+        "Agsunset_r"
+       ],
+       [
+        "Blackbody",
+        "Blackbody"
+       ],
+       [
+        "Blackbody_r",
+        "Blackbody_r"
+       ],
+       [
+        "Bluered",
+        "Bluered"
+       ],
+       [
+        "Bluered_r",
+        "Bluered_r"
+       ],
+       [
+        "Blues",
+        "Blues"
+       ],
+       [
+        "Blues_r",
+        "Blues_r"
+       ],
+       [
+        "Blugrn",
+        "Blugrn"
+       ],
+       [
+        "Blugrn_r",
+        "Blugrn_r"
+       ],
+       [
+        "Bluyl",
+        "Bluyl"
+       ],
+       [
+        "Bluyl_r",
+        "Bluyl_r"
+       ],
+       [
+        "Brwnyl",
+        "Brwnyl"
+       ],
+       [
+        "Brwnyl_r",
+        "Brwnyl_r"
+       ],
+       [
+        "BuGn",
+        "BuGn"
+       ],
+       [
+        "BuGn_r",
+        "BuGn_r"
+       ],
+       [
+        "BuPu",
+        "BuPu"
+       ],
+       [
+        "BuPu_r",
+        "BuPu_r"
+       ],
+       [
+        "Burg",
+        "Burg"
+       ],
+       [
+        "Burg_r",
+        "Burg_r"
+       ],
+       [
+        "Burgyl",
+        "Burgyl"
+       ],
+       [
+        "Burgyl_r",
+        "Burgyl_r"
+       ],
+       [
+        "Cividis",
+        "Cividis"
+       ],
+       [
+        "Cividis_r",
+        "Cividis_r"
+       ],
+       [
+        "Darkmint",
+        "Darkmint"
+       ],
+       [
+        "Darkmint_r",
+        "Darkmint_r"
+       ],
+       [
+        "Electric",
+        "Electric"
+       ],
+       [
+        "Electric_r",
+        "Electric_r"
+       ],
+       [
+        "Emrld",
+        "Emrld"
+       ],
+       [
+        "Emrld_r",
+        "Emrld_r"
+       ],
+       [
+        "GnBu",
+        "GnBu"
+       ],
+       [
+        "GnBu_r",
+        "GnBu_r"
+       ],
+       [
+        "Greens",
+        "Greens"
+       ],
+       [
+        "Greens_r",
+        "Greens_r"
+       ],
+       [
+        "Greys",
+        "Greys"
+       ],
+       [
+        "Greys_r",
+        "Greys_r"
+       ],
+       [
+        "Hot",
+        "Hot"
+       ],
+       [
+        "Hot_r",
+        "Hot_r"
+       ],
+       [
+        "Inferno",
+        "Inferno"
+       ],
+       [
+        "Inferno_r",
+        "Inferno_r"
+       ],
+       [
+        "Jet",
+        "Jet"
+       ],
+       [
+        "Jet_r",
+        "Jet_r"
+       ],
+       [
+        "Magenta",
+        "Magenta"
+       ],
+       [
+        "Magenta_r",
+        "Magenta_r"
+       ],
+       [
+        "Magma",
+        "Magma"
+       ],
+       [
+        "Magma_r",
+        "Magma_r"
+       ],
+       [
+        "Mint",
+        "Mint"
+       ],
+       [
+        "Mint_r",
+        "Mint_r"
+       ],
+       [
+        "OrRd",
+        "OrRd"
+       ],
+       [
+        "OrRd_r",
+        "OrRd_r"
+       ],
+       [
+        "Oranges",
+        "Oranges"
+       ],
+       [
+        "Oranges_r",
+        "Oranges_r"
+       ],
+       [
+        "Oryel",
+        "Oryel"
+       ],
+       [
+        "Oryel_r",
+        "Oryel_r"
+       ],
+       [
+        "Peach",
+        "Peach"
+       ],
+       [
+        "Peach_r",
+        "Peach_r"
+       ],
+       [
+        "Pinkyl",
+        "Pinkyl"
+       ],
+       [
+        "Pinkyl_r",
+        "Pinkyl_r"
+       ],
+       [
+        "Plasma",
+        "Plasma"
+       ],
+       [
+        "Plasma_r",
+        "Plasma_r"
+       ],
+       [
+        "Plotly3",
+        "Plotly3"
+       ],
+       [
+        "Plotly3_r",
+        "Plotly3_r"
+       ],
+       [
+        "PuBu",
+        "PuBu"
+       ],
+       [
+        "PuBuGn",
+        "PuBuGn"
+       ],
+       [
+        "PuBuGn_r",
+        "PuBuGn_r"
+       ],
+       [
+        "PuBu_r",
+        "PuBu_r"
+       ],
+       [
+        "PuRd",
+        "PuRd"
+       ],
+       [
+        "PuRd_r",
+        "PuRd_r"
+       ],
+       [
+        "Purp",
+        "Purp"
+       ],
+       [
+        "Purp_r",
+        "Purp_r"
+       ],
+       [
+        "Purples",
+        "Purples"
+       ],
+       [
+        "Purples_r",
+        "Purples_r"
+       ],
+       [
+        "Purpor",
+        "Purpor"
+       ],
+       [
+        "Purpor_r",
+        "Purpor_r"
+       ],
+       [
+        "Rainbow",
+        "Rainbow"
+       ],
+       [
+        "Rainbow_r",
+        "Rainbow_r"
+       ],
+       [
+        "RdBu",
+        "RdBu"
+       ],
+       [
+        "RdBu_r",
+        "RdBu_r"
+       ],
+       [
+        "RdPu",
+        "RdPu"
+       ],
+       [
+        "RdPu_r",
+        "RdPu_r"
+       ],
+       [
+        "Redor",
+        "Redor"
+       ],
+       [
+        "Redor_r",
+        "Redor_r"
+       ],
+       [
+        "Reds",
+        "Reds"
+       ],
+       [
+        "Reds_r",
+        "Reds_r"
+       ],
+       [
+        "Sunset",
+        "Sunset"
+       ],
+       [
+        "Sunset_r",
+        "Sunset_r"
+       ],
+       [
+        "Sunsetdark",
+        "Sunsetdark"
+       ],
+       [
+        "Sunsetdark_r",
+        "Sunsetdark_r"
+       ],
+       [
+        "Teal",
+        "Teal"
+       ],
+       [
+        "Teal_r",
+        "Teal_r"
+       ],
+       [
+        "Tealgrn",
+        "Tealgrn"
+       ],
+       [
+        "Tealgrn_r",
+        "Tealgrn_r"
+       ],
+       [
+        "Turbo",
+        "Turbo"
+       ],
+       [
+        "Turbo_r",
+        "Turbo_r"
+       ],
+       [
+        "Viridis",
+        "Viridis"
+       ],
+       [
+        "Viridis_r",
+        "Viridis_r"
+       ],
+       [
+        "YlGn",
+        "YlGn"
+       ],
+       [
+        "YlGnBu",
+        "YlGnBu"
+       ],
+       [
+        "YlGnBu_r",
+        "YlGnBu_r"
+       ],
+       [
+        "YlGn_r",
+        "YlGn_r"
+       ],
+       [
+        "YlOrBr",
+        "YlOrBr"
+       ],
+       [
+        "YlOrBr_r",
+        "YlOrBr_r"
+       ],
+       [
+        "YlOrRd",
+        "YlOrRd"
+       ],
+       [
+        "YlOrRd_r",
+        "YlOrRd_r"
+       ],
+       [
+        "algae",
+        "algae"
+       ],
+       [
+        "algae_r",
+        "algae_r"
+       ],
+       [
+        "amp",
+        "amp"
+       ],
+       [
+        "amp_r",
+        "amp_r"
+       ],
+       [
+        "deep",
+        "deep"
+       ],
+       [
+        "deep_r",
+        "deep_r"
+       ],
+       [
+        "dense",
+        "dense"
+       ],
+       [
+        "dense_r",
+        "dense_r"
+       ],
+       [
+        "gray",
+        "gray"
+       ],
+       [
+        "gray_r",
+        "gray_r"
+       ],
+       [
+        "haline",
+        "haline"
+       ],
+       [
+        "haline_r",
+        "haline_r"
+       ],
+       [
+        "ice",
+        "ice"
+       ],
+       [
+        "ice_r",
+        "ice_r"
+       ],
+       [
+        "matter",
+        "matter"
+       ],
+       [
+        "matter_r",
+        "matter_r"
+       ],
+       [
+        "solar",
+        "solar"
+       ],
+       [
+        "solar_r",
+        "solar_r"
+       ],
+       [
+        "speed",
+        "speed"
+       ],
+       [
+        "speed_r",
+        "speed_r"
+       ],
+       [
+        "tempo",
+        "tempo"
+       ],
+       [
+        "tempo_r",
+        "tempo_r"
+       ],
+       [
+        "thermal",
+        "thermal"
+       ],
+       [
+        "thermal_r",
+        "thermal_r"
+       ],
+       [
+        "turbid",
+        "turbid"
+       ],
+       [
+        "turbid_r",
+        "turbid_r"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot expression",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
+ },
+ "am_table": {
+  "More steps": {
+   "Attach metadata": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "DataLoader",
+      "children": [
+       {
+        "type": "Tab",
+        "children": [
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "Select",
+            "description": "",
+            "rows": 10,
+            "disabled": false,
+            "options": [],
+            "width": "100%"
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Button",
+              "description": "Load",
+              "disabled": false,
+              "button_style": "success",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "or type a path (relative to this folder)",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Go",
+              "disabled": false,
+              "button_style": "",
+              "width": "60px"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "https://.../data.h5ad",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Download",
+              "disabled": false,
+              "button_style": "",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "",
+            "placeholder": "\u200b"
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "FileUpload",
+            "description": "Upload",
+            "value": [],
+            "disabled": false,
+            "button_style": "",
+            "width": "200px"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+            "placeholder": "\u200b"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "HTML",
+        "description": "",
+        "value": "",
+        "placeholder": "\u200b"
+       },
+       {
+        "type": "Output",
+        "width": "95%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Table",
+      "value": "meta.csv",
+      "placeholder": "pick a file",
+      "disabled": true,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Target",
+      "value": "obs",
+      "disabled": false,
+      "options": [
+       [
+        "cells (obs)",
+        "obs"
+       ],
+       [
+        "genes (var)",
+        "var"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Table key",
+      "value": "grp",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "site",
+        "site"
+       ],
+       [
+        "age",
+        "age"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Dataset key",
+      "disabled": false,
+      "options": [
+       [
+        "obs_names (index)",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "n_genes_by_counts",
+        "n_genes_by_counts"
+       ],
+       [
+        "n_genes",
+        "n_genes"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Columns",
+      "value": [
+       "site",
+       "age"
+      ],
+      "rows": 5,
+      "disabled": false,
+      "options": [
+       [
+        "site",
+        "site"
+       ],
+       [
+        "age",
+        "age"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Overwrite",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Attach metadata",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.add_metadata</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>No cells match the table: e.g. dataset keys '3.0721623107024016', '1.2989078843834199', '3.938321924663492', '2.674822002001641', '0.2694142347898674', .... Choose another 'Dataset key'</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
+ },
+ "am_matched": {
+  "More steps": {
+   "Attach metadata": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "DataLoader",
+      "children": [
+       {
+        "type": "Tab",
+        "children": [
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "Select",
+            "description": "",
+            "rows": 10,
+            "disabled": false,
+            "options": [],
+            "width": "100%"
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Button",
+              "description": "Load",
+              "disabled": false,
+              "button_style": "success",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "or type a path (relative to this folder)",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Go",
+              "disabled": false,
+              "button_style": "",
+              "width": "60px"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "HBox",
+            "children": [
+             {
+              "type": "Text",
+              "description": "",
+              "value": "",
+              "placeholder": "https://.../data.h5ad",
+              "disabled": false,
+              "continuous_update": true,
+              "width": "100%"
+             },
+             {
+              "type": "Button",
+              "description": "Download",
+              "disabled": false,
+              "button_style": "",
+              "width": "120px"
+             }
+            ]
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+            "placeholder": "\u200b"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "",
+            "placeholder": "\u200b"
+           }
+          ]
+         },
+         {
+          "type": "VBox",
+          "children": [
+           {
+            "type": "FileUpload",
+            "description": "Upload",
+            "value": [],
+            "disabled": false,
+            "button_style": "",
+            "width": "200px"
+           },
+           {
+            "type": "HTML",
+            "description": "",
+            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+            "placeholder": "\u200b"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "HTML",
+        "description": "",
+        "value": "",
+        "placeholder": "\u200b"
+       },
+       {
+        "type": "Output",
+        "width": "95%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Table",
+      "value": "meta.csv",
+      "placeholder": "pick a file",
+      "disabled": true,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Target",
+      "value": "obs",
+      "disabled": false,
+      "options": [
+       [
+        "cells (obs)",
+        "obs"
+       ],
+       [
+        "genes (var)",
+        "var"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Table key",
+      "value": "grp",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "site",
+        "site"
+       ],
+       [
+        "age",
+        "age"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Dataset key",
+      "value": "grp",
+      "disabled": false,
+      "options": [
+       [
+        "obs_names (index)",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "n_genes_by_counts",
+        "n_genes_by_counts"
+       ],
+       [
+        "n_genes",
+        "n_genes"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Columns",
+      "value": [
+       "site",
+       "age"
+      ],
+      "rows": 5,
+      "disabled": false,
+      "options": [
+       [
+        "site",
+        "site"
+       ],
+       [
+        "age",
+        "age"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Overwrite",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='font-size:0.9em'>Matches 267 of 300 cells; 33 have no row in the table (values missing): &#x27;C&#x27;</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Attach metadata",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.add_metadata</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
+ },
+ "gp_drawing": {
+  "More steps": {
+   "Guided pseudotime": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "HBox",
+      "children": [
+       {
+        "type": "Button",
+        "description": "Automatic drawing",
+        "disabled": false,
+        "button_style": "primary",
+        "width": "auto"
+       },
+       {
+        "type": "Button",
+        "description": "Finish drawing",
+        "disabled": false,
+        "button_style": "warning"
+       }
+      ]
+     },
+     {
+      "type": "FloatLogSlider",
+      "description": "Filter by distance",
+      "value": 1.0,
+      "min": -3.0,
+      "max": 0.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Use representation",
+      "disabled": false,
+      "options": [
+       [
+        "Y_array2",
+        "Y_array2"
+       ],
+       [
+        "Y_array4",
+        "Y_array4"
+       ],
+       [
+        "Y_array6",
+        "Y_array6"
+       ],
+       [
+        "Y_array8",
+        "Y_array8"
+       ],
+       [
+        "X_pca",
+        "X_pca"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatSlider",
+      "description": "Roughness",
+      "value": 0.0,
+      "min": 0.0,
+      "max": 3.0,
+      "step": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatSlider",
+      "description": "SNR",
+      "value": 0.25,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Key added",
+      "value": "pseudotime",
+      "placeholder": "",
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot signal",
+      "disabled": true,
+      "button_style": "",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Compute pseudotime",
+      "disabled": true,
+      "button_style": "",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.cellflow.pseudotime</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a 'Use representation'</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot fitted pseudotime curve",
+      "disabled": true,
+      "button_style": "",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
+ },
+ "gp_drawn": {
+  "More steps": {
+   "Guided pseudotime": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "HBox",
+      "children": [
+       {
+        "type": "Button",
+        "description": "Automatic drawing",
+        "disabled": false,
+        "button_style": "primary",
+        "width": "auto"
+       },
+       {
+        "type": "Button",
+        "description": "Start drawing",
+        "disabled": false,
+        "button_style": "primary"
+       }
+      ]
+     },
+     {
+      "type": "FloatLogSlider",
+      "description": "Filter by distance",
+      "value": 1.0,
+      "min": -3.0,
+      "max": 0.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Use representation",
+      "disabled": false,
+      "options": [
+       [
+        "Y_array2",
+        "Y_array2"
+       ],
+       [
+        "Y_array4",
+        "Y_array4"
+       ],
+       [
+        "Y_array6",
+        "Y_array6"
+       ],
+       [
+        "Y_array8",
+        "Y_array8"
+       ],
+       [
+        "X_pca",
+        "X_pca"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatSlider",
+      "description": "Roughness",
+      "value": 0.0,
+      "min": 0.0,
+      "max": 3.0,
+      "step": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatSlider",
+      "description": "SNR",
+      "value": 0.25,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Key added",
+      "value": "pseudotime",
+      "placeholder": "",
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot signal",
+      "disabled": true,
+      "button_style": "",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Compute pseudotime",
+      "disabled": true,
+      "button_style": "",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.cellflow.pseudotime</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a 'Use representation'</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot fitted pseudotime curve",
+      "disabled": true,
+      "button_style": "",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
+ },
+ "gp_run": {
+  "More steps": {
+   "Guided pseudotime": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "HBox",
+      "children": [
+       {
+        "type": "Button",
+        "description": "Automatic drawing",
+        "disabled": false,
+        "button_style": "primary",
+        "width": "auto"
+       },
+       {
+        "type": "Button",
+        "description": "Start drawing",
+        "disabled": false,
+        "button_style": "primary"
+       }
+      ]
+     },
+     {
+      "type": "FloatLogSlider",
+      "description": "Filter by distance",
+      "value": 0.5,
+      "min": -3.0,
+      "max": 0.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Use representation",
+      "value": "Y_array4",
+      "disabled": false,
+      "options": [
+       [
+        "Y_array2",
+        "Y_array2"
+       ],
+       [
+        "Y_array4",
+        "Y_array4"
+       ],
+       [
+        "Y_array6",
+        "Y_array6"
+       ],
+       [
+        "Y_array8",
+        "Y_array8"
+       ],
+       [
+        "X_pca",
+        "X_pca"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatSlider",
+      "description": "Roughness",
+      "value": 0.0,
+      "min": 0.0,
+      "max": 3.0,
+      "step": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatSlider",
+      "description": "SNR",
+      "value": 0.25,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Key added",
+      "value": "pseudotime",
+      "placeholder": "",
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot signal",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Compute pseudotime",
+      "disabled": false,
+      "button_style": "success",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.cellflow.pseudotime</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot fitted pseudotime curve",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Estimate pseudotime start",
+      "disabled": false,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   }
+  }
  }
 }
