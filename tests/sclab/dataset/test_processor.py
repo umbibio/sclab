@@ -758,8 +758,12 @@ class TestControlRefreshCallbacks:
     def test_metadata_change_refreshes_axis_dropdowns_and_keeps_valid_value(
         self, proc, dash
     ):
-        control = proc.steps["Gene Expression"].variable_controls["time_key"]
-        control.value = "num_f"
+        # a control of a step without params (e.g. a plugin's): matched by its label
+        options = {"": None, "num_f": "num_f"}
+        control = Dropdown(
+            options=options, value="num_f", description="Horizontal axis"
+        )
+        proc.all_controls_list.append(control)
         dash.dataset.adata.obs["extra_num"] = np.arange(40.0)
         proc.dset_metadata_change_callback()
         assert "extra_num" in control.options
@@ -768,12 +772,24 @@ class TestControlRefreshCallbacks:
         proc.dset_metadata_change_callback()
         assert "num_f" not in control.options and control.value is None
 
+    def test_metadata_change_refreshes_axis_dropdowns_in_schema_steps(self, proc, dash):
+        control = proc.steps["Gene Expression"].variable_controls["time_key"]
+        control.value = "num_f"
+        dash.dataset.adata.obs["extra_num"] = np.arange(40.0)
+        dash.broker.publish("dset_metadata_change", dash.dataset.metadata)
+        assert "extra_num" in control.options
+        assert control.value == "num_f"
+        del dash.dataset.adata.obs["num_f"]
+        dash.broker.publish("dset_metadata_change", dash.dataset.metadata)
+        assert "num_f" not in control.options and control.value is None
+
     def test_layers_change_refreshes_layer_dropdowns(self, proc, dash):
-        # a step without params: matched by its description
-        control = proc.steps["Gene Expression"].variable_controls["layer"]
+        # a control of a step without params: matched by its description
+        control = Dropdown(options={"X": "X"}, description="Layer")
+        proc.all_controls_list.append(control)
         dash.dataset.adata.layers["fancy"] = dash.dataset.adata.X.copy()
         proc.dset_anndata_layers_change_callback()
-        assert "fancy" in control.options
+        assert "fancy" in control.options.values()
 
     def test_layers_change_refreshes_layer_dropdowns_in_schema_steps(self, proc, dash):
         control = proc.steps["Differential Expression"].variable_controls["layer"]

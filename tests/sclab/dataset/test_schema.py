@@ -269,6 +269,7 @@ def test_migrated_steps_have_plain_panel_states(dash):
         "Doublet Detection",
         "Combine Doublet Calls",
         "Differential Expression",
+        "Gene Expression",
     }
     for step in steps:
         state = step.panel_state()
@@ -295,6 +296,22 @@ def test_a_label_may_follow_the_params(dash):
     assert box.description == "Override layer (counts)"
     label = step.panel_state()["params"]["override_layer"]["label"]
     assert label == "Override layer (counts)"
+
+
+def test_text_with_options_is_a_combobox_keeping_offered_values(dash):
+    step = dash.processor.steps["Gene Expression"]
+    box = step.variable_controls["gene_input"]
+    assert type(box).__name__ == "Combobox" and box.ensure_option
+    genes = list(dash.dataset.adata.var_names)
+    assert list(box.options) == genes
+    state = step.panel_state({"gene_input": genes[1]})["params"]["gene_input"]
+    assert state["value"] == genes[1] and state["options"][1] == [genes[1]] * 2
+    # a value not offered (e.g. a gene removed) becomes the default
+    assert (
+        step.panel_state({"gene_input": "nope"})["params"]["gene_input"]["value"] == ""
+    )
+    params = {p["name"]: p for p in s.step_schema(type(step))["params"]}
+    assert params["gene_input"]["options"] == {"source": "dynamic"}
 
 
 def test_transfer_metadata_shows_periodic_controls_for_numeric_columns(dash):

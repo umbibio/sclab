@@ -1,16 +1,30 @@
-import numpy as np
 import pandas as pd
-import plotly.colors as pc
-import plotly.express as px
-from ipywidgets import Combobox, Dropdown
 
-from sclab.dataset.processor import Processor
+from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.utils import layer_options, unscaled_layer, x_name, x_scaled
+from sclab.utils import gene_values, layer_options, unscaled_layer, x_name, x_scaled
 
-colorscales = list(
-    filter(lambda s: "swatch" not in s and not s.startswith("_"), dir(pc.sequential))
-)
+
+def _gene_options(step, params) -> tuple[str, ...]:
+    """The genes, annotated (see ``GeneExpression._gene_options``); recomputed
+    when the genes or the var columns change."""
+    var = step.parent.dataset.adata.var
+    key = (var.index, tuple(var.columns))
+    cached = step.__dict__.get("_genes")
+    if cached is None or cached[0][0] is not key[0] or cached[0][1] != key[1]:
+        cached = step._genes = (key, step._gene_options(step.parent.dataset.adata))
+    return cached[1]
+
+
+def _colorscales(step, params) -> list[str]:
+    """plotly's sequential color scales (imported on first use: a plot setting)."""
+    try:
+        import plotly.colors as pc
+    except ImportError:  # not installed: the default only
+        return ["Oryel"]
+    return [
+        s for s in dir(pc.sequential) if "swatch" not in s and not s.startswith("_")
+    ]
 
 
 class GeneExpression(ProcessorStepBase):
@@ -25,15 +39,44 @@ class GeneExpression(ProcessorStepBase):
     The layer defaults to the log-normalized unscaled data once Preprocess
     ran (see :func:`sclab.utils.unscaled_layer`); scaled ``adata.X`` stays
     selectable.
+
+    A view: a run changes no data and writes no code; the history records
+    it. Without the dashboard there is nothing to plot: the values it plots
+    are :func:`sclab.utils.gene_values` ``(adata, gene, layer)``.
     """
 
-    parent: Processor
+    parent: ProcessorCore
     plot_only = True  # see Processor.data_hash
     name: str = "gene_expression"
     description: str = "Gene Expression"
     title = "Gene expression"
 
     run_button_description = "Plot expression"
+    params = [
+        schema.Text(
+            "gene_input",
+            "Gene",
+            "",
+            placeholder="Type gene name",
+            options=_gene_options,
+        ),
+        schema.Choice(
+            "layer",
+            "Layer",
+            lambda step, params: layer_options(step.parent.dataset.adata),
+            lambda step, params: step._default_layer(step.parent.dataset.adata),
+        ),
+        schema.Choice(
+            "time_key",
+            "Horizontal axis",
+            lambda step, params: {
+                "": None,
+                **{c: c for c in step.parent.dataset._metadata.columns},
+            },
+            None,
+        ),
+        schema.Choice("colorscale", "Color scale", _colorscales, "Oryel"),
+    ]
 
     @staticmethod
     def _gene_options(adata) -> tuple[str, ...]:
@@ -54,51 +97,12 @@ class GeneExpression(ProcessorStepBase):
         known = x_name(adata) is not None or x_scaled(adata) is not None
         return unscaled_layer(adata) if known else None
 
-    def __init__(self, parent: Processor) -> None:
-        df = parent.dataset.metadata.select_dtypes("number")
-        df = parent.dataset.metadata
-        axis_key_options = {"": None, **{c: c for c in df.columns}}
-
-        variable_controls = dict(
-            gene_input=Combobox(
-                placeholder="Type gene name",
-                options=self._gene_options(parent.dataset.adata),
-                description="Gene",
-                ensure_option=True,
-            ),
-            layer=Dropdown(
-                options=layer_options(parent.dataset.adata),
-                value=self._default_layer(parent.dataset.adata),
-                description="Layer",
-            ),
-            time_key=Dropdown(
-                options=axis_key_options,
-                value=None,
-                description="Horizontal axis",
-            ),
-            colorscale=Dropdown(
-                options=colorscales, value="Oryel", description="Color scale"
-            ),
-        )
-
-        self._default = variable_controls["layer"].value
-        super().__init__(
-            parent=parent,
-            fixed_params={},
-            variable_controls=variable_controls,
-        )
-
-        send_plot = self.guarded(self.send_plot)
-        for key in ("gene_input", "layer", "time_key", "colorscale"):
-            self.variable_controls[key].observe(send_plot, names="value")
-
-    def dset_anndata_layers_change_callback(self, *args, **kwargs):
-        # after Processor's (it sets the options): follow the default unless chosen
-        control = self.variable_controls["layer"]
-        default = self._default_layer(self.parent.dataset.adata)
-        if control.value in (None, self._default) and default != control.value:
-            control.value = default
-        self._default = default
+    def __init__(self, parent: ProcessorCore) -> None:
+        super().__init__(parent=parent)
+        if self._widgets:  # the plot follows the controls
+            send_plot = self.guarded(self.send_plot)
+            for control in self.variable_controls.values():
+                control.observe(send_plot, names="value")
 
     def validate(self, params: dict) -> str | None:
         if not params.get("gene_input"):
@@ -107,22 +111,16 @@ class GeneExpression(ProcessorStepBase):
             return "Choose a layer"
         return None
 
-    def dset_total_vars_change_callback(self, *args, **kwargs):
-        control = self.variable_controls["gene_input"]
-        current_value = control.value
-        control.options = self._gene_options(self.parent.dataset.adata)
-        if current_value in control.options:
-            control.value = current_value
-        else:
-            control.value = ""
-
     def to_code(self, params: dict) -> None:
         return None  # plot only: the data is unchanged
 
     def function(self, *pargs, **kwargs):
-        self.send_plot({})
+        if self._widgets:  # headless: nothing to plot, see gene_values
+            self.send_plot({})
 
     def send_plot(self, change: dict):
+        import plotly.express as px
+
         adata = self.parent.dataset.adata
         metadata = self.parent.dataset.metadata
 
@@ -140,16 +138,9 @@ class GeneExpression(ProcessorStepBase):
             return
 
         gene_id = gene_input.split(" ")[0]
-
-        if layer == "X":
-            X = adata[:, gene_id].X
-        else:
-            X = adata[:, gene_id].layers[layer]
-
-        E = np.asarray(X.sum(axis=1)).flatten()
+        E = gene_values(adata, gene_id, layer)
 
         self.update_output(f"Showing gene: {gene_id}")
-        # self.variable_controls["gene_input"].value = ""
 
         df = pd.DataFrame({gene_id: E}, index=adata.obs.index)
         # keep all cells: the plotter highlights (2D) or filters (1D/3D) the selection

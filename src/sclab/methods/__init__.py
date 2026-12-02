@@ -6,6 +6,7 @@ from ..examples.processor_steps import (
     Cluster,
     DifferentialExpression,
     DoubletDetection,
+    GeneExpression,
     Integration,
     Neighbors,
     Preprocess,
@@ -38,12 +39,6 @@ _NOTEBOOK_ONLY = {
         name="attach_metadata",
         description="Attach Metadata",
         title="Attach metadata",
-    ),
-    "GeneExpression": LazyStep(
-        "sclab.examples.processor_steps._gene_expression:GeneExpression",
-        name="gene_expression",
-        description="Gene Expression",
-        title="Gene expression",
     ),
     "GuidedPseudotime": LazyStep(
         "sclab.gui.components._guided_pseudotime:GuidedPseudotime",
@@ -81,7 +76,7 @@ register_sclab_method("Processing", order=60, pipeline=True)(Cluster)
 register_sclab_method("Processing", order=70, short_label="Doublets")(DoubletDetection)
 register_sclab_method("Processing", order=80, short_label="Subsample")(SubsampleCells)
 
-register_sclab_method("Analysis", short_label="Expression")(lazy["GeneExpression"])
+register_sclab_method("Analysis", short_label="Expression")(GeneExpression)
 register_sclab_method("Analysis", short_label="DE")(DifferentialExpression)
 register_sclab_method("Analysis", short_label="Pseudotime")(lazy["GuidedPseudotime"])
 

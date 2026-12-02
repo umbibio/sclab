@@ -222,8 +222,13 @@ class Bool(Param):
 
 @dataclass
 class Text(Param):
+    """A string; with ``options`` (a sequence of strings, or a :class:`Source`
+    of one), one of them typed with completion: a value not offered becomes
+    the default."""
+
     default: str = ""
     placeholder: str = ""
+    options: Any = None
 
 
 @dataclass
@@ -272,10 +277,11 @@ def resolve(step, values: dict, explicit=()) -> dict[str, dict]:
     """The state of each of ``step.params`` given the current ``values``.
 
     Per param: ``value``, ``visible``, ``enabled``, ``label`` if it is a
-    function, and ``options`` (as given by the source) for a :class:`Choice`,
-    ``min`` and ``max`` for an :class:`IntRange`. ``explicit``: the names of
-    the ``values`` the caller set, never replaced by a default (a widget's
-    value is the user's once it differs from the one a default gave it).
+    function, and ``options`` (as given by the source) for a :class:`Choice`
+    or a :class:`Text` with options, ``min`` and ``max`` for an
+    :class:`IntRange`. ``explicit``: the names of the ``values`` the caller
+    set, never replaced by a default (a widget's value is the user's once it
+    differs from the one a default gave it).
     Remembers the values given from defaults and the options on ``step``
     (``_schema_memory``), for the rules in the module docstring.
     """
@@ -314,6 +320,11 @@ def resolve(step, values: dict, explicit=()) -> dict[str, dict]:
             elif value not in offered:  # e.g. the options changed with another param
                 # a caller's explicit value is not swapped for another: None
                 value = None if p.name in explicit or default not in offered else default
+                followed[p.name] = True
+        elif isinstance(p, Text) and p.options is not None:
+            s["options"] = options = _value(p.options, step, values)
+            if value != default and value not in options:  # e.g. a gene removed
+                value = default
                 followed[p.name] = True
         elif isinstance(p, IntRange):
             s["min"], s["max"] = lo, hi = (

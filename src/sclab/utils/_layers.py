@@ -98,3 +98,12 @@ def layer_options(adata: AnnData) -> dict[str, str]:
     """Dropdown options, label to value: ``"X"`` (labeled by :func:`x_label`)
     and the layers."""
     return {x_label(adata): "X", **{k: k for k in layer_keys(adata)}}
+
+
+def gene_values(adata: AnnData, gene: str, layer: str):
+    """A gene's values per cell (a numpy array), as the Gene Expression step
+    plots them: from ``adata.X`` (``layer="X"``) or ``adata.layers[layer]``."""
+    import numpy as np
+
+    X = adata[:, gene].X if layer == "X" else adata[:, gene].layers[layer]
+    return np.asarray(X.sum(axis=1)).ravel()

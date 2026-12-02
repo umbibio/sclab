@@ -47,7 +47,7 @@ default, and optionally `help` (a short tooltip).
 | `Int(name, label, default, min=None, max=None)` | a number field (bounded if `min` or `max` is given) |
 | `Float(name, label, default, min=None, max=None, step=None)` | a number field, or a slider with both `min` and `max` |
 | `Bool(name, label, default)` | a checkbox |
-| `Text(name, label, default, placeholder="")` | a text field |
+| `Text(name, label, default, placeholder="", options=None)` | a text field; with `options` (e.g. gene names), typed with completion, keeping only an offered value |
 | `Choice(name, label, options, default, multiple=False)` | a dropdown, or a list to select several values |
 | `IntRange(name, label, default, min, max)` | a range slider |
 

@@ -268,11 +268,16 @@ def test_event_callback_error_is_shown_in_its_step(batched):
     assert "KeyError: 'in a callback' (details in Logs)" in step.status.value
 
 
-def test_control_callback_error_is_shown(batched):
+def test_control_callback_error_is_shown(batched, monkeypatch):
+    from sclab.examples.processor_steps import _gene_expression
+
+    def fail(*args, **kwargs):
+        raise KeyError("in a callback")
+
     step = batched.processor.steps["Gene Expression"]
     c = step.variable_controls
     c["layer"].value = "counts"
-    del batched.dataset.adata.layers["counts"]  # behind the dashboard's back
+    monkeypatch.setattr(_gene_expression, "gene_values", fail)
     c["gene_input"].value = c["gene_input"].options[0]  # replots: fails
     assert "KeyError" in step.status.value and "details in Logs" in step.status.value
     assert batched.broker.exceptions_log

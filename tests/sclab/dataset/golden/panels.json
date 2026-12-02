@@ -1356,10 +1356,6 @@
        [
         "drawn_path",
         "drawn_path"
-       ],
-       [
-        "is_selected",
-        "is_selected"
        ]
       ],
       "width": "98%"
@@ -8204,10 +8200,6 @@
        [
         "scrublet_label",
         "scrublet_label"
-       ],
-       [
-        "is_selected",
-        "is_selected"
        ]
       ],
       "width": "98%"
@@ -10461,10 +10453,6 @@
        [
         "scrublet_label",
         "scrublet_label"
-       ],
-       [
-        "is_selected",
-        "is_selected"
        ]
       ],
       "width": "98%"
@@ -12921,10 +12909,6 @@
        [
         "scrublet_label",
         "scrublet_label"
-       ],
-       [
-        "is_selected",
-        "is_selected"
        ]
       ],
       "width": "98%"

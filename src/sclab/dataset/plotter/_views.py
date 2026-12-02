@@ -65,6 +65,7 @@ from pandas.api.types import is_bool_dtype, is_numeric_dtype
 from plotly.colors import sample_colorscale
 from traitlets import TraitError
 
+from ...utils import gene_values
 from ...utils._widgets import CodeActions
 from ._backends import (
     NA_COLOR,
@@ -143,12 +144,6 @@ def _is_stale(plotter, spec: dict) -> bool:
         spec.get("history_hash") != plotter.data_hash()
         or spec.get("n_obs") != plotter.dataset.adata.n_obs
     )
-
-
-def gene_values(adata, gene: str, layer: str) -> np.ndarray:
-    """A gene's values per cell, as the Gene Expression step plots them."""
-    X = adata[:, gene].X if layer == "X" else adata[:, gene].layers[layer]
-    return np.asarray(X.sum(axis=1)).ravel()
 
 
 def _gene_problems(adata, gene: dict) -> list[str]:

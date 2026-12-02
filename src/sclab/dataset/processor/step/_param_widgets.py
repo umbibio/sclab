@@ -3,6 +3,7 @@
 from ipywidgets import (
     BoundedIntText,
     Checkbox,
+    Combobox,
     Dropdown,
     FloatSlider,
     FloatText,
@@ -75,7 +76,10 @@ def make_widget(p: schema.Param, state: dict) -> Widget:
         case schema.Text():
             if p.placeholder:  # else ipywidgets' own (a zero-width space)
                 kw["placeholder"] = p.placeholder
-            widget = Text(**kw, continuous_update=False)
+            if p.options is None:
+                widget = Text(**kw, continuous_update=False)
+            else:  # only the options' values reach the kernel
+                widget = Combobox(options=state["options"], ensure_option=True, **kw)
         case schema.Choice(multiple=True):
             options = state["options"]
             rows = p.rows or len(options)

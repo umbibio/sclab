@@ -80,6 +80,48 @@ def test_headless_differential_expression_equals_dashboard_runs():
     assert session.to_code() == dash.generate_code()
 
 
+GE = "Gene Expression"
+GE_RUNS = [  # a view: recorded, no data changed, no code
+    (GE, {"gene_input": "var_0003", "time_key": "time"}),
+    (GE, {"layer": "counts", "colorscale": "Viridis", "time_key": None}),
+]
+
+
+def test_headless_gene_expression_equals_dashboard_runs():
+    adata = make_adata()
+    dash = SCLabDashboard(adata.copy())
+    steps = [("QC", {}), ("Preprocess", {}), *GE_RUNS]
+    run_steps(dash, steps)
+
+    session = Session(adata.copy())
+    state = session.panel_state(GE)
+    assert state["reason"] == "Choose a gene"
+    assert ["var_0003", "var_0003"] in state["params"]["gene_input"]["options"]
+    for name, params in steps:
+        assert session.panel_state(name, params)["reason"] is None
+        assert session.run(name, params)["status"] == "success"
+
+    assert_same_adata(dash.dataset.adata, session.adata)
+    assert without_time(session.history()) == without_time(dash.processor.step_history)
+    assert session.history()[2]["params"] == {
+        "gene_input": "var_0003",
+        "layer": "counts_normt_log1p",  # the default: the unscaled data
+        "time_key": "time",
+        "colorscale": "Oryel",
+    }
+    assert session.to_code() == dash.generate_code()
+    assert GE not in session.to_code()
+    # what the dashboard plots, for another UI to plot
+    values = sclab.utils.gene_values(session.adata, "var_0003", "counts")
+    np.testing.assert_array_equal(
+        values, session.adata[:, "var_0003"].layers["counts"].toarray().ravel()
+    )
+    # the history replays headless
+    target = Session(adata.copy())
+    target.replay(session.history())
+    assert without_time(target.history()) == without_time(session.history())
+
+
 def test_differential_expression_says_why_it_cannot_run(monkeypatch):
     from sclab.examples.processor_steps import _differential_expression as de
 
@@ -133,18 +175,17 @@ def test_steps_lists_categories_and_unavailable_steps():
     assert steps["Doublet Detection"]["category"] == "processing"
     assert "Combine Doublet Calls" not in steps  # hidden: in Doublet Detection's panel
     assert "filter_rows" not in steps
-    for name in (
-        "Gene Expression",
-        "Attach Metadata",
-        "Guided Pseudotime",
-    ):
+    for name in ("Attach Metadata", "Guided Pseudotime"):
         assert (
             not steps[name]["available"]
             and "Notebook only" in steps[name]["unavailable"]
         )
-    assert steps["Gene Expression"]["category"] == "analysis"
+    assert steps["Guided Pseudotime"]["category"] == "analysis"
     with pytest.raises(RuntimeError, match="not available"):
-        Session(make_adata()).run("Gene Expression")
+        Session(make_adata()).run("Guided Pseudotime")
+    for name in ("Gene Expression",):  # migrated: they declare params
+        assert steps[name]["available"] and steps[name]["needs"] == []
+        assert steps[name]["unavailable"] is None
 
 
 def test_steps_resolve_by_name():
@@ -279,8 +320,8 @@ def test_refresh_makes_steps_available_after_install(monkeypatch):
     entry = steps["Doublet Detection"]
     assert not entry["available"] and "scrublet" in entry["needs"]
     assert steps["QC"]["available"] and steps["QC"]["needs"] == []
-    assert not steps["Gene Expression"]["available"]  # notebook only: no package
-    assert steps["Gene Expression"]["needs"] == []
+    assert not steps["Guided Pseudotime"]["available"]  # notebook only: no package
+    assert steps["Guided Pseudotime"]["needs"] == []
 
     session.run("QC")
     history = session.history()
