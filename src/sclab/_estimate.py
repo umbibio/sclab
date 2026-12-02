@@ -59,15 +59,22 @@ FORMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 # - time 3: DE wilcoxon (262 s vs 106 s/31 contrasts natively, per contrast),
 #   Neighbors (11.8 s vs 4.1 s; 31.6 s at 64.4k cells: also quadratic)
 # - scrublet: +977 MB vs 1,871 MB, 192-218 s vs 50 s (exact k-NN, no annoy)
-# - qc: load+QC of 5 files peaked 0.8-2.0 GB vs 0.7-1.5 GB natively
-# - preprocess: a 49M-value file failed (4 GB) after QC: at least 2x native
+# - qc: load+QC of 5 files peaked 0.8-2.0 GB vs 0.7-1.5 GB natively; MCA D0
+#   (37,947 cells, 9,857 genes, 15.1M values): >= 332 MB extra vs 262 MB native
+#   (a less clean run, so a lower bound): ~1.25
+# - preprocess: MCA D0 after QC (same shape): <= 383 MB extra vs 251 MB native
+#   (~1.6; an upper bound: wasm buffer after minus allocated before). With
+#   subset_hvg: <= 133 MB vs 128 MB native (the union kept 2,427 genes): ~1.0,
+#   the native fit's per-value and per-gene terms alone already exceed 133 MB
+#   at 1.6, so subset_hvg has its own factor
 # - "*" memory 1.5: unmeasured, between those
 PLATFORMS: dict[str, dict[str, tuple[float, float]]] = {
     "native": {"*": (1.0, 1.0)},
     "wasm": {
         "*": (1.5, 3.0),
-        "qc": (1.0, 3.0),
-        "preprocess": (2.0, 3.0),
+        "qc": (1.25, 3.0),
+        "preprocess": (1.6, 3.0),
+        "preprocess_subset_hvg": (1.0, 3.0),
         "doublet_detection_scrublet": (0.55, 4.0),
     },
 }
@@ -196,15 +203,18 @@ def _model(step: str, params: dict, adata: AnnData):
 def _n_hvg(params: dict, n_vars: int) -> tuple[int, str]:
     """The most genes Preprocess with ``subset_hvg`` keeps, from the params
     (the HVGs are not selected yet), and how that was counted: n_top_genes
-    per method (2000 if not set: the dispersion methods' cutoffs depend on the
-    data), times the methods for a union."""
+    for the first method (2000 if not set: the dispersion methods' cutoffs
+    depend on the data), plus 0.2 × that for each further method of a union:
+    the methods' picks overlap (seurat + seurat_v3_paper, 2000 each, kept
+    2,427 of 9,857 genes on MCA D0)."""
     n_top = int(params.get("n_top_genes") or 2000)
     methods = params.get("hvg_methods") or ("seurat", "seurat_v3_paper")
     methods = (methods,) if isinstance(methods, str) else tuple(methods)
     k = len(methods) if params.get("hvg_combine", "union") == "union" else 1
     text = f"n_top_genes {n_top}" if params.get("n_top_genes") else "2000 assumed"
-    text += f" × {k} methods" if k > 1 else ""
-    return min(n_vars, n_top * k), text
+    scale = 1 + 0.2 * (k - 1)
+    text += f" × {scale:.1f} for {k} methods" if k > 1 else ""
+    return min(n_vars, round(n_top * scale)), text
 
 
 def _short(n: float) -> str:
@@ -263,7 +273,10 @@ def estimate(
     if platform is None:
         platform = "wasm" if _compat.IS_WASM else "native"
     factors = PLATFORMS[platform]
-    mem_factor, time_factor = factors.get(key, factors["*"])
+    fkey = key
+    if key == "preprocess" and params.get("subset_hvg"):
+        fkey = "preprocess_subset_hvg"  # the same model, its own platform factors
+    mem_factor, time_factor = factors.get(fkey, factors["*"])
     mem_coef, time_coef = COEF[key]
     memory = max(sum(c * q[f] for f, c in mem_coef.items()), 0.0) * mem_factor
     seconds = max(sum(c * q[f] for f, c in time_coef.items()), 0.0) * time_factor

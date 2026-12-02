@@ -130,11 +130,13 @@ def test_preprocess_keeping_only_hvgs_needs_less():
     default = estimate("preprocess", params, adata)
     assert default["memory_bytes"] < full["memory_bytes"]
     assert default["basis"].endswith("keeping ≤2k HVGs (2000 assumed)")
-    # the methods' selections by union: up to n_top_genes each
+    # the methods' selections by union: n_top_genes, 0.2 × that more per method
     params.update(n_top_genes=500, hvg_methods=("seurat", "seurat_v3_paper"))
     fewer = estimate("preprocess", params, adata)
     assert fewer["memory_bytes"] < default["memory_bytes"]
-    assert fewer["basis"].endswith("keeping ≤1k HVGs (n_top_genes 500 × 2 methods)")
+    assert fewer["basis"].endswith(
+        "keeping ≤600 HVGs (n_top_genes 500 × 1.2 for 2 methods)"
+    )
     every = estimate("preprocess", {**params, "n_top_genes": 5000}, adata)
     assert every["memory_bytes"] == full["memory_bytes"]  # no fewer genes
 
@@ -187,3 +189,31 @@ def test_within_a_factor_of_2_of_the_measured_peak():
     with PeakMemory() as mem:
         session.run("Preprocess")
     assert 0.5 <= predicted / mem.peak <= 2, (predicted, mem.peak)
+
+
+def mca_d0() -> AnnData:
+    """MCA D0 after QC: 37,947 cells, 9,857 genes, 15.1M values (398 per cell)."""
+    n, m, per = 37_947, 9_857, 398
+    k = np.arange(n * per, dtype=np.int64)
+    indices = ((k % per) * 24 + k // per % 24).astype(np.int32) % m
+    indptr = np.arange(0, n * per + 1, per, dtype=np.int32)
+    X = sparse.csr_matrix((np.ones(n * per, np.float32), indices, indptr), (n, m))
+    adata = AnnData(X, obs=pd.DataFrame(index=map(str, range(n))))
+    adata.layers["counts"] = X
+    return adata
+
+
+# Pyodide 314.0.7 in node on MCA D0 (fresh runtime each; wasm buffer after minus
+# allocated before, so upper bounds except QC, an earlier less clean run: a lower one)
+@pytest.mark.parametrize(
+    "step, params, measured_mb",
+    [
+        ("qc", {"layer": "counts"}, 332),
+        ("preprocess", {"layer": "counts"}, 383),
+        ("preprocess", {"layer": "counts", "subset_hvg": True}, 133),
+    ],
+    ids=["qc", "preprocess", "preprocess-subset_hvg"],
+)
+def test_wasm_within_1_3_of_measured_in_pyodide(step, params, measured_mb):
+    predicted = estimate(step, params, mca_d0(), platform="wasm")["memory_bytes"]
+    assert 1 / 1.3 <= predicted / (measured_mb * 1e6) <= 1.3, predicted
