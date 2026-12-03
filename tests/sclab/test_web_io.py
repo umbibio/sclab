@@ -547,3 +547,46 @@ def test_bytes_to_load_is_memory_progress_total_is_stored_bytes(tmp_path):
         a.nbytes for m in loaded for a in (m.data, m.indices, m.indptr)
     )
     assert memory > stored  # uint16 indices are int32 in memory
+
+
+def _pyodide_sync(sync):
+    """zarr's sync() as in Pyodide: the result comes back through a JS promise,
+    so a float (np.float64 too) becomes a JS number, then a Python float, or an
+    int if integral."""
+
+    def wrapped(*args, **kwargs):
+        result = sync(*args, **kwargs)
+        if isinstance(result, float):
+            return int(result) if result.is_integer() else float(result)
+        return result
+
+    return wrapped
+
+
+@pytest.mark.parametrize("pyodide", [False, True])
+def test_uns_scalar_params_round_trip_eager_and_lazy(tmp_path, monkeypatch, pyodide):
+    # Guided Pseudotime's params: "min_snr" failed to read in Pyodide
+    from anndata._io.specs.registry import _REGISTRY, IOSpec
+
+    from sclab import _io
+
+    params = {"min_snr": 0.25, "roughness": 0.0, "n": 5, "periodic": True, "s": "x"}
+    adata = make_adata()
+    adata.uns["pseudotime"] = {"params": params}
+    path = tmp_path / "web.zarr"
+    write_web_zarr(adata, path)
+    if pyodide:
+        key = (zarr.Array, IOSpec("numeric-scalar", "0.2.0"), frozenset())
+        monkeypatch.setitem(_REGISTRY.read, key, _REGISTRY.read[key])  # restored after
+        sync = zarr.core.array.sync
+        monkeypatch.setattr(zarr.core.array, "sync", _pyodide_sync(sync))
+        with pytest.raises(AttributeError, match="has no attribute 'item'"):
+            ad.read_zarr(path)  # anndata alone: the bug
+        _io._pyodide_zarr_scalars()  # open_zarr does this in Pyodide
+
+    for lazy in (False, True):
+        back = read_adata(path, lazy=lazy).uns["pseudotime"]["params"]
+        assert back == params
+        assert {k: type(v) for k, v in back.items()} == {
+            k: type(v) for k, v in params.items()
+        }

@@ -325,6 +325,8 @@ def open_zarr(path: str | Path):
     """
     import zarr
 
+    if sys.platform == "emscripten":
+        _pyodide_zarr_scalars()
     if not _is_http(path):
         return zarr.open_group(path, mode="r")
     if sys.platform == "emscripten":
@@ -341,6 +343,24 @@ def open_zarr(path: str | Path):
 
 
 _zarr_group = open_zarr  # the old private name
+
+
+def _read_zarr_scalar(elem, *, _reader):
+    """anndata's ``numeric-scalar`` reader for zarr arrays (``elem[()].item()``)
+    that also works in Pyodide, where zarr's ``sync`` returns the value through
+    a JS promise: a float64 as a Python float (an int if integral), which has
+    no ``.item()``. The array's dtype restores the type."""
+    return elem.dtype.type(elem[()]).item()
+
+
+def _pyodide_zarr_scalars() -> None:
+    """Make anndata read zarr numeric scalars with :func:`_read_zarr_scalar`
+    (any ``uns`` float, e.g. Guided Pseudotime's ``params["min_snr"]``)."""
+    import zarr
+    from anndata._io.specs.registry import _REGISTRY, IOSpec
+
+    spec = IOSpec("numeric-scalar", "0.2.0")
+    _REGISTRY.register_read(zarr.Array, spec)(_read_zarr_scalar)
 
 # read_adata(progress=...): X and the layers are read in pieces of about this
 # many decoded bytes; progress (and so cancelling) happens between pieces.
