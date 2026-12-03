@@ -31,6 +31,5 @@ def test_automatic_drawing_button_is_not_fixed_below_its_text():
     button = step.auto_drawing_button
     assert button.layout.width == "auto"
     assert button.layout.flex == "0 0 auto"  # not shrunk below its text
-    row = step.controls_list[0]
-    assert button in row.children
+    row = next(c for c in step.controls_list if button in getattr(c, "children", ()))
     assert row.layout.flex_flow == "row wrap"  # wraps instead of shrinking
