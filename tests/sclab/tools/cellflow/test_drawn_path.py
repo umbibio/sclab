@@ -113,3 +113,43 @@ def test_constant_dimension_gets_snr_0():
 
     all_constant = np.zeros((10, 2))
     np.testing.assert_array_equal(normalized_snr(all_constant, all_constant), 0)
+
+
+@pytest.mark.parametrize("path", [CIRCLE, "auto"])
+def test_cells_take_part_alone(path):
+    """With ``cells``, the path, the signal and the fit are those of the
+    cells taking part alone; the others get NaN."""
+    adata = simple_loop_adata(n_obs=2000, n_vars=10)  # auto: 1000 cells taking part
+    cells = np.arange(adata.n_obs) % 2 == 0  # all around the loop
+    alone = adata[cells].copy()
+
+    near = drawn_path(adata, path, "Y_array2", residue_threshold=0.5, cells=cells)
+    drawn_path(alone, path, "Y_array2", residue_threshold=0.5)
+    assert not near[~cells].any()
+    assert adata.obs["drawn_path"][~cells].isna().all()
+    t = adata.obs["drawn_path"]
+    np.testing.assert_array_equal(t[cells], alone.obs["drawn_path"])
+
+    signal = path_signal(adata, "Y_array4", 0.5, cells=cells)
+    for a, b in zip(signal, path_signal(alone, "Y_array4", 0.5)):
+        pd.testing.assert_frame_equal(pd.DataFrame(a), pd.DataFrame(b))
+
+    adata.obs["drawn_path"] = adata.obs["drawn_path"].where(cells, 0.5)  # left out
+    fit = dict(use_rep="Y_array4", t_key="drawn_path", t_range=(0, 1), periodic=True)
+    pseudotime(adata, **fit, cells=cells)
+    pseudotime(alone, **fit)
+    t = adata.obs["pseudotime"]
+    np.testing.assert_array_equal(t[cells], alone.obs["pseudotime"])
+    assert adata.obs["pseudotime"][~cells].isna().all()
+    for key in ("pseudotime_path", "pseudotime_path_derivative"):
+        np.testing.assert_array_equal(adata.obsm[key][cells], alone.obsm[key])
+        assert np.isnan(adata.obsm[key][~cells]).all()
+    pd.testing.assert_frame_equal(
+        pseudotime_curve(adata), pseudotime_curve(alone), check_exact=True
+    )
+
+
+def test_cells_must_be_a_mask_of_all_cells():
+    adata = simple_loop_adata(n_obs=100, n_vars=10)
+    with pytest.raises(ValueError, match="'cells' must be a boolean mask of the 100"):
+        drawn_path(adata, CIRCLE, "Y_array2", cells=np.ones(99, bool))

@@ -131,3 +131,16 @@ def test_estimate_periodic_pseudotime_start_is_deprecated():
     adata = cycle()
     with pytest.warns(DeprecationWarning, match="estimate_start"):
         estimate_periodic_pseudotime_start(adata)
+
+
+def test_estimate_start_of_the_cells_taking_part():
+    adata = cycle(0.3)
+    cells = np.arange(adata.n_obs) % 3 > 0
+    found = estimate_start(adata, cells=cells)
+    alone = estimate_start(adata[cells].copy())
+    assert (found.offset, found.flip, found.confidence) == (
+        alone.offset,
+        alone.flip,
+        alone.confidence,
+    )
+    pd.testing.assert_frame_equal(found.cells, alone.cells)

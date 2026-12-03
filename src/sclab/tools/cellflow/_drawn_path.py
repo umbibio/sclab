@@ -259,6 +259,20 @@ def _cells(adata: AnnData, basis: str | None, dims: Sequence, auto: bool):
     return x + 1j * y
 
 
+def cells_mask(adata: AnnData, cells) -> NDArray[np.bool_] | None:
+    """``cells`` (a boolean mask of ``adata``'s cells, or None: all) as an
+    array, checked."""
+    if cells is None:
+        return None
+    mask = np.asarray(cells, dtype=bool)
+    if mask.shape != (adata.n_obs,):
+        raise ValueError(
+            f"'cells' must be a boolean mask of the {adata.n_obs} cells"
+            + f" (got shape {mask.shape})"
+        )
+    return mask
+
+
 def path_is_closed(path: str) -> bool:
     """Whether a path drawn for Guided Pseudotime is closed (periodic).
 
@@ -297,26 +311,42 @@ def project_path(
     path: str,
     basis: str | None,
     dims: Sequence = (0, 1),
+    cells=None,
 ) -> tuple[pd.Series, pd.Series, bool]:
     """Each cell's position along the drawn ``path`` and its distance to it
-    (see :func:`project_on_path`), and whether the path is closed."""
+    (see :func:`project_on_path`), and whether the path is closed. Only the
+    ``cells`` (a boolean mask, None: all) take part: the others get NaN, and
+    "auto" fits its path around them only."""
+    mask = cells_mask(adata, cells)
+    keep = slice(None) if mask is None else mask
     if path == AUTO:
-        data_points = _cells(adata, basis, dims, auto=True)
+        data_points = _cells(adata, basis, dims, auto=True)[keep]
         times, points = auto_path(data_points)
-        cells = data_points[:, 0] + 1j * data_points[:, 1]
+        xy = data_points[:, 0] + 1j * data_points[:, 1]
         closed = True
     else:
         smoothed = smooth_path(path)
         if smoothed is None:
             raise ValueError("The path needs at least 2 segments")
         _, _, times, points, closed = smoothed
-        cells = _cells(adata, basis, dims, auto=False)
-    position, residue = project_on_path(times, cells, points, adata.obs_names)
+        xy = _cells(adata, basis, dims, auto=False)[keep]
+    position, residue = project_on_path(times, xy, points, adata.obs_names[keep])
+    if mask is not None:  # back to all the cells
+        position = _expand(position, mask, adata.obs_names)
+        residue = _expand(residue, mask, adata.obs_names)
     return position, residue, bool(closed)
 
 
+def _expand(values: pd.Series, mask: NDArray[np.bool_], index: pd.Index) -> pd.Series:
+    """``values`` of the cells of ``mask``, at their places in ``index``; NaN
+    elsewhere."""
+    out = pd.Series(np.nan, index=index, dtype=float)
+    out.iloc[mask] = values.to_numpy()
+    return out
+
+
 def path_signal(
-    adata: AnnData, use_rep: str, roughness: float = 0.0
+    adata: AnnData, use_rep: str, roughness: float = 0.0, cells=None
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series]:
     """Each dimension of a representation along the drawn path, and the
     curves :func:`pseudotime` would fit: Guided Pseudotime's "Plot signal".
@@ -329,6 +359,9 @@ def path_signal(
         Key of ``adata.obsm``: the representation to fit.
     roughness : float, optional
         The fit's roughness (as :func:`pseudotime`'s). Default 0.0.
+    cells : array-like of bool, optional
+        The cells taking part (a mask of ``adata``'s cells), as Guided
+        Pseudotime's cell subset; None (default): all.
 
     Returns
     -------
@@ -353,6 +386,8 @@ def path_signal(
     columns = [f"Dim {i + 1}" for i in range(X.shape[1])]
 
     t_mask = (t_range[0] <= t) * (t <= t_range[1])
+    if (mask := cells_mask(adata, cells)) is not None:
+        t_mask &= mask
     t, X = t[t_mask], X[t_mask]
     F = NDBSpline(t_range=t_range, periodic=periodic, roughness=roughness)
     F.fit(t, X)
@@ -371,6 +406,7 @@ def drawn_path(
     basis: str | None,
     dims: Sequence[int] | Sequence[str] = (0, 1),
     residue_threshold: float = 1.0,
+    cells=None,
 ) -> np.ndarray:
     """Set ``adata.obs["drawn_path"]``: each cell's position along a path drawn
     on a 2D plot of the cells, from 0 to 1 (NaN for cells far from it).
@@ -399,6 +435,10 @@ def drawn_path(
         Cells farther from the path than this fraction of the largest
         distance are left out (NaN), as are outliers beyond a jump in the
         distances. Default 1.0.
+    cells : array-like of bool, optional
+        The cells taking part (a mask of ``adata``'s cells); the others get
+        NaN, are left out of the distances, and ``"auto"`` fits its path
+        around the cells taking part only. None (default): all.
 
     Returns
     -------
@@ -408,7 +448,7 @@ def drawn_path(
     Also sets ``adata.uns["drawn_path"]`` to ``{"t_range": [0.0, 1.0],
     "periodic": closed, "path_is_closed": closed}``.
     """
-    position, residue, closed = project_path(adata, path, basis, dims)
+    position, residue, closed = project_path(adata, path, basis, dims, cells)
     position = filter_by_residue(position, residue, residue_threshold)
     adata.obs["drawn_path"] = position.clip(0, 1)
     adata.uns["drawn_path"] = dict(

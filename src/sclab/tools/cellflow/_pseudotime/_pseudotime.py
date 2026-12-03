@@ -10,6 +10,7 @@ from anndata import AnnData
 
 from ...._citations import cites
 from ....utils import check_raw_counts, layer_keys
+from .._drawn_path import cells_mask
 from ..pseudotime_tools import PseudotimeResult, _compute_pseudotime
 from ..utils.density_nd import density_nd
 from ..utils.interpolate import fit_smoothing_spline
@@ -28,6 +29,7 @@ def pseudotime(
     largest_harmonic: int = 5,
     roughness: float | None = None,
     key_added="pseudotime",
+    cells=None,
 ) -> PseudotimeResult:
     """Compute pseudotime ordering for cells by fitting a curve through a low-dimensional embedding.
 
@@ -87,6 +89,12 @@ def pseudotime(
           of the fitted curve at each cell's projected pseudotime.
         - ``adata.uns[key_added]`` -- dictionary of run parameters and SNR
           values.
+    cells : array-like of bool, optional
+        The cells taking part (a mask of ``adata``'s cells), as Guided
+        Pseudotime's cell subset: the others are left out of the fit, as
+        cells outside ``t_range``, and get NaN in ``obs[key_added]`` and NaN
+        rows in ``obsm[key_added + "_path"]`` and ``"_path_derivative"``.
+        None (default): all.
 
     Returns
     -------
@@ -122,6 +130,9 @@ def pseudotime(
     X_path_derivative_norm = np.zeros((adata.n_obs,))
 
     t = adata.obs[t_key].values
+    subset = cells_mask(adata, cells)
+    if subset is not None:
+        t = np.where(subset, t, np.nan)
 
     result = _compute_pseudotime(
         t, X, t_range, n_dims, min_snr, periodic, method, largest_harmonic, roughness
@@ -134,6 +145,8 @@ def pseudotime(
     X_path[mask] = result.F[pcs_mask](result.phi).flatten()
     X_path_derivative[mask] = result.F[pcs_mask](result.phi, d=1).flatten()
     X_path_derivative_norm[t_mask] = np.linalg.norm(X_path_derivative[t_mask], axis=1)
+    if subset is not None:  # not taking part: no place on the curve
+        X_path[~subset] = X_path_derivative[~subset] = np.nan
 
     adata.obs[key_added] = np.nan
     adata.obs[key_added + "_path_residue"] = np.nan
@@ -270,6 +283,7 @@ def estimate_start(
     smoothing: float = 1e-4,
     counts_key: str = "total_counts",
     layer: str | None = None,
+    cells=None,
 ) -> StartEstimate:
     """Find where a periodic (cell cycle) pseudotime should start: at division.
 
@@ -300,6 +314,10 @@ def estimate_start(
     layer : str or None, optional
         Otherwise, the raw counts layer to sum (``"X"``: ``adata.X``, which
         must hold raw counts). None: ``"counts"`` if present, else X.
+    cells : array-like of bool, optional
+        The cells taking part (a mask of ``adata``'s cells), as Guided
+        Pseudotime's cell subset; None (default): all those with a
+        pseudotime.
 
     Returns
     -------
@@ -317,6 +335,8 @@ def estimate_start(
     """
     t = _computed_pseudotime(adata, time_key)
     mask = ~np.isnan(t)
+    if (subset := cells_mask(adata, cells)) is not None:
+        mask &= subset
     t = t[mask] % 1
     y = np.log1p(_total_counts(adata, counts_key, layer)[mask])
 
