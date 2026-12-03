@@ -13,6 +13,7 @@ from sclab.tools.cellflow import (
     pseudotime_curve,
 )
 from sclab.tools.cellflow._drawn_path import auto_path, project_path, smooth_path
+from sclab.tools.cellflow.pseudotime_tools import normalized_snr
 
 from ...test_utils import simple_loop_adata
 
@@ -83,3 +84,32 @@ def test_path_signal_and_pseudotime_curve():
     np.testing.assert_array_equal(
         line.to_numpy(), adata[line.index].obsm["pseudotime_path"]
     )
+
+
+def test_snr_equals_the_plain_ratio_without_constant_dimensions():
+    rng = np.random.default_rng(0)
+    data = rng.normal(size=(200, 5)) * [1, 2, 3, 0.1, 10]
+    fit = data + rng.normal(size=data.shape)
+    old = fit.var(axis=0) / data.var(axis=0)
+    np.testing.assert_array_equal(normalized_snr(fit, data), old / old.max())
+
+
+def test_constant_dimension_gets_snr_0():
+    adata = simple_loop_adata(n_obs=500, n_vars=10)
+    Y = adata.obsm["Y_array4"]
+    adata.obsm["Y_const"] = np.column_stack([Y[:, :2], np.full(len(Y), 0.1), Y[:, 2]])
+    drawn_path(adata, CIRCLE, "Y_array2")
+
+    _, _, snr = path_signal(adata, "Y_const", roughness=0.5)
+    _, _, ref = path_signal(adata, "Y_array4", roughness=0.5)
+    assert snr["Dim 3"] == 0
+    np.testing.assert_array_equal(snr.drop("Dim 3"), ref)  # others as without it
+
+    result = pseudotime(adata, "Y_const", "drawn_path", (0.0, 1.0), periodic=True)
+    assert result.SNR[2] == 0 and np.isfinite(result.SNR).all()
+    assert result.SNR.max() == 1 and not result.snr_mask[2]  # min_snr drops it
+    assert adata.obs["pseudotime"].notna().any()
+    assert (adata.obsm["pseudotime_path"][:, 2] == 0).all()
+
+    all_constant = np.zeros((10, 2))
+    np.testing.assert_array_equal(normalized_snr(all_constant, all_constant), 0)

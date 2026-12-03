@@ -224,6 +224,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ALRA uses a scoped rpy2 converter instead of the deprecated global `numpy2ri.activate()`
 
 ### Fixed
+- Guided Pseudotime: a constant dimension of the representation (zero variance) made every signal-to-noise ratio NaN or inf, in `pseudotime()` and in "Plot signal" (`path_signal`). It now gets SNR 0 (so `min_snr` leaves it out) and the others are relative to the largest finite one; without a constant dimension the values are unchanged.
 - Headless steps (`Session.panel_state`, `Session.run`): a value passed for a choice that is not one of its options became None silently (for a text with options, such as Gene Expression's gene, its default). It is now the reason "<label> '<value>' not found" (e.g. "Gene 'XYZ' not found", also as `"reason"` in the param's state), and `run` refuses it. Defaults and the values the dashboard's controls set are unchanged.
 - Guided Pseudotime with `guide={"path": "auto", ...}` (or Automatic drawing) on data that are not one loop, e.g. separate clusters, failed with "zero-size array to reduction operation maximum": `sclab.tools.cellflow.drawn_path` now raises `ValueError("Automatic drawing could not find a path through the data; draw it by hand")`.
 - Guided Pseudotime: Automatic drawing on a plot without 2 dimensions (e.g. before PCA, when the plot has no columns) failed with "not enough values to unpack (expected 2, got 0)"; it now says "Automatic drawing needs a plot of 2 dimensions (...); run PCA or choose the axes".

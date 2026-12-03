@@ -12,6 +12,22 @@ from ..utils.interpolate import NDBSpline, NDFourier
 _2PI = 2 * np.pi
 
 
+def normalized_snr(fit: NDArray[floating], data: NDArray[floating]) -> NDArray[floating]:
+    """Each column's signal-to-noise ratio, ``fit`` variance over ``data``
+    variance, relative to the largest finite one.
+
+    A constant ``data`` column (zero variance) gets SNR 0 instead of making
+    every SNR NaN or inf; otherwise this is ``snr / snr.max()``.
+    """
+    constant = np.ptp(data, axis=0) == 0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        snr = fit.var(axis=0) / data.var(axis=0)
+    snr[constant] = 0
+    finite = snr[np.isfinite(snr)]
+    top = finite.max() if finite.size else 0
+    return snr / top if top > 0 else snr
+
+
 class PseudotimeResult(NamedTuple):
     """Named tuple holding the output of :func:`_compute_pseudotime`.
 
@@ -166,8 +182,7 @@ def _compute_pseudotime(
 
     # we use the signal-to-noise ratio to assess which dimensions show a strong signal
     # we only keep dimensions with some signal through the initial ordering t
-    SNR: NDArray[floating] = F(t).var(axis=0) / X.var(axis=0)
-    SNR = SNR / SNR.max()
+    SNR: NDArray[floating] = normalized_snr(F(t), X)
     snr_mask = SNR > min_snr
 
     dim_mask = np.arange(X.shape[1]) < n_dims

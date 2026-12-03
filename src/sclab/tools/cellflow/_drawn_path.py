@@ -314,9 +314,11 @@ def path_signal(
         The fitted curves at 200 positions from 0 to 1 (index
         ``"drawn_path"``), columns ``"Dim 1"``, ...
     snr : pandas.Series
-        Each dimension's signal-to-noise ratio, relative to the largest (1):
-        :func:`pseudotime` keeps those of at least its ``min_snr``.
+        Each dimension's signal-to-noise ratio, relative to the largest (1);
+        0 for a constant dimension. :func:`pseudotime` keeps those above its
+        ``min_snr``.
     """
+    from .pseudotime_tools import normalized_snr
     from .utils.interpolate import NDBSpline
 
     t_range = (0.0, 1.0)
@@ -329,13 +331,13 @@ def path_signal(
     t, X = t[t_mask], X[t_mask]
     F = NDBSpline(t_range=t_range, periodic=periodic, roughness=roughness)
     F.fit(t, X)
-    snr = F(t).var(axis=0) / X.var(axis=0)
+    snr = normalized_snr(F(t), X)
 
     cells = pd.DataFrame(X, index=adata.obs_names[t_mask], columns=columns)
     cells.insert(0, "drawn_path", t)
     x = np.linspace(*t_range, 200)
     curve = pd.DataFrame(F(x), index=pd.Index(x, name="drawn_path"), columns=columns)
-    return cells, curve, pd.Series(snr / snr.max(), index=columns)
+    return cells, curve, pd.Series(snr, index=columns)
 
 
 def drawn_path(
