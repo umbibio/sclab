@@ -8,6 +8,10 @@ Advanced analysis functions available via `sclab.tools`.
 
 ---
 
+::: sclab.tools.cellflow.path_is_closed
+
+---
+
 ::: sclab.tools.cellflow.estimate_start
 
 ---

@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- `sclab.tools.cellflow.path_is_closed(path)` is public: whether a path drawn for Guided Pseudotime (SVG path data, or `"auto"`) is closed, i.e. its ends are closer than 5% of its length (`CLOSED_TOLERANCE`), so `pseudotime` treats it as periodic.
 - `sclab.io.gene_values(store, gene, layer=None, *, var_names="gene_ids")` also finds a gene by the names `read_adata` gives the AnnData: a name not in the store's var index is looked up in its var column `var_names` (the one `read_adata(..., var_names=...)` promotes; default `"gene_ids"`, as there). Names in the index are found as before.
 - `Session.unset(step, names, *, slot=None)` forgets the params' values set by `run` or `panel_state`, so they follow their defaults again (a value no longer offered blocks the run with "<label> '<value>' not found" until it is changed or unset). `KeyError` for a name that is not a param of the step.
 - `Session.bytes_to_load` is the memory X and the layers will take once loaded: the decoded stored size with sparse `indices`/`indptr` counted at the int32/int64 they are cast to on reading (so it can exceed the stored size). The `progress` total of `sclab.io.read_adata`/`load_x` is unchanged: the decoded stored bytes read, so progress still ends at total.

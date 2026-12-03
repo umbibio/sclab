@@ -16,3 +16,7 @@ def test_import_density_dynamics():
 
 def test_import_real_time():
     from sclab.tools.cellflow import real_time  # noqa: F401
+
+
+def test_import_path_is_closed():
+    from sclab.tools.cellflow import path_is_closed  # noqa: F401

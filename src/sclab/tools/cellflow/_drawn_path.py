@@ -260,7 +260,32 @@ def _cells(adata: AnnData, basis: str | None, dims: Sequence, auto: bool):
 
 
 def path_is_closed(path: str) -> bool:
-    """Whether the drawn ``path`` (or "auto") is closed: its ends nearly meet."""
+    """Whether a path drawn for Guided Pseudotime is closed (periodic).
+
+    A path is closed when the distance between its ends is less than 5% of
+    its length (``CLOSED_TOLERANCE``); :func:`drawn_path` and
+    :func:`pseudotime` then treat it as periodic.
+
+    Parameters
+    ----------
+    path : str
+        SVG path data in the plot's coordinates (``"M x,y L x,y ..."``, as
+        plotly's drawn shapes give it; several strokes concatenated), or
+        ``"auto"``: the path fitted around the cells, which is always closed.
+
+    Returns
+    -------
+    bool
+        True if the path is closed; False if it is open or has fewer than 2
+        segments (after dropping repeated points).
+
+    Examples
+    --------
+    >>> path_is_closed("M0,0L1,0L1,1L0,1L0,0.15")  # gap: 3.8% of the length
+    True
+    >>> path_is_closed("M0,0L1,0L1,1L0,1L0,0.25")  # gap: 6.4%
+    False
+    """
     if path == AUTO:
         return True
     smoothed = smooth_path(path)
