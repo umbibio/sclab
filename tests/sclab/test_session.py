@@ -832,6 +832,24 @@ def test_lazy_session_runs_what_needs_no_x(web_zarr, tmp_path):
     assert reason.startswith(LOAD_FIRST)
 
 
+def test_lazy_guided_pseudotime_counts_drop_needs_total_counts(web_zarr):
+    """Total counts drop sums the counts layer, still in the store, unless
+    obs has "total_counts" (QC's); the other starts read obs and obsm only."""
+    lazy, _ = lazy_and_eager(web_zarr)
+    params = {"use_rep": "Y_array4", "start": "Total counts drop"}
+    assert "total_counts" in lazy.adata.obs
+    assert lazy.panel_state(GP, params)["reason"] is None
+    del lazy.adata.obs["total_counts"]
+    assert lazy.panel_state(GP, params)["reason"] == LOAD_FIRST
+    with pytest.raises(ValueError, match=LOAD_FIRST):
+        lazy.run(GP, params)
+    for start in ("As drawn", "Manual"):
+        state = lazy.panel_state(GP, {**params, "start": start})
+        assert state["reason"] is None, start
+        assert lazy.run(GP, {**params, "start": start})["status"] == "success"
+    assert lazy.adata.X is None
+
+
 def test_lazy_session_after_load_x_equals_eager(web_zarr):
     lazy, eager = lazy_and_eager(web_zarr)
     memory = lazy.bytes_to_load

@@ -5,6 +5,7 @@ import numpy as np
 from numpy import floating
 from numpy.typing import NDArray
 
+from sclab._io import LOAD_FIRST, _lazy_store
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call, literal
 from sclab.dataset.processor.step import ProcessorStepBase
@@ -110,7 +111,7 @@ class GuidedPseudotime(ProcessorStepBase):
     parent: ProcessorCore
     name: str = "guided_pseudotime"
     description: str = "Guided Pseudotime"
-    lazy_ok = True  # reads obs and obsm only
+    lazy_ok = True  # reads obs and obsm only (but see validate: Total counts drop)
     title = "Guided pseudotime"
 
     run_button_description = "Compute pseudotime"
@@ -266,6 +267,12 @@ class GuidedPseudotime(ProcessorStepBase):
             closed = adata.uns["drawn_path"]["path_is_closed"]
         if params.get("start", AS_DRAWN) != AS_DRAWN and not closed:
             return "The path is open: choose Start 'As drawn'"
+        if (  # it sums the counts layer, still in the store
+            params.get("start") == COUNTS_DROP
+            and "total_counts" not in adata.obs
+            and _lazy_store(adata) is not None
+        ):
+            return LOAD_FIRST
         return None
 
     def _on_use_rep_change(self, *_):
