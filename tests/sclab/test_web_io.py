@@ -125,6 +125,30 @@ def test_gene_values_match_x_columns(tmp_path):
         gene_values(group, "nope")
 
 
+def test_gene_values_by_the_names_read_adata_promotes(tmp_path):
+    from sclab.tools import group_summary
+    from sclab.utils import gene_values as adata_gene_values
+
+    adata = make_adata()  # var index G<i>, gene_ids ENSG<i>
+    path = tmp_path / "web.zarr"
+    write_web_zarr(adata, path)
+    dense = adata.X.toarray()
+    np.testing.assert_array_equal(gene_values(path, "ENSG7"), dense[:, 7])
+    np.testing.assert_array_equal(gene_values(path, "G7"), dense[:, 7])  # index first
+    with pytest.raises(KeyError):
+        gene_values(path, "ENSG7", var_names="none")
+    # a lazy AnnData has the promoted names; its readers map them to positions
+    lazy = read_adata(path, lazy=True)
+    assert lazy.var_names[7] == "ENSG7"
+    np.testing.assert_array_equal(
+        adata_gene_values(lazy, "ENSG7", "X"), dense[:, 7]
+    )
+    summary = group_summary(lazy, ["ENSG7", "ENSG3"], "group")
+    eager = read_adata(path)
+    expected = group_summary(eager, ["ENSG7", "ENSG3"], "group")
+    pd.testing.assert_frame_equal(summary, expected)
+
+
 def test_write_web_zarr_dense_x_and_uint32_cell_indices(tmp_path):
     n_obs = 70_000  # more cells than uint16 holds
     X = np.zeros((n_obs, 3), dtype=np.float32)

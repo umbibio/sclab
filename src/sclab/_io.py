@@ -913,12 +913,15 @@ def write_web_zarr(
         zarr.consolidate_metadata(root.store)
 
 
-def gene_values(store, gene: str | int, layer: str | None = None) -> np.ndarray:
+def gene_values(
+    store, gene: str | int, layer: str | None = None, *, var_names: str = "gene_ids"
+) -> np.ndarray:
     """One gene's values in every cell, from a :func:`write_web_zarr` store.
 
     Reads only ``X/csc/indptr[j:j + 2]`` and that gene's ``data``/``indices``
-    range (plus ``var``'s index when ``gene`` is a name), so over HTTP it
-    costs a few small Range requests whatever the size of X.
+    range (plus ``var``'s index, and if needed its ``var_names`` column, when
+    ``gene`` is a name), so over HTTP it costs a few small Range requests
+    whatever the size of X.
 
     Parameters
     ----------
@@ -926,11 +929,17 @@ def gene_values(store, gene: str | int, layer: str | None = None) -> np.ndarray:
         The store: a local path or an http(s) URL (opened as
         :func:`open_zarr` opens it), or an open zarr group.
     gene : str or int
-        A name in ``var_names`` (as written) or a column position.
+        A name in the store's var index (as written), else in its var column
+        ``var_names`` (the names ``read_adata(..., var_names=...)`` gives the
+        AnnData); or a column position.
     layer : str or None, optional
         Read this layer's gene-major copy (``layers/<layer>/csc``, written by
         ``write_web_zarr(..., csc_layers=[layer])``) instead of X's. None or
         ``"X"``: X. Default None.
+    var_names : str, optional
+        The var column :func:`read_adata` promoted to the AnnData's
+        ``var_names``, where a name not in the index is looked up. Default
+        ``"gene_ids"``, as in :func:`read_adata`.
 
     Returns
     -------
@@ -940,8 +949,8 @@ def gene_values(store, gene: str | int, layer: str | None = None) -> np.ndarray:
     Raises
     ------
     KeyError
-        If ``gene`` is not a var name, or the store has no gene-major copy
-        of ``layer``.
+        If ``gene`` is in neither the var index nor the column
+        ``var_names``, or the store has no gene-major copy of ``layer``.
 
     Examples
     --------
@@ -955,6 +964,8 @@ def gene_values(store, gene: str | int, layer: str | None = None) -> np.ndarray:
     if isinstance(gene, str):
         var = group["var"]
         names = pd.Index(read_elem(var[var.attrs["_index"]]))
+        if gene not in names and var_names in var:  # promoted by read_adata
+            names = pd.Index(read_elem(var[var_names]))
         gene = names.get_loc(gene)
     # a slice, not [gene]: list indexing reads all of X (web data-path spike)
     column = _gene_major(group, layer)[:, gene : gene + 1]
