@@ -285,6 +285,54 @@ def project_path(
     return position, residue, bool(closed)
 
 
+def path_signal(
+    adata: AnnData, use_rep: str, roughness: float = 0.0
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series]:
+    """Each dimension of a representation along the drawn path, and the
+    curves :func:`pseudotime` would fit: Guided Pseudotime's "Plot signal".
+
+    Parameters
+    ----------
+    adata : AnnData
+        Annotated data matrix, after :func:`drawn_path`.
+    use_rep : str
+        Key of ``adata.obsm``: the representation to fit.
+    roughness : float, optional
+        The fit's roughness (as :func:`pseudotime`'s). Default 0.0.
+
+    Returns
+    -------
+    cells : pandas.DataFrame
+        The cells with a position on the path (index): ``"drawn_path"`` and
+        their values, columns ``"Dim 1"``, ``"Dim 2"``, ...
+    curve : pandas.DataFrame
+        The fitted curves at 200 positions from 0 to 1 (index
+        ``"drawn_path"``), columns ``"Dim 1"``, ...
+    snr : pandas.Series
+        Each dimension's signal-to-noise ratio, relative to the largest (1):
+        :func:`pseudotime` keeps those of at least its ``min_snr``.
+    """
+    from .utils.interpolate import NDBSpline
+
+    t_range = (0.0, 1.0)
+    periodic = adata.uns["drawn_path"]["path_is_closed"]
+    t = adata.obs["drawn_path"].values
+    X = np.asarray(adata.obsm[use_rep])
+    columns = [f"Dim {i + 1}" for i in range(X.shape[1])]
+
+    t_mask = (t_range[0] <= t) * (t <= t_range[1])
+    t, X = t[t_mask], X[t_mask]
+    F = NDBSpline(t_range=t_range, periodic=periodic, roughness=roughness)
+    F.fit(t, X)
+    snr = F(t).var(axis=0) / X.var(axis=0)
+
+    cells = pd.DataFrame(X, index=adata.obs_names[t_mask], columns=columns)
+    cells.insert(0, "drawn_path", t)
+    x = np.linspace(*t_range, 200)
+    curve = pd.DataFrame(F(x), index=pd.Index(x, name="drawn_path"), columns=columns)
+    return cells, curve, pd.Series(snr / snr.max(), index=columns)
+
+
 def drawn_path(
     adata: AnnData,
     path: str,

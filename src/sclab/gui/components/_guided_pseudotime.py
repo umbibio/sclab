@@ -2,7 +2,6 @@ from functools import lru_cache
 from typing import TYPE_CHECKING
 
 import numpy as np
-import pandas as pd
 from numpy import floating
 from numpy.typing import NDArray
 
@@ -295,48 +294,22 @@ class GuidedPseudotime(ProcessorStepBase):
         import plotly.graph_objects as go
         from plotly.subplots import make_subplots
 
-        from ...tools.cellflow.utils.interpolate import NDBSpline
+        from ...tools.cellflow import path_signal
 
         if self.plot_signal.description == PLOT_SIGNAL:
-            adata = self.parent.dataset.adata
             use_rep = self.variable_controls["use_rep"].value
             roughness = self.variable_controls["roughness"].value
             min_snr = self.variable_controls["min_snr"].value
-            periodic = self.parent.dataset.adata.uns["drawn_path"]["path_is_closed"]
 
-            t_range = (0.0, 1.0)
-            tmin, tmax = t_range
-
-            t = adata.obs["drawn_path"].values
-            X = adata.obsm[use_rep]
-
-            df = pd.DataFrame(
-                X,
-                columns=[f"Dim {i + 1}" for i in range(X.shape[1])],
-                index=adata.obs_names,
-            )
-            df = df.join(self.parent.dataset.metadata)
+            df, curve, SNR = path_signal(self.parent.dataset.adata, use_rep, roughness)
             df["index"] = df.index
-
-            t_mask = (tmin <= t) * (t <= tmax)
-            t = t[t_mask]
-            X = X[t_mask]
-            df = df.loc[t_mask]
+            x, Y = curve.index.values, curve.values
 
             max_dims = 16
-            ndims = min(X.shape[1], max_dims)
-
-            F = NDBSpline(t_range=t_range, periodic=periodic, roughness=roughness)
-            F.fit(t, X)
-
-            SNR: NDArray[floating] = F(t).var(axis=0) / X.var(axis=0)
-            SNR = SNR / SNR.max()
-
-            x = np.linspace(*t_range, 200)
-            Y = F(x)
+            ndims = min(curve.shape[1], max_dims)
 
             rows = cols = int(np.ceil(np.sqrt(ndims)))
-            titles = [f"Dim {i + 1}. SNR: {SNR[i]:.2f}" for i in range(ndims)]
+            titles = [f"Dim {i + 1}. SNR: {SNR.iloc[i]:.2f}" for i in range(ndims)]
             fig = make_subplots(
                 rows=rows,
                 cols=cols,
@@ -350,7 +323,7 @@ class GuidedPseudotime(ProcessorStepBase):
             for i in range(ndims):
                 row = i // cols + 1
                 col = i % cols + 1
-                snr = SNR[i]
+                snr = SNR.iloc[i]
                 marker_color = "blue" if snr >= min_snr else "lightgray"
                 line_color = "red" if snr >= min_snr else "gray"
 
@@ -501,18 +474,14 @@ class GuidedPseudotime(ProcessorStepBase):
             self.estimate_start_time_button.layout.height = "28px"
 
     def send_fitted_pseudotime_plot(self, *args, **kwargs):
+        from ...tools.cellflow import pseudotime_curve
+
         use_rep = self.variable_controls["use_rep"].value
         key_added = self.variable_controls["key_added"].value
 
-        t: NDArray = self.parent.dataset.adata.obs[key_added].values
-        t_mask = ~np.isnan(t)
-        t = t[t_mask]
-
-        X_path = self.parent.dataset.adata.obsm[f"{key_added}_path"]
-        template = self.parent.dataset.data
-        data = pd.DataFrame(X_path, index=template.index, columns=template.columns)
-        data = data.loc[t_mask]
-        data = data.iloc[t.argsort()]
+        curve = pseudotime_curve(self.parent.dataset.adata, key_added)
+        # named as the plotted data's columns, which the plotter picks the axes of
+        data = curve.set_axis(self.parent.dataset.data.columns, axis=1)
         self.broker.publish(
             "dplt_add_data_as_line_trace_request",
             use_rep,

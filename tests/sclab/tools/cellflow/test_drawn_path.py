@@ -5,7 +5,13 @@ import pandas as pd
 import pytest
 from anndata import AnnData
 
-from sclab.tools.cellflow import _drawn_path, drawn_path
+from sclab.tools.cellflow import (
+    _drawn_path,
+    drawn_path,
+    path_signal,
+    pseudotime,
+    pseudotime_curve,
+)
 from sclab.tools.cellflow._drawn_path import project_path, smooth_path
 
 from ...test_utils import simple_loop_adata
@@ -52,3 +58,22 @@ def test_auto_path_on_separate_clusters_says_to_draw_by_hand():
     with pytest.raises(ValueError, match="could not find a path.*draw it by hand"):
         drawn_path(adata, "auto", "X_umap")
 
+
+def test_path_signal_and_pseudotime_curve():
+    adata = simple_loop_adata(n_obs=500, n_vars=10)
+    drawn_path(adata, CIRCLE, "Y_array2")
+    cells, curve, snr = path_signal(adata, "Y_array4", roughness=0.5)
+    near = adata.obs["drawn_path"].between(0, 1)
+    assert cells.index.equals(adata.obs_names[near])
+    assert list(cells.columns) == ["drawn_path", "Dim 1", "Dim 2", "Dim 3"]
+    np.testing.assert_array_equal(cells["Dim 3"], adata.obsm["Y_array4"][near, 2])
+    assert curve.shape == (200, 3) and curve.index.name == "drawn_path"
+    assert list(snr.index) == ["Dim 1", "Dim 2", "Dim 3"] and snr.max() == 1
+
+    pseudotime(adata, "Y_array4", "drawn_path", (0.0, 1.0), periodic=True)
+    line = pseudotime_curve(adata)
+    t = adata.obs["pseudotime"]
+    assert line.index.equals(t.dropna().sort_values().index)
+    np.testing.assert_array_equal(
+        line.to_numpy(), adata[line.index].obsm["pseudotime_path"]
+    )

@@ -2,6 +2,7 @@ from typing import Literal
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 from anndata import AnnData
 
 from ...._citations import cites
@@ -155,6 +156,30 @@ def pseudotime(
     }
 
     return result
+
+
+def pseudotime_curve(adata: AnnData, key: str = "pseudotime") -> pd.DataFrame:
+    """The curve :func:`pseudotime` fitted, as Guided Pseudotime's "Plot
+    fitted pseudotime curve" draws it.
+
+    Parameters
+    ----------
+    adata : AnnData
+        Annotated data matrix, after :func:`pseudotime`.
+    key : str, optional
+        Its ``key_added``. Default ``"pseudotime"``.
+
+    Returns
+    -------
+    pandas.DataFrame
+        ``adata.obsm[key + "_path"]`` at the cells with a pseudotime, sorted
+        by it (a line through the representation): the cells as index, the
+        representation's columns (positions) as columns.
+    """
+    t = adata.obs[key].values
+    t_mask = ~np.isnan(t)
+    curve = pd.DataFrame(adata.obsm[f"{key}_path"], index=adata.obs_names)
+    return curve.loc[t_mask].iloc[t[t_mask].argsort()]
 
 
 def estimate_periodic_pseudotime_start(
