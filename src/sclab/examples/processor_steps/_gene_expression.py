@@ -3,7 +3,32 @@ import pandas as pd
 from sclab._io import LOAD_FIRST, _gene_major, _lazy_store
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.utils import gene_values, layer_options, unscaled_layer, x_name, x_scaled
+from sclab.utils import gene_values, layer_options, unscaled_layer
+
+# plotly's sequential color scales: the names in plotly.colors.sequential (the
+# same in plotly 5.10 to 7.1), listed here as the web app has no plotly; a test
+# compares them with plotly's when it is installed
+COLORSCALES = (
+    "Aggrnyl", "Aggrnyl_r", "Agsunset", "Agsunset_r", "Blackbody", "Blackbody_r",
+    "Bluered", "Bluered_r", "Blues", "Blues_r", "Blugrn", "Blugrn_r", "Bluyl",
+    "Bluyl_r", "Brwnyl", "Brwnyl_r", "BuGn", "BuGn_r", "BuPu", "BuPu_r", "Burg",
+    "Burg_r", "Burgyl", "Burgyl_r", "Cividis", "Cividis_r", "Darkmint",
+    "Darkmint_r", "Electric", "Electric_r", "Emrld", "Emrld_r", "GnBu", "GnBu_r",
+    "Greens", "Greens_r", "Greys", "Greys_r", "Hot", "Hot_r", "Inferno",
+    "Inferno_r", "Jet", "Jet_r", "Magenta", "Magenta_r", "Magma", "Magma_r", "Mint",
+    "Mint_r", "OrRd", "OrRd_r", "Oranges", "Oranges_r", "Oryel", "Oryel_r", "Peach",
+    "Peach_r", "Pinkyl", "Pinkyl_r", "Plasma", "Plasma_r", "Plotly3", "Plotly3_r",
+    "PuBu", "PuBuGn", "PuBuGn_r", "PuBu_r", "PuRd", "PuRd_r", "Purp", "Purp_r",
+    "Purples", "Purples_r", "Purpor", "Purpor_r", "Rainbow", "Rainbow_r", "RdBu",
+    "RdBu_r", "RdPu", "RdPu_r", "Redor", "Redor_r", "Reds", "Reds_r", "Sunset",
+    "Sunset_r", "Sunsetdark", "Sunsetdark_r", "Teal", "Teal_r", "Tealgrn",
+    "Tealgrn_r", "Turbo", "Turbo_r", "Viridis", "Viridis_r", "YlGn", "YlGnBu",
+    "YlGnBu_r", "YlGn_r", "YlOrBr", "YlOrBr_r", "YlOrRd", "YlOrRd_r", "algae",
+    "algae_r", "amp", "amp_r", "deep", "deep_r", "dense", "dense_r", "gray",
+    "gray_r", "haline", "haline_r", "ice", "ice_r", "matter", "matter_r", "solar",
+    "solar_r", "speed", "speed_r", "tempo", "tempo_r", "thermal", "thermal_r",
+    "turbid", "turbid_r",
+)  # fmt: skip
 
 
 def _gene_options(step, params) -> tuple[str, ...]:
@@ -17,17 +42,6 @@ def _gene_options(step, params) -> tuple[str, ...]:
     return cached[1]
 
 
-def _colorscales(step, params) -> list[str]:
-    """plotly's sequential color scales (imported on first use: a plot setting)."""
-    try:
-        import plotly.colors as pc
-    except ImportError:  # not installed: the default only
-        return ["Oryel"]
-    return [
-        s for s in dir(pc.sequential) if "swatch" not in s and not s.startswith("_")
-    ]
-
-
 class GeneExpression(ProcessorStepBase):
     """Interactive gene expression visualization step.
 
@@ -38,8 +52,8 @@ class GeneExpression(ProcessorStepBase):
     whenever the gene, layer, axis, or color scale selection changes.
 
     The layer defaults to the log-normalized unscaled data once Preprocess
-    ran (see :func:`sclab.utils.unscaled_layer`); scaled ``adata.X`` stays
-    selectable.
+    ran, X before (see :func:`sclab.utils.unscaled_layer`); scaled ``adata.X``
+    stays selectable.
 
     A view: a run changes no data and writes no code; the history records
     it. Without the dashboard there is nothing to plot: the values it plots
@@ -70,7 +84,7 @@ class GeneExpression(ProcessorStepBase):
             "layer",
             "Layer",
             lambda step, params: layer_options(step.parent.dataset.adata),
-            lambda step, params: step._default_layer(step.parent.dataset.adata),
+            lambda step, params: unscaled_layer(step.parent.dataset.adata),
         ),
         schema.Choice(
             "time_key",
@@ -81,7 +95,7 @@ class GeneExpression(ProcessorStepBase):
             },
             None,
         ),
-        schema.Choice("colorscale", "Color scale", _colorscales, "Oryel"),
+        schema.Choice("colorscale", "Color scale", COLORSCALES, "Oryel"),
     ]
 
     @staticmethod
@@ -96,12 +110,6 @@ class GeneExpression(ProcessorStepBase):
             gene_input_options = gene_input_options + " - " + new_info
 
         return tuple(gene_input_options.to_list())
-
-    @staticmethod
-    def _default_layer(adata) -> str | None:
-        """The log-normalized unscaled data, None before Preprocess."""
-        known = x_name(adata) is not None or x_scaled(adata) is not None
-        return unscaled_layer(adata) if known else None
 
     def __init__(self, parent: ProcessorCore) -> None:
         super().__init__(parent=parent)

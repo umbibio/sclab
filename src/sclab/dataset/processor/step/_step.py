@@ -45,6 +45,15 @@ def error_text(error: BaseException | str) -> str:
     return error.strip().split("\n")[0][:200]
 
 
+def _param_reason(state: dict, omitted: set) -> str | None:
+    """The first param's ``reason`` (a value set that is not offered, see
+    :func:`schema.resolve`) among those passed to the step."""
+    return next(
+        (s["reason"] for k, s in state.items() if "reason" in s and k not in omitted),
+        None,
+    )
+
+
 def _shallow_copy(adata: AnnData) -> tuple[AnnData, dict]:
     """An AnnData sharing ``adata``'s arrays, and its entries for :func:`_apply_changes`.
 
@@ -197,7 +206,9 @@ class Step(EventClient):
             **{k: s["value"] for k, s in state.items() if k not in omitted},
         }
         unavailable = self.unavailable(run)
-        reason = self._not_loaded() or self.validate(run)
+        reason = (
+            self._not_loaded() or _param_reason(state, omitted) or self.validate(run)
+        )
         if reason == unavailable:  # validate may return it: reported once
             reason = None
         for s in state.values():
@@ -300,7 +311,12 @@ class Step(EventClient):
         return LOAD_FIRST
 
     def _check(self, params: dict):
-        if (reason := self._not_loaded() or self.validate(params)) is not None:
+        unknown = None
+        if self.params is not None:  # a value a caller set that is not offered
+            state = self._resolve(self._current_values())
+            unknown = _param_reason(state, self._omitted_params(state))
+        reason = self._not_loaded() or unknown or self.validate(params)
+        if reason is not None:
             raise ValueError(reason)
 
     def refresh(self, *_, **__):

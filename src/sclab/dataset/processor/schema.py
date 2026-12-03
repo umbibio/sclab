@@ -22,7 +22,9 @@ Rules of the resolved state (:func:`resolve`), the same in every UI:
   :mod:`sclab.workflows`) replace the params' own; a param follows them as it
   follows a source, so switching workflow changes only untouched values.
 - A choice whose value is no longer offered takes its default if offered, else
-  None; an ``explicit`` value not offered becomes None. A multiple choice
+  None; an ``explicit`` value not offered becomes None and gives the param a
+  ``reason`` ("<label> 'value' not found"), which blocks the run (so does one
+  a text with options was given; it takes its default). A multiple choice
   keeps the values still offered, and with ``select_new`` adds the new ones.
 - A hidden param is still passed to the step, unless ``omit_hidden``: then the
   step's function gets its own default, as if the control did not exist.
@@ -289,7 +291,8 @@ def resolve(step, values: dict, explicit=()) -> dict[str, dict]:
     """The state of each of ``step.params`` given the current ``values``.
 
     Per param: ``value``, ``visible``, ``enabled``, ``label`` if it is a
-    function, and ``options`` (as given by the source) for a :class:`Choice`
+    function, ``reason`` if an ``explicit`` value is not offered, and
+    ``options`` (as given by the source) for a :class:`Choice`
     or a :class:`Text` with options, ``min`` and ``max`` for an
     :class:`IntRange`. ``explicit``: the names of the ``values`` the caller
     set, never replaced by a default (a widget's value is the user's once it
@@ -305,6 +308,7 @@ def resolve(step, values: dict, explicit=()) -> dict[str, dict]:
     followed = {}
     for p in step.params:
         value = values.get(p.name, _MISSING)
+        unknown = _MISSING  # an explicit value not offered
         override = overrides.get(p.name, _MISSING)
         if override is _MISSING:
             default = _value(p.default, step, values)
@@ -331,11 +335,15 @@ def resolve(step, values: dict, explicit=()) -> dict[str, dict]:
                 memory["options", p.name] = offered
             elif value not in offered:  # e.g. the options changed with another param
                 # a caller's explicit value is not swapped for another: None
+                if p.name in explicit and value is not None:
+                    unknown = value
                 value = None if p.name in explicit or default not in offered else default
                 followed[p.name] = True
         elif isinstance(p, Text) and p.options is not None:
             s["options"] = options = _value(p.options, step, values)
             if value != default and value not in options:  # e.g. a gene removed
+                if p.name in explicit and value is not None:
+                    unknown = value
                 value = default
                 followed[p.name] = True
         elif isinstance(p, IntRange):
@@ -353,6 +361,8 @@ def resolve(step, values: dict, explicit=()) -> dict[str, dict]:
         s["visible"] = True if p.visible is None else bool(p.visible(step, values))
         if callable(p.label):
             s["label"] = p.label(step, values)
+        if unknown is not _MISSING:
+            s["reason"] = f"{s.get('label', p.label)} {unknown!r} not found"
         state[p.name] = s
     return state
 

@@ -201,6 +201,24 @@ def test_attach_metadata_says_why_a_table_cannot_be_used(tmp_path, monkeypatch):
     assert state["params"]["on"]["options"] == [["", None]]
 
 
+def test_gene_expression_unknown_values_are_reasons():
+    session = Session(make_adata())
+    state = session.panel_state(GE, {"gene_input": "var_0003"})
+    assert state["reason"] is None  # the layer defaults to X before Preprocess
+    assert state["params"]["layer"]["value"] == "X"
+    # the color scales are listed without plotly (the web app has none)
+    state = session.panel_state(GE, {"colorscale": "Viridis"})
+    assert state["reason"] is None and state["params"]["colorscale"]["value"] == "Viridis"
+    state = session.panel_state(GE, {"colorscale": "NoSuchScale"})
+    assert state["reason"] == "Color scale 'NoSuchScale' not found"
+    assert state["params"]["colorscale"]["reason"] == state["reason"]
+    with pytest.raises(ValueError, match="'NoSuchScale' not found"):
+        session.run(GE)
+    state = session.panel_state(GE, {"colorscale": "Oryel", "gene_input": "XYZ"})
+    assert state["reason"] == "Gene 'XYZ' not found"
+    assert session.history() == []
+
+
 GP = "Guided Pseudotime"
 # a closed path drawn around the loop of Y_array2 (as plotly's drawopenpath gives it)
 CIRCLE = "M1,0L0.7,0.7L0,1L-0.7,0.7L-1,0L-0.7,-0.7L0,-1L0.7,-0.7L1,0"

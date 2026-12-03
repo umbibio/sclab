@@ -1311,6 +1311,7 @@
      {
       "type": "Dropdown",
       "description": "Layer",
+      "value": "X",
       "disabled": false,
       "options": [
        [

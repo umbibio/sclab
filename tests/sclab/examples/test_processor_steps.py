@@ -1156,6 +1156,13 @@ def gene_dash():
 
 
 class TestGeneExpression:
+    def test_colorscales_are_plotlys(self):
+        pc = pytest.importorskip("plotly.colors")
+        from sclab.examples.processor_steps._gene_expression import COLORSCALES
+
+        names = [s for s in dir(pc.sequential) if "swatch" not in s and s[0] != "_"]
+        assert list(COLORSCALES) == names
+
     def test_gene_options_annotated_with_info_columns(self, gene_dash):
         opts = (
             gene_dash.processor.steps["Gene Expression"]
@@ -1223,7 +1230,7 @@ class TestGeneExpression:
     def test_default_layer_is_the_unscaled_data(self, preprocess, default):
         d = SCLabDashboard(make_adata(120, 60))
         layer = d.processor.steps["Gene Expression"].variable_controls["layer"]
-        assert layer.value is None  # raw data: nothing log-normalized yet
+        assert layer.value == "X"  # raw data: nothing log-normalized yet
         strict_run_step(d, "QC")
         strict_run_step(d, "Preprocess", **preprocess)
         assert layer.value == default
@@ -1248,7 +1255,7 @@ class TestGeneExpression:
         strict_run_step(d, "Preprocess", group_by="batch")
         assert layer.value == "X"
 
-    def test_nothing_published_until_gene_and_layer_chosen(self, gene_dash):
+    def test_nothing_published_until_gene_chosen(self, gene_dash):
         calls = capture(gene_dash, "dplt_plot_figure_request")
         step = gene_dash.processor.steps["Gene Expression"]
         step.send_plot({})
@@ -1256,7 +1263,7 @@ class TestGeneExpression:
         step.variable_controls["gene_input"].value = step.variable_controls[
             "gene_input"
         ].options[3]
-        assert calls == []  # layer still unset
+        assert calls[-1][1]["colorby"] == "var_0004"  # the layer defaults to X
 
     def test_colors_scatter_by_expression(self, gene_dash, monkeypatch):
         calls = capture(gene_dash, "dplt_plot_figure_request")
