@@ -194,13 +194,13 @@ def _upcast_indices(m):
     :func:`write_web_zarr` keeps them in the smallest unsigned dtype (uint16,
     ...), which sklearn's ``mean_variance_axis`` (PCA) rejects. Returns ``m``.
     """
-    from scipy.sparse import get_index_dtype
-
     if getattr(m, "format", None) in ("csr", "csc") and (
         m.indices.dtype not in (np.int32, np.int64)
         or m.indptr.dtype not in (np.int32, np.int64)
     ):
-        dtype = get_index_dtype(maxval=max(m.nnz, *m.shape))
+        # not scipy.sparse.get_index_dtype: not public in older scipy
+        big = max(m.nnz, *m.shape) > np.iinfo(np.int32).max
+        dtype = np.int64 if big else np.int32
         m.indices = m.indices.astype(dtype, copy=False)
         m.indptr = m.indptr.astype(dtype, copy=False)
     return m
