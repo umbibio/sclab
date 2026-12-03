@@ -582,11 +582,11 @@ class GuidedPseudotime(ProcessorStepBase):
     def _start_code(params: dict) -> str:
         """The lines setting the start of the pseudotime, after it is computed."""
         start, key = params.get("start", AS_DRAWN), params["key_added"]
-        smoothing = params.get("smoothing", 1e-4)  # absent in older histories
-        code, confidence = "", Name('float("nan")')
         if not params["periodic"] or start == AS_DRAWN:
-            offset, flip = 0.0, False
-        elif start == MANUAL:
+            return ""  # no start recorded
+        smoothing = params["smoothing"]
+        code, confidence = "", Name('float("nan")')
+        if start == MANUAL:
             offset, flip = params["start_offset"], params["flip"]
         else:
             layer = {"layer": params["layer"]} if "layer" in params else {}
@@ -665,9 +665,7 @@ class GuidedPseudotime(ProcessorStepBase):
                 key_added=key_added,
             )
         confidence, message = float("nan"), ""
-        if not periodic or start == AS_DRAWN:
-            start_offset, flip = 0.0, False
-        elif start == COUNTS_DROP:
+        if periodic and start == COUNTS_DROP:
             found = estimate_start(
                 adata, key_added, smoothing=smoothing, layer=self._counts_layer()
             )
@@ -675,15 +673,16 @@ class GuidedPseudotime(ProcessorStepBase):
             message = f"Start: total counts drop, confidence {confidence:.2f}"
             if found.low_confidence:
                 message += ". Drop unclear: adjust smoothing or set the start manually"
-        apply_start(  # 0, False: the pseudotime as computed, only recorded
-            adata,
-            key_added,
-            start_offset,
-            flip,
-            mode=start,
-            smoothing=smoothing,
-            confidence=confidence,
-        )
+        if periodic and start != AS_DRAWN:  # as the generated code
+            apply_start(
+                adata,
+                key_added,
+                start_offset,
+                flip,
+                mode=start,
+                smoothing=smoothing,
+                confidence=confidence,
+            )
 
         self.parent.dataset.clear_selected_rows()
         self.broker.publish("ctrl_data_key_value_change_request", use_rep)

@@ -103,15 +103,12 @@ def test_apply_start_replaces_a_previous_start():
     np.testing.assert_array_equal(adata.obsm["pseudotime_path_derivative"], 1)
 
 
-def test_apply_start_records_extra_items_and_keeps_a_zero_start():
+def test_apply_start_records_extra_items_verbatim():
     adata = cycle()
-    adata.obs.loc[adata.obs_names[0], "pseudotime"] = 1.0  # an open path's end
-    computed = adata.obs["pseudotime"].to_numpy().copy()
-    apply_start(adata, "pseudotime", mode="As drawn", confidence=float("nan"))
-    np.testing.assert_array_equal(adata.obs["pseudotime"], computed)
+    apply_start(adata, "pseudotime", 0.25, mode="Manual", confidence=float("nan"))
     start = adata.uns["pseudotime"]["params"]["start"]
     np.testing.assert_equal(
-        start, {"mode": "As drawn", "confidence": np.nan, "offset": 0.0, "flip": False}
+        start, {"mode": "Manual", "confidence": np.nan, "offset": 0.25, "flip": False}
     )
 
 

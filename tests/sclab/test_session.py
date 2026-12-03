@@ -252,8 +252,11 @@ def draw(dash, path: str):
 
 def assert_same_start(*adatas, key="pseudotime"):
     """The same uns[key]["params"]["start"] (mode, smoothing, offset, flip,
-    confidence; NaN equal to NaN)."""
-    first, *others = (a.uns[key]["params"]["start"] for a in adatas)
+    confidence; NaN equal to NaN), or none in all (As drawn)."""
+    first, *others = (a.uns[key]["params"].get("start") for a in adatas)
+    if first is None:
+        assert others == [None] * len(others)
+        return
     assert set(first) == {"mode", "smoothing", "offset", "flip", "confidence"}
     for other in others:
         np.testing.assert_equal(other, first)
@@ -310,6 +313,8 @@ def test_headless_guided_pseudotime_equals_dashboard_runs(path):
         namespace["adata"].obs["pseudotime"], session.adata.obs["pseudotime"]
     )
     assert_same_start(namespace["adata"], session.adata, dash.dataset.adata)
+    assert "start" not in session.adata.uns["pseudotime"]["params"]  # As drawn
+    assert "apply_start" not in session.to_code()
 
 
 def cycling_adata(n_obs=600):
@@ -430,9 +435,7 @@ def test_guided_pseudotime_start_needs_a_closed_path():
     assert state["reason"] is None  # make_adata's drawn path is closed
     run = {**params, "start": "As drawn"}
     assert session.run(GP, run)["status"] == "success"
-    record = session.adata.uns["pseudotime"]["params"]["start"]
-    assert record["mode"] == "As drawn"
-    assert (record["offset"], record["flip"]) == (0, False)
+    assert "start" not in session.adata.uns["pseudotime"]["params"]  # As drawn
 
 
 def test_guided_pseudotime_start_plot():

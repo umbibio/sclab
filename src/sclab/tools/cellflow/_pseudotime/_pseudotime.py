@@ -364,8 +364,7 @@ def apply_start(
 
     ``obs[time_key]`` becomes ``((-t if flip else t) - offset) % 1``, where
     ``t`` is the pseudotime as :func:`pseudotime` computed it: a start set
-    before is replaced, not added to (offset 0 without flip: ``t`` as
-    computed, so an open path keeps its 1.0). With ``flip``,
+    before is replaced, not added to. With ``flip``,
     ``obsm[time_key + "_path_derivative"]`` (if present) changes sign, as
     it follows the pseudotime's direction; ``obsm[time_key + "_path"]``
     (per cell) is unchanged, and :func:`pseudotime_curve` follows the new
@@ -402,7 +401,7 @@ def apply_start(
     """
     previous = _start_record(adata, time_key)
     t = _computed_pseudotime(adata, time_key)
-    adata.obs[time_key] = ((-t if flip else t) - offset) % 1 if offset or flip else t
+    adata.obs[time_key] = ((-t if flip else t) - offset) % 1
 
     derivative = f"{time_key}_path_derivative"
     if derivative in adata.obsm and bool(flip) != bool(previous and previous["flip"]):
