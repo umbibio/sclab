@@ -46,6 +46,12 @@ def test_var_target(adata):
     assert adata.var["kind"].dtype == "category"
 
 
+def test_one_unmatched_is_singular(adata):
+    table = pd.DataFrame({"gene": ["g0", "g1"], "kind": ["a", "b"]})
+    with pytest.warns(UserWarning, match="^1 of 3 genes has no row"):
+        add_metadata(adata, table, on="gene", target="var")
+
+
 def test_partial_match_warns_once_and_fills_missing(adata):
     table = pd.DataFrame({"id": ["1", "9"], "donor": ["d1", "d9"], "n": [1, 9]})
     with warnings.catch_warnings(record=True) as caught:
@@ -78,7 +84,10 @@ def test_no_match_is_an_error(adata):
 
 def test_duplicate_keys_are_an_error(adata):
     table = pd.DataFrame({"id": [1, 1, 2], "v": [1, 2, 3]})
-    with pytest.raises(ValueError, match="more than once.*'1'"):
+    with pytest.raises(ValueError, match="^1 key appears more than once.*'1'"):
+        add_metadata(adata, table, on="id", key="sample")
+    table = pd.DataFrame({"id": [1, 1, 2, 2], "v": [1, 2, 3, 4]})
+    with pytest.raises(ValueError, match="^2 keys appear more than once"):
         add_metadata(adata, table, on="id", key="sample")
 
 

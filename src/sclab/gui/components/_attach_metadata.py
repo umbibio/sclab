@@ -3,6 +3,8 @@ from pathlib import Path
 
 from pandas.api.types import is_float_dtype
 
+from sclab._compat import Missing, install_command, missing
+from sclab._io import suffix_of
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
@@ -127,6 +129,11 @@ class AttachMetadata(ProcessorStepBase):
         path, on, target = params.get("path"), params.get("on"), params.get("target")
         if not path:
             return "Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)"
+        if suffix_of(path).lower() == ".xlsx" and (need := missing("openpyxl")):
+            return Missing(
+                f"Reading .xlsx needs openpyxl ({install_command('openpyxl')})",
+                need.needs,
+            )
         try:
             self._table(path)
         except (OSError, ImportError, ValueError) as e:
@@ -152,8 +159,9 @@ class AttachMetadata(ProcessorStepBase):
         self._preview = f"Matches {n_matched} of {n} {noun}"
         if n_matched < n:
             absent = _examples(keys[~matched].dropna().unique())
+            have = "has" if n - n_matched == 1 else "have"
             self._preview += (
-                f"; {n - n_matched} have no row in the table (values missing): "
+                f"; {n - n_matched} {have} no row in the table (values missing): "
                 f"{absent}"
             )
         return None

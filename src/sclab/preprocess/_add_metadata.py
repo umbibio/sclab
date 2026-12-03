@@ -96,9 +96,10 @@ def match_metadata(
     index = pd.Index(table[on].astype(str), name=on)
     if index.has_duplicates:
         duplicated = index[index.duplicated()].unique()
+        n = len(duplicated)
+        what = "1 key appears" if n == 1 else f"{n} keys appear"
         raise ValueError(
-            f"{len(duplicated)} keys appear more than once in table column {on!r}: "
-            f"{_examples(duplicated)}"
+            f"{what} more than once in table column {on!r}: {_examples(duplicated)}"
         )
     values = pd.Series(frame.index if key is None else frame[key].to_numpy())
     keys = values.astype(str).where(values.notna())
@@ -185,8 +186,10 @@ def add_metadata(
         )
     if not matched.all():
         absent = keys[~matched].dropna().unique()
+        n_absent = int((~matched).sum())
+        have = "has" if n_absent == 1 else "have"
         warnings.warn(
-            f"{(~matched).sum()} of {len(matched)} {noun} have no row in the "
+            f"{n_absent} of {len(matched)} {noun} {have} no row in the "
             f"table (their values are missing); keys not in the table: "
             f"{_examples(absent)}",
             UserWarning,

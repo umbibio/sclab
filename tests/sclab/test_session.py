@@ -201,6 +201,22 @@ def test_attach_metadata_says_why_a_table_cannot_be_used(tmp_path, monkeypatch):
     assert state["params"]["on"]["options"] == [["", None]]
 
 
+def test_attach_metadata_xlsx_without_openpyxl_is_a_reason(tmp_path, monkeypatch):
+    import sclab._compat
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "meta.xlsx").write_bytes(b"PK")
+    find_spec = sclab._compat.find_spec
+    monkeypatch.setattr(
+        sclab._compat, "find_spec", lambda m: None if m == "openpyxl" else find_spec(m)
+    )
+    session = Session(make_adata())
+    reason = "Reading .xlsx needs openpyxl (pip install openpyxl)"
+    assert session.panel_state(AM, {"path": "meta.xlsx"})["reason"] == reason
+    with pytest.raises(ValueError, match=r"needs openpyxl \(pip"):
+        session.run(AM, {"path": "meta.xlsx"})
+
+
 def test_gene_expression_unknown_values_are_reasons():
     session = Session(make_adata())
     state = session.panel_state(GE, {"gene_input": "var_0003"})

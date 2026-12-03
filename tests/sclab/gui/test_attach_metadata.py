@@ -164,5 +164,5 @@ def test_table_errors_disable_the_step(nb):
     step = step_of(SCLabDashboard(make_adata()))
     pick(step, "dup.csv")
     step.variable_controls["key"].value = "sample"
-    assert "appear more than once" in step.status.value
+    assert "1 key appears more than once" in step.status.value
     assert step.run_button.disabled and step.preview.value == ""
