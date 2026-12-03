@@ -12,7 +12,7 @@ from sclab.tools.cellflow import (
     pseudotime,
     pseudotime_curve,
 )
-from sclab.tools.cellflow._drawn_path import project_path, smooth_path
+from sclab.tools.cellflow._drawn_path import auto_path, project_path, smooth_path
 
 from ...test_utils import simple_loop_adata
 
@@ -57,6 +57,12 @@ def test_auto_path_on_separate_clusters_says_to_draw_by_hand():
     adata = AnnData(np.zeros((1000, 1)), obsm={"X_umap": Y})
     with pytest.raises(ValueError, match="could not find a path.*draw it by hand"):
         drawn_path(adata, "auto", "X_umap")
+
+
+def test_auto_path_without_2_plotted_dimensions_says_so():
+    # the dashboard's plot before PCA: no columns (was "not enough values to unpack")
+    with pytest.raises(ValueError, match="needs a plot of 2 dimensions"):
+        auto_path(np.zeros((10, 0)))
 
 
 def test_path_signal_and_pseudotime_curve():

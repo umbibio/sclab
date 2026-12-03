@@ -138,6 +138,11 @@ def auto_path(data_points: NDArray[floating]):
     from .pseudotime_tools import periodic_parameter
     from .utils.interpolate import NDFourier
 
+    if data_points.ndim != 2 or data_points.shape[1] != 2:  # e.g. no PCA plotted yet
+        raise ValueError(
+            "Automatic drawing needs a plot of 2 dimensions"
+            + f" (got data of shape {data_points.shape}); run PCA or choose the axes"
+        )
     ordr_points_array = periodic_parameter(data_points) / _2PI
     F = NDFourier(t_range=(0, 1), grid_size=128, smoothing_fn=np.median)
     F.fit(ordr_points_array, data_points)
