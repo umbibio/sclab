@@ -519,6 +519,176 @@ def test_guided_pseudotime_says_why_a_guide_cannot_be_used():
     assert state["reason"] is None and state["estimate"] is not None
 
 
+def halves_adata():
+    """The loop's cells, half of them all around it (even) in ``obs["half"]``."""
+    adata = simple_loop_adata(n_obs=2000, n_vars=10)  # auto: 1000 cells taking part
+    half = np.where(np.arange(adata.n_obs) % 2 == 0, "even", "odd")
+    adata.obs["half"] = pd.Categorical(half)
+    return adata, half == "even"
+
+
+@pytest.mark.parametrize("method", ["Draw", "Auto"])
+def test_guided_pseudotime_on_a_subset_of_cells(method):
+    """Order and Fit on the cells taking part only, NaN for the others; the
+    history replays it and the generated code reproduces it."""
+    from sclab.tools.cellflow import apply_start, drawn_path, pseudotime
+
+    adata, cells = halves_adata()
+    order = {"order_method": method, "order_rep": "Y_array2", "order_dims": [0, 1]}
+    params = {"use_rep": "Y_array4", "cells_key": "half", "cells_values": ["even"]}
+    params.update(order, residue_threshold=0.5, start="Manual", start_offset=0.3)
+    path = CIRCLE if method == "Draw" else "auto"
+    if method == "Draw":
+        params["guide"] = {"path": CIRCLE, "basis": "Y_array2", "dims": [0, 1]}
+    session = Session(adata.copy())
+    assert session.panel_state(GP, params)["reason"] is None
+    assert session.run(GP, params)["status"] == "success"
+    recorded = session.history()[-1]["params"]
+    assert {k: recorded[k] for k in order} == order
+    assert recorded["cells_values"] == ["even"]
+
+    t = session.adata.obs["pseudotime"]
+    assert t[~cells].isna().all() and t[cells].notna().sum() > 500
+    for key in ("pseudotime_path", "pseudotime_path_derivative"):
+        assert np.isnan(session.adata.obsm[key][~cells]).all()
+    alone = adata[cells].copy()  # the same as on the cells taking part alone
+    drawn_path(alone, path, "Y_array2", residue_threshold=0.5)
+    pseudotime(alone, "Y_array4", "drawn_path", (0.0, 1.0), periodic=True, roughness=0)
+    apply_start(alone, "pseudotime", 0.3, False)
+    np.testing.assert_array_equal(t[cells], alone.obs["pseudotime"])
+
+    target = Session(adata.copy())  # the history replays
+    target.replay(session.history())
+    np.testing.assert_array_equal(target.adata.obs["pseudotime"], t)
+    code = session.to_code()
+    assert 'cells = adata.obs["half"].isin(["even"]).to_numpy()' in code
+    namespace = {"input_adata": adata.copy()}  # and so does the generated code
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    np.testing.assert_array_equal(namespace["adata"].obs["pseudotime"], t)
+    for key in ("pseudotime_path", "pseudotime_path_derivative"):
+        np.testing.assert_array_equal(
+            namespace["adata"].obsm[key], session.adata.obsm[key]
+        )
+    assert_same_start(namespace["adata"], session.adata)
+
+    del adata.obs["half"]  # a replay on data without the column says so
+    with pytest.raises(RuntimeError, match="Subset by 'half' not found"):
+        Session(adata).replay(session.history())
+
+
+def test_guided_pseudotime_says_why_its_stages_cannot_run():
+    guide = {"path": CIRCLE, "basis": "Y_array2", "dims": [0, 1]}
+    auto = {"order_method": "Auto", "order_rep": "Y_array4"}
+    for params, reason in [
+        ({"cells_key": "grp", "cells_values": []}, "No cells selected"),
+        ({"cells_key": "nope"}, "Subset by 'nope' not found"),
+        ({"cells_key": "grp", "cells_values": ["A", "Z"]}, "Categories 'Z' not found"),
+        ({"order_rep": "Y_array4"}, "Draw the path again: the embedding changed"),
+        ({"order_dims": [1, 0]}, "Draw the path again: the embedding changed"),
+        ({"order_dims": [0, 1, 2]}, "Draw needs exactly 2 components"),
+        ({"order_rep": "nope"}, "Embedding 'nope' not found"),
+        ({**auto, "order_dims": [0, 1, 2]}, "Auto uses 2 components for now"),
+        ({**auto, "order_dims": [0, 9]}, "'dims' must be 2 column positions"),
+        ({"order_method": "Auto", "guide": None}, "Choose an 'Embedding'"),
+        ({"cells_key": "grp", "cells_values": ["A"]}, None),
+        ({**auto, "order_dims": [1, 2]}, None),  # the guide is not used
+    ]:
+        base = {"use_rep": "Y_array4", "guide": guide}
+        got = Session(make_adata()).panel_state(GP, {**base, **params})["reason"]
+        assert got is None if reason is None else str(got).startswith(reason), got
+
+
+def test_guided_pseudotime_old_history_orders_on_its_guide():
+    """An entry without order_rep/order_dims (before them) takes its guide's."""
+    session = Session(make_adata())
+    guide = {"path": CIRCLE, "basis": "Y_array2", "dims": [1, 0]}
+    entry = session.run(GP, {"use_rep": "Y_array4", "guide": guide})
+    assert entry["status"] == "success"
+    params = entry["params"]
+    assert (params["order_method"], params["order_rep"]) == ("Draw", "Y_array2")
+    assert params["order_dims"] == [1, 0]
+    old = {k: v for k, v in params.items() if not k.startswith(("order_", "cells_"))}
+    target = Session(make_adata())
+    target.replay([{**entry, "params": old}])
+    assert target.history()[-1]["params"]["order_dims"] == [1, 0]
+    np.testing.assert_array_equal(
+        target.adata.obs["pseudotime"], session.adata.obs["pseudotime"]
+    )
+
+
+def test_guided_pseudotime_reruns_only_the_stages_changed(monkeypatch):
+    """Changing Start does not refit nor redo Order; changing Fit does not
+    redo Order; the results are those of a run from scratch, bit for bit."""
+    import sclab.tools.cellflow as cellflow
+
+    calls = []
+    for name in ("drawn_path", "pseudotime"):
+        original = getattr(cellflow, name)
+        wrapped = lambda *a, _f=original, _n=name, **k: calls.append(_n) or _f(*a, **k)
+        monkeypatch.setattr(cellflow, name, wrapped)
+
+    adata, _ = cycling_adata()
+    adata.obs["grp"] = pd.cut(adata.obs["time"], bins=3, labels=["A", "B", "C"])
+    guide = {"path": CIRCLE, "basis": "Y_array2", "dims": [0, 1]}
+    params = {"use_rep": "Y_array4", "guide": guide, "cells_key": "grp"}
+    session = Session(adata.copy())
+    for change, stages in [
+        ({}, ["drawn_path", "pseudotime"]),
+        ({"start": "Manual", "start_offset": 0.3, "flip": True}, []),
+        ({"start": "Total counts drop"}, []),
+        ({"roughness": 0.5}, ["pseudotime"]),
+        ({"start": "As drawn"}, []),
+        ({"cells_values": ["A", "B"]}, ["drawn_path", "pseudotime"]),
+        ({"residue_threshold": 0.5}, ["drawn_path", "pseudotime"]),
+    ]:
+        params.update(change)
+        calls.clear()
+        assert session.run(GP, params)["status"] == "success"
+        assert calls == stages, change
+        scratch = Session(adata.copy())
+        assert scratch.run(GP, params)["status"] == "success"
+        assert_same_adata(session.adata, scratch.adata)
+        for key in ("drawn_path", "pseudotime", "pseudotime_path_residue"):
+            np.testing.assert_array_equal(
+                session.adata.obs[key], scratch.adata.obs[key], err_msg=key
+            )
+        for key in ("pseudotime_path", "pseudotime_path_derivative"):
+            np.testing.assert_array_equal(
+                session.adata.obsm[key], scratch.adata.obsm[key], err_msg=key
+            )
+        assert_same_start(session.adata, scratch.adata)
+
+
+def test_guided_pseudotime_dashboard_previews_the_subset():
+    """The drawing's preview and the Signal plot use the cells taking part."""
+    from sclab.tools.cellflow import drawn_path
+
+    adata = make_adata()
+    cells = adata.obs["grp"].isin(["A", "B"]).to_numpy()
+    dash = SCLabDashboard(adata.copy())
+    controls = dash.processor.steps[GP].variable_controls
+    controls["cells_key"].value = "grp"
+    assert controls["cells_values"].value == ("A", "B", "C")  # all, by default
+    controls["cells_values"].value = ("A", "B")
+    gp = draw(dash, CIRCLE)
+    preview = dash.dataset.adata.obs["drawn_path"].copy()
+    drawn_path(adata, **gp.variable_controls["guide"].value, cells=cells)
+    pd.testing.assert_series_equal(adata.obs["drawn_path"], preview)
+    assert preview[~cells].isna().all() and preview[cells].notna().any()
+
+    figures = []
+    dash.broker.subscribe("dplt_plot_figure_request", lambda **kw: figures.append(kw))
+    gp.variable_controls["use_rep"].value = "Y_array4"
+    gp.plot_signal.click()
+    traces = [t for t in figures[-1]["figure"].data if t.hovertext is not None]
+    shown = {name for trace in traces for name in trace.hovertext}
+    assert shown and shown <= set(adata.obs_names[cells])
+    controls["cells_values"].value = ("A",)  # closes the plot, previews again
+    assert figures[-1]["figure"] is None
+    preview = dash.dataset.adata.obs["drawn_path"]
+    assert preview[~adata.obs["grp"].eq("A").to_numpy()].isna().all()
+
+
 def test_differential_expression_says_why_it_cannot_run(monkeypatch):
     from sclab.examples.processor_steps import _differential_expression as de
 

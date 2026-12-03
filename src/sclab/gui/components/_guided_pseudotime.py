@@ -1,7 +1,9 @@
+import hashlib
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
 import numpy as np
+import pandas as pd
 from numpy import floating
 from numpy.typing import NDArray
 
@@ -27,6 +29,61 @@ PATH_CHUNK = 76  # characters of the path per line of the generated code
 AUTO = "auto"  # the guide's path of "Automatic drawing"
 # the start of a periodic pseudotime (see sclab.tools.cellflow.estimate_start)
 AS_DRAWN, COUNTS_DROP, MANUAL = "As drawn", "Total counts drop", "Manual"
+DRAW, AUTO_ORDER = "Draw", "Auto"  # the Order stage's methods
+NO_CELLS = "No cells selected"
+STALE_PATH = "Draw the path again: the embedding changed"
+DIMS_REASON = {
+    DRAW: "Draw needs exactly 2 components",
+    AUTO_ORDER: "Auto uses 2 components for now",
+}
+
+
+def _categories(step, params) -> tuple:
+    """The sorted values of the 'Subset by' column; none before one is chosen."""
+    obs = step.parent.dataset.adata.obs
+    column = params.get("cells_key")
+    if column is None or column not in obs.columns:
+        return ()
+    unique = obs[column].unique()  # sorting the unique values only
+    return tuple(pd.Series(unique, dtype=unique.dtype).sort_values())
+
+
+def _cells(adata, params: dict) -> NDArray | None:
+    """The cells taking part (stage Cells): a mask of those whose
+    ``cells_key`` is one of ``cells_values``; None for all (no ``cells_key``)."""
+    key = params.get("cells_key")
+    if key is None:
+        return None
+    return adata.obs[key].isin(list(params.get("cells_values") or ())).to_numpy()
+
+
+def _order(params: dict) -> tuple[str, str | None, list]:
+    """The Order stage's method, embedding and components. A guide of
+    "auto" (Automatic drawing) orders by Auto; without ``order_rep`` or
+    ``order_dims`` (e.g. a history from before them), the guide's ``basis``
+    and ``dims``."""
+    guide = params.get("guide")
+    guide = guide if isinstance(guide, dict) else {}
+    method = AUTO_ORDER if guide.get("path") == AUTO else params.get("order_method")
+    rep, dims = params.get("order_rep"), params.get("order_dims")
+    if rep is None:
+        rep = guide.get("basis")
+    if dims is None:
+        dims = guide.get("dims", (0, 1))
+    return method or DRAW, rep, list(dims) if isinstance(dims, list | tuple) else dims
+
+
+def _digest(*arrays) -> str | None:
+    """A fingerprint of the contents of ``arrays`` (None: not hashable): a
+    stage's cached result is reused only on the same inputs."""
+    h = hashlib.blake2b(digest_size=16)
+    for a in arrays:
+        a = np.ascontiguousarray(a)
+        if a.dtype.hasobject:
+            return None
+        h.update(f"{a.dtype}{a.shape}".encode())
+        h.update(a.view(np.uint8).ravel())
+    return h.hexdigest()
 
 
 def _guide_problem(adata, guide) -> str | None:
@@ -106,6 +163,22 @@ class GuidedPseudotime(ProcessorStepBase):
     history replays it). Without a guide (a path drawn on a rotated plot, or
     a history from before sclab recorded it), a run uses the existing
     ``adata.obs["drawn_path"]``.
+
+    A run goes through three stages, each reusing the last one's result
+    while its inputs are the same (a run changing only Fit or Start does not
+    redo Order; one changing only Start does not refit):
+
+    - Cells (``cells_key``, ``cells_values``): the cells taking part, those
+      whose obs column ``cells_key`` is one of ``cells_values`` (default:
+      all). The others get NaN in ``obs[key_added]`` and NaN rows in
+      ``obsm[key_added + "_path"]``.
+    - Order (``order_method``, ``order_rep``, ``order_dims``,
+      ``residue_threshold``): "Draw" projects the cells on the guide's path,
+      drawn on ``order_rep``'s columns ``order_dims`` (which must be the
+      guide's ``basis`` and ``dims``); "Auto" fits a closed path around them
+      (a guide of "auto" is Auto). Without ``order_rep`` / ``order_dims``,
+      the guide's.
+    - Fit (``use_rep``, Roughness, SNR, Key added), then Start.
     """
 
     parent: ProcessorCore
@@ -116,6 +189,31 @@ class GuidedPseudotime(ProcessorStepBase):
 
     run_button_description = "Compute pseudotime"
     params = [
+        # stage Cells: the cells taking part (default: all)
+        schema.Choice("cells_key", "Subset by", schema.ObsColumns(), None),
+        schema.Choice(
+            "cells_values",
+            "Categories",
+            _categories,
+            _categories,  # all, until some are left out
+            multiple=True,
+            rows=5,
+            visible=lambda step, p: p["cells_key"] is not None,
+        ),
+        # stage Order: the cells' first order, from the drawn path ("guide")
+        schema.Choice("order_method", "Order", [DRAW, AUTO_ORDER], DRAW),
+        schema.Choice(
+            "order_rep",
+            "Embedding",
+            schema.ObsmKeys(),
+            None,
+            help="Where the path is drawn (Draw) or fitted (Auto); none: the path's",
+        ),
+        schema.Data(
+            "order_dims",
+            "Components",
+            help="The embedding's columns (positions): 2; none: the path's",
+        ),
         schema.Float(
             "residue_threshold", "Filter by distance", 1.0, min=0.001, max=1.0, log=True
         ),
@@ -168,6 +266,8 @@ class GuidedPseudotime(ProcessorStepBase):
     ]
 
     def __init__(self, parent: ProcessorCore) -> None:
+        # the last Order and Fit: (inputs' key, outputs); see function
+        self._stage_cache: dict[str, tuple] = {}
         super().__init__(parent=parent)
         if not self._widgets:
             return
@@ -194,6 +294,10 @@ class GuidedPseudotime(ProcessorStepBase):
         self.variable_controls["residue_threshold"].observe(
             self.guarded(self._assign_drawn_path_values), names="value", type="change"
         )
+        for key in ("cells_key", "cells_values"):
+            self.variable_controls[key].observe(
+                self.guarded(self._on_cells_change), names="value", type="change"
+            )
 
         self.variable_controls["roughness"].observe(
             self.close_signal_plot, names="value", type="change"
@@ -234,6 +338,8 @@ class GuidedPseudotime(ProcessorStepBase):
 
         c = self.variable_controls
         self.controls_list = [
+            c["cells_key"],
+            c["cells_values"],
             HBox(
                 [self.auto_drawing_button, self.start_drawing_button],
                 layout=Layout(flex_flow="row wrap"),
@@ -250,21 +356,63 @@ class GuidedPseudotime(ProcessorStepBase):
         ]
         super().make_controls()
 
+    def _resolve(self, values: dict) -> dict:
+        state = super()._resolve(values)
+        # a multiple choice keeps only the values offered: a caller's others
+        # (no widgets: all values are a caller's) are a reason, as for a choice
+        kept, given = state["cells_values"]["value"], values.get("cells_values")
+        lost = [v for v in given or () if v not in kept]
+        if not self._widgets and state["cells_key"]["value"] is not None and lost:
+            state["cells_values"]["reason"] = f"Categories {lost[0]!r} not found"
+        return state
+
+    def _cells_problem(self, params: dict) -> str | None:
+        """Why the cells subset (stage Cells) cannot be used, or None; also
+        for a replay's params, which are not resolved."""
+        obs, key = self.parent.dataset.adata.obs, params.get("cells_key")
+        if key is None:
+            return None
+        if key not in obs:
+            return f"Subset by {key!r} not found"
+        values = params.get("cells_values") or ()
+        offered = set(obs[key].unique())
+        if lost := [v for v in values if v not in offered]:
+            return f"Categories {lost[0]!r} not found"
+        return None if _cells(self.parent.dataset.adata, params).any() else NO_CELLS
+
+    def _order_problem(self, params: dict) -> str | None:
+        """Why the Order stage cannot run with ``params``, or None."""
+        adata = self.parent.dataset.adata
+        method, rep, dims = _order(params)
+        guide = params.get("guide")
+        if method == DRAW and guide is None:  # the drawn_path already in the data
+            if "drawn_path" not in adata.uns or "drawn_path" not in adata.obs:
+                return "Draw a path first (Start drawing or Automatic drawing)"
+            return None
+        if method == DRAW and (problem := _guide_problem(adata, guide)) is not None:
+            return problem
+        if rep is None and guide is None:  # None: a guide's obs columns
+            return "Choose an 'Embedding'"
+        if not isinstance(dims, list) or len(dims) != 2:
+            return DIMS_REASON[method]
+        problem = _guide_problem(adata, {"path": AUTO, "basis": rep, "dims": dims})
+        if problem is not None:
+            return problem
+        if method == DRAW:
+            drawn_on = [guide.get("basis"), list(guide.get("dims", (0, 1)))]
+            if drawn_on != [rep, dims]:
+                return STALE_PATH
+        return None
+
     def validate(self, params: dict) -> str | None:
         adata = self.parent.dataset.adata
         if params.get("use_rep") not in adata.obsm:
             return "Choose a 'Use representation'"
         if self._widgets and self.start_drawing_button.description != START_DRAWING:
             return "Finish drawing first"
-        guide = params.get("guide")
-        if guide is not None:
-            if (problem := _guide_problem(adata, guide)) is not None:
-                return problem
-            closed = _path_closed(guide["path"])
-        elif "drawn_path" not in adata.uns or "drawn_path" not in adata.obs:
-            return "Draw a path first (Start drawing or Automatic drawing)"
-        else:
-            closed = adata.uns["drawn_path"]["path_is_closed"]
+        if (problem := self._cells_problem(params) or self._order_problem(params)):
+            return problem
+        closed = self._closed(params)
         if params.get("start", AS_DRAWN) != AS_DRAWN and not closed:
             return "The path is open: choose Start 'As drawn'"
         if (  # it sums the counts layer, still in the store
@@ -274,6 +422,15 @@ class GuidedPseudotime(ProcessorStepBase):
         ):
             return LOAD_FIRST
         return None
+
+    def _closed(self, params: dict) -> bool:
+        """Whether the Order stage's path is closed (periodic): Auto's is."""
+        method, guide = _order(params)[0], params.get("guide")
+        if method == AUTO_ORDER:
+            return True
+        if guide is not None:
+            return _path_closed(guide["path"])
+        return bool(self.parent.dataset.adata.uns["drawn_path"]["path_is_closed"])
 
     def _on_use_rep_change(self, *_):
         if self._syncing:  # options updated: see _sync_params
@@ -346,7 +503,9 @@ class GuidedPseudotime(ProcessorStepBase):
             roughness = self.variable_controls["roughness"].value
             min_snr = self.variable_controls["min_snr"].value
 
-            df, curve, SNR = path_signal(self.parent.dataset.adata, use_rep, roughness)
+            df, curve, SNR = path_signal(
+                self.parent.dataset.adata, use_rep, roughness, self._panel_cells()
+            )
             df["index"] = df.index
             x, Y = curve.index.values, curve.values
 
@@ -527,15 +686,11 @@ class GuidedPseudotime(ProcessorStepBase):
         self.broker.publish("dplt_plot_figure_request", figure=None)
 
     def resolved_params(self, params: dict) -> dict:
-        from ...tools.cellflow._drawn_path import path_is_closed
-
         resolved = super().resolved_params(params)
-        guide = resolved.get("guide")
-        if guide is not None:
-            resolved["periodic"] = path_is_closed(guide["path"])
-        else:
-            uns = self.parent.dataset.adata.uns
-            resolved["periodic"] = uns["drawn_path"]["path_is_closed"]
+        # the Order the run uses (see _order): the same record from any caller
+        method, rep, dims = _order(resolved)
+        resolved.update(order_method=method, order_rep=rep, order_dims=dims)
+        resolved["periodic"] = self._closed(resolved)
         # recorded unless estimate_start's default (layer=None) sums it too
         layer = self._counts_layer()
         if resolved.get("start") == COUNTS_DROP and layer not in (None, "counts"):
@@ -546,6 +701,7 @@ class GuidedPseudotime(ProcessorStepBase):
         return "Python · sclab.tools.cellflow.pseudotime"
 
     def to_code(self, params: dict) -> str:
+        subset = {} if params.get("cells_key") is None else {"cells": Name("cells")}
         code = call(
             "sclab.tools.cellflow.pseudotime",
             ADATA,
@@ -557,26 +713,41 @@ class GuidedPseudotime(ProcessorStepBase):
             method="splines",
             roughness=params["roughness"],
             key_added=params["key_added"],
+            **subset,
         ) + self._start_code(params)
+        cells = []
+        if subset:
+            values = list(params.get("cells_values") or ())
+            column = f"adata.obs[{literal(params['cells_key'])}]"
+            cells = [
+                "# the cells taking part",
+                f"cells = {column}.isin({literal(values)}).to_numpy()",
+            ]
         guide = params.get("guide")
-        if guide is None:
-            return (
-                '# needs adata.obs["drawn_path"], the path drawn in the dashboard: it\n'
-                "# cannot be regenerated from code, save it with the data to rerun this\n"
-                + code
+        method, rep, dims = _order(params)
+        if method == DRAW and guide is None:
+            return "\n".join(
+                [
+                    *cells,
+                    '# needs adata.obs["drawn_path"], the path drawn in the dashboard:'
+                    + " it\n# cannot be regenerated from code, save it with the data"
+                    + " to rerun this",
+                    code,
+                ]
             )
-        path = guide["path"]
+        path = AUTO if method == AUTO_ORDER else guide["path"]
         chunks = [path[i : i + PATH_CHUNK] for i in range(0, len(path), PATH_CHUNK)]
         drawn = call(
             "sclab.tools.cellflow.drawn_path",
             ADATA,
             Name("path"),
-            guide["basis"],
-            dims=list(guide["dims"]),
+            rep,
+            dims=dims,
             residue_threshold=params["residue_threshold"],
+            **subset,
         )
         lines = ["path = (", *(f"    {literal(c)}" for c in chunks), ")"]
-        return "\n".join(["# the path drawn on the plot", *lines, drawn, code])
+        return "\n".join([*cells, "# the path drawn on the plot", *lines, drawn, code])
 
     @staticmethod
     def _start_code(params: dict) -> str:
@@ -631,14 +802,14 @@ class GuidedPseudotime(ProcessorStepBase):
         smoothing: float = 1e-4,
         start_offset: float = 0.0,
         flip: bool = False,
+        cells_key: str | None = None,
+        cells_values: list | tuple = (),
+        order_method: str = DRAW,
+        order_rep: str | None = None,
+        order_dims: list[int] | None = None,
         **kwargs,
     ):
-        from ...tools.cellflow import (
-            apply_start,
-            drawn_path,
-            estimate_start,
-            pseudotime,
-        )
+        from ...tools.cellflow import apply_start, estimate_start
 
         adata = self.parent.dataset.adata
         if self._widgets:  # the run replaces what they show
@@ -647,14 +818,23 @@ class GuidedPseudotime(ProcessorStepBase):
             self.plot_start.description = PLOT_START
             self.plot_start.button_style = "info"
 
-        if guide is not None:  # the positions the drawing previewed
-            drawn_path(adata, residue_threshold=residue_threshold, **guide)
+        cells = _cells(adata, {"cells_key": cells_key, "cells_values": cells_values})
+        method, rep, dims = _order(
+            {
+                "guide": guide,
+                "order_method": order_method,
+                "order_rep": order_rep,
+                "order_dims": order_dims,
+            }
+        )
+        if method == AUTO_ORDER or guide is not None:  # else: obs["drawn_path"]
+            path = AUTO if method == AUTO_ORDER else guide["path"]
+            self._order_stage(adata, path, rep, dims, residue_threshold, cells)
         periodic = adata.uns["drawn_path"]["path_is_closed"]
 
         self.output.clear_output(wait=True)
         with capture(self.output):
-            pseudotime(
-                adata=adata,
+            fit = dict(
                 use_rep=use_rep,
                 t_key="drawn_path",
                 t_range=(0.0, 1.0),
@@ -662,8 +842,8 @@ class GuidedPseudotime(ProcessorStepBase):
                 periodic=periodic,
                 method="splines",
                 roughness=roughness,
-                key_added=key_added,
             )
+            self._fit_stage(adata, fit, key_added, cells)
         confidence, message = float("nan"), ""
         if periodic and start == COUNTS_DROP:
             found = estimate_start(
@@ -695,6 +875,57 @@ class GuidedPseudotime(ProcessorStepBase):
         self.send_fitted_pseudotime_plot()
         self.update_output(message)
 
+    def _cached(self, stage: str, key: tuple):
+        """The outputs of the last run of ``stage`` if its inputs were ``key``
+        (ending in their digest: None, not hashable, is never cached)."""
+        cached = self._stage_cache.get(stage)
+        if key[-1] is None or cached is None or cached[0] != key:
+            return None
+        return cached[1]
+
+    def _order_stage(self, adata, path, rep, dims, residue_threshold, cells):
+        """Order: ``obs["drawn_path"]`` and ``uns["drawn_path"]``, as
+        :func:`~sclab.tools.cellflow.drawn_path` sets them; reused while its
+        inputs are the same (e.g. a run changing only Fit or Start)."""
+        from ...tools.cellflow import drawn_path
+
+        coords = adata.obs[dims] if rep is None else adata.obsm[rep]
+        mask = () if cells is None else cells
+        key = (path, rep, tuple(dims), residue_threshold, _digest(coords, mask))
+        if (cached := self._cached("order", key)) is not None:
+            values, uns = cached
+            adata.obs["drawn_path"] = values
+            adata.uns["drawn_path"] = dict(uns)
+            return
+        drawn_path(adata, path, rep, dims, residue_threshold, cells)
+        values = adata.obs["drawn_path"].to_numpy().copy()
+        self._stage_cache["order"] = key, (values, dict(adata.uns["drawn_path"]))
+
+    def _fit_stage(self, adata, fit: dict, key_added: str, cells):
+        """Fit: :func:`~sclab.tools.cellflow.pseudotime` with ``fit`` (its
+        arguments); reused while its inputs are the same (e.g. a run
+        changing only Start, which applies to the pseudotime as computed)."""
+        from copy import deepcopy
+
+        from ...tools.cellflow import pseudotime
+
+        X, t = adata.obsm[fit["use_rep"]], adata.obs["drawn_path"]
+        key = (*fit.items(), _digest(X, t, () if cells is None else cells))
+        obs = [key_added, f"{key_added}_path_residue"]
+        obsm = [f"{key_added}_path", f"{key_added}_path_derivative"]
+        if (cached := self._cached("fit", key)) is not None:
+            for k, v in zip(obs + obsm, cached[:-1]):
+                (adata.obs if k in obs else adata.obsm)[k] = v
+            adata.uns[key_added] = deepcopy(cached[-1])
+            return
+        pseudotime(adata, key_added=key_added, cells=cells, **fit)
+        outputs = (
+            *(adata.obs[k].to_numpy().copy() for k in obs),
+            *(adata.obsm[k] for k in obsm),  # replaced, not modified, by apply_start
+            deepcopy(adata.uns[key_added]),
+        )
+        self._stage_cache["fit"] = key, outputs
+
     def send_fitted_pseudotime_plot(self, *args, **kwargs):
         from ...tools.cellflow import pseudotime_curve
 
@@ -712,14 +943,30 @@ class GuidedPseudotime(ProcessorStepBase):
             line_color="red",
         )
 
+    def _panel_cells(self) -> NDArray | None:
+        """The cells taking part, as the panel's Subset by and Categories set
+        them (None: all)."""
+        c = self.variable_controls
+        params = {k: c[k].value for k in ("cells_key", "cells_values")}
+        adata = self.parent.dataset.adata
+        return _cells(adata, params) if params["cells_key"] in adata.obs else None
+
+    def _on_cells_change(self, *_):
+        if self._syncing:
+            return
+        self.close_signal_plot()
+        if hasattr(self, "drawn_path"):  # the drawing's preview, of these cells
+            self._assign_drawn_path_values()
+
     def _assign_drawn_path_values(self, *args, **kwargs):
         from ...tools.cellflow._drawn_path import filter_by_residue
 
         dataset = self.parent.dataset
         residue_threshold = self.variable_controls["residue_threshold"].value
-        drawn_path = filter_by_residue(
-            self.drawn_path, self.drawn_path_residue, residue_threshold
-        )
+        position, residue = self.drawn_path, self.drawn_path_residue
+        if (cells := self._panel_cells()) is not None:  # as drawn_path(cells=...)
+            position, residue = position.where(cells), residue.where(cells)
+        drawn_path = filter_by_residue(position, residue, residue_threshold)
 
         selected: NDArray = drawn_path.notna().values
         if selected.any():
@@ -756,7 +1003,8 @@ class GuidedPseudotime(ProcessorStepBase):
         from ...tools.cellflow._drawn_path import auto_path
 
         data_points_array = self.parent.plotter.data_for_plot.values[:, :2]
-        T, P = auto_path(data_points_array)
+        cells = self._panel_cells()  # fitted around these, as the run's
+        T, P = auto_path(data_points_array[slice(None) if cells is None else cells])
 
         X = data_points_array[:, 0] + 1j * data_points_array[:, 1]
         self._compute_drawn_path(T, X, P, path_is_closed=True)

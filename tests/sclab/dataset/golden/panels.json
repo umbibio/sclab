@@ -2065,6 +2065,30 @@
     "type": "VBox",
     "children": [
      {
+      "type": "Dropdown",
+      "description": "Subset by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "batch",
+        "batch"
+       ],
+       [
+        "grp",
+        "grp"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "HBox",
       "children": [
        {
@@ -4356,6 +4380,30 @@
    "Guided pseudotime": {
     "type": "VBox",
     "children": [
+     {
+      "type": "Dropdown",
+      "description": "Subset by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "batch",
+        "batch"
+       ],
+       [
+        "grp",
+        "grp"
+       ]
+      ],
+      "width": "98%"
+     },
      {
       "type": "HBox",
       "children": [
@@ -6697,6 +6745,34 @@
     "type": "VBox",
     "children": [
      {
+      "type": "Dropdown",
+      "description": "Subset by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "batch",
+        "batch"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "HBox",
       "children": [
        {
@@ -8980,6 +9056,30 @@
     "type": "VBox",
     "children": [
      {
+      "type": "Dropdown",
+      "description": "Subset by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "HBox",
       "children": [
        {
@@ -11262,6 +11362,30 @@
    "Guided pseudotime": {
     "type": "VBox",
     "children": [
+     {
+      "type": "Dropdown",
+      "description": "Subset by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
      {
       "type": "HBox",
       "children": [
@@ -14181,6 +14305,30 @@
     "type": "VBox",
     "children": [
      {
+      "type": "Dropdown",
+      "description": "Subset by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "HBox",
       "children": [
        {
@@ -14347,6 +14495,30 @@
     "type": "VBox",
     "children": [
      {
+      "type": "Dropdown",
+      "description": "Subset by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "HBox",
       "children": [
        {
@@ -14512,6 +14684,30 @@
    "Guided pseudotime": {
     "type": "VBox",
     "children": [
+     {
+      "type": "Dropdown",
+      "description": "Subset by",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
      {
       "type": "HBox",
       "children": [

@@ -22,6 +22,8 @@ from ..test_utils import run_step, simple_loop_adata
 from .test_selection_provenance import box, keep, label, lasso
 
 HVG = ("seurat", "seurat_v3_paper")  # Preprocess: no HVGs by default
+# a closed path around the loop of Y_array2 (Guided Pseudotime's guide)
+CIRCLE = "M1,0L0.7,0.7L0,1L-0.7,0.7L-1,0L-0.7,-0.7L0,-1L0.7,-0.7L1,0"
 BASE = [("QC", {}), ("Preprocess", {"hvg_methods": HVG}), ("PCA", {})]
 
 
@@ -290,6 +292,25 @@ def test_pipeline_with_selections_roundtrip(n_vertices):
                 ("Guided Pseudotime", {"use_rep": "Y_array2", "roughness": 1.0}),
             ],
             id="guided-pseudotime",
+        ),
+        pytest.param(
+            [
+                *BASE,
+                (
+                    "Guided Pseudotime",
+                    {
+                        "cells_key": "grp",
+                        "cells_values": ("A", "B"),
+                        "order_rep": "Y_array2",
+                        "order_dims": [1, 0],
+                        "guide": {"path": CIRCLE, "basis": "Y_array2", "dims": [1, 0]},
+                        "use_rep": "Y_array4",
+                        "start": "Manual",
+                        "start_offset": 0.25,
+                    },
+                ),
+            ],
+            id="guided-pseudotime-stages",
         ),
     ],
 )
