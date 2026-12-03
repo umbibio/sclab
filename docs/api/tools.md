@@ -8,6 +8,14 @@ Advanced analysis functions available via `sclab.tools`.
 
 ---
 
+::: sclab.tools.cellflow.estimate_start
+
+---
+
+::: sclab.tools.cellflow.apply_start
+
+---
+
 ::: sclab.tools.cellflow.density_dynamics
 
 ---

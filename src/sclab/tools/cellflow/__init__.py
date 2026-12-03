@@ -7,6 +7,8 @@ analyses in single-cell data, including:
 - :func:`drawn_path` — each cell's position along a path drawn on a 2D plot.
 - :func:`path_signal` — a representation along the drawn path, and its fit.
 - :func:`pseudotime_curve` — the curve :func:`pseudotime` fitted.
+- :func:`estimate_start` — where a periodic pseudotime starts: the total counts drop.
+- :func:`apply_start` — set a periodic pseudotime's start and direction.
 - :func:`density_dynamics` — detect density peaks/valleys along pseudotime.
 - :func:`real_time` — convert pseudotime to real time via density normalization.
 - :func:`expression_dynamics` — compute per-cell gene turnover from expression.
@@ -19,11 +21,18 @@ from . import utils
 from ._density_dynamics import density_dynamics, real_time
 from ._drawn_path import drawn_path, path_signal
 from ._expression_dynamics import expression_dynamics
-from ._pseudotime._pseudotime import pseudotime, pseudotime_curve
+from ._pseudotime._pseudotime import (
+    apply_start,
+    estimate_start,
+    pseudotime,
+    pseudotime_curve,
+)
 from ._pseudotime._timeseries import piecewise_rescale
 from .utils.periodic_genes import periodic_genes
 
 __all__ = [
+    "apply_start",
+    "estimate_start",
     "expression_dynamics",
     "density_dynamics",
     "drawn_path",
