@@ -237,15 +237,18 @@ class Session:
 
     @property
     def bytes_to_load(self) -> int | None:
-        """The decoded size of X and the layers not loaded yet: the data was
-        read with ``sclab.io.read_adata(..., lazy=True)``. About the memory
-        :meth:`load_x` takes, and its ``progress`` total, from the store's
-        metadata. None once they are loaded (or if the data was not read
-        lazily)."""
-        from ._io import _decoded_bytes, _lazy_store
+        """The memory X and the layers not loaded yet will take, in bytes: the
+        data was read with ``sclab.io.read_adata(..., lazy=True)``. From the
+        store's metadata (shapes, dtypes, nnz): their decoded size, with the
+        ``indices`` and ``indptr`` of sparse matrices at the int32 (int64 if
+        needed) they are cast to on reading, so it can exceed the stored
+        size. The ``progress`` total of :meth:`load_x` is the decoded stored
+        bytes actually read, which can be smaller. None once they are loaded
+        (or if the data was not read lazily)."""
+        from ._io import _lazy_store, _memory_bytes
 
         store = _lazy_store(self.adata)
-        return None if store is None else _decoded_bytes(store)
+        return None if store is None else _memory_bytes(store)
 
     def load_x(self, progress: Callable[[int, int], None] | None = None) -> None:
         """Load X and the layers of data read with ``read_adata(..., lazy=True)``.
@@ -261,7 +264,8 @@ class Session:
         ----------
         progress : callable, optional
             ``progress(bytes_read, bytes_total)``, as in
-            :func:`sclab.io.load_x`; raise from it to cancel (the data is then
+            :func:`sclab.io.load_x` (``bytes_total`` is the stored bytes read, not
+            :attr:`bytes_to_load`); raise from it to cancel (the data is then
             unchanged, and ``load_x`` can be called again).
 
         Raises
@@ -275,7 +279,7 @@ class Session:
         >>> s = Session(adata)
         >>> s.panel_state("PCA")["reason"]
         'Load the data into memory first'
-        >>> s.bytes_to_load  # decoded bytes, e.g. for "Load into memory · 1.2 GB"
+        >>> s.bytes_to_load  # memory, e.g. for "Load into memory · 1.2 GB"
         >>> s.load_x(progress=lambda done, total: print(f"{done}/{total}"))
         """
         from .io import load_x

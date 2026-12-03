@@ -668,10 +668,12 @@ def test_lazy_session_runs_what_needs_no_x(web_zarr, tmp_path):
 
 def test_lazy_session_after_load_x_equals_eager(web_zarr):
     lazy, eager = lazy_and_eager(web_zarr)
-    total = lazy.bytes_to_load
+    memory = lazy.bytes_to_load
     calls = []
     lazy.load_x(progress=lambda *a: calls.append(a))
-    assert calls[-1] == (total, total) and lazy.bytes_to_load is None
+    total = calls[0][1]  # the decoded stored bytes: memory has index arrays upcast
+    assert calls[-1] == (total, total) and 0 < total <= memory
+    assert lazy.bytes_to_load is None
     with pytest.raises(ValueError, match="no X to load"):
         lazy.load_x()
 

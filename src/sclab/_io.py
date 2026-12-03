@@ -79,7 +79,9 @@ def read_adata(
         in pieces of about 32 MB: first with 0, then after each piece, last
         with ``bytes_read == bytes_total``. The bytes are the decoded
         (uncompressed) sizes of the arrays of X and the layers, exact, from
-        the store's metadata; not the bytes transferred. obs, var, obsm, uns
+        the store's metadata, as stored (sparse ``indices``/``indptr`` are
+        cast to int32 on reading, so the memory taken can be larger: see
+        ``Session.bytes_to_load``); not the bytes transferred. obs, var, obsm, uns
         and the rest are read before, without calls. 10x ``.h5``, mtx folders
         and files written by anndata < 0.8 are read whole, without calls.
         **To cancel**, raise an exception from ``progress`` (e.g. when a
@@ -187,6 +189,17 @@ def read_adata(
     return adata
 
 
+def _upcast_dtype(indices_dtype, indptr_dtype, nnz: int, shape):
+    """The dtype :func:`_upcast_indices` casts ``indices`` and ``indptr`` to:
+    int32 (int64 if ``nnz`` or a dimension needs it), or None if they are
+    int32/int64 already."""
+    if indices_dtype in (np.int32, np.int64) and indptr_dtype in (np.int32, np.int64):
+        return None
+    # not scipy.sparse.get_index_dtype: not public in older scipy
+    big = max(nnz, *shape) > np.iinfo(np.int32).max
+    return np.dtype(np.int64 if big else np.int32)
+
+
 def _upcast_indices(m):
     """Cast the ``indices``/``indptr`` of a CSR/CSC matrix to int32 (int64 if
     nnz or a dimension needs it), in place, if they are not int32/int64.
@@ -194,15 +207,11 @@ def _upcast_indices(m):
     :func:`write_web_zarr` keeps them in the smallest unsigned dtype (uint16,
     ...), which sklearn's ``mean_variance_axis`` (PCA) rejects. Returns ``m``.
     """
-    if getattr(m, "format", None) in ("csr", "csc") and (
-        m.indices.dtype not in (np.int32, np.int64)
-        or m.indptr.dtype not in (np.int32, np.int64)
-    ):
-        # not scipy.sparse.get_index_dtype: not public in older scipy
-        big = max(m.nnz, *m.shape) > np.iinfo(np.int32).max
-        dtype = np.int64 if big else np.int32
-        m.indices = m.indices.astype(dtype, copy=False)
-        m.indptr = m.indptr.astype(dtype, copy=False)
+    if getattr(m, "format", None) in ("csr", "csc"):
+        dtype = _upcast_dtype(m.indices.dtype, m.indptr.dtype, m.nnz, m.shape)
+        if dtype is not None:
+            m.indices = m.indices.astype(dtype, copy=False)
+            m.indptr = m.indptr.astype(dtype, copy=False)
     return m
 
 
@@ -381,7 +390,8 @@ def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -
         Returned by ``read_adata(..., lazy=True)``, X not loaded yet. Copies
         and views of it (``adata.copy()``, ``adata[cells]``) cannot load X.
     progress : callable, optional
-        ``progress(bytes_read, bytes_total)``, as in :func:`read_adata`;
+        ``progress(bytes_read, bytes_total)``, as in :func:`read_adata`
+        (the total is the decoded stored bytes read);
         raise from it to cancel: ``adata`` is then left unchanged (X still
         None, no layers) and ``load_x`` can be called again.
 
@@ -428,9 +438,32 @@ def _arrays_of(elem) -> list:
 
 def _decoded_bytes(group) -> int:
     """The decoded size of X and the layers in ``group``, from its metadata:
-    the ``bytes_total`` of ``progress``, about the memory they take loaded."""
+    the ``bytes_total`` of ``progress`` (the bytes read). In memory the index
+    arrays of sparse ones can be larger, see :func:`_memory_bytes`."""
     elems = _x_and_layers(group).values()
     return sum(int(a.nbytes) for e in elems for a in _arrays_of(e))
+
+
+def _memory_bytes(group) -> int:
+    """The memory X and the layers in ``group`` take once loaded, from its
+    metadata: :func:`_decoded_bytes`, with the ``indices`` and ``indptr`` of
+    sparse ones at the itemsize :func:`_upcast_indices` casts them to."""
+    total = 0
+    for elem in _x_and_layers(group).values():
+        arrays = _arrays_of(elem)
+        total += sum(int(a.nbytes) for a in arrays)
+        if elem.attrs.get("encoding-type") in _SPARSE:
+            data, indices, indptr = arrays
+            dtype = _upcast_dtype(
+                indices.dtype,
+                indptr.dtype,
+                int(data.shape[0]),
+                [int(n) for n in elem.attrs["shape"]],
+            )
+            if dtype is not None:
+                size = int(indices.size) + int(indptr.size)
+                total += size * dtype.itemsize - int(indices.nbytes + indptr.nbytes)
+    return total
 
 
 def _read_x_and_layers(group, progress) -> dict:

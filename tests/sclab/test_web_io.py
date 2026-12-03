@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from sclab._io import gene_values, read_adata, write_web_zarr
+from sclab._io import _PARTS, gene_values, read_adata, write_web_zarr
 
 zarr = pytest.importorskip("zarr")  # not a dependency of old anndata
 
@@ -452,3 +452,31 @@ def test_read_upcasts_min_dtype_indices_so_pca_runs(tmp_path, lazy):
     np.testing.assert_array_equal(
         gene_values(path, "G3"), np.asarray(adata.X[:, 3].todense()).ravel()
     )
+
+
+def test_bytes_to_load_is_memory_progress_total_is_stored_bytes(tmp_path):
+    from sclab.io import load_x
+    from sclab.session import Session
+
+    adata = make_adata()
+    adata.layers["counts"] = adata.X.copy()
+    adata.raw = adata
+    path = tmp_path / "web.zarr"
+    write_web_zarr(adata, path)
+    store = zarr.open_group(path, mode="r")
+    assert store["X/indices"].dtype == np.uint16
+
+    lazy = read_adata(path, lazy=True)
+    memory = Session(lazy).bytes_to_load
+    calls = []
+    load_x(lazy, progress=lambda *a: calls.append(a))
+
+    stored = sum(
+        store[f"{k}/{p}"].nbytes for k in ("X", "layers/counts") for p in _PARTS
+    )
+    assert calls[-1] == (stored, stored)  # the bytes read, as stored
+    loaded = [lazy.X, lazy.layers["counts"]]  # raw.X is not loaded by load_x
+    assert memory == sum(
+        a.nbytes for m in loaded for a in (m.data, m.indices, m.indptr)
+    )
+    assert memory > stored  # uint16 indices are int32 in memory
