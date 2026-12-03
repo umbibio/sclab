@@ -1,3 +1,4 @@
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -28,18 +29,32 @@ def _guide_problem(adata, guide) -> str | None:
     """Why ``guide`` (see GuidedPseudotime) cannot be used on ``adata``, or None."""
     if not isinstance(guide, dict) or not isinstance(guide.get("path"), str):
         return "The path must be a dict with 'path', 'basis' and 'dims'"
-    basis, dims = guide.get("basis"), list(guide.get("dims", (0, 1)))
-    if len(dims) != 2:
+    basis, dims = guide.get("basis"), guide.get("dims", (0, 1))
+    if not isinstance(dims, (list, tuple)) or len(dims) != 2:
         return "The path needs 2 'dims'"
     if basis is None:
-        missing = [d for d in dims if d not in adata.obs]
-        return f"No obs column {missing[0]!r} to draw the path on" if missing else None
-    if basis not in adata.obsm:
+        missing = [d for d in dims if not isinstance(d, str) or d not in adata.obs]
+        if missing:
+            return f"No obs column {missing[0]!r} to draw the path on"
+    elif not isinstance(basis, str) or basis not in adata.obsm:
         return f"No representation {basis!r} to draw the path on"
-    width = adata.obsm[basis].shape[1]
-    if not all(isinstance(d, int) and 0 <= d < width for d in dims):
+    elif not all(
+        isinstance(d, int) and 0 <= d < adata.obsm[basis].shape[1] for d in dims
+    ):
         return f"'dims' must be 2 column positions of {basis!r}"
-    return None
+    return None if guide["path"] == AUTO else _path_problem(guide["path"])
+
+
+@lru_cache(maxsize=4)  # validate runs on every refresh; smoothing takes ~0.1 s
+def _path_problem(path: str) -> str | None:
+    """Why the drawn ``path`` (SVG path data) cannot be smoothed, or None."""
+    from ...tools.cellflow._drawn_path import smooth_path
+
+    try:
+        smoothed = smooth_path(path)
+    except Exception as e:  # not SVG path data, or a path the spline cannot fit
+        return f"Cannot use the path: {e}"
+    return None if smoothed is not None else "The path needs at least 2 segments"
 
 
 class GuidedPseudotime(ProcessorStepBase):

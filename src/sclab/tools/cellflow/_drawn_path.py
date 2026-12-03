@@ -21,6 +21,11 @@ from scipy.interpolate import BSpline, make_smoothing_spline
 
 _2PI = 2 * np.pi
 AUTO = "auto"
+# a drawn path is closed (periodic) if its ends are closer than this fraction
+# of its length
+CLOSED_TOLERANCE = 0.05
+# the most memory project_on_path's cell-to-path distances take at once
+_CHUNK_BYTES = 64 * 2**20
 
 
 def make_periodic_smoothing_spline(
@@ -60,8 +65,9 @@ def make_periodic_smoothing_spline(
 def smooth_path(path: str):
     """The drawn ``path`` smoothed: ``(raw, display, times, points, closed)``.
 
-    ``raw``: the strokes joined by straight lines (an svgpathtools Path), its
-    end moved to its start if they nearly meet (``closed``); ``display``: the
+    ``raw``: the strokes joined by straight lines (an svgpathtools Path),
+    without repeated points, its end moved to its start if they are closer
+    than :data:`CLOSED_TOLERANCE` of its length (``closed``); ``display``: the
     smoothed path to draw (10 points per vertex); ``points``: the smoothed
     path at ``times`` (100 per vertex, from 0 to 1), complex ``x + 1j * y``.
     None for a path of fewer than 2 segments.
@@ -75,9 +81,16 @@ def smooth_path(path: str):
             raw.append(spt.Line(raw[-1].end, p[0].start))
         raw.extend(p)
 
+    # repeated points (zero-length segments) would stall the spline's parameter
+    raw = spt.Path(*(segment for segment in raw if segment.start != segment.end))
+    if len(raw) < 2:
+        return None
+
     pi, pf = raw[0].start, raw[-1].end
-    if np.abs(pf - pi) / raw.length() < 0.01:
+    if np.abs(pf - pi) / raw.length() < CLOSED_TOLERANCE:
         raw[-1].end = pi
+        if raw[-1].start == pi:  # back on its start already: closed without it
+            raw.pop()
 
     n = len(raw) + 1
     if n < 3:
@@ -131,6 +144,11 @@ def auto_path(data_points: NDArray[floating]):
 
     T = np.linspace(0, 1, 1024 + 1)
     path_points_array = F(T)
+    # NaN where a stretch of the cycle has no cells, e.g. separate clusters
+    if not np.isfinite(path_points_array).all():
+        raise ValueError(
+            "Automatic drawing could not find a path through the data; draw it by hand"
+        )
     return T, path_points_array[:, 0] + 1j * path_points_array[:, 1]
 
 
@@ -147,7 +165,13 @@ def project_on_path(
     X = data_points
     P = path_points
 
-    idxs = np.sort(np.argsort(np.abs(X[:, None] - P[None, :]), axis=1)[:, :3], axis=1)
+    # the 3 nearest path points of each cell, by chunks of cells: the distances
+    # take 32 bytes per cell and path point (complex difference, abs, argsort)
+    idxs = np.empty((len(X), 3), dtype=np.intp)
+    step = max(1, _CHUNK_BYTES // (32 * len(P)))
+    for i in range(0, len(X), step):
+        distances = np.abs(X[i : i + step, None] - P[None, :])
+        idxs[i : i + step] = np.sort(np.argsort(distances, axis=1)[:, :3], axis=1)
 
     drawn_path = pd.Series(index=index, dtype=float)
     drawn_path_residue = pd.Series(index=index, dtype=float)
@@ -282,8 +306,8 @@ def drawn_path(
     path : str
         SVG path data in the plot's coordinates (``"M x,y L x,y ..."``; the
         strokes of a path drawn in several concatenated), smoothed as the
-        dashboard smooths a drawn path; a path whose ends nearly meet is
-        closed (periodic). Or ``"auto"``: a closed path fitted around the
+        dashboard smooths a drawn path; a path whose ends are closer than 5%
+        of its length is closed (periodic). Or ``"auto"``: a closed path fitted around the
         cells.
     basis : str or None
         Key of ``adata.obsm`` holding the plotted coordinates (e.g.

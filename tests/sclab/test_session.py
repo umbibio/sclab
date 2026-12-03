@@ -325,9 +325,18 @@ def test_guided_pseudotime_says_why_a_guide_cannot_be_used():
         ({"path": CIRCLE, "basis": "Y_array2", "dims": [0, 5]}, "'dims' must be"),
         ({"path": CIRCLE, "basis": None, "dims": ["time", "x"]}, "No obs column 'x'"),
         ("M0,0L1,1", "The path must be a dict"),
+        ({"path": CIRCLE, "basis": "Y_array2", "dims": 5}, "The path needs 2 'dims'"),
+        ({"path": CIRCLE, "basis": ["Y"], "dims": [0, 1]}, "No representation"),
+        ({"path": CIRCLE, "basis": None, "dims": [[0], 1]}, "No obs column [0]"),
+        ({"path": "M0,0L1,1", "basis": "Y_array2"}, "The path needs at least 2"),
+        ({"path": "M0,0Lx", "basis": "Y_array2"}, "Cannot use the path:"),
     ]:
         state = session.panel_state(GP, {**base, "guide": guide})
         assert state["reason"].startswith(reason), state["reason"]
+    # a repeated point (a zero-length segment) is dropped, not an error
+    guide = {"path": "M1,0L0,1L0,1L-1,0L0,-1L0.5,-0.5", "basis": "Y_array2"}
+    state = session.panel_state(GP, {**base, "guide": guide})
+    assert state["reason"] is None and state["estimate"] is not None
 
 
 def test_differential_expression_says_why_it_cannot_run(monkeypatch):

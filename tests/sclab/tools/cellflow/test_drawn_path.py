@@ -1,0 +1,54 @@
+"""The drawn path of Guided Pseudotime: smoothing, projection, automatic path."""
+
+import numpy as np
+import pandas as pd
+import pytest
+from anndata import AnnData
+
+from sclab.tools.cellflow import _drawn_path, drawn_path
+from sclab.tools.cellflow._drawn_path import project_path, smooth_path
+
+from ...test_utils import simple_loop_adata
+
+CIRCLE = "M1,0L0.7,0.7L0,1L-0.7,0.7L-1,0L-0.7,-0.7L0,-1L0.7,-0.7L1,0"
+
+
+def test_projection_by_chunks_equals_one_chunk(monkeypatch):
+    adata = simple_loop_adata(n_obs=1000, n_vars=10)  # auto needs 1000 cells here
+    for path in (CIRCLE, "auto"):
+        whole = project_path(adata, path, "Y_array2")
+        monkeypatch.setattr(_drawn_path, "_CHUNK_BYTES", 32 * 1025 * 7)  # 7 cells
+        chunked = project_path(adata, path, "Y_array2")
+        monkeypatch.undo()
+        for a, b in zip(whole[:2], chunked[:2]):
+            pd.testing.assert_series_equal(a, b, check_exact=True)
+        assert whole[2] == chunked[2]
+
+
+def test_repeated_points_are_dropped():
+    path = "M0,0L1,0L2,1L3,1L4,2L5,2"
+    repeated = "M0,0L0,0L1,0L1,0L2,1L3,1L3,1L4,2L5,2"
+    a, b = smooth_path(path), smooth_path(repeated)
+    np.testing.assert_array_equal(a[2], b[2])
+    np.testing.assert_array_equal(a[3], b[3])
+    assert not a[4] and not b[4]
+    assert smooth_path("M0,0L0,0L0,0L1,1") is None  # one segment left
+
+
+def test_closed_within_5_percent_of_the_length():
+    # a square of side 1 (length 4) left open by a gap: closed below 0.2
+    def square(gap):
+        return f"M0,0L1,0L1,1L0,1L0,{gap}"
+
+    assert smooth_path(square(0.15))[4]  # 3.8%: open before (1%)
+    assert not smooth_path(square(0.25))[4]  # 6.4%
+
+
+def test_auto_path_on_separate_clusters_says_to_draw_by_hand():
+    rng = np.random.default_rng(0)
+    centers = np.array([[0, 0], [10, 0], [0, 10], [10, 10]])
+    Y = np.concatenate([c + rng.normal(size=(250, 2)) for c in centers])
+    adata = AnnData(np.zeros((1000, 1)), obsm={"X_umap": Y})
+    with pytest.raises(ValueError, match="could not find a path.*draw it by hand"):
+        drawn_path(adata, "auto", "X_umap")
+
