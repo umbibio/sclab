@@ -6,13 +6,17 @@ import pytest
 from anndata import AnnData
 
 from sclab.tools.cellflow import (
-    _drawn_path,
     drawn_path,
     path_signal,
     pseudotime,
     pseudotime_curve,
 )
-from sclab.tools.cellflow._drawn_path import auto_path, project_path, smooth_path
+from sclab.tools.cellflow._drawn_path import (
+    auto_path,
+    project_on_path,
+    project_path,
+    smooth_path,
+)
 from sclab.tools.cellflow.pseudotime_tools import normalized_snr
 
 from ...test_utils import simple_loop_adata
@@ -20,16 +24,76 @@ from ...test_utils import simple_loop_adata
 CIRCLE = "M1,0L0.7,0.7L0,1L-0.7,0.7L-1,0L-0.7,-0.7L0,-1L0.7,-0.7L1,0"
 
 
-def test_projection_by_chunks_equals_one_chunk(monkeypatch):
-    adata = simple_loop_adata(n_obs=1000, n_vars=10)  # auto needs 1000 cells here
-    for path in (CIRCLE, "auto"):
-        whole = project_path(adata, path, "Y_array2")
-        monkeypatch.setattr(_drawn_path, "_CHUNK_BYTES", 32 * 1025 * 7)  # 7 cells
-        chunked = project_path(adata, path, "Y_array2")
-        monkeypatch.undo()
-        for a, b in zip(whole[:2], chunked[:2]):
+# project_on_path before its KD-tree: the 3 nearest path points by a full argsort
+# of each cell's distances. Stable, as ties (duplicated path points) have no
+# defined order in the default sort.
+def _project_on_path_by_argsort(time_points, data_points, path_points, index):
+    T = time_points
+    X = data_points
+    P = path_points
+
+    # the 3 nearest path points of each cell, by chunks of cells: the distances
+    # take 32 bytes per cell and path point (complex difference, abs, argsort)
+    idxs = np.empty((len(X), 3), dtype=np.intp)
+    step = max(1, 64 * 2**20 // (32 * len(P)))
+    for i in range(0, len(X), step):
+        distances = np.abs(X[i : i + step, None] - P[None, :])
+        idxs[i : i + step] = np.sort(np.argsort(distances, axis=1, kind="stable")[:, :3], axis=1)
+
+    drawn_path = pd.Series(index=index, dtype=float)
+    drawn_path_residue = pd.Series(index=index, dtype=float)
+
+    T1, T2, T3 = T[idxs].T
+    P1, P2, P3 = P[idxs].T
+
+    A = P2 - P1
+    B = X - P1
+    C = P2 - X
+    d = B.real * A.real + B.imag * A.imag
+    e = A.real * C.real + A.imag * C.imag
+    gap = np.abs(B - d * A / np.abs(A) ** 2)
+    m = mask1 = (d > 0) * (e > 0)
+    pseudotime = T1[m] + d[m] / np.abs(A[m]) * (T2[m] - T1[m])
+    drawn_path.loc[m] = pseudotime
+    drawn_path.loc[m] = pseudotime
+    drawn_path_residue.loc[m] = gap[m]
+
+    if (~mask1).sum() > 0:
+        A = P3[~mask1] - P1[~mask1]
+        B = X[~mask1] - P1[~mask1]
+        C = P3[~mask1] - X[~mask1]
+        d = B.real * A.real + B.imag * A.imag
+        e = A.real * C.real + A.imag * C.imag
+        gap = np.abs(B - d * A / np.abs(A) ** 2)
+        m = mask2 = np.zeros_like(mask1)
+        mask2[~mask1] = submsk = (d > 0) * (e > 0)
+        pseudotime = T1[m] + d[submsk] / np.abs(A[submsk]) * (T3[m] - T1[m])
+        drawn_path.loc[m] = pseudotime
+        drawn_path_residue.loc[m] = gap[submsk]
+
+    return drawn_path, drawn_path_residue
+
+
+@pytest.mark.parametrize("ties", ["none", "duplicated path points", "grid"])
+def test_projection_equals_full_argsort_of_distances(ties):
+    for seed in range(20):
+        rng = np.random.default_rng(seed)
+        n, m = rng.integers(5, 300), rng.integers(5, 400)
+        P = rng.normal(size=m) + 1j * rng.normal(size=m)
+        X = rng.normal(size=n) + 1j * rng.normal(size=n)
+        if ties == "duplicated path points":
+            P[-1] = P[0]  # a closed path
+            P[rng.integers(0, m, m // 3)] = P[1]
+            X[: n // 4] = P[rng.integers(0, m, n // 4)]  # cells on path points
+        elif ties == "grid":
+            P = (rng.integers(0, 8, m) + 1j * rng.integers(0, 8, m)).astype(complex)
+            X = (rng.integers(0, 8, n) + 1j * rng.integers(0, 8, n)).astype(complex)
+        T, index = np.sort(rng.random(m)), pd.RangeIndex(n)
+        with np.errstate(invalid="ignore"):
+            expected = _project_on_path_by_argsort(T, X, P, index)
+            got = project_on_path(T, X, P, index)
+        for a, b in zip(expected, got):
             pd.testing.assert_series_equal(a, b, check_exact=True)
-        assert whole[2] == chunked[2]
 
 
 def test_repeated_points_are_dropped():

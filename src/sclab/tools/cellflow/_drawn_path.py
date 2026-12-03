@@ -18,14 +18,13 @@ from anndata import AnnData
 from numpy import float64, floating
 from numpy.typing import NDArray
 from scipy.interpolate import BSpline, make_smoothing_spline
+from scipy.spatial import cKDTree
 
 _2PI = 2 * np.pi
 AUTO = "auto"
 # a drawn path is closed (periodic) if its ends are closer than this fraction
 # of its length
 CLOSED_TOLERANCE = 0.05
-# the most memory project_on_path's cell-to-path distances take at once
-_CHUNK_BYTES = 64 * 2**20
 
 
 def make_periodic_smoothing_spline(
@@ -170,13 +169,22 @@ def project_on_path(
     X = data_points
     P = path_points
 
-    # the 3 nearest path points of each cell, by chunks of cells: the distances
-    # take 32 bytes per cell and path point (complex difference, abs, argsort)
-    idxs = np.empty((len(X), 3), dtype=np.intp)
-    step = max(1, _CHUNK_BYTES // (32 * len(P)))
-    for i in range(0, len(X), step):
-        distances = np.abs(X[i : i + step, None] - P[None, :])
-        idxs[i : i + step] = np.sort(np.argsort(distances, axis=1)[:, :3], axis=1)
+    # the 3 nearest path points of each cell, in path order, as a stable argsort
+    # of ``np.abs(X - P)`` gives (ties by index): a KD-tree finds 4 candidates,
+    # whose distances are recomputed that way; cells where the 4th is as near as
+    # the 3rd (tied, up to rounding) could miss a lower index, and take all of P
+    k = min(4, len(P))
+    tree = cKDTree(np.column_stack([P.real, P.imag]))
+    dist, cand = tree.query(np.column_stack([X.real, X.imag]), k=k)
+    cand = np.atleast_2d(cand)
+    cand.sort(axis=1)
+    nearest = np.argsort(np.abs(X[:, None] - P[cand]), axis=1, kind="stable")[:, :3]
+    idxs = np.take_along_axis(cand, nearest, 1)
+    if k == 4:
+        tied = np.flatnonzero(dist[:, 3] <= dist[:, 2] * (1 + 1e-9))
+        for i in tied:
+            idxs[i] = np.argsort(np.abs(X[i] - P), kind="stable")[:3]
+    idxs.sort(axis=1)
 
     drawn_path = pd.Series(index=index, dtype=float)
     drawn_path_residue = pd.Series(index=index, dtype=float)
