@@ -6,7 +6,7 @@ import numpy as np
 from joblib import Parallel, delayed
 from numpy import matrix
 from numpy.typing import NDArray
-from scipy.linalg import lu, qr, svd
+from scipy.linalg import get_blas_funcs, lu, qr, svd
 from scipy.sparse import csc_matrix, csr_matrix, issparse
 from scipy.sparse import vstack as sparse_vstack
 from scipy.sparse.linalg import LinearOperator, svds
@@ -202,6 +202,19 @@ def _randomized_svd(
     return U[:, :k], s[:k], Vt[:k]
 
 
+def _dot(A, B, trans: bool = False):
+    """``A @ B`` (``A.T @ B`` if ``trans``); a dense ``A`` through scipy's
+    BLAS ``gemv``/``gemm`` (numpy may have none: Pyodide), read in place
+    whether C- or F-ordered. A sparse ``A`` goes through scipy.sparse."""
+    if issparse(A):
+        return A.T @ B if trans else A @ B
+    if not A.flags.f_contiguous:  # C-ordered A: its transpose is F-ordered
+        A, trans = A.T, not trans
+    if np.ndim(B) == 1:
+        return get_blas_funcs("gemv", (A, B))(1.0, A, B, trans=trans)
+    return get_blas_funcs("gemm", (A, B))(1.0, A, B, trans_a=trans)
+
+
 def _cross_covariance_operator(X, Y) -> LinearOperator:
     """The cross-covariance of `cca` as a LinearOperator, never formed explicitly.
 
@@ -221,8 +234,8 @@ def _cross_covariance_operator(X, Y) -> LinearOperator:
 
     def apply(A, ma, B, mb, V):  # (A - 1 ma) @ (B - 1 mb).T @ V
         V = V.reshape(B.shape[0], -1)
-        W = B.T @ V - mb.T @ V.sum(axis=0, keepdims=True)
-        return (np.asarray(A @ W) - ma @ W) / (p - 1)
+        W = _dot(B, V, trans=True) - mb.T @ V.sum(axis=0, keepdims=True)
+        return (np.asarray(_dot(A, W)) - ma @ W) / (p - 1)
 
     return LinearOperator(
         shape=(X.shape[0], Y.shape[0]),

@@ -6,6 +6,8 @@ from numpy.typing import NDArray
 from scipy.sparse import csr_matrix, diags, issparse
 from scipy.sparse.linalg import LinearOperator, eigsh
 
+from ._cca import _dot
+
 logger = logging.getLogger(__name__)
 
 
@@ -176,7 +178,8 @@ def mcca_sample_space_linear(
         # t_j = X_j^T v_j  (X_j the centered, whitened view)
         # shape: (p,) for each j
         t_list = [
-            Xs_proc[j].T @ v_blocks[j] - mus[j] * v_blocks[j].sum() for j in range(m)
+            _dot(Xs_proc[j], v_blocks[j], trans=True) - mus[j] * v_blocks[j].sum()
+            for j in range(m)
         ]
 
         # T = sum_j t_j
@@ -186,7 +189,7 @@ def mcca_sample_space_linear(
         y_blocks = []
         for i in range(m):
             u_i = T - t_list[i]
-            y_i = Xs_proc[i] @ u_i - mus[i] @ u_i
+            y_i = _dot(Xs_proc[i], u_i) - mus[i] @ u_i
             y_blocks.append(y_i)
 
         y = np.concatenate(y_blocks, axis=0)

@@ -7,6 +7,7 @@ from sklearn.neighbors import NearestNeighbors
 from sclab.preprocess import seurat_integrate
 from sclab.preprocess._seurat_anchors import (
     _anchor_pairs,
+    _cross_operator,
     _hclust_complete_merge,
     _pca_loadings,
     _project,
@@ -317,6 +318,25 @@ def test_pca_loadings_are_the_top_eigenvectors_of_the_gram(p):
     signs = np.sign((L * want).sum(axis=0))  # eigenvectors up to sign
     np.testing.assert_allclose(L * signs, want, atol=1e-8)
     np.testing.assert_allclose(_project(Z, L), Z @ L, rtol=1e-12, atol=1e-12)
+
+
+def test_cross_operator_matches_the_aslinearoperator_product():
+    """The BLAS operator of the CCA anchors against the old composition."""
+    from scipy.sparse.linalg import aslinearoperator
+
+    rng = np.random.default_rng(2)
+    A, B = rng.standard_normal((40, 25)), rng.standard_normal((30, 25))
+    old = aslinearoperator(A) @ aslinearoperator(B).adjoint()
+    op = _cross_operator(A, B)
+    v, u = rng.standard_normal(30), rng.standard_normal(40)
+    V = rng.standard_normal((30, 3))
+    for got, want in [
+        (op.matvec(v), old.matvec(v)),
+        (op.rmatvec(u), old.rmatvec(u)),
+        (op.matmat(V), old.matmat(V)),
+        (op.rmatmat(op.matmat(V)), old.rmatmat(old.matmat(V))),
+    ]:
+        np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-12)
 
 
 def test_score_anchors_matches_the_set_count():

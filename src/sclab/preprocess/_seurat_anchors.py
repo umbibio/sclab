@@ -46,12 +46,12 @@ import pandas as pd
 from anndata import AnnData
 from scipy.linalg import eigh, get_blas_funcs
 from scipy.sparse import csr_matrix, issparse
-from scipy.sparse.linalg import LinearOperator, aslinearoperator, eigsh
+from scipy.sparse.linalg import LinearOperator, eigsh
 from sklearn.neighbors import NearestNeighbors
 
 from .._citations import record_citations
 from ..utils import unscaled_layer, x_scaled
-from ._cca import _svd_decomposition
+from ._cca import _dot, _svd_decomposition
 
 SCALE_MAX = 10.0  # Seurat's ScaleData default: scaled values are capped at 10
 
@@ -449,8 +449,8 @@ def _cca_anchors(
         # the unstandardized blocks are only needed for the k_filter loadings:
         # without it, standardize in place and hold one copy, not two
         inplace = k_filter is None
-        op = aslinearoperator(_standardize_rows(Z1, inplace)) @ (
-            aslinearoperator(_standardize_rows(Z2, inplace)).adjoint()
+        op = _cross_operator(
+            _standardize_rows(Z1, inplace), _standardize_rows(Z2, inplace)
         )
         U, _, Vt = _svd_decomposition(op, dims, "partial", random_state)
         op = None
@@ -469,7 +469,8 @@ def _cca_anchors(
                     "Number of anchor cells is less than k_filter. Retaining all anchors."
                 )
             else:
-                loadings = Z1.T @ U + Z2.T @ Vt.T  # ProjectDim on the scale.data
+                # ProjectDim on the scale.data: Z1.T @ U + Z2.T @ Vt.T
+                loadings = _dot(Z1, U, trans=True) + _dot(Z2, Vt.T, trans=True)
                 top = _top_dim_features(loadings, dims, max_features)
                 d1 = _l2_rows(_dense(logdata[cells[i]][:, top]))
                 d2 = _l2_rows(_dense(logdata[cells[j]][:, top]))
@@ -552,6 +553,21 @@ def _project(Z, L):
     ``(L.T @ Z.T).T`` so that ``Z`` is read in place (Z.T is F-ordered)."""
     gemm = get_blas_funcs("gemm", (Z, L))
     return gemm(1.0, L, Z.T, trans_a=1).T
+
+
+def _cross_operator(A, B):
+    """``A @ B.T`` as a LinearOperator, never formed; its products go through
+    scipy's BLAS (`_dot`): numpy may have none (Pyodide)."""
+    mv = lambda v: _dot(A, _dot(B, v, trans=True))  # noqa: E731
+    rmv = lambda u: _dot(B, _dot(A, u, trans=True))  # noqa: E731
+    return LinearOperator(
+        (A.shape[0], B.shape[0]),
+        dtype=np.result_type(A, B),
+        matvec=mv,
+        rmatvec=rmv,
+        matmat=mv,
+        rmatmat=rmv,
+    )
 
 
 def _standardize_rows(Z, inplace=False, chunk=2048):

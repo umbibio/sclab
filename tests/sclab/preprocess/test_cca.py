@@ -294,3 +294,33 @@ def test_cca_normalize_keeps_all_zero_rows_zero(data, monkeypatch):
     np.testing.assert_array_equal(V[7], 0)
     np.testing.assert_allclose(np.linalg.norm(np.delete(U, 4, axis=0), axis=1), 1)
     np.testing.assert_allclose(np.linalg.norm(np.delete(V, 7, axis=0), axis=1), 1)
+
+
+# ---------------------------------------------------------------------------
+# _dot: the dense products through scipy BLAS, against the numpy expressions
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("order", ["C", "F"])
+@pytest.mark.parametrize("trans", [False, True])
+@pytest.mark.parametrize("width", [None, 1, 7])  # vector (gemv), matrices (gemm)
+@pytest.mark.parametrize("dtype", [np.float64, np.float32])
+def test_dot_matches_numpy(order, trans, width, dtype):
+    rng = np.random.default_rng(7)
+    A = np.asarray(rng.standard_normal((50, 30)), dtype=dtype, order=order)
+    n = A.shape[0] if trans else A.shape[1]
+    B = rng.standard_normal(n if width is None else (n, width)).astype(dtype)
+    want = A.T @ B if trans else A @ B  # the old numpy expression
+    got = _cca._dot(A, B, trans=trans)
+    assert got.shape == want.shape and got.dtype == want.dtype
+    tol = 1e-5 if dtype == np.float32 else 1e-13
+    np.testing.assert_allclose(got, want, rtol=tol, atol=tol)
+
+
+@pytest.mark.parametrize("trans", [False, True])
+def test_dot_sparse_goes_through_scipy_sparse(trans):
+    A = sp.random(50, 30, density=0.2, format="csr", random_state=0)
+    B = np.random.default_rng(8).standard_normal((50 if trans else 30, 4))
+    np.testing.assert_array_equal(
+        _cca._dot(A, B, trans=trans), A.T @ B if trans else A @ B
+    )

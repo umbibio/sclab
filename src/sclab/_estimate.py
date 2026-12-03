@@ -98,6 +98,11 @@ FORMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 # - rpca (synthetic 2 batches x 2,000 HVGs, anchors + correction, after the
 #   Gram/Lanczos/projections moved to scipy BLAS): 9.4 s (5k), 16.1 s (10k)
 #   against 3.1-3.2 s and 4.2 s natively: time 4 (2.9-3.8); memory unmeasured
+# - cca_anchors (the same data, after the CCA products moved to scipy BLAS):
+#   5.4 s (5k), 16.8 s (10k) against 1.7 s and 3.1-4.5 s natively: time 4
+#   (3.2-5.4), as rpca. cca on X: cca() alone 2.7-5.2 s (5k), 13-16 s (10k)
+#   against 0.3-0.9 s natively, but the native fit of the whole step is 3.6 s
+#   and 6.5 s there (measured 1.8 s, 2.7 s): the default 3 already covers it
 # - "*" memory 1.5: unmeasured, between those
 PLATFORMS: dict[str, dict[str, tuple[float, float]]] = {
     "native": {"*": (1.0, 1.0)},
@@ -110,6 +115,7 @@ PLATFORMS: dict[str, dict[str, tuple[float, float]]] = {
         "cluster": (0.8, 1.0),
         "integration_harmony": (1.25, 2.1),
         "integration_rpca": (1.5, 4.0),
+        "integration_cca_anchors": (1.5, 4.0),
         "differential_expression_wilcoxon": (0.8, 2.4),
         "differential_expression_pseudobulk_deseq2": (1.1, 1.0),
     },
