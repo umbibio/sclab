@@ -531,6 +531,23 @@ def test_differential_expression_says_why_it_cannot_run(monkeypatch):
     assert state["reason"].startswith("adata.X looks like raw counts")
 
 
+def test_unset_forgets_a_stale_value():
+    session = Session(make_adata())
+    session.run("QC")
+    session.run("Preprocess")
+    params = {"groupby": "grp", "groups": ("B",), "reference": "A"}
+    assert session.panel_state(DE, params)["reason"] is None
+    state = session.panel_state(DE, {"groupby": "batch", "groups": ("b1",)})
+    assert state["reason"] == "Reference 'A' not found"
+    with pytest.raises(KeyError, match="no_such"):
+        session.unset(DE, ["reference", "no_such"])
+    session.unset(DE, ["reference"])
+    state = session.panel_state(DE)
+    assert state["reason"] is None
+    assert state["params"]["reference"]["value"] == "rest"
+    assert state["params"]["groupby"]["value"] == "batch"  # still set
+
+
 @pytest.mark.parametrize(
     "method, check, needs",
     [

@@ -309,6 +309,41 @@ class Session:
             state["estimate"] = None if blocked else self._estimate(st)
             return state
 
+    def unset(self, step: str, names: list[str], *, slot: str | None = None) -> None:
+        """Forget the values of params ``names`` set by :meth:`run` or
+        :meth:`panel_state`: they follow their defaults again (the workflow's,
+        if any), as if never set. E.g. after a value that is no longer offered
+        gave the panel a ``reason`` ("<label> '<value>' not found").
+
+        Parameters
+        ----------
+        step : str
+            The step, as in :meth:`run`.
+        names : list of str
+            The params to unset; those never set are ignored.
+        slot : str, optional
+            The workflow slot (id) whose values to unset (see the class doc).
+
+        Raises
+        ------
+        KeyError
+            If the step has no param in ``names``.
+
+        Examples
+        --------
+        >>> s.panel_state("Differential Expression")["reason"]
+        "Reference 'A' not found"
+        >>> s.unset("Differential Expression", ["reference"])
+        >>> s.panel_state("Differential Expression")["reason"] is None
+        True
+        """
+        st = self._step(step)
+        unknown = set(names) - {p.name for p in st.params or ()}
+        if unknown:
+            raise KeyError(f"Step {step!r} has no params {sorted(unknown)}")
+        with self._in_slot(st, slot):
+            st.values = {k: v for k, v in st.values.items() if k not in names}
+
     def _resolved(self, st) -> dict:
         """The params a run of ``st`` would record (its panel's values)."""
         return st.resolved_params(st._control_params())
