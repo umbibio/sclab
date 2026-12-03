@@ -2149,9 +2149,38 @@
       "width": "98%"
      },
      {
+      "type": "Dropdown",
+      "description": "Start",
+      "value": "As drawn",
+      "tooltip": "Where a closed path's pseudotime starts",
+      "disabled": false,
+      "options": [
+       [
+        "As drawn",
+        "As drawn"
+       ],
+       [
+        "Total counts drop",
+        "Total counts drop"
+       ],
+       [
+        "Manual",
+        "Manual"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "Button",
       "description": "Plot signal",
       "disabled": true,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot start",
+      "disabled": false,
       "button_style": "info",
       "width": "98%"
      },
@@ -4417,8 +4446,37 @@
       "width": "98%"
      },
      {
+      "type": "Dropdown",
+      "description": "Start",
+      "value": "As drawn",
+      "tooltip": "Where a closed path's pseudotime starts",
+      "disabled": false,
+      "options": [
+       [
+        "As drawn",
+        "As drawn"
+       ],
+       [
+        "Total counts drop",
+        "Total counts drop"
+       ],
+       [
+        "Manual",
+        "Manual"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "Button",
       "description": "Plot signal",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot start",
       "disabled": false,
       "button_style": "info",
       "width": "98%"
@@ -6728,8 +6786,37 @@
       "width": "98%"
      },
      {
+      "type": "Dropdown",
+      "description": "Start",
+      "value": "As drawn",
+      "tooltip": "Where a closed path's pseudotime starts",
+      "disabled": false,
+      "options": [
+       [
+        "As drawn",
+        "As drawn"
+       ],
+       [
+        "Total counts drop",
+        "Total counts drop"
+       ],
+       [
+        "Manual",
+        "Manual"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "Button",
       "description": "Plot signal",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot start",
       "disabled": false,
       "button_style": "info",
       "width": "98%"
@@ -8982,9 +9069,38 @@
       "width": "98%"
      },
      {
+      "type": "Dropdown",
+      "description": "Start",
+      "value": "As drawn",
+      "tooltip": "Where a closed path's pseudotime starts",
+      "disabled": false,
+      "options": [
+       [
+        "As drawn",
+        "As drawn"
+       ],
+       [
+        "Total counts drop",
+        "Total counts drop"
+       ],
+       [
+        "Manual",
+        "Manual"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "Button",
       "description": "Plot signal",
       "disabled": true,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot start",
+      "disabled": false,
       "button_style": "info",
       "width": "98%"
      },
@@ -11236,9 +11352,38 @@
       "width": "98%"
      },
      {
+      "type": "Dropdown",
+      "description": "Start",
+      "value": "As drawn",
+      "tooltip": "Where a closed path's pseudotime starts",
+      "disabled": false,
+      "options": [
+       [
+        "As drawn",
+        "As drawn"
+       ],
+       [
+        "Total counts drop",
+        "Total counts drop"
+       ],
+       [
+        "Manual",
+        "Manual"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "Button",
       "description": "Plot signal",
       "disabled": true,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot start",
+      "disabled": false,
       "button_style": "info",
       "width": "98%"
      },
@@ -14125,10 +14270,39 @@
       "width": "98%"
      },
      {
+      "type": "Dropdown",
+      "description": "Start",
+      "value": "As drawn",
+      "tooltip": "Where a closed path's pseudotime starts",
+      "disabled": false,
+      "options": [
+       [
+        "As drawn",
+        "As drawn"
+       ],
+       [
+        "Total counts drop",
+        "Total counts drop"
+       ],
+       [
+        "Manual",
+        "Manual"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "Button",
       "description": "Plot signal",
       "disabled": true,
       "button_style": "",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot start",
+      "disabled": false,
+      "button_style": "info",
       "width": "98%"
      },
      {
@@ -14262,8 +14436,37 @@
       "width": "98%"
      },
      {
+      "type": "Dropdown",
+      "description": "Start",
+      "value": "As drawn",
+      "tooltip": "Where a closed path's pseudotime starts",
+      "disabled": false,
+      "options": [
+       [
+        "As drawn",
+        "As drawn"
+       ],
+       [
+        "Total counts drop",
+        "Total counts drop"
+       ],
+       [
+        "Manual",
+        "Manual"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "Button",
       "description": "Plot signal",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot start",
       "disabled": false,
       "button_style": "info",
       "width": "98%"
@@ -14407,8 +14610,37 @@
       "width": "98%"
      },
      {
+      "type": "Dropdown",
+      "description": "Start",
+      "value": "As drawn",
+      "tooltip": "Where a closed path's pseudotime starts",
+      "disabled": false,
+      "options": [
+       [
+        "As drawn",
+        "As drawn"
+       ],
+       [
+        "Total counts drop",
+        "Total counts drop"
+       ],
+       [
+        "Manual",
+        "Manual"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "Button",
       "description": "Plot signal",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Plot start",
       "disabled": false,
       "button_style": "info",
       "width": "98%"
@@ -14439,13 +14671,6 @@
       "description": "Plot fitted pseudotime curve",
       "disabled": false,
       "button_style": "info",
-      "width": "98%"
-     },
-     {
-      "type": "Button",
-      "description": "Estimate pseudotime start",
-      "disabled": false,
-      "button_style": "primary",
       "width": "98%"
      },
      {

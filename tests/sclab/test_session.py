@@ -302,6 +302,135 @@ def test_headless_guided_pseudotime_equals_dashboard_runs(path):
     )
 
 
+def cycling_adata(n_obs=600):
+    """The loop's cells with total counts doubling from ``time`` 0 (division)."""
+    adata = simple_loop_adata(n_obs=n_obs, n_vars=50)
+    rng = np.random.default_rng(1)
+    phase = adata.obs["time"].to_numpy() / (2 * np.pi)
+    noise = rng.lognormal(0, 0.2, adata.n_obs)
+    adata.obs["total_counts"] = np.round(2000 * 2**phase * noise)
+    return adata, phase
+
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        {"start": "Total counts drop", "smoothing": 1e-4},
+        {"start": "Manual", "start_offset": 0.3, "flip": True},
+    ],
+    ids=["counts-drop", "manual"],
+)
+def test_headless_guided_pseudotime_start_equals_dashboard_runs(start):
+    from sclab.tools.cellflow import apply_start, estimate_start
+
+    adata, phase = cycling_adata()
+    dash = SCLabDashboard(adata.copy())
+    draw(dash, CIRCLE)
+    params = {"use_rep": "Y_array4", **start}
+    run_steps(dash, [(GP, params)])
+    guide = {"path": CIRCLE, "basis": "Y_array2", "dims": [0, 1]}
+
+    session = Session(adata.copy())
+    assert session.run(GP, {**params, "guide": guide})["status"] == "success"
+    assert_same_adata(dash.dataset.adata, session.adata)
+    t = session.adata.obs["pseudotime"]
+    np.testing.assert_array_equal(dash.dataset.adata.obs["pseudotime"], t)
+    assert without_time(session.history()) == without_time(dash.processor.step_history)
+    assert session.to_code() == dash.generate_code()
+    record = session.adata.uns["pseudotime"]["params"]["start"]
+    assert record["mode"] == start["start"]
+
+    computed = adata.copy()  # the pseudotime as computed, without a start
+    sclab.tools.cellflow.drawn_path(computed, **guide)
+    sclab.tools.cellflow.pseudotime(
+        computed, "Y_array4", "drawn_path", (0.0, 1.0), periodic=True, roughness=0.0
+    )
+    if start["start"] == "Manual":
+        assert record == {**record, "offset": 0.3, "flip": True, "smoothing": 1e-4}
+        assert np.isnan(record["confidence"])
+    else:
+        found = estimate_start(computed)
+        assert record["offset"] == found.offset and record["flip"] == found.flip
+        assert record["confidence"] == found.confidence > 0.6
+        # the start is at division: the pseudotime is the cells' phase
+        error = np.abs(t.to_numpy() - phase) % 1
+        assert np.median(np.minimum(error, 1 - error)) < 0.05
+    apply_start(computed, "pseudotime", record["offset"], record["flip"])
+    np.testing.assert_array_equal(computed.obs["pseudotime"], t)
+    np.testing.assert_array_equal(
+        computed.obsm["pseudotime_path_derivative"],
+        session.adata.obsm["pseudotime_path_derivative"],
+    )
+
+    target = Session(adata.copy())  # the history replays
+    target.replay(session.history())
+    np.testing.assert_array_equal(target.adata.obs["pseudotime"], t)
+    namespace = {"input_adata": adata.copy()}  # and so does the generated code
+    exec(session.to_code().replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    np.testing.assert_array_equal(namespace["adata"].obs["pseudotime"], t)
+
+
+def test_guided_pseudotime_start_needs_a_closed_path():
+    session = Session(make_adata())
+    open_path = {"path": "M1,0L0,1L-1,0L0,-1", "basis": "Y_array2", "dims": [0, 1]}
+    params = {"use_rep": "Y_array4", "guide": open_path}
+    assert session.panel_state(GP, params)["reason"] is None
+    for start in ("Total counts drop", "Manual"):
+        state = session.panel_state(GP, {**params, "start": start})
+        assert state["reason"] == "The path is open: choose Start 'As drawn'"
+    state = session.panel_state(GP, {"guide": None})  # start: still Manual
+    assert state["reason"] is None  # make_adata's drawn path is closed
+    run = {**params, "start": "As drawn"}
+    assert session.run(GP, run)["status"] == "success"
+    record = session.adata.uns["pseudotime"]["params"]["start"]
+    assert record["mode"] == "As drawn"
+    assert (record["offset"], record["flip"]) == (0, False)
+
+
+def test_guided_pseudotime_start_plot():
+    """Plot start draws the counts along the pseudotime, live; switching from
+    the detected start to Manual starts from it."""
+    adata, _ = cycling_adata()
+    dash = SCLabDashboard(adata)
+    gp = draw(dash, CIRCLE)
+    figures = []
+    dash.broker.subscribe("dplt_plot_figure_request", lambda **kw: figures.append(kw))
+    gp.plot_start.click()  # no pseudotime yet
+    assert figures == [] and gp.plot_start.description == "Plot start"
+
+    run_steps(dash, [(GP, {"use_rep": "Y_array4", "start": "Total counts drop"})])
+    record = dash.dataset.adata.uns["pseudotime"]["params"]["start"]
+    gp.plot_start.click()
+    assert gp.plot_start.description == "Close start plot"
+    fig = figures[-1]["figure"]
+    assert "confidence" in fig.layout.title.text
+    assert "unclear" not in fig.layout.title.text
+    cells, curve = fig.data
+    assert len(cells.x) == adata.n_obs and len(curve.x) == 201
+    # on the pseudotime as computed: the start (t = 0) is where the drop is
+    (line,) = fig.layout.shapes
+    position = (-record["offset"]) % 1 if record["flip"] else record["offset"]
+    assert line.x0 == pytest.approx(position)
+
+    n = len(figures)
+    gp.variable_controls["smoothing"].value = 1e-2  # redrawn
+    assert len(figures) == n + 1 and figures[-1]["figure"] is not None
+    gp.variable_controls["smoothing"].value = 1e-4
+    gp.variable_controls["start"].value = "Manual"
+    c = gp.variable_controls
+    assert (c["start_offset"].value, c["flip"].value) == pytest.approx(
+        (record["offset"], record["flip"]), abs=1e-3
+    )
+    c["start_offset"].value = 0.25
+    (line,) = figures[-1]["figure"].layout.shapes
+    assert line.x0 == pytest.approx(0.75 if c["flip"].value else 0.25)
+
+    gp.plot_start.click()  # closes it
+    assert figures[-1]["figure"] is None
+    assert gp.plot_start.description == "Plot start"
+    assert not hasattr(gp, "estimate_start_time_button")
+
+
 def test_guided_pseudotime_preview_equals_the_guides_positions():
     """The drawing's preview (from the plotter's points) and a run (from the
     recorded guide) put the cells at the same positions."""

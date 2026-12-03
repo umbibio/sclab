@@ -20,8 +20,11 @@ if TYPE_CHECKING:
 # the buttons' labels tell whether a path is being drawn / a signal plot is open
 START_DRAWING = "Start drawing"
 PLOT_SIGNAL = "Plot signal"
+PLOT_START = "Plot start"
 PATH_CHUNK = 76  # characters of the path per line of the generated code
 AUTO = "auto"  # the guide's path of "Automatic drawing"
+# the start of a periodic pseudotime (see sclab.tools.cellflow.estimate_start)
+AS_DRAWN, COUNTS_DROP, MANUAL = "As drawn", "Total counts drop", "Manual"
 
 
 def _guide_problem(adata, guide) -> str | None:
@@ -56,6 +59,13 @@ def _path_problem(path: str) -> str | None:
     return None if smoothed is not None else "The path needs at least 2 segments"
 
 
+@lru_cache(maxsize=4)
+def _path_closed(path: str) -> bool:
+    from ...tools.cellflow._drawn_path import path_is_closed
+
+    return path_is_closed(path)
+
+
 class GuidedPseudotime(ProcessorStepBase):
     """Interactive pseudotime inference guided by a user-drawn path.
 
@@ -72,8 +82,14 @@ class GuidedPseudotime(ProcessorStepBase):
        Click again to finish drawing.
     3. (Optional) Click **Plot signal** to inspect the per-dimension fit.
     4. Click **Compute pseudotime** to run the pseudotime inference.
-    5. For periodic (circular) trajectories, click
-       **Estimate Pseudotime Start** to align the start of the cycle.
+    5. For periodic (circular) trajectories, choose where the cycle starts
+       (**Start**): "As drawn", "Total counts drop" (division: the steepest
+       drop of the total counts, see
+       :func:`sclab.tools.cellflow.estimate_start`; **Smoothing** is its
+       fit's) or "Manual" (**Start offset** and **Reverse direction**, see
+       :func:`sclab.tools.cellflow.apply_start`). **Plot start** shows the
+       log total counts along the pseudotime, the fit and the chosen start,
+       live; compute again to apply it.
 
     Alternatively, click **Automatic drawing** to infer a circular path
     automatically from the 2D layout.
@@ -115,23 +131,58 @@ class GuidedPseudotime(ProcessorStepBase):
             "Path",
             help="The path drawn on the plot: {'path', 'basis', 'dims'}",
         ),
+        schema.Choice(
+            "start",
+            "Start",
+            [AS_DRAWN, COUNTS_DROP, MANUAL],
+            AS_DRAWN,
+            help="Where a closed path's pseudotime starts",
+        ),
+        schema.Float(
+            "smoothing",
+            "Smoothing",
+            1e-4,
+            min=1e-7,
+            max=1e-2,
+            step=0.25,
+            log=True,
+            visible=lambda step, p: p["start"] == COUNTS_DROP,
+        ),
+        schema.Float(
+            "start_offset",
+            "Start offset",
+            0.0,
+            min=0.0,
+            max=0.999,
+            step=0.001,
+            visible=lambda step, p: p["start"] == MANUAL,
+        ),
+        schema.Bool(
+            "flip",
+            "Reverse direction",
+            False,
+            visible=lambda step, p: p["start"] == MANUAL,
+        ),
     ]
 
     def __init__(self, parent: ProcessorCore) -> None:
         super().__init__(parent=parent)
         if not self._widgets:
             return
-        for key in ("roughness", "min_snr"):  # a fit per change: when released
+        for key in ("roughness", "min_snr", "smoothing"):  # a fit per change
             self.variable_controls[key].continuous_update = False
         self.run_button.button_style = ""
-        self.estimate_start_time_button.layout.visibility = "hidden"
-        self.estimate_start_time_button.layout.height = "0px"
 
         self.start_drawing_button.on_click(self.guarded(self.toggle_drawing_callback))
         self.plot_signal.on_click(self.guarded(self.send_signal_plot))
-        self.estimate_start_time_button.on_click(
-            self.guarded(self.estimate_periodic_pseudotime_start)
+        self.plot_start.on_click(self.guarded(self.send_start_plot))
+        self.variable_controls["start"].observe(
+            self.guarded(self._on_start_change), names="value", type="change"
         )
+        for key in ("key_added", "start", "smoothing", "start_offset", "flip"):
+            self.variable_controls[key].observe(
+                self.guarded(self._redraw_start_plot), names="value", type="change"
+            )
         self.plot_fitted_pseudotime_curve.on_click(
             self.guarded(self.send_fitted_pseudotime_plot)
         )
@@ -171,11 +222,7 @@ class GuidedPseudotime(ProcessorStepBase):
             description=PLOT_SIGNAL, button_style="info", disabled=True
         )
 
-        self.estimate_start_time_button = Button(
-            description="Estimate pseudotime start",
-            button_style="",
-            disabled=True,
-        )
+        self.plot_start = Button(description=PLOT_START, button_style="info")
 
         self.plot_fitted_pseudotime_curve = Button(
             description="Plot fitted pseudotime curve",
@@ -191,11 +238,12 @@ class GuidedPseudotime(ProcessorStepBase):
             ),
             *(c[k] for k in ("residue_threshold", "use_rep", "roughness")),
             *(c[k] for k in ("min_snr", "key_added")),
+            *(c[k] for k in ("start", "smoothing", "start_offset", "flip")),
             self.plot_signal,
+            self.plot_start,
             self.run_button,
             self.status,
             self.plot_fitted_pseudotime_curve,
-            self.estimate_start_time_button,
             self.output,
         ]
         super().make_controls()
@@ -208,9 +256,15 @@ class GuidedPseudotime(ProcessorStepBase):
             return "Finish drawing first"
         guide = params.get("guide")
         if guide is not None:
-            return _guide_problem(adata, guide)
-        if "drawn_path" not in adata.uns or "drawn_path" not in adata.obs:
+            if (problem := _guide_problem(adata, guide)) is not None:
+                return problem
+            closed = _path_closed(guide["path"])
+        elif "drawn_path" not in adata.uns or "drawn_path" not in adata.obs:
             return "Draw a path first (Start drawing or Automatic drawing)"
+        else:
+            closed = adata.uns["drawn_path"]["path_is_closed"]
+        if params.get("start", AS_DRAWN) != AS_DRAWN and not closed:
+            return "The path is open: choose Start 'As drawn'"
         return None
 
     def _on_use_rep_change(self, *_):
@@ -238,11 +292,6 @@ class GuidedPseudotime(ProcessorStepBase):
 
             self.plot_fitted_pseudotime_curve.disabled = True
             self.plot_fitted_pseudotime_curve.button_style = ""
-
-            self.estimate_start_time_button.disabled = True
-            self.estimate_start_time_button.button_style = ""
-            self.estimate_start_time_button.layout.visibility = "hidden"
-            self.estimate_start_time_button.layout.height = "0px"
 
             return
 
@@ -276,18 +325,6 @@ class GuidedPseudotime(ProcessorStepBase):
                 "Path drawn. Choose a 'Use representation', then click **Compute"
                 + " pseudotime**."
             )
-
-    def estimate_periodic_pseudotime_start(self, _: "Button | None" = None):
-        from ...tools.cellflow._pseudotime._pseudotime import (
-            estimate_periodic_pseudotime_start,
-        )
-
-        time_key = self.variable_controls["key_added"].value
-        estimate_periodic_pseudotime_start(self.parent.dataset.adata, time_key=time_key)
-        self.broker.publish(
-            "dset_metadata_change", self.parent.dataset.metadata, time_key
-        )
-        self.estimate_start_time_button.button_style = "success"
 
     def send_signal_plot(self, _: "Button | None" = None):
         import plotly.express as px
@@ -350,6 +387,8 @@ class GuidedPseudotime(ProcessorStepBase):
             fig.update_layout(showlegend=False, title=f"{use_rep} signal plot")
             self.plot_signal.description = "Close signal plot"
             self.plot_signal.button_style = "warning"
+            self.plot_start.description = PLOT_START  # it replaces the start plot
+            self.plot_start.button_style = "info"
 
         else:
             fig = None
@@ -357,6 +396,107 @@ class GuidedPseudotime(ProcessorStepBase):
             self.plot_signal.button_style = "info"
 
         self.broker.publish("dplt_plot_figure_request", figure=fig)
+
+    def _periodic_pseudotime(self) -> bool:
+        """The data has a periodic pseudotime under Key added."""
+        adata = self.parent.dataset.adata
+        key = self.variable_controls["key_added"].value
+        uns = adata.uns.get(key)
+        return key in adata.obs and isinstance(uns, dict) and bool(uns.get("periodic"))
+
+    def _start_figure(self):
+        """Log total counts along the pseudotime (as computed), the fit of
+        :func:`~sclab.tools.cellflow.estimate_start` and the chosen start."""
+        import plotly.graph_objects as go
+
+        from ...tools.cellflow import estimate_start
+        from ...tools.cellflow._pseudotime._pseudotime import LOG_COUNTS
+
+        c = self.variable_controls
+        key, mode = c["key_added"].value, c["start"].value
+        found = estimate_start(
+            self.parent.dataset.adata, key, smoothing=c["smoothing"].value
+        )
+        offset, flip = {
+            AS_DRAWN: (0.0, False),
+            COUNTS_DROP: (found.offset, found.flip),
+            MANUAL: (c["start_offset"].value, c["flip"].value),
+        }[mode]
+        title = (
+            f"Total counts drop at {found.position:.3f}"
+            + f" (confidence {found.confidence:.2f})"
+        )
+        if found.low_confidence:
+            title += "<br>Drop unclear: adjust smoothing or set the start manually"
+        cells, curve = found.cells, found.curve
+        fig = go.Figure(
+            [
+                go.Scattergl(
+                    x=cells[key],
+                    y=cells[LOG_COUNTS],
+                    mode="markers",
+                    marker=dict(size=4, color="lightgray"),
+                    hovertext=cells.index,
+                ),
+                go.Scatter(
+                    x=curve.index, y=curve[LOG_COUNTS], mode="lines", line_color="red"
+                ),
+            ]
+        )
+        arrow = "\u2190" if flip else "\u2192"  # the direction of the pseudotime
+        fig.add_vline(
+            x=(-offset) % 1 if flip else offset,  # where it is 0, on this axis
+            line_dash="dash",
+            annotation_text=f"{mode}: start {arrow}",
+        )
+        fig.update_layout(
+            template="simple_white",
+            showlegend=False,
+            title=title,
+            xaxis_title=f"{key} (as computed)",
+            yaxis_title="log1p(total counts)",
+        )
+        return fig
+
+    def send_start_plot(self, _: "Button | None" = None):
+        """Open (or close) the start plot (see :meth:`_start_figure`)."""
+        if self.plot_start.description != PLOT_START:
+            fig = None
+            self.plot_start.description = PLOT_START
+            self.plot_start.button_style = "info"
+        elif not self._periodic_pseudotime():
+            self.update_output("Compute a pseudotime on a closed path first")
+            return
+        else:
+            fig = self._start_figure()
+            self.plot_start.description = "Close start plot"
+            self.plot_start.button_style = "warning"
+            self.plot_signal.description = PLOT_SIGNAL  # it replaces the signal plot
+            self.plot_signal.button_style = "info"
+        self.broker.publish("dplt_plot_figure_request", figure=fig)
+
+    def _redraw_start_plot(self, *_):
+        if self._syncing or self.plot_start.description == PLOT_START:
+            return
+        if not self._periodic_pseudotime():  # e.g. another Key added
+            self.send_start_plot()  # closes it
+            return
+        self.broker.publish("dplt_plot_figure_request", figure=self._start_figure())
+
+    def _on_start_change(self, change: dict):
+        """From "Total counts drop" to "Manual": start from the detected start."""
+        if self._syncing or (change["old"], change["new"]) != (COUNTS_DROP, MANUAL):
+            return
+        if not self._periodic_pseudotime():
+            return
+        from ...tools.cellflow import estimate_start
+
+        c = self.variable_controls
+        key = c["key_added"].value
+        found = estimate_start(
+            self.parent.dataset.adata, key, smoothing=c["smoothing"].value
+        )
+        c["start_offset"].value, c["flip"].value = found.offset, found.flip
 
     def close_signal_plot(self, *args, **kwargs):
         if self.plot_signal.description == PLOT_SIGNAL:
@@ -393,7 +533,7 @@ class GuidedPseudotime(ProcessorStepBase):
             method="splines",
             roughness=params["roughness"],
             key_added=params["key_added"],
-        )
+        ) + self._start_code(params)
         guide = params.get("guide")
         if guide is None:
             return (
@@ -415,6 +555,25 @@ class GuidedPseudotime(ProcessorStepBase):
         return "\n".join(["# the path drawn on the plot", *lines, drawn, code])
 
     @staticmethod
+    def _start_code(params: dict) -> str:
+        """The lines setting the start of the pseudotime, after it is computed."""
+        start, key = params.get("start", AS_DRAWN), params["key_added"]
+        if not params["periodic"] or start == AS_DRAWN:
+            return ""
+        apply = "sclab.tools.cellflow.apply_start"
+        if start == MANUAL:
+            offset, flip = params["start_offset"], params["flip"]
+            return "\n" + call(apply, ADATA, key, offset=offset, flip=flip)
+        estimate = call(
+            "sclab.tools.cellflow.estimate_start",
+            ADATA,
+            key,
+            smoothing=params["smoothing"],
+        )
+        found = dict(offset=Name("start.offset"), flip=Name("start.flip"))
+        return f"\nstart = {estimate}\n" + call(apply, ADATA, key, **found)
+
+    @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
         key = params.get("key_added")
         location = {"obs": [key], "obsm": f"{key}_path"}
@@ -429,14 +588,25 @@ class GuidedPseudotime(ProcessorStepBase):
         key_added: str,
         guide: dict | None = None,
         residue_threshold: float = 1.0,
+        start: str = AS_DRAWN,
+        smoothing: float = 1e-4,
+        start_offset: float = 0.0,
+        flip: bool = False,
         **kwargs,
     ):
-        from ...tools.cellflow import drawn_path, pseudotime
+        from ...tools.cellflow import (
+            apply_start,
+            drawn_path,
+            estimate_start,
+            pseudotime,
+        )
 
         adata = self.parent.dataset.adata
-        if self._widgets:
+        if self._widgets:  # the run replaces what they show
             self.plot_signal.description = PLOT_SIGNAL
             self.plot_signal.button_style = "info"
+            self.plot_start.description = PLOT_START
+            self.plot_start.button_style = "info"
 
         if guide is not None:  # the positions the drawing previewed
             drawn_path(adata, residue_threshold=residue_threshold, **guide)
@@ -455,6 +625,24 @@ class GuidedPseudotime(ProcessorStepBase):
                 roughness=roughness,
                 key_added=key_added,
             )
+        confidence, message = float("nan"), ""
+        if not periodic or start == AS_DRAWN:
+            start_offset, flip = 0.0, False
+        elif start == COUNTS_DROP:
+            found = estimate_start(adata, key_added, smoothing=smoothing)
+            start_offset, flip, confidence = found.offset, found.flip, found.confidence
+            message = f"Start: total counts drop, confidence {confidence:.2f}"
+            if found.low_confidence:
+                message += ". Drop unclear: adjust smoothing or set the start manually"
+        if periodic and start != AS_DRAWN:  # as the generated code: also 0, False
+            apply_start(adata, key_added, start_offset, flip)
+        adata.uns[key_added]["params"]["start"] = {
+            "mode": start,
+            "smoothing": smoothing,
+            "offset": float(start_offset),
+            "flip": bool(flip),
+            "confidence": confidence,
+        }
 
         self.parent.dataset.clear_selected_rows()
         self.broker.publish("ctrl_data_key_value_change_request", use_rep)
@@ -465,13 +653,7 @@ class GuidedPseudotime(ProcessorStepBase):
             return
 
         self.send_fitted_pseudotime_plot()
-        self.update_output("")
-
-        if periodic:
-            self.estimate_start_time_button.disabled = False
-            self.estimate_start_time_button.button_style = "primary"
-            self.estimate_start_time_button.layout.visibility = "visible"
-            self.estimate_start_time_button.layout.height = "28px"
+        self.update_output(message)
 
     def send_fitted_pseudotime_plot(self, *args, **kwargs):
         from ...tools.cellflow import pseudotime_curve
