@@ -562,6 +562,7 @@ WITHOUT_X = [  # read obs, obsm and obsp only
 def web_zarr(tmp_path_factory):
     """A preprocessed dataset written by write_web_zarr (X scaled, the
     log-normalized layer with a gene-major copy, counts without one)."""
+    pytest.importorskip("zarr")  # not a dependency of old anndata
     session = Session(make_adata())
     for name in ("QC", "Preprocess", "PCA", "Neighbors"):
         session.run(name)
