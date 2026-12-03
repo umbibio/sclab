@@ -582,22 +582,35 @@ class GuidedPseudotime(ProcessorStepBase):
     def _start_code(params: dict) -> str:
         """The lines setting the start of the pseudotime, after it is computed."""
         start, key = params.get("start", AS_DRAWN), params["key_added"]
+        smoothing = params.get("smoothing", 1e-4)  # absent in older histories
+        code, confidence = "", Name('float("nan")')
         if not params["periodic"] or start == AS_DRAWN:
-            return ""
-        apply = "sclab.tools.cellflow.apply_start"
-        if start == MANUAL:
+            offset, flip = 0.0, False
+        elif start == MANUAL:
             offset, flip = params["start_offset"], params["flip"]
-            return "\n" + call(apply, ADATA, key, offset=offset, flip=flip)
-        layer = {"layer": params["layer"]} if "layer" in params else {}
-        estimate = call(
-            "sclab.tools.cellflow.estimate_start",
+        else:
+            layer = {"layer": params["layer"]} if "layer" in params else {}
+            estimate = call(
+                "sclab.tools.cellflow.estimate_start",
+                ADATA,
+                key,
+                smoothing=smoothing,
+                **layer,
+            )
+            code = f"start = {estimate}\n"
+            offset, flip = Name("start.offset"), Name("start.flip")
+            confidence = Name("start.confidence")
+        # the step records the same start in uns[key]["params"]["start"]
+        return "\n" + code + call(
+            "sclab.tools.cellflow.apply_start",
             ADATA,
             key,
-            smoothing=params["smoothing"],
-            **layer,
+            offset=offset,
+            flip=flip,
+            mode=start,
+            smoothing=smoothing,
+            confidence=confidence,
         )
-        found = dict(offset=Name("start.offset"), flip=Name("start.flip"))
-        return f"\nstart = {estimate}\n" + call(apply, ADATA, key, **found)
 
     @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
@@ -662,15 +675,15 @@ class GuidedPseudotime(ProcessorStepBase):
             message = f"Start: total counts drop, confidence {confidence:.2f}"
             if found.low_confidence:
                 message += ". Drop unclear: adjust smoothing or set the start manually"
-        if periodic and start != AS_DRAWN:  # as the generated code: also 0, False
-            apply_start(adata, key_added, start_offset, flip)
-        adata.uns[key_added]["params"]["start"] = {
-            "mode": start,
-            "smoothing": smoothing,
-            "offset": float(start_offset),
-            "flip": bool(flip),
-            "confidence": confidence,
-        }
+        apply_start(  # 0, False: the pseudotime as computed, only recorded
+            adata,
+            key_added,
+            start_offset,
+            flip,
+            mode=start,
+            smoothing=smoothing,
+            confidence=confidence,
+        )
 
         self.parent.dataset.clear_selected_rows()
         self.broker.publish("ctrl_data_key_value_change_request", use_rep)

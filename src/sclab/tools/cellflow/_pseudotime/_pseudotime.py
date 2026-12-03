@@ -358,17 +358,20 @@ def apply_start(
     time_key: str = "pseudotime",
     offset: float = 0.0,
     flip: bool = False,
+    **record,
 ) -> None:
     """Set the start (and direction) of a periodic pseudotime, in place.
 
     ``obs[time_key]`` becomes ``((-t if flip else t) - offset) % 1``, where
     ``t`` is the pseudotime as :func:`pseudotime` computed it: a start set
-    before is replaced, not added to. With ``flip``,
+    before is replaced, not added to (offset 0 without flip: ``t`` as
+    computed, so an open path keeps its 1.0). With ``flip``,
     ``obsm[time_key + "_path_derivative"]`` (if present) changes sign, as
     it follows the pseudotime's direction; ``obsm[time_key + "_path"]``
     (per cell) is unchanged, and :func:`pseudotime_curve` follows the new
     order. The start is recorded in ``uns[time_key]["params"]["start"]``
-    (``{"offset", "flip"}``) when :func:`pseudotime` wrote ``uns[time_key]``.
+    (``{"offset", "flip"}`` and ``record``) when :func:`pseudotime` wrote
+    ``uns[time_key]``.
 
     Parameters
     ----------
@@ -382,6 +385,9 @@ def apply_start(
         or on the reversed one (``-t % 1``) if ``flip``. Default 0.0.
     flip : bool, optional
         Reverse the pseudotime's direction. Default False.
+    **record
+        More items of the recorded start, stored verbatim (Guided Pseudotime
+        records its ``mode``, ``smoothing`` and ``confidence``).
 
     Returns
     -------
@@ -396,7 +402,7 @@ def apply_start(
     """
     previous = _start_record(adata, time_key)
     t = _computed_pseudotime(adata, time_key)
-    adata.obs[time_key] = ((-t if flip else t) - offset) % 1
+    adata.obs[time_key] = ((-t if flip else t) - offset) % 1 if offset or flip else t
 
     derivative = f"{time_key}_path_derivative"
     if derivative in adata.obsm and bool(flip) != bool(previous and previous["flip"]):
@@ -405,7 +411,7 @@ def apply_start(
     uns = adata.uns.get(time_key)
     if isinstance(uns, Mapping) and isinstance(uns.get("params"), Mapping):
         # replaced, not modified: shallow copies of adata stay independent
-        start = {"offset": float(offset), "flip": bool(flip)}
+        start = {**record, "offset": float(offset), "flip": bool(flip)}
         adata.uns[time_key] = {**uns, "params": {**uns["params"], "start": start}}
 
 

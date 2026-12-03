@@ -103,6 +103,18 @@ def test_apply_start_replaces_a_previous_start():
     np.testing.assert_array_equal(adata.obsm["pseudotime_path_derivative"], 1)
 
 
+def test_apply_start_records_extra_items_and_keeps_a_zero_start():
+    adata = cycle()
+    adata.obs.loc[adata.obs_names[0], "pseudotime"] = 1.0  # an open path's end
+    computed = adata.obs["pseudotime"].to_numpy().copy()
+    apply_start(adata, "pseudotime", mode="As drawn", confidence=float("nan"))
+    np.testing.assert_array_equal(adata.obs["pseudotime"], computed)
+    start = adata.uns["pseudotime"]["params"]["start"]
+    np.testing.assert_equal(
+        start, {"mode": "As drawn", "confidence": np.nan, "offset": 0.0, "flip": False}
+    )
+
+
 def test_estimate_start_sums_the_counts_layer_or_raw_x():
     adata = cycle(0.6, n=2000)
     counts = adata.obs.pop("total_counts").to_numpy()

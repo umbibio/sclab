@@ -250,6 +250,15 @@ def draw(dash, path: str):
     return gp
 
 
+def assert_same_start(*adatas, key="pseudotime"):
+    """The same uns[key]["params"]["start"] (mode, smoothing, offset, flip,
+    confidence; NaN equal to NaN)."""
+    first, *others = (a.uns[key]["params"]["start"] for a in adatas)
+    assert set(first) == {"mode", "smoothing", "offset", "flip", "confidence"}
+    for other in others:
+        np.testing.assert_equal(other, first)
+
+
 @pytest.mark.parametrize("path", [CIRCLE, "auto"])
 def test_headless_guided_pseudotime_equals_dashboard_runs(path):
     adata = simple_loop_adata(n_obs=1000, n_vars=50)  # auto needs 1000 cells here
@@ -300,6 +309,7 @@ def test_headless_guided_pseudotime_equals_dashboard_runs(path):
     np.testing.assert_array_equal(
         namespace["adata"].obs["pseudotime"], session.adata.obs["pseudotime"]
     )
+    assert_same_start(namespace["adata"], session.adata, dash.dataset.adata)
 
 
 def cycling_adata(n_obs=600):
@@ -368,6 +378,7 @@ def test_headless_guided_pseudotime_start_equals_dashboard_runs(start):
     namespace = {"input_adata": adata.copy()}  # and so does the generated code
     exec(session.to_code().replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
     np.testing.assert_array_equal(namespace["adata"].obs["pseudotime"], t)
+    assert_same_start(namespace["adata"], session.adata, dash.dataset.adata)
 
 
 def test_guided_pseudotime_counts_drop_sums_the_counts_layer():
