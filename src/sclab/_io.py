@@ -173,7 +173,7 @@ def read_adata(
             group = open_zarr(path)
             adata = _read_in_parts(group, progress, lazy, lambda: read_zarr(group))
         case ".zarr":
-            adata = read_zarr(open_zarr(path))
+            adata = read_zarr(_prefetched(open_zarr(path)))
         case "":
             assert path.is_dir()
             adata = read_10x_mtx(path)
@@ -345,6 +345,9 @@ _zarr_group = open_zarr  # the old private name
 # read_adata(progress=...): X and the layers are read in pieces of about this
 # many decoded bytes; progress (and so cancelling) happens between pieces.
 _PIECE_BYTES = 32_000_000
+# arrays (outside X and the layers) at most this large, decoded, are fetched
+# together before reading (see _prefetched); larger ones take their own requests
+_PREFETCH_BYTES = 1_000_000
 # the store a lazy read_adata left X and the layers in (gone once loaded;
 # copies and views of the AnnData do not carry it)
 _LAZY_ATTR = "_sclab_zarr"
@@ -358,6 +361,56 @@ def _lazy_store(adata: AnnData):
     return getattr(adata, _LAZY_ATTR, None)
 
 
+def _prefetched(group, skip=("X", "layers")):
+    """``group`` reopened on a store that holds the objects of its arrays of
+    at most ``_PREFETCH_BYTES`` (outside ``skip``), all fetched first, at once.
+
+    anndata reads arrays one after the other, so over HTTP each one costs a
+    request round trip (uns tables: one per column and per scalar); fetched
+    together they cost one. Each object is served from memory once, then
+    dropped. ``group`` itself if it has no consolidated metadata (h5py, or an
+    older store: listing its arrays would cost requests) or zarr < 3.
+    """
+    consolidated = getattr(group, "metadata", None)
+    if getattr(consolidated, "consolidated_metadata", None) is None:
+        return group
+    import asyncio
+    import itertools
+
+    import zarr
+    from zarr.core.buffer import default_buffer_prototype
+    from zarr.core.sync import sync  # zarr's own bridge: JSPI in Pyodide
+    from zarr.storage import WrapperStore
+
+    keys = [
+        f"{a.path}/{a.metadata.encode_chunk_key(c)}"
+        for name, a in group.members(max_depth=None)
+        if isinstance(a, zarr.Array)
+        and name.split("/")[0] not in skip
+        and a.nbytes <= _PREFETCH_BYTES
+        for c in itertools.product(*map(range, a.cdata_shape))
+    ]
+
+    async def fetch():
+        proto = default_buffer_prototype()
+        bufs = await asyncio.gather(*(group.store.get(k, proto) for k in keys))
+        return {k: None if b is None else b.to_bytes() for k, b in zip(keys, bufs)}
+
+    fetched = sync(fetch())  # key: bytes, or None if the object does not exist
+
+    class Prefetched(WrapperStore):
+        async def get(self, key, prototype, byte_range=None):
+            data = fetched.pop(key, False) if byte_range is None else False
+            if data is False:
+                return await self._store.get(key, prototype, byte_range)
+            return None if data is None else prototype.buffer.from_bytes(data)
+
+    fmt = group.metadata.zarr_format
+    return zarr.open_group(
+        Prefetched(group.store), path=group.path, mode="r", zarr_format=fmt
+    )
+
+
 def _read_in_parts(group, progress, lazy: bool, read_whole) -> AnnData:
     """:func:`read_adata` of an open zarr group or h5py file: what
     ``anndata.read_zarr``/``read_h5ad`` build, X and the layers read last, in
@@ -368,8 +421,9 @@ def _read_in_parts(group, progress, lazy: bool, read_whole) -> AnnData:
         if lazy:
             raise ValueError("lazy=True needs a store written by anndata >= 0.8")
         return read_whole()
+    fast = _prefetched(group)
     adata = AnnData(
-        **{k: read_elem(group[k]) for k in group if k not in ("X", "layers")}
+        **{k: read_elem(fast[k]) for k in group if k not in ("X", "layers")}
     )
     setattr(adata, _LAZY_ATTR, group)
     if not lazy:

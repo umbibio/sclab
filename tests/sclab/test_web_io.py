@@ -412,6 +412,49 @@ def test_read_adata_cancel(tmp_path, suffix):
     assert_identical(read_adata(path), read_adata(path, progress=lambda *a: None))
 
 
+def test_small_arrays_are_fetched_together_before_reading(tmp_path):
+    import asyncio
+    import json
+
+    from anndata.io import read_elem
+    from anndata.tests.helpers import assert_equal
+    from zarr.storage import LocalStore, WrapperStore
+
+    from sclab._io import _prefetched
+    from sclab.io import load_x
+
+    class Counting(WrapperStore):
+        async def get(self, key, prototype, byte_range=None):
+            gets.append(key)
+            await asyncio.sleep(0)
+            return await self._store.get(key, prototype, byte_range)
+
+    path = tmp_path / "web.zarr"
+    adata = rich_adata()
+    write_web_zarr(adata, path)
+    gets = []
+    group = zarr.open_group(Counting(LocalStore(path, read_only=True)), mode="r")
+    fast = _prefetched(group)
+    assert any(k.startswith("uns/params/") for k in gets)
+    assert not any(k.startswith(("X/", "layers/")) for k in gets)
+    gets.clear()  # anndata's reads come from memory: no request each
+    assert read_elem(fast["uns"])["params"]["a"] == 1
+    pd.testing.assert_frame_equal(read_elem(fast["obs"]), adata.obs)
+    assert gets == []
+    eager = read_adata(path)
+
+    # a store without consolidated metadata (older ones) is read as before
+    meta = json.loads((path / "zarr.json").read_text())
+    del meta["consolidated_metadata"]
+    (path / "zarr.json").write_text(json.dumps(meta))
+    group = zarr.open_group(path, mode="r")
+    assert _prefetched(group) is group
+    assert_equal(read_adata(path), eager)  # layers listed in the store's order
+    lazy = read_adata(path, lazy=True)
+    load_x(lazy)
+    assert_equal(lazy, eager)
+
+
 @pytest.mark.usefixtures("small_pieces")
 def test_lazy_read_then_load_x_equals_eager(tmp_path):
     from sclab.io import load_x
