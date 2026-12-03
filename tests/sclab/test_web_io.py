@@ -327,9 +327,10 @@ def test_read_adata_progress_same_result_monotonic(tmp_path, how, suffix):
     total = calls[0][1]
     assert len(calls) >= 8 and done[0] == 0 and done[-1] == total  # 7 arrays
     assert all(t == total for _, t in calls) and done == sorted(done)
-    arrays = [back.layers["dense"]] + [
+    stored = ad.read_zarr(path) if suffix == ".zarr" else ad.read_h5ad(path)  # as written
+    arrays = [stored.layers["dense"]] + [
         getattr(m, p)
-        for m in (back.X, back.layers["counts"])
+        for m in (stored.X, stored.layers["counts"])
         for p in ("data", "indices", "indptr")
     ]
     assert total == sum(a.nbytes for a in arrays)  # decoded bytes, X and layers
@@ -426,3 +427,28 @@ def test_lazy_is_for_zarr_only(tmp_path):
         read_adata(tmp_path / "x.h5ad", lazy=True)
     with pytest.raises(ValueError, match="no X to load"):
         load_x(adata)
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+def test_read_upcasts_min_dtype_indices_so_pca_runs(tmp_path, lazy):
+    import sclab.preprocess as pp
+    from sclab.io import load_x
+
+    adata = make_adata()
+    adata.layers["counts"] = adata.X.copy()
+    adata.raw = adata
+    path = tmp_path / "web.zarr"
+    write_web_zarr(adata, path)
+    assert zarr.open_group(path, mode="r")["X/indices"].dtype == np.uint16  # the store
+
+    out = read_adata(path, lazy=lazy)
+    if lazy:
+        load_x(out)
+    for m in (out.X, out.layers["counts"], out.raw.X):
+        assert m.indices.dtype == m.indptr.dtype == np.int32
+    pp.pca(out, n_comps=5)
+    assert out.obsm["X_pca"].shape == (300, 5)
+    # gene_values reads dense values from the store: indices dtypes do not matter
+    np.testing.assert_array_equal(
+        gene_values(path, "G3"), np.asarray(adata.X[:, 3].todense()).ravel()
+    )

@@ -183,7 +183,33 @@ def read_adata(
     if var_names in adata.var:
         adata.var = adata.var.set_index(var_names)
 
+    _upcast_adata_indices(adata)
     return adata
+
+
+def _upcast_indices(m):
+    """Cast the ``indices``/``indptr`` of a CSR/CSC matrix to int32 (int64 if
+    nnz or a dimension needs it), in place, if they are not int32/int64.
+
+    :func:`write_web_zarr` keeps them in the smallest unsigned dtype (uint16,
+    ...), which sklearn's ``mean_variance_axis`` (PCA) rejects. Returns ``m``.
+    """
+    from scipy.sparse import get_index_dtype
+
+    if getattr(m, "format", None) in ("csr", "csc") and (
+        m.indices.dtype not in (np.int32, np.int64)
+        or m.indptr.dtype not in (np.int32, np.int64)
+    ):
+        dtype = get_index_dtype(maxval=max(m.nnz, *m.shape))
+        m.indices = m.indices.astype(dtype, copy=False)
+        m.indptr = m.indptr.astype(dtype, copy=False)
+    return m
+
+
+def _upcast_adata_indices(adata: AnnData) -> None:
+    """:func:`_upcast_indices` of X, every layer and raw.X (those in memory)."""
+    for m in (adata.X, *adata.layers.values(), getattr(adata.raw, "X", None)):
+        _upcast_indices(m)
 
 
 def _read_10x_h5(path: Path, max_barcodes: int | None) -> AnnData:
@@ -449,7 +475,7 @@ def _read_x_and_layers(group, progress) -> dict:
             result[name] = m
         else:  # e.g. a dataframe layer: not in bytes_total
             result[name] = read_elem(elem)
-    return result
+    return {k: _upcast_indices(v) for k, v in result.items()}
 
 
 def is_mtx_dir(path: str | Path) -> bool:
