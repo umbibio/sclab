@@ -370,6 +370,43 @@ def test_headless_guided_pseudotime_start_equals_dashboard_runs(start):
     np.testing.assert_array_equal(namespace["adata"].obs["pseudotime"], t)
 
 
+def test_guided_pseudotime_counts_drop_sums_the_counts_layer():
+    """Without obs["total_counts"], the dataset's counts layer, as recorded."""
+    from sclab.tools.cellflow import estimate_start
+
+    adata, _ = cycling_adata()
+    raw = np.zeros(adata.shape)
+    raw[:, 0] = adata.obs.pop("total_counts")
+    adata.layers["raw"] = raw  # X is not counts: estimate_start would refuse it
+    guide = {"path": CIRCLE, "basis": "Y_array2", "dims": [0, 1]}
+    params = {"use_rep": "Y_array4", "guide": guide, "start": "Total counts drop"}
+    session = Session(adata.copy(), counts_layer="raw")
+    assert session.run(GP, params)["status"] == "success"
+    assert session.history()[-1]["params"]["layer"] == "raw"
+    code = session.to_code()
+    assert 'counts_layer = "raw"' in code and "layer=counts_layer" in code
+
+    computed = adata.copy()
+    sclab.tools.cellflow.drawn_path(computed, **guide)
+    sclab.tools.cellflow.pseudotime(
+        computed, "Y_array4", "drawn_path", (0.0, 1.0), periodic=True, roughness=0.0
+    )
+    found = estimate_start(computed, layer="raw")
+    record = session.adata.uns["pseudotime"]["params"]["start"]
+    assert (record["offset"], record["flip"]) == (found.offset, found.flip)
+    namespace = {"input_adata": adata.copy()}
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    np.testing.assert_array_equal(
+        namespace["adata"].obs["pseudotime"], session.adata.obs["pseudotime"]
+    )
+
+    adata.layers["counts"] = adata.layers.pop("raw")  # the default: not recorded
+    session = Session(adata)
+    assert session.run(GP, params)["status"] == "success"
+    assert "layer" not in session.history()[-1]["params"]
+    assert "layer=" not in session.to_code()
+
+
 def test_guided_pseudotime_start_needs_a_closed_path():
     session = Session(make_adata())
     open_path = {"path": "M1,0L0,1L-1,0L0,-1", "basis": "Y_array2", "dims": [0, 1]}

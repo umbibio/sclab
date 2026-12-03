@@ -9,6 +9,7 @@ from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call, literal
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
+from sclab.utils import layer_keys
 
 if TYPE_CHECKING:
     from ipywidgets import Button
@@ -404,6 +405,12 @@ class GuidedPseudotime(ProcessorStepBase):
         uns = adata.uns.get(key)
         return key in adata.obs and isinstance(uns, dict) and bool(uns.get("periodic"))
 
+    def _counts_layer(self) -> str | None:
+        """The layer :func:`~sclab.tools.cellflow.estimate_start` sums without
+        ``obs["total_counts"]``: the dataset's counts layer, if it exists."""
+        layer = self.parent.dataset.counts_layer
+        return layer if layer in layer_keys(self.parent.dataset.adata) else None
+
     def _start_figure(self):
         """Log total counts along the pseudotime (as computed), the fit of
         :func:`~sclab.tools.cellflow.estimate_start` and the chosen start."""
@@ -415,7 +422,10 @@ class GuidedPseudotime(ProcessorStepBase):
         c = self.variable_controls
         key, mode = c["key_added"].value, c["start"].value
         found = estimate_start(
-            self.parent.dataset.adata, key, smoothing=c["smoothing"].value
+            self.parent.dataset.adata,
+            key,
+            smoothing=c["smoothing"].value,
+            layer=self._counts_layer(),
         )
         offset, flip = {
             AS_DRAWN: (0.0, False),
@@ -494,7 +504,10 @@ class GuidedPseudotime(ProcessorStepBase):
         c = self.variable_controls
         key = c["key_added"].value
         found = estimate_start(
-            self.parent.dataset.adata, key, smoothing=c["smoothing"].value
+            self.parent.dataset.adata,
+            key,
+            smoothing=c["smoothing"].value,
+            layer=self._counts_layer(),
         )
         c["start_offset"].value, c["flip"].value = found.offset, found.flip
 
@@ -516,6 +529,10 @@ class GuidedPseudotime(ProcessorStepBase):
         else:
             uns = self.parent.dataset.adata.uns
             resolved["periodic"] = uns["drawn_path"]["path_is_closed"]
+        # recorded unless estimate_start's default (layer=None) sums it too
+        layer = self._counts_layer()
+        if resolved.get("start") == COUNTS_DROP and layer not in (None, "counts"):
+            resolved["layer"] = layer
         return resolved
 
     def tool(self, params: dict) -> str:
@@ -564,11 +581,13 @@ class GuidedPseudotime(ProcessorStepBase):
         if start == MANUAL:
             offset, flip = params["start_offset"], params["flip"]
             return "\n" + call(apply, ADATA, key, offset=offset, flip=flip)
+        layer = {"layer": params["layer"]} if "layer" in params else {}
         estimate = call(
             "sclab.tools.cellflow.estimate_start",
             ADATA,
             key,
             smoothing=params["smoothing"],
+            **layer,
         )
         found = dict(offset=Name("start.offset"), flip=Name("start.flip"))
         return f"\nstart = {estimate}\n" + call(apply, ADATA, key, **found)
@@ -629,7 +648,9 @@ class GuidedPseudotime(ProcessorStepBase):
         if not periodic or start == AS_DRAWN:
             start_offset, flip = 0.0, False
         elif start == COUNTS_DROP:
-            found = estimate_start(adata, key_added, smoothing=smoothing)
+            found = estimate_start(
+                adata, key_added, smoothing=smoothing, layer=self._counts_layer()
+            )
             start_offset, flip, confidence = found.offset, found.flip, found.confidence
             message = f"Start: total counts drop, confidence {confidence:.2f}"
             if found.low_confidence:
