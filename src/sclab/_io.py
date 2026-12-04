@@ -179,6 +179,8 @@ def read_adata(
             adata = read_zarr(_prefetched(open_zarr(path)))
         case "":
             assert path.is_dir()
+            if sys.platform == "emscripten":
+                _pyodide_serial_mmread()
             adata = read_10x_mtx(path, prefix=_mtx_names(path)[0])
         case _:
             raise ValueError(
@@ -354,6 +356,17 @@ def _read_zarr_scalar(elem, *, _reader):
     a JS promise: a float64 as a Python float (an int if integral), which has
     no ``.item()``. The array's dtype restores the type."""
     return elem.dtype.type(elem[()]).item()
+
+
+def _pyodide_serial_mmread() -> None:
+    """Make ``scipy.io.mmread`` (fast_matrix_market) read on one thread: its
+    default (all cores) starts C++ threads, which wasm cannot run (fatal
+    "RuntimeError: unreachable"). The attribute is private: absent in old scipy."""
+    import scipy.io
+
+    fmm = getattr(scipy.io, "_fast_matrix_market", None)
+    if fmm is not None and hasattr(fmm, "PARALLELISM"):
+        fmm.PARALLELISM = 1
 
 
 def _pyodide_zarr_scalars() -> None:

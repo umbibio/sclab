@@ -319,6 +319,27 @@ top = read_adata("/srv/raw.h5", max_barcodes=10)
 assert top.shape == (10, 6), top.shape
 ok("read_adata(max_barcodes) on a raw 10x h5", f"{top.shape}")
 
+# a prefixed 10x mtx folder (GEO style): scipy.io.mmread starts threads unless
+# serial (mmwrite does too, so the file is written by hand)
+import gzip  # noqa: E402
+
+os.makedirs("/srv/mtx", exist_ok=True)
+mtx = sp.coo_matrix(rng.poisson(1.0, (25, 40)).astype(np.int32))  # genes x barcodes
+mtx.eliminate_zeros()
+header = ["%%MatrixMarket matrix coordinate integer general", f"{mtx.shape[0]} {mtx.shape[1]} {mtx.nnz}"]
+entries = [f"{r + 1} {c + 1} {v}" for r, c, v in zip(mtx.row, mtx.col, mtx.data)]
+for name, lines in {
+    "matrix.mtx": header + entries,
+    "features.tsv": [f"ENSG{i}\tG{i}\tGene Expression" for i in range(25)],
+    "barcodes.tsv": [f"BC{i}-1" for i in range(40)],
+}.items():
+    with gzip.open(f"/srv/mtx/GSM1_{name}.gz", "wt") as f:
+        f.write("\n".join(lines) + "\n")
+got = read_adata("/srv/mtx")
+assert got.shape == (40, 25), got.shape
+assert (got.X != mtx.T.tocsr()).nnz == 0
+ok("read_adata of a prefixed 10x mtx folder", f"{got.shape}")
+
 lognorm = adata.copy()
 lognorm.X = lognorm.X.log1p()
 for method in ["wilcoxon", "t-test", "logreg"]:

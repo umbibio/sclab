@@ -15,7 +15,7 @@ limma differential expression (function and dashboard step), Attach Metadata
 (edgepython installed without numba), pseudobulk DESeq2 (pydeseq2; skipped
 if micropip cannot install it), scrublet doublet detection (installed
 without annoy, umap-learn and numba), scDblFinder doublet detection
-(pyscdblfinder with Pyodide's own xgboost build), and `read_adata` /
+(pyscdblfinder with Pyodide's own xgboost build), `read_adata` of a prefixed 10x mtx folder, and `read_adata` /
 `write_web_zarr` / `gene_values` on a path and on URLs that smoke.mjs serves from
 a local HTTP server (needs JSPI, on by default in recent node).
 
