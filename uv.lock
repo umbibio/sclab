@@ -4221,7 +4221,7 @@ wheels = [
 
 [[package]]
 name = "sclab"
-version = "0.5.0.dev38"
+version = "0.5.0.dev39"
 source = { editable = "." }
 dependencies = [
     { name = "anndata" },
