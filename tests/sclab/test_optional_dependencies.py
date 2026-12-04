@@ -14,6 +14,7 @@ import sclab
 from sclab import SCLabDashboard, _compat
 from sclab.dataset.processor._processor import _UnavailableStep
 from sclab.event._jobs import _kernel_loop
+from sclab.session import Session
 from sclab.tools.differential_expression import pylimma_is_available
 
 from .test_utils import run_step, simple_loop_adata
@@ -385,6 +386,12 @@ def test_optional_dependencies_table(capsys, monkeypatch):
     for feature in ("skmisc", "scDblFinder-py", "pylimma", "lazy"):  # installable
         assert install[feature].startswith("await micropip.install(["), feature
     assert capsys.readouterr().out == ""
+
+
+def test_feature_steps_are_registered_step_names():
+    names = {s["name"] for s in Session(simple_loop_adata()).steps()}
+    for feature, f in _compat.FEATURES.items():
+        assert set(f.steps) <= names, (feature, set(f.steps) - names)
 
 
 def test_wasm_messages_say_not_available(monkeypatch):

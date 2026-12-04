@@ -20,6 +20,7 @@ class Feature(NamedTuple):
     modules: tuple[str, ...]  # import names, checked with find_spec
     extra: str | None  # the sclab extra installing them, or None
     pip: tuple[str, ...]  # distribution names, for pip without an extra / micropip
+    steps: tuple[str, ...] = ()  # names of the steps (Session.steps()) needing it
 
 
 FEATURES: dict[str, Feature] = {
@@ -29,12 +30,22 @@ FEATURES: dict[str, Feature] = {
         ("scanpy",),
         "scanpy",
         ("scanpy",),
+        steps=(
+            "qc",
+            "preprocess",
+            "pca",
+            "neighbors",
+            "umap",
+            "cluster",
+            "differential_expression",
+        ),
     ),
     "skmisc": Feature(
         "Highly variable genes, flavors seurat_v3 and seurat_v3_paper (loess)",
         ("skmisc",),
         None,
         ("scikit-misc",),
+        steps=("preprocess", "pca"),
     ),
     "bbknn": Feature(
         "Neighbors with Group by batch uses it when installed with scanpy "
@@ -42,49 +53,64 @@ FEATURES: dict[str, Feature] = {
         ("bbknn",),
         "bbknn",
         ("bbknn",),
+        steps=("neighbors",),
     ),
     "scanorama": Feature(
         "Integration flavor scanorama",
         ("scanorama", "scanpy"),
         None,
         ("scanorama", "scanpy"),
+        steps=("integration",),
     ),
     "scrublet": Feature(
-        "Doublet detection: scrublet", ("scrublet",), "doublets", ("scrublet",)
+        "Doublet detection: scrublet", ("scrublet",), "doublets", ("scrublet",),
+        steps=("doublet_detection",),
     ),
     "doubletdetection": Feature(
         "Doublet detection: doubletdetection",
         ("doubletdetection",),
         "doublets",
         ("doubletdetection",),
+        steps=("doublet_detection",),
     ),
     "scDblFinder": Feature(
         "Doublet detection: scDblFinder (also needs R with scDblFinder, scater)",
         ("rpy2", "anndata2ri"),
         "r",
         ("rpy2", "anndata2ri"),
+        steps=("doublet_detection",),
     ),
     "scDblFinder-py": Feature(
         "Doublet detection: scDblFinder without R (backend='python')",
         ("pyscdblfinder", "igraph"),
         "scdblfinder-py",
         ("pyscdblfinder", "igraph"),
+        steps=("doublet_detection",),
     ),
-    "pylimma": Feature("pseudobulk_limma DE", ("pylimma",), "de", ("pylimma",)),
+    "pylimma": Feature(
+        "pseudobulk_limma DE",
+        ("pylimma",),
+        "de",
+        ("pylimma",),
+        steps=("differential_expression",),
+    ),
     "edgepython": Feature(
         "pseudobulk_edger DE",
         ("edgepython",),
         "de-edger",
         ("edgepython",),
+        steps=("differential_expression",),
     ),
     "pydeseq2": Feature(
-        "pseudobulk_deseq2 DE", ("pydeseq2",), "de-deseq2", ("pydeseq2",)
+        "pseudobulk_deseq2 DE", ("pydeseq2",), "de-deseq2", ("pydeseq2",),
+        steps=("differential_expression",),
     ),
     "jscatter": Feature(
         "jscatter 2D plot backend", ("jscatter",), "jscatter", ("jupyter-scatter",)
     ),
     "openpyxl": Feature(
-        "Attach metadata from .xlsx tables", ("openpyxl",), None, ("openpyxl",)
+        "Attach metadata from .xlsx tables", ("openpyxl",), None, ("openpyxl",),
+        steps=("attach_metadata",),
     ),
     "lazy": Feature(
         "Lazy loading of large datasets", ("xarray", "dask"), "lazy", ("xarray", "dask")
@@ -94,6 +120,7 @@ FEATURES: dict[str, Feature] = {
         ("rpy2", "anndata2ri"),
         "r",
         ("rpy2", "anndata2ri"),
+        steps=("differential_expression",),
     ),
 }
 
