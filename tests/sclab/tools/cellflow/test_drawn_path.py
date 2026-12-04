@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from anndata import AnnData
+from scipy.spatial import cKDTree
 
 from sclab.tools.cellflow import (
     drawn_path,
@@ -113,6 +114,74 @@ def test_closed_within_5_percent_of_the_length():
 
     assert smooth_path(square(0.15))[4]  # 3.8%: open before (1%)
     assert not smooth_path(square(0.25))[4]  # 6.4%
+
+
+def _svg(vertices):
+    return "M" + "L".join(f"{v.real:.12g},{v.imag:.12g}" for v in vertices)
+
+
+def _deviation(points, truth):
+    """Largest distance between two curves, either way: a missed wiggle and an
+    overshoot both show."""
+    a = np.c_[points.real, points.imag]
+    b = np.c_[truth.real, truth.imag]
+    return max(cKDTree(b).query(a)[0].max(), cKDTree(a).query(b)[0].max())
+
+
+@pytest.mark.parametrize("scale", [1.0, 1e-3, 1e3])
+def test_smoothed_path_keeps_a_small_wiggle_and_straight_runs(scale):
+    # a line of 10 with 3 bumps of 0.15 in the middle, its vertices dense in the
+    # bumps and sparse on the straight runs, as drawn: fitted as they are, the
+    # spline missed the bumps by 0.146 and overshot the straight runs by 0.24
+    x = np.linspace(3.5, 6.5, 25)
+    bumps = x + 0.15j * np.sin(2 * np.pi * (x - 3.5))
+    vertices = np.r_[0, 3.5, bumps[1:-1], 6.5, 10]
+    xx = np.linspace(0, 10, 4001)
+    truth = xx + 0.15j * np.sin(2 * np.pi * (xx - 3.5)) * ((xx > 3.5) & (xx < 6.5))
+
+    points = smooth_path(_svg(vertices * scale))[3] / scale
+    assert _deviation(points, truth) < 0.03
+    straight = (points.real > 0.2) & (points.real < 3.3)
+    assert np.abs(points.imag[straight]).max() < 0.005
+
+
+def test_smoothed_closed_path_keeps_a_small_bump_and_stays_closed():
+    # a circle of radius 3 with a bump of 0.15, its vertices sparse around it
+    def radius(a):
+        return 3 + 0.15 * np.exp(-(((a - np.pi) / 0.08) ** 2))
+
+    bump = np.linspace(np.pi - 0.55, np.pi + 0.55, 25)
+    angles = np.r_[np.linspace(0, 2 * np.pi, 37)[:-1], bump]
+    angles = np.r_[np.sort(angles), 2 * np.pi]
+    vertices = radius(angles) * np.exp(1j * angles)
+    a = np.linspace(0, 2 * np.pi, 4001)
+    truth = radius(a) * np.exp(1j * a)
+
+    raw, _, _, points, closed = smooth_path(_svg(vertices))
+    assert closed
+    assert abs(points[0] - points[-1]) < 1e-9
+    assert _deviation(points, truth) < 0.03
+    away = np.abs(np.angle(points / -1)) > 0.5  # off the bump (at angle pi)
+    assert np.abs(np.abs(points[away]) - 3).max() < 0.02
+
+
+def test_smoothed_path_smooths_hand_jitter():
+    # an S-curve drawn with 250 vertices, each off by about 0.02 (0.2% of its
+    # length): the smoothed path is closer to the curve than the vertices are
+    rng = np.random.default_rng(0)
+    s = np.linspace(0, 1, 4001)
+    truth = 10 * s + 1.5j * np.sin(2 * np.pi * s)
+    vertices = truth[np.linspace(0, 4000, 250).astype(int)]
+    noise = 0.02 * (rng.normal(size=250) + 1j * rng.normal(size=250))
+
+    points = smooth_path(_svg(vertices + noise))[3]
+    tree = cKDTree(np.c_[truth.real, truth.imag])
+
+    def err(p):
+        return np.sqrt((tree.query(np.c_[p.real, p.imag])[0] ** 2).mean())
+
+    assert err(points) < 0.6 * err(vertices + noise)
+    assert np.abs(np.diff(np.unwrap(np.angle(np.diff(points))))).max() < 0.02
 
 
 def test_auto_path_on_separate_clusters_says_to_draw_by_hand():

@@ -25,6 +25,13 @@ AUTO = "auto"
 # a drawn path is closed (periodic) if its ends are closer than this fraction
 # of its length
 CLOSED_TOLERANCE = 0.05
+# smooth_path resamples the drawn path to this many points, evenly along its
+# length, and fits them (t in [0, 1]) with this smoothing: the half-power
+# wavelength is 2 pi (RESAMPLE_LAM / RESAMPLE_POINTS) ** 0.25 = 2.5% of the
+# path length, so wiggles longer than ~5% are kept and vertex-scale jitter is
+# averaged out. Both are relative to the path: the same for PCA or UMAP scales.
+RESAMPLE_POINTS = 400
+RESAMPLE_LAM = 1e-7
 
 
 def make_periodic_smoothing_spline(
@@ -67,7 +74,8 @@ def smooth_path(path: str):
     ``raw``: the strokes joined by straight lines (an svgpathtools Path),
     without repeated points, its end moved to its start if they are closer
     than :data:`CLOSED_TOLERANCE` of its length (``closed``); ``display``: the
-    smoothed path to draw (10 points per vertex); ``points``: the smoothed
+    smoothed path to draw (10 points per vertex; the spline is fitted on the
+    path resampled evenly along its length, see :data:`RESAMPLE_POINTS`); ``points``: the smoothed
     path at ``times`` (100 per vertex, from 0 to 1), complex ``x + 1j * y``.
     None for a path of fewer than 2 segments.
     """
@@ -99,20 +107,24 @@ def smooth_path(path: str):
     closed = p[-1] == p[0]
 
     if n >= 5:
-        X = np.array([[line.start, line.end] for line in raw])
-        t = np.abs(np.diff(X))
-        t = np.insert(np.cumsum(t / t.sum()), 0, 0)
+        # resample evenly along the arc length first: vertices are dense in
+        # curves and sparse on straight runs, and fitted as they are the spline
+        # flattens the wiggles and overshoots the straight runs. t in [0, 1] and
+        # a fixed number of points make lam independent of the coordinates' scale.
+        arc = np.insert(np.cumsum(np.abs(np.diff(p))), 0, 0)
+        t = np.linspace(0, 1, RESAMPLE_POINTS, endpoint=not closed)
+        q = np.interp(t * arc[-1], arc, p)
         if closed:
             px_bspl = make_periodic_smoothing_spline(
-                t[:-1], p.real[:-1], t_range=(0, 1), lam=1 / 5e3 / n
+                t, q.real, t_range=(0, 1), lam=RESAMPLE_LAM
             )
             py_bspl = make_periodic_smoothing_spline(
-                t[:-1], p.imag[:-1], t_range=(0, 1), lam=1 / 5e3 / n
+                t, q.imag, t_range=(0, 1), lam=RESAMPLE_LAM
             )
             t = np.linspace(0, 1, 10 * n) % 1
         else:
-            px_bspl = make_smoothing_spline(t, p.real, lam=1 / 1e3 / n)
-            py_bspl = make_smoothing_spline(t, p.imag, lam=1 / 1e3 / n)
+            px_bspl = make_smoothing_spline(t, q.real, lam=RESAMPLE_LAM)
+            py_bspl = make_smoothing_spline(t, q.imag, lam=RESAMPLE_LAM)
             t = np.linspace(0, 1, 10 * n)
         x, y = px_bspl(t), py_bspl(t)
 
