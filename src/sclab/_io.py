@@ -55,8 +55,11 @@ def read_adata(
     ----------
     path : str or Path
         Path to a ``.h5`` file (10x HDF5), a ``.h5ad`` file, a ``.zarr``
-        store, or a directory containing 10x MTX files (``matrix.mtx``,
-        ``barcodes.tsv``, ``features.tsv``); or an ``http://``/``https://``
+        store, or a directory containing 10x MTX files (``matrix.mtx.gz``,
+        ``features.tsv.gz``, ``barcodes.tsv.gz``; or uncompressed
+        ``matrix.mtx``, ``genes.tsv``, ``barcodes.tsv``), optionally all with
+        one prefix, as in GEO's ``GSM123_matrix.mtx.gz`` (see
+        :func:`mtx_missing`); or an ``http://``/``https://``
         URL to a ``.h5``, ``.h5ad`` or ``.zarr``.
     var_names : str, optional
         Column in ``adata.var`` to use as the variable index. Default is
@@ -176,7 +179,7 @@ def read_adata(
             adata = read_zarr(_prefetched(open_zarr(path)))
         case "":
             assert path.is_dir()
-            adata = read_10x_mtx(path)
+            adata = read_10x_mtx(path, prefix=_mtx_names(path)[0])
         case _:
             raise ValueError(
                 "Input file must be a 10x h5, h5ad, zarr or a folder of 10x mtx files"
@@ -585,14 +588,60 @@ def _read_x_and_layers(group, progress) -> dict:
     return {k: _upcast_indices(v) for k, v in result.items()}
 
 
-def is_mtx_dir(path: str | Path) -> bool:
-    """Whether ``path`` is a folder of 10x mtx files that :func:`read_adata` reads."""
-    path = Path(path)
-    if (path / "genes.tsv").is_file():  # legacy (Cell Ranger < 3), not compressed
+def _mtx_names(path: Path) -> tuple[str, list[str]]:
+    """The prefix of the mtx files in ``path`` and the file names expected with it.
+
+    The prefix is what precedes ``matrix.mtx[.gz]`` (``""`` if there is none).
+    ``ValueError`` if the folder has several. As scanpy's ``read_10x_mtx``:
+    legacy files (``genes.tsv`` present) are not compressed, the others are.
+    """
+    prefixes = (
+        sorted(
+            {
+                p.name.removesuffix(".gz").removesuffix("matrix.mtx")
+                for p in path.iterdir()
+                if p.is_file() and p.name.endswith(("matrix.mtx", "matrix.mtx.gz"))
+            }
+        )
+        if path.is_dir()
+        else []
+    )
+    if len(prefixes) > 1:
+        raise ValueError(
+            f"{path} has mtx files with several prefixes "
+            f"({', '.join(map(repr, prefixes))}): keep one dataset per folder"
+        )
+    prefix = prefixes[0] if prefixes else ""
+    if (path / f"{prefix}genes.tsv").is_file():  # legacy (Cell Ranger < 3)
         names = ("matrix.mtx", "genes.tsv", "barcodes.tsv")
     else:
         names = ("matrix.mtx.gz", "features.tsv.gz", "barcodes.tsv.gz")
-    return path.is_dir() and all((path / n).is_file() for n in names)
+    return prefix, [prefix + n for n in names]
+
+
+def mtx_missing(path: str | Path) -> list[str]:
+    """The files :func:`read_adata` needs in the mtx folder ``path`` that are absent.
+
+    The prefix before ``matrix.mtx[.gz]`` (GEO: ``GSM123_matrix.mtx.gz``) is
+    detected and kept in the names, e.g. ``["GSM123_barcodes.tsv.gz"]``. Empty:
+    readable. Without any ``matrix.mtx`` file the names are those of a Cell
+    Ranger 3+ folder without prefix. ``ValueError`` if the folder has files
+    with several prefixes (naming them): there is no one dataset to read.
+    """
+    path = Path(path)
+    return [n for n in _mtx_names(path)[1] if not (path / n).is_file()]
+
+
+def is_mtx_dir(path: str | Path) -> bool:
+    """Whether ``path`` is a folder of 10x mtx files that :func:`read_adata` reads.
+
+    False for a folder with several prefixes (see :func:`mtx_missing`).
+    """
+    path = Path(path)
+    try:
+        return path.is_dir() and not mtx_missing(path)
+    except ValueError:
+        return False
 
 
 def peek_shape(path: str | Path) -> tuple[int, int] | None:
@@ -606,14 +655,14 @@ def peek_shape(path: str | Path) -> tuple[int, int] | None:
     path = Path(path)
     try:
         if is_mtx_dir(path):
-            legacy = (path / "genes.tsv").is_file()
+            _, (matrix, features, _) = _mtx_names(path)
+            legacy = not matrix.endswith(".gz")
             opener = open if legacy else gzip.open
-            matrix = path / ("matrix.mtx" if legacy else "matrix.mtx.gz")
-            with opener(matrix, "rt") as f:  # features x barcodes
+            with opener(path / matrix, "rt") as f:  # features x barcodes
                 header = next(line for line in f if not line.startswith("%"))
             n_vars, n_obs = map(int, header.split()[:2])
             if not legacy:
-                with gzip.open(path / "features.tsv.gz", "rt") as f:
+                with gzip.open(path / features, "rt") as f:
                     types = [line.rstrip("\n").split("\t")[2] for line in f]
                 n_vars = types.count("Gene Expression")
             return n_obs, n_vars

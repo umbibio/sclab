@@ -89,6 +89,57 @@ class TestReadAdata:
         assert adata.var_names.tolist() == tx.GENE_IDS
         np.testing.assert_array_equal(_dense(adata), tx.counts_cxg())
 
+    @pytest.mark.parametrize("legacy", [False, True])
+    def test_mtx_folder_with_prefix(self, tmp_path, legacy):
+        write = tx.write_10x_mtx_legacy if legacy else tx.write_10x_mtx_v3
+        folder = write(tmp_path / "mtx")
+        plain = read_adata(folder)
+        assert _io.mtx_missing(folder) == []
+        for f in list(folder.iterdir()):
+            f.rename(folder / f"GSM123_{f.name}")
+        assert _io.is_mtx_dir(folder)
+        assert _io.mtx_missing(folder) == []
+        adata = read_adata(folder)
+        assert adata.shape == plain.shape
+        assert adata.var_names.tolist() == plain.var_names.tolist()
+        assert adata.obs_names.tolist() == tx.BARCODES
+        np.testing.assert_array_equal(_dense(adata), _dense(plain))
+        assert _io.peek_shape(folder) == adata.shape
+
+    def test_mtx_missing_names_the_prefixed_file(self, tmp_path):
+        folder = tx.write_10x_mtx_v3(tmp_path / "mtx")
+        assert _io.mtx_missing(folder) == []
+        for f in list(folder.iterdir()):
+            f.rename(folder / f"GSM123_{f.name}")
+        (folder / "GSM123_barcodes.tsv.gz").unlink()
+        assert _io.mtx_missing(folder) == ["GSM123_barcodes.tsv.gz"]
+        assert not _io.is_mtx_dir(folder)
+        assert _io.peek_shape(folder) is None
+        # no matrix file: the unprefixed Cell Ranger 3+ names
+        assert _io.mtx_missing(tmp_path) == [
+            "matrix.mtx.gz",
+            "features.tsv.gz",
+            "barcodes.tsv.gz",
+        ]
+        # scanpy reads legacy files uncompressed only: a gzipped genes file is missing
+        (folder / "GSM123_features.tsv.gz").rename(folder / "GSM123_genes.tsv.gz")
+        assert _io.mtx_missing(folder) == [
+            "GSM123_features.tsv.gz",
+            "GSM123_barcodes.tsv.gz",
+        ]
+
+    def test_mtx_folder_with_several_prefixes(self, tmp_path):
+        folder = tx.write_10x_mtx_v3(tmp_path / "mtx")
+        for f in list(folder.iterdir()):
+            (folder / f"B_{f.name}").write_bytes(f.read_bytes())
+            f.rename(folder / f"A_{f.name}")
+        with pytest.raises(ValueError, match="several prefixes.*'A_', 'B_'"):
+            _io.mtx_missing(folder)
+        with pytest.raises(ValueError, match="several prefixes"):
+            read_adata(folder)
+        assert not _io.is_mtx_dir(folder)
+        assert _io.peek_shape(folder) is None
+
     def test_unsupported_extension(self, tmp_path):
         p = tmp_path / "data.csv"
         p.write_text("a,b\n1,2\n")
