@@ -154,7 +154,9 @@ def auto_path(data_points: NDArray[floating]):
             "Automatic drawing needs a plot of 2 dimensions"
             + f" (got data of shape {data_points.shape}); run PCA or choose the axes"
         )
-    ordr_points_array = periodic_parameter(data_points) / _2PI
+    # angle around the cells' mean, not the origin: UMAP and subsets are not centred
+    centred = data_points - data_points.mean(axis=0)
+    ordr_points_array = periodic_parameter(centred) / _2PI
     F = NDFourier(t_range=(0, 1), grid_size=128, smoothing_fn=np.median)
     F.fit(ordr_points_array, data_points)
 

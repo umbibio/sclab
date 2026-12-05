@@ -193,6 +193,21 @@ def test_auto_path_on_separate_clusters_says_to_draw_by_hand():
         drawn_path(adata, "auto", "X_umap")
 
 
+def test_auto_path_orders_by_the_angle_around_the_mean_not_the_origin():
+    rng = np.random.default_rng(0)
+    theta = rng.uniform(0, 2 * np.pi, 250)
+    half = 5 * np.c_[np.cos(theta), np.sin(theta)]
+    half += rng.normal(scale=0.2, size=(250, 2))
+    ring = np.concatenate([half, -half])  # mean 0: the origin-centred case
+    offset = np.array([50.0, -30.0])
+
+    _, at_origin = auto_path(ring)
+    _, off_centre = auto_path(ring + offset)  # was "could not find a path"
+    np.testing.assert_allclose(
+        off_centre, at_origin + (offset[0] + 1j * offset[1]), atol=1e-8
+    )
+
+
 def test_auto_path_without_2_plotted_dimensions_says_so():
     # the dashboard's plot before PCA: no columns (was "not enough values to unpack")
     with pytest.raises(ValueError, match="needs a plot of 2 dimensions"):
