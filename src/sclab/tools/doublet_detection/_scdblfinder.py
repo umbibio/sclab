@@ -106,7 +106,8 @@ def scdblfinder(
         'sclab[scdblfinder-py]'``); it handles a single sample and raises
         ``NotImplementedError`` for ``samples_col``, ``known_doublets_col``
         and the other options it does not port. ``"auto"`` (default) uses
-        R when R and scDblFinder are installed, and Python otherwise.
+        Python when pyscdblfinder is installed (also when R and scDblFinder
+        are), and R otherwise.
     nthreads : int, optional
         xgboost threads of the Python backend; 0 or -1 (default) use all the
         CPUs this process may use. Always 1 in Pyodide (no threads). The
@@ -140,7 +141,9 @@ def scdblfinder(
             assert col in adata.obs.columns, f"Column {col} not found in adata.obs"
 
     if backend == "auto":
-        backend = "r" if _r_available() else "python"
+        # Python first (no R to start); with neither, its ImportError says what to install
+        python = _pyscdblfinder_available() or not _r_available()
+        backend = "python" if python else "r"
 
     if backend == "python":
         return _scdblfinder_python(

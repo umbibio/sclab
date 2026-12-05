@@ -485,9 +485,22 @@ class TestScDblFinderBackend:
         monkeypatch.setattr(scdbl_mod, "_try_imports", r)
         return seen
 
-    @pytest.mark.parametrize("r_available, expected", [(True, "r"), (False, "python")])
-    def test_auto_prefers_r(self, adata, calls, monkeypatch, r_available, expected):
+    @pytest.mark.parametrize(
+        "r_available, python_available, expected",
+        [
+            (True, True, "python"),
+            (False, True, "python"),
+            (True, False, "r"),
+            (False, False, "python"),  # its ImportError says what to install
+        ],
+    )
+    def test_auto_prefers_python(
+        self, adata, calls, monkeypatch, r_available, python_available, expected
+    ):
         monkeypatch.setattr(scdbl_mod, "_r_available", lambda: r_available)
+        monkeypatch.setattr(
+            scdbl_mod, "_pyscdblfinder_available", lambda: python_available
+        )
         with pytest.raises(_Stop):
             scdblfinder(adata)
         assert calls == [expected]

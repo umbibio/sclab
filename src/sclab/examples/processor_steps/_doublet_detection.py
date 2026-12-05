@@ -41,7 +41,7 @@ FLAVORS = {
 
 # the Flavor dropdown, installed or not (default: _compat.default_option)
 METHODS = ("doubletdetection", "scDblFinder", "scrublet")
-# scDblFinder's backends, Python first: the default (the library's "auto" prefers R)
+# scDblFinder's backends, Python first: the default (as the library's "auto")
 BACKENDS = (("Python", "python"), ("R", "r"))
 # the packages (_compat.FEATURES) of each, for the default where none is installed
 BACKEND_FEATURES = {"python": "scDblFinder-py", "r": "scDblFinder"}
@@ -83,8 +83,8 @@ class DoubletDetection(ProcessorStepBase):
 
     scDblFinder runs in R (``backend="r"``) or in Python (pyscdblfinder,
     ``backend="python"``), chosen in its Backend dropdown; it defaults to the
-    first installed, Python first (unlike the library's ``backend="auto"``,
-    which prefers R; the generated code names the backend).
+    first installed, Python first (as the library's ``backend="auto"``; the
+    generated code names the backend).
 
     The dropdowns list every flavor and backend, installed or not, defaulting
     to the first installed: one not installed gives the reason (and the
