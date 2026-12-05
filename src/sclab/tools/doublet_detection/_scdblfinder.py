@@ -65,7 +65,7 @@ def scdblfinder(
     verbose: bool = True,
     random_state: int = 31415,
     backend: Literal["auto", "python", "r"] = "auto",
-    nthreads: int = 0,
+    nthreads: int = 1,
 ):
     """Detect doublet cells using scDblFinder.
 
@@ -109,9 +109,10 @@ def scdblfinder(
         Python when pyscdblfinder is installed (also when R and scDblFinder
         are), and R otherwise.
     nthreads : int, optional
-        xgboost threads of the Python backend; 0 or -1 (default) use all the
-        CPUs this process may use. Always 1 in Pyodide (no threads). The
-        scores do not depend on it.
+        xgboost threads of the Python backend. Default 1, as pyscdblfinder and
+        R: more threads can be much slower on a loaded machine (86 s against
+        9.5 s on 22 cores). 0 or -1 use all the CPUs this process may use.
+        Always 1 in Pyodide (no threads). The scores do not depend on it.
 
     References
     ----------

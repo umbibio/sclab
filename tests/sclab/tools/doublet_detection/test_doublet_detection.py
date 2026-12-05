@@ -531,6 +531,12 @@ class TestScDblFinderBackend:
         with pytest.raises(NotImplementedError, match=match):
             scdblfinder(adata, backend="python", **kwargs)
 
+    def test_nthreads_defaults_to_one(self):
+        # as pyscdblfinder and R: all CPUs was 9x slower on a loaded machine
+        import inspect
+
+        assert inspect.signature(scdblfinder).parameters["nthreads"].default == 1
+
     def test_python_missing_package(self, adata, monkeypatch):
         monkeypatch.setattr(scdbl_mod, "_pyscdblfinder_available", lambda: False)
         with pytest.raises(ImportError, match=r"sclab\[scdblfinder-py\]"):

@@ -26,7 +26,7 @@ from ._combine_doublets import CombineDoublets
 
 # flavor -> (sclab.tools.doublet_detection function name, its extra kwargs)
 FLAVORS = {
-    "scDblFinder": ("scdblfinder", dict(clusters_col="leiden")),
+    "scDblFinder": ("scdblfinder", {}),  # its clusters: see DoubletDetection.clusters
     "doubletdetection": (
         "doubletdetection",
         dict(
@@ -94,6 +94,12 @@ class DoubletDetection(ProcessorStepBase):
     the library); its leiden clusterings run in a subprocess (see
     :func:`sclab.tools.cluster._leiden.scanpy_leiden_in_subprocess`), as
     leiden holds the GIL, which would stall the dashboard.
+
+    scDblFinder uses the ``obs["leiden"]`` clusters when present (after the
+    Cluster step) and otherwise its built-in fast clustering
+    (``clusters_col=True``). The history records the choice as ``clusters``
+    (``"leiden"`` or ``True``), so a replay and the generated code repeat it
+    even if a leiden column appears later; entries without it mean ``"leiden"``.
 
     Below the Run button, a "Combine calls" area (the hidden step
     :class:`CombineDoublets`, "Combine Doublet Calls"): combine the calls of
@@ -194,6 +200,12 @@ class DoubletDetection(ProcessorStepBase):
         """The default Backend: Python if installed, else R."""
         return next(iter(self.scdblfinder_backends), None)
 
+    def clusters(self, clusters: str | bool | None = None) -> str | bool:
+        """scDblFinder's ``clusters_col``: as given, else leiden if there, else True."""
+        if clusters is not None:
+            return clusters
+        return "leiden" if "leiden" in self.parent.dataset.adata.obs else True
+
     def unavailable(self, params: dict) -> str | None:
         flavor, backend = params.get("flavor"), params.get("backend")
         if flavor == "scDblFinder":
@@ -235,8 +247,10 @@ class DoubletDetection(ProcessorStepBase):
             resolved["random_state"] = default_seed(resolved.get("flavor"))
         if resolved.get("flavor") == "scDblFinder":
             resolved["backend"] = resolved.get("backend") or self._default_backend()
-        else:  # only scDblFinder has backends
+            resolved["clusters"] = self.clusters(resolved.get("clusters"))
+        else:  # only scDblFinder has backends and clusters
             resolved.pop("backend", None)
+            resolved.pop("clusters", None)
         if resolved.get("flavor") != "doubletdetection":
             resolved.pop("n_iters", None)
         return resolved
@@ -246,6 +260,8 @@ class DoubletDetection(ProcessorStepBase):
         backend = params.get("backend")
         if backend == "python":  # explicit: backend="auto" would pick R where installed
             extra = {**extra, "backend": backend}
+        if params["flavor"] == "scDblFinder":  # absent in older histories: leiden
+            extra = {**extra, "clusters_col": params.get("clusters", "leiden")}
         if "n_iters" in params:  # absent in histories from before the control
             extra = {**extra, "n_iters": params["n_iters"]}
         return call(
@@ -273,6 +289,7 @@ class DoubletDetection(ProcessorStepBase):
         random_state: int | None = None,
         backend: str | None = None,
         n_iters: int = 10,
+        clusters: str | bool | None = None,
     ):
         adata = self.parent.dataset.adata
         if not override_layer:
@@ -283,7 +300,8 @@ class DoubletDetection(ProcessorStepBase):
         function, extra = FLAVORS[flavor]
         if function == "scdblfinder":  # explicit: "auto" would check for R again
             backend = backend or self._default_backend() or "python"
-            extra = {**extra, "backend": backend}
+            clusters_col = self.clusters(clusters)
+            extra = {**extra, "backend": backend, "clusters_col": clusters_col}
         if function == "doubletdetection":
             extra = {**extra, "n_iters": n_iters}
         if random_state is None:

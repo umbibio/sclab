@@ -17,6 +17,7 @@ from sclab.dataset.processor._selection_code import (
     SELECTIONS_FILE,
 )
 from sclab.tools.doublet_detection import scrublet_is_available
+from sclab.tools.doublet_detection._scdblfinder import _pyscdblfinder_available
 
 from ..test_utils import run_step, simple_loop_adata
 from .test_selection_provenance import box, keep, label, lasso
@@ -336,6 +337,96 @@ def test_doublet_detection_roundtrip():
     assert "layer=counts_layer" in code
     combine = "# Combine Doublet Calls\nsclab.tools.doublet_detection.combine_doublets("
     assert combine in code
+
+
+needs_pyscdblfinder = pytest.mark.skipif(
+    not _pyscdblfinder_available(), reason="pyscdblfinder not installed"
+)
+SCDBL = {"flavor": "scDblFinder", "backend": "python"}
+
+
+def run_scdblfinder(adata: AnnData):
+    dash = SCLabDashboard(adata.copy())
+    dash.processor.steps["Doublet Detection"].run(**SCDBL)
+    history = dash.processor.step_history
+    entry = next(e for e in history if e["step"] == "Doublet Detection")
+    assert entry["status"] == "success"
+    return dash, entry
+
+
+def replayed(dash: SCLabDashboard, adata: AnnData, tmp_path, drop=()) -> SCLabDashboard:
+    """A fresh dashboard on ``adata`` replaying ``dash``'s history, minus ``drop``."""
+    import json
+
+    path = tmp_path / "history.json"
+    dash.processor.save_step_history(path)
+    history = json.loads(path.read_text())
+    for entry in history:
+        for name in drop:
+            entry["params"].pop(name, None)
+    path.write_text(json.dumps(history))
+    d2 = SCLabDashboard(adata.copy())
+    d2.processor.load_step_history(path)
+    d2.processor.apply_step_history()
+    return d2
+
+
+@needs_pyscdblfinder
+def test_scdblfinder_without_leiden_uses_the_builtin_clustering(tmp_path):
+    adata = make_adata()
+    dash, entry = run_scdblfinder(adata)  # before Cluster: no leiden column
+    assert entry["params"]["clusters"] is True
+    assert dash.dataset.adata.obs["scDblFinder_cluster"].nunique() >= 2
+    code = dash.generate_code()
+    assert "clusters_col=True," in code
+    assert_same_adata(dash.dataset.adata, exec_code(code, adata.copy()))
+
+    # a leiden column that appears later does not change the replay
+    with_leiden = adata.copy()
+    with_leiden.obs["leiden"] = with_leiden.obs["grp"].astype(str)
+    d2 = replayed(dash, with_leiden, tmp_path)
+    assert d2.processor.step_history[0]["params"]["clusters"] is True
+    for col in ("scDblFinder_score", "scDblFinder_cluster"):
+        want, got = dash.dataset.adata.obs[col], d2.dataset.adata.obs[col]
+        pd.testing.assert_series_equal(want, got)
+
+
+@needs_pyscdblfinder
+def test_scdblfinder_with_leiden_uses_it(tmp_path):
+    adata = make_adata()
+    adata.obs["leiden"] = adata.obs["grp"].astype(str)
+    dash, entry = run_scdblfinder(adata)
+    assert entry["params"]["clusters"] == "leiden"
+    obs = dash.dataset.adata.obs
+    assert obs["scDblFinder_cluster"].astype(str).tolist() == obs["leiden"].tolist()
+    code = dash.generate_code()
+    assert 'clusters_col="leiden",' in code
+    assert_same_adata(dash.dataset.adata, exec_code(code, adata.copy()))
+    d2 = replayed(dash, adata, tmp_path)
+    got = d2.dataset.adata.obs["scDblFinder_score"]
+    pd.testing.assert_series_equal(obs["scDblFinder_score"], got)
+
+
+@needs_pyscdblfinder
+def test_scdblfinder_history_without_clusters_replays_with_leiden(tmp_path):
+    adata = make_adata()
+    adata.obs["leiden"] = adata.obs["grp"].astype(str)
+    dash, entry = run_scdblfinder(adata)
+    old = {k: v for k, v in entry["params"].items() if k != "clusters"}
+    step = dash.processor.steps["Doublet Detection"]
+    assert 'clusters_col="leiden",' in step.to_code(old)  # as before the record
+    d2 = replayed(dash, adata, tmp_path, drop=("clusters",))
+    assert d2.processor.step_history[0]["params"]["clusters"] == "leiden"
+    want = dash.dataset.adata.obs["scDblFinder_score"]
+    pd.testing.assert_series_equal(want, d2.dataset.adata.obs["scDblFinder_score"])
+
+
+@needs_pyscdblfinder
+def test_scdblfinder_validate_does_not_need_leiden():
+    dash = SCLabDashboard(make_adata())
+    step = dash.processor.steps["Doublet Detection"]
+    assert "leiden" not in dash.dataset.adata.obs
+    assert step.validate(SCDBL) is None
 
 
 def test_differential_expression_records_the_key_it_added():
