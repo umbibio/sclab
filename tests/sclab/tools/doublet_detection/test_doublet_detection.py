@@ -565,6 +565,59 @@ class TestScDblFinderPython:
         )
 
 
+@pytest.mark.skipif(
+    not scdbl_mod._pyscdblfinder_available(), reason="pyscdblfinder not installed"
+)
+class TestScDblFinderProcessing:
+    """sclab's BLAS processing reproduces pyscdblfinder's default, exactly."""
+
+    KW = dict(random_state=31415, dbr_per1k=0.008, verbose=False, progress=False)
+
+    @pytest.fixture(scope="class")
+    def counts(self, doublet_data):
+        from scipy import sparse
+
+        X = doublet_data[0].X
+        return sparse.csr_matrix(X, dtype=np.float64).T.tocsr()  # genes x cells
+
+    def test_pca_scores_equal_up_to_sign_and_rounding(self, counts):
+        # another LAPACK driver: eigenvector signs and the last digits differ
+        from pyscdblfinder.preprocessing import default_processing
+
+        ref = default_processing(counts, dims=20)
+        new = scdbl_mod._default_processing(counts, 20)
+        assert new.shape == ref.shape
+        np.testing.assert_allclose(np.abs(new), np.abs(ref), rtol=0, atol=1e-8)
+
+    def test_more_genes_than_cells(self, counts):
+        from pyscdblfinder.preprocessing import default_processing
+
+        e = counts[:, :100]  # 300 genes x 100 cells: the SVD branch
+        np.testing.assert_array_equal(
+            scdbl_mod._default_processing(e, 20), default_processing(e, dims=20)
+        )
+
+    def test_scores_equal_to_default_processing(self, counts):
+        from pyscdblfinder import sc_dbl_finder
+
+        ref = sc_dbl_finder(counts, **self.KW).real_cells()["score"].to_numpy()
+        new = (
+            sc_dbl_finder(counts, processing=scdbl_mod._default_processing, **self.KW)
+            .real_cells()["score"]
+            .to_numpy()
+        )
+        np.testing.assert_array_equal(new, ref)
+
+    @pytest.mark.parametrize("nthreads", [1, 3])  # 0 (all CPUs) is slow on a busy machine
+    def test_wrapper_seed_run_unchanged(self, doublet_data, counts, nthreads):
+        from pyscdblfinder import sc_dbl_finder
+
+        ref = sc_dbl_finder(counts, **self.KW).real_cells()["score"].to_numpy()
+        adata = doublet_data[0].copy()
+        scdblfinder(adata, backend="python", verbose=False, nthreads=nthreads)
+        np.testing.assert_array_equal(adata.obs["scDblFinder_score"].to_numpy(), ref)
+
+
 class TestFastcluster:
     @pytest.fixture(autouse=True)
     def _needs_igraph(self):

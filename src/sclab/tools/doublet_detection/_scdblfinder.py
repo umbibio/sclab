@@ -7,7 +7,7 @@ import pandas as pd
 from anndata import AnnData
 
 from sclab._citations import cites
-from sclab._compat import require, requirement
+from sclab._compat import IS_WASM, require, requirement
 from sclab._r import r_output
 from sclab.utils import check_raw_counts, layer_keys
 
@@ -65,6 +65,7 @@ def scdblfinder(
     verbose: bool = True,
     random_state: int = 31415,
     backend: Literal["auto", "python", "r"] = "auto",
+    nthreads: int = 0,
 ):
     """Detect doublet cells using scDblFinder.
 
@@ -106,6 +107,10 @@ def scdblfinder(
         ``NotImplementedError`` for ``samples_col``, ``known_doublets_col``
         and the other options it does not port. ``"auto"`` (default) uses
         R when R and scDblFinder are installed, and Python otherwise.
+    nthreads : int, optional
+        xgboost threads of the Python backend; 0 or -1 (default) use all the
+        CPUs this process may use. Always 1 in Pyodide (no threads). The
+        scores do not depend on it.
 
     References
     ----------
@@ -170,6 +175,7 @@ def scdblfinder(
             threshold=threshold,
             verbose=verbose,
             random_state=random_state,
+            nthreads=nthreads,
         )
 
     _try_imports()
@@ -326,9 +332,13 @@ def _scdblfinder_python(
     if kwargs["dbr"] is None:  # R's default since 1.19.6; pyscdblfinder uses 1%
         kwargs["dbr_per1k"] = 0.008
 
+    nthreads = kwargs.pop("nthreads")
+    processing = kwargs.pop("processing")
     result = sc_dbl_finder(
         sparse.csr_matrix(X, dtype=np.float64).T.tocsr(),  # genes x cells
         clusters=clusters,
+        processing=_default_processing if processing == "default" else processing,
+        nthreads=1 if IS_WASM else max(int(nthreads), 0),  # <= 0: all CPUs
         random_state=random_state,
         verbose=verbose,
         progress=verbose,
@@ -344,6 +354,47 @@ def _scdblfinder_python(
         real["class"].to_numpy(), ["singlet", "doublet"]
     )
     adata.obs[f"{key_added}_score"] = real["score"].to_numpy(dtype=float)
+
+
+def _default_processing(e, dims: int) -> np.ndarray:
+    """scDblFinder's default processing: log-normalize and a centred PCA.
+
+    The same computation, with the same results, as ``default_processing``
+    of pyscdblfinder 0.3.2 (``pyscdblfinder/preprocessing.py``, omicverse,
+    GPL-3: https://github.com/omicverse/py-scDblFinder), a port of
+    scDblFinder's ``.defaultProcessing`` (R/misc.R), but its Gram matrix goes
+    through scipy's BLAS (``syrk``, ``gemm``) and only the top ``dims``
+    eigenpairs are computed: numpy may have no BLAS (Pyodide), where
+    ``X.T @ X`` and the full ``eigh`` took 85% of the run.
+
+    Germain P-L, Lun A, Garcia Meixide C, Macnair W, Robinson MD. Doublet
+    identification in single-cell sequencing data using scDblFinder.
+    F1000Research 2021, 10:979. https://doi.org/10.12688/f1000research.73600.2
+
+    ``e`` is genes x cells; returns cells x ``dims`` scores.
+    """
+    from pyscdblfinder.atac import log_norm_counts
+    from scipy import sparse
+    from scipy.linalg import eigh, get_blas_funcs
+
+    from sclab.preprocess._seurat_anchors import _project
+
+    if e.shape[1] <= 50000:  # no normalization above 50,000 cells, as R
+        e = log_norm_counts(e)
+    elif sparse.issparse(e):
+        e = e.toarray()
+    X = np.asarray(e.T, dtype=np.float64)  # cells x genes
+    n_pcs = min(int(dims), min(X.shape) - 1)
+    X = X - X.mean(axis=0, keepdims=True)
+    if X.shape[1] > X.shape[0]:  # more genes than cells: SVD, as the original
+        U, S, _ = np.linalg.svd(X, full_matrices=False)
+        return U[:, :n_pcs] * S[:n_pcs]
+    p = X.shape[1]
+    G = get_blas_funcs("syrk", (X,))(1.0, X.T)  # upper triangle of X.T @ X
+    il = np.tril_indices_from(G, -1)
+    G[il] = G.T[il]
+    vecs = eigh(G, subset_by_index=(p - n_pcs, p - 1))[1][:, ::-1]  # top first
+    return _project(X, vecs)
 
 
 def _warn_on_broken_xgboost() -> None:
