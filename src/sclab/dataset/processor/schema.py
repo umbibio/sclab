@@ -240,13 +240,19 @@ class Text(Param):
 class Choice(Param):
     """One of ``options`` (a sequence of values, of ``(label, value)`` pairs, or a
     ``{label: value}`` dict; or a :class:`Source` of one), or several if
-    ``multiple``. ``rows``: the list's height (default: the number of options)."""
+    ``multiple``. ``rows``: the list's height (default: the number of options).
+
+    ``unavailable(step, params, value)``: for options that need optional
+    packages (listed also when not installed), why choosing ``value`` cannot
+    run here, as the step's ``unavailable`` (a :class:`sclab._compat.Missing`
+    names what to install), or None; the panel state's ``option_needs``."""
 
     options: Any = ()
     default: Any = None
     multiple: bool = False
     rows: int | None = None
     select_new: bool = False  # multiple: options that appear are selected
+    unavailable: Callable[[Any, dict, Any], str | None] | None = None
 
 
 @dataclass

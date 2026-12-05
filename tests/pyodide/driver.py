@@ -179,7 +179,8 @@ assert not any(find_spec(m) for m in ("annoy", "umap", "numba"))
 X2 = sp.csr_matrix(rng.negative_binomial(2, 0.5, (n_obs, 1000)).astype(np.float32))
 d2 = SCLabDashboard(ad.AnnData(X2, layers={"counts": X2.copy()}), counts_layer="counts")
 doublets = d2.processor.steps["Doublet Detection"]
-assert doublets.variable_controls["flavor"].options == ("scDblFinder", "scrublet")
+assert doublets.variable_controls["flavor"].options == ("doubletdetection", "scDblFinder", "scrublet")
+assert doublets.variable_controls["backend"].value == "python"  # no R here
 scores = []
 for _ in range(2):
     t0 = time.perf_counter()

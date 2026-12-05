@@ -1,5 +1,6 @@
 import warnings
 
+from sclab._compat import missing
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
@@ -62,6 +63,10 @@ class Preprocess(ProcessorStepBase):
             (),
             multiple=True,
             help="Select none to skip highly variable genes",
+            # seurat_v3* without scikit-misc: replaced, with a warning (not blocked)
+            unavailable=lambda step, params, method: (
+                missing("skmisc") if method.startswith("seurat_v3") else None
+            ),
         ),
         schema.Choice("hvg_combine", "HVG combine", HVG_COMBINE, HVG_COMBINE[0]),
         # text: empty is the methods' default

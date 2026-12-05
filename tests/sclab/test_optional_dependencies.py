@@ -12,7 +12,6 @@ import scipy.sparse
 
 import sclab
 from sclab import SCLabDashboard, _compat
-from sclab.dataset.processor._processor import _UnavailableStep
 from sclab.event._jobs import _kernel_loop
 from sclab.session import Session
 from sclab.tools.differential_expression import pylimma_is_available
@@ -74,14 +73,19 @@ def test_dashboard_builds_without_optional_packages(without_optional):
     assert steps["PCA"]._reason.endswith("Run the Preprocess step first")
     assert steps["UMAP"]._reason == "Run the Neighbors step first"  # sclab's port
 
-    # its constructor needs a backend: a placeholder saying what to install
+    # every flavor listed, none installed: the reason, what to install, no run
     dd = steps["Doublet Detection"]
-    assert isinstance(dd, _UnavailableStep)
-    assert "sclab[doublets]" in dd.controls.children[0].value
+    flavor = dd.variable_controls["flavor"]
+    assert flavor.options == ("doubletdetection", "scDblFinder", "scrublet")
+    assert flavor.value == "doubletdetection"  # the first listed
+    assert dd.run_button.disabled and "sclab[doublets]" in dd.status.value
     processing = d.processor.step_groups["Processing"]
     assert "Doublet detection" in processing.titles
-    with pytest.raises(ImportError, match="sclab\\[doublets\\]"):
+    flavor.value = "scrublet"
+    assert dd._reason == _compat.missing("scrublet")
+    with pytest.raises(ValueError, match="sclab\\[doublets\\]"):
         dd.run()
+    assert d.processor.step_history == []
 
     de = steps["Differential Expression"]
     c = de.variable_controls
@@ -325,13 +329,24 @@ def flavors(d):
     return d.processor.steps["Integration"].variable_controls["flavor"].options
 
 
-def test_scanorama_offered_only_when_installed(monkeypatch):
+def test_scanorama_listed_when_not_installed(monkeypatch):
     monkeypatch.setitem(sys.modules, "scanorama", None)
-    assert flavors(SCLabDashboard(make_adata())) == ("cca", "harmony", "rpca", "cca_anchors", "mcca", "procrustes")
-
-    with monkeypatch.context() as m:
-        m.setattr(_compat, "missing", lambda feature: None)
-        assert flavors(SCLabDashboard(make_adata()))[-1] == "scanorama"
+    adata = make_adata()
+    adata.obsm["X_pca"] = np.zeros((adata.n_obs, 5))
+    session = Session(adata, batch_key="grp")
+    params = {"use_rep": "X_pca", "flavor": "scanorama"}
+    state = session.panel_state("Integration", params)
+    flavor = state["params"]["flavor"]
+    assert flavor["options"][-1] == ["scanorama", "scanorama"]
+    assert flavor["option_needs"] == {
+        **{f: [] for f in ("cca", "harmony", "rpca", "cca_anchors")},
+        **{f: [] for f in ("mcca", "procrustes")},
+        "scanorama": ["scanorama", "scanpy"],
+    }
+    assert state["unavailable"] == _compat.missing("scanorama")
+    assert state["needs"] == ["scanorama", "scanpy"] and state["reason"] is None
+    with pytest.raises(ValueError, match="Needs scanorama"):
+        session.run("Integration")
 
 
 def test_scanorama_disabled_under_wasm(monkeypatch):
@@ -493,7 +508,7 @@ def test_replay_checks_every_step_before_applying_any(
     assert lines[1].startswith("step 1 (QC): Needs scanpy: pip install 'sclab[scanpy]'")
     assert "not replayed with sclab's native port" in lines[1]
     assert lines[2] == "step 2 (Integration): " + _compat.missing("scanorama")
-    assert lines[3].startswith("step 3 (Doublet Detection): Needs a doublet")
+    assert lines[3] == "step 3 (Doublet Detection): " + _compat.missing("scrublet")
     assert lines[4] == "step 4 (Nope): not a step of this dashboard"
     assert d3.processor.step_history == [] and d3.dataset.adata is adata
     assert list(adata.obs) == list(make_adata().obs)  # QC not applied

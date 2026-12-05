@@ -128,7 +128,15 @@ class DifferentialExpression(ProcessorStepBase):
     title = "Differential expression"
     background = True
     params = [
-        schema.Choice("method", "Method", METHOD_OPTIONS, "wilcoxon"),
+        schema.Choice(
+            "method",
+            "Method",
+            METHOD_OPTIONS,
+            "wilcoxon",
+            unavailable=lambda step, params, method: step.unavailable(
+                {**params, "method": method}
+            ),
+        ),
         schema.Choice("groupby", "Group by", schema.ObsColumns(), None),
         schema.Choice("groups", "Conditions", _groups, (), multiple=True, rows=5),
         schema.Choice("reference", "Reference", _references, _reference),

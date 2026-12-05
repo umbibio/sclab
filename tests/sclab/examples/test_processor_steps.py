@@ -919,18 +919,13 @@ class TestDoubletDetection:
         assert not ok
         assert "Unknown flavor: nope" in dash.broker.exceptions_log[-1]
 
-    def test_flavor_options_reflect_installed_packages(self, dash):
-        from sclab.tools.doublet_detection import (
-            get_available_doublet_detection_methods,
-        )
-
+    def test_flavor_lists_every_flavor(self, dash):
         opts = dash.processor.steps["Doublet Detection"].variable_controls["flavor"]
-        assert set(opts.options) == set(get_available_doublet_detection_methods())
-        assert "scrublet" in opts.options
+        assert opts.options == ("doubletdetection", "scDblFinder", "scrublet")
 
-    def test_requires_at_least_one_backend(self, dash, monkeypatch):
+    def test_none_installed_lists_all_and_blocks_with_the_reason(self, monkeypatch):
+        import sclab._compat as compat
         import sclab.examples.processor_steps._doublet_detection as mod
-        from sclab.examples.processor_steps import DoubletDetection
 
         for name in [
             "doubletdetection_is_available",
@@ -939,8 +934,29 @@ class TestDoubletDetection:
             "_pyscdblfinder_available",
         ]:
             monkeypatch.setattr(mod, name, lambda: False)
-        with pytest.raises(ImportError):
-            DoubletDetection(dash.processor)
+        modules = {"scrublet", "doubletdetection", "rpy2", "anndata2ri"}
+        modules.add("pyscdblfinder")
+        find_spec = compat.find_spec
+        monkeypatch.setattr(
+            compat, "find_spec", lambda m: None if m in modules else find_spec(m)
+        )
+        d = SCLabDashboard(make_adata(300, 300))
+        step = d.processor.steps["Doublet Detection"]
+        c = step.variable_controls
+        assert c["flavor"].options == ("doubletdetection", "scDblFinder", "scrublet")
+        assert c["flavor"].value == "doubletdetection"  # the first listed
+        assert step.run_button.disabled
+        assert step._reason == compat.missing("doubletdetection")
+
+        c["flavor"].value = "scDblFinder"  # its Backend shown: the first listed
+        assert c["backend"].layout.display is None and c["backend"].value == "r"
+        assert step._reason == compat.missing("scDblFinder")
+        c["backend"].value = "python"
+        assert step._reason == compat.missing("scDblFinder-py")
+        assert step.run_button.disabled and "scdblfinder-py" in step.status.value
+        with pytest.raises(ValueError, match="scdblfinder-py"):
+            step.run()
+        assert d.processor.step_history == [] and not d.broker.exceptions_log
 
     @staticmethod
     def _scdblfinder_dash(monkeypatch, r: bool, python: bool) -> SCLabDashboard:
@@ -951,14 +967,15 @@ class TestDoubletDetection:
         return SCLabDashboard(make_adata(300, 300))
 
     @pytest.mark.parametrize("r, python", [(True, False), (False, True)])
-    def test_backend_hidden_with_one_backend(self, monkeypatch, r, python):
+    def test_backend_lists_both_with_one_installed(self, monkeypatch, r, python):
         d = self._scdblfinder_dash(monkeypatch, r, python)
         step = d.processor.steps["Doublet Detection"]
         c = step.variable_controls
         c["flavor"].value = "scDblFinder"
-        assert c["backend"].layout.display == "none"
+        assert c["backend"].layout.display is None
+        assert [v for _, v in c["backend"].options] == ["r", "python"]
         backend = "r" if r else "python"
-        assert c["backend"].value == backend
+        assert c["backend"].value == backend  # the installed one
         caption = step.tool_label.value
         assert ("R · scDblFinder::scDblFinder" in caption) == r
         assert ("Python · pyscdblfinder" in caption) == python

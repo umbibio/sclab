@@ -2,7 +2,7 @@ import functools
 import inspect
 from contextlib import nullcontext
 
-from sclab._compat import MissingDependency, missing, requirement
+from sclab._compat import missing
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
@@ -39,6 +39,10 @@ FLAVORS = {
     "scrublet": ("scrublet", {}),
 }
 
+# the Flavor dropdown, installed or not (the first installed is the default)
+METHODS = ("doubletdetection", "scDblFinder", "scrublet")
+BACKENDS = (("R", "r"), ("Python", "python"))  # scDblFinder's; auto prefers R
+
 # shown below the Run button, see ProcessorStepBase.tool
 TOOLS = {
     "doubletdetection": "Python · doubletdetection.BoostClassifier",
@@ -70,8 +74,12 @@ class DoubletDetection(ProcessorStepBase):
     is used; tick "Override layer" to pick a different layer.
 
     scDblFinder runs in R (``backend="r"``) or in Python (pyscdblfinder,
-    ``backend="python"``). A Backend dropdown is shown only when both are
-    installed; it defaults to R, as ``backend="auto"`` does.
+    ``backend="python"``), chosen in its Backend dropdown; it defaults to the
+    first installed, R first, as ``backend="auto"`` does.
+
+    The dropdowns list every flavor and backend, installed or not, defaulting
+    to the first installed: one not installed gives the reason (and the
+    packages to install) instead of running.
 
     doubletdetection: an Iterations control (``n_iters``, default 10, as in
     the library); its leiden clusterings run in a subprocess (see
@@ -84,9 +92,6 @@ class DoubletDetection(ProcessorStepBase):
     It combines after each successful run (not while a history replays,
     which has the combine entries), with the current rule and methods, the
     new method added.
-
-    Requires at least one of the flavors' packages to be installed
-    (e.g. ``pip install scrublet``).
     """
 
     parent: ProcessorCore
@@ -98,17 +103,20 @@ class DoubletDetection(ProcessorStepBase):
         schema.Choice(
             "flavor",
             "Flavor",
-            lambda step, params: step.methods_available,
-            lambda step, params: step.methods_available[0],
+            METHODS,
+            lambda step, params: next(iter(step.methods_available), METHODS[0]),
+            unavailable=lambda step, params, flavor: step.unavailable(
+                {**params, "flavor": flavor}
+            ),
         ),
-        # if both scDblFinder backends are installed
         schema.Choice(
             "backend",
             "Backend",
-            lambda step, params: step.backends,
-            lambda step, params: next(iter(step.scdblfinder_backends), None),
-            visible=lambda step, params: (
-                len(step.scdblfinder_backends) > 1 and params["flavor"] == "scDblFinder"
+            BACKENDS,
+            lambda step, params: next(iter(step.scdblfinder_backends), "r"),
+            visible=lambda step, params: params["flavor"] == "scDblFinder",
+            unavailable=lambda step, params, backend: step.unavailable(
+                {**params, "flavor": "scDblFinder", "backend": backend}
             ),
         ),
         schema.Int(
@@ -136,23 +144,17 @@ class DoubletDetection(ProcessorStepBase):
 
     def _check_methods(self) -> None:
         # checked once per dashboard: checking for R starts R, which is slow
-        backends = {"R": _r_available(), "Python": _pyscdblfinder_available()}
-        self.backends = [(label, label.lower()) for label, ok in backends.items() if ok]
-        self.scdblfinder_backends = [value for _, value in self.backends]
+        backends = {"r": _r_available(), "python": _pyscdblfinder_available()}
+        self.scdblfinder_backends = [value for value, ok in backends.items() if ok]
         available = {
             "doubletdetection": doubletdetection_is_available(),
-            "scDblFinder": bool(self.backends),
+            "scDblFinder": bool(self.scdblfinder_backends),
             "scrublet": scrublet_is_available(),
         }
-        self.methods_available = [m for m, ok in available.items() if ok]
+        self.methods_available = [m for m in METHODS if available[m]]
 
     def __init__(self, parent: ProcessorCore) -> None:
         self._check_methods()
-        if not self.methods_available:
-            raise MissingDependency(
-                f"Needs a doublet detection package, e.g. {requirement('scrublet')}",
-                ["scrublet"],
-            )
 
         # its own step, for its history entries, but shown in this panel
         self.combine = CombineDoublets(parent)
@@ -196,6 +198,8 @@ class DoubletDetection(ProcessorStepBase):
         return TOOLS.get(flavor, "")
 
     def validate(self, params: dict) -> str | None:
+        if reason := self.unavailable(params):
+            return reason
         layers = layer_keys(self.parent.dataset.adata)
         if params.get("override_layer"):
             if params.get("layer") not in layers:

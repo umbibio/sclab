@@ -54,9 +54,9 @@ class Integration(ProcessorStepBase):
       via :func:`~sclab.preprocess.procrustes_integrate` (with a reference
       batch, only the pairs that include it).
     - ``"scanorama"`` — Scanorama via
-      :func:`scanpy.external.pp.scanorama_integrate`; offered only when
-      ``scanorama`` and ``scanpy`` are installed. Under Pyodide it is shown
-      disabled, with the reason (no annoy or numba there).
+      :func:`scanpy.external.pp.scanorama_integrate`; needs ``scanorama``
+      and ``scanpy``: without them (always under Pyodide: no annoy or numba
+      there) it is listed, giving the reason instead of running.
 
     ``"cca"``, ``"mcca"`` and ``"procrustes"`` build a new embedding from
     features: with no ``Use representation`` they use the genes of ``X`` (key
@@ -84,7 +84,15 @@ class Integration(ProcessorStepBase):
         schema.Choice(
             "reference_batch", "Reference batch", schema.ObsValues("group_by")
         ),
-        schema.Choice("flavor", "Flavor", lambda step, params: step.flavors, "cca"),
+        schema.Choice(
+            "flavor",
+            "Flavor",
+            ("cca", "harmony", "rpca", "cca_anchors", *NBATCH_CCA, "scanorama"),
+            "cca",
+            unavailable=lambda step, params, flavor: step.unavailable(
+                {**params, "flavor": flavor}
+            ),
+        ),
         # the genes of X the anchors / CCA on X use (None: all); recorded
         schema.Choice(
             "mask_var",
@@ -95,12 +103,6 @@ class Integration(ProcessorStepBase):
         ),
         schema.Int("max_iters", "Max iterations", 20),
     ]
-
-    def __init__(self, parent: ProcessorCore) -> None:
-        self.flavors = ["cca", "harmony", "rpca", "cca_anchors", *NBATCH_CCA]
-        if _compat.IS_WASM or _compat.missing("scanorama") is None:
-            self.flavors.append("scanorama")
-        super().__init__(parent)
 
     def unavailable(self, params: dict) -> str | None:
         if params.get("flavor") == "scanorama":

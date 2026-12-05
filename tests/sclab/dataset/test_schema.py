@@ -207,6 +207,7 @@ def test_step_schema_is_plain_data():
         "multiple": False,
         "rows": None,
         "select_new": False,
+        "unavailable": None,
     }
     assert schema["actions"][0]["name"] == "count"
 

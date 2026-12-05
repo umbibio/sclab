@@ -194,6 +194,13 @@ class Step(EventClient):
         ``unavailable`` text); ``warning`` (only when neither) and ``error``
         (of the last run). ``needs``: the pip/micropip distributions to
         install for ``unavailable`` (``[]`` if none, or not pip-installable).
+        A choice whose options need optional packages (all listed, installed
+        or not; see ``schema.Choice.unavailable``) also has ``option_needs``:
+        ``{option value: the "needs" choosing it would give}``, every option
+        present, ``[]`` when it needs nothing installed (or nothing
+        pip-installable, e.g. R packages: its ``unavailable`` says so once
+        chosen). With alternatives (scDblFinder in R or Python), the
+        alternative the other params choose (its Backend).
         """
         if self.params is None:
             raise TypeError(f"Step {self.description!r} declares no params")
@@ -211,9 +218,15 @@ class Step(EventClient):
         )
         if reason == unavailable:  # validate may return it: reported once
             reason = None
-        for s in state.values():
+        for p in self.params:
+            s = state[p.name]
             if "options" in s:
                 s["options"] = [list(o) for o in schema.option_pairs(s["options"])]
+            if getattr(p, "unavailable", None) is not None:
+                s["option_needs"] = {
+                    v: list(getattr(p.unavailable(self, run, v), "needs", []))
+                    for _, v in s["options"]
+                }
         blocked = unavailable is not None or reason is not None
         return {
             "params": state,

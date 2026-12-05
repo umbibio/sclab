@@ -888,33 +888,146 @@ def test_keep_only_hvgs_replays_and_needs_hvg_methods():
     assert_same_adata(source.adata, target.adata)
 
 
-def test_refresh_makes_steps_available_after_install(monkeypatch, widget_step):
+class NeedsScrublet(ProcessorStepBase):
+    """A plugin's step whose constructor needs a package (scrublet)."""
+
+    name = "needs_scrublet"
+    description = "Needs Scrublet"
+    category = "Analysis"
+    params = []
+
+    def __init__(self, parent):
+        sclab._compat.require("scrublet")
+        super().__init__(parent)
+
+    def function(self):
+        pass
+
+
+def nothing_installed(monkeypatch) -> dict:
+    """No optional package installed (as in a fresh browser). Returns the
+    flags to "install" one (``installed["scrublet"] = True``, then
+    ``Session.refresh``): module names, and "r"/"python" for scDblFinder."""
+    from sclab import _compat
+    from sclab.examples.processor_steps import _differential_expression as de
     from sclab.examples.processor_steps import _doublet_detection as dd
 
-    installed = {"scrublet": False}
-    for name in ("doubletdetection_is_available", "_r_available"):
-        monkeypatch.setattr(dd, name, lambda: False)
-    monkeypatch.setattr(dd, "_pyscdblfinder_available", lambda: False)
-    monkeypatch.setattr(dd, "scrublet_is_available", lambda: installed["scrublet"])
+    modules = {m for f in _compat.FEATURES.values() for m in f.modules}
+    installed = dict.fromkeys([*modules, "r", "python"], False)
+    find_spec = _compat.find_spec
+    monkeypatch.setattr(
+        _compat,
+        "find_spec",
+        lambda m: None if m in modules and not installed[m] else find_spec(m),
+    )
+    for name, key in [
+        ("doubletdetection_is_available", "doubletdetection"),
+        ("scrublet_is_available", "scrublet"),
+        ("_r_available", "r"),
+        ("_pyscdblfinder_available", "python"),
+    ]:
+        monkeypatch.setattr(dd, name, lambda key=key: installed[key])
+    for name in [
+        "pylimma_is_available",
+        "edgepython_is_available",
+        "pydeseq2_is_available",
+    ]:
+        monkeypatch.setattr(de, name, lambda: False)
+    return installed
+
+
+def test_refresh_makes_steps_available_after_install(monkeypatch, widget_step):
+    from sclab._methods_registry import methods_registry
+
+    steps = [*methods_registry["Analysis"], NeedsScrublet]
+    monkeypatch.setitem(methods_registry, "Analysis", steps)
+    installed = nothing_installed(monkeypatch)
 
     session = Session(make_adata())
     steps = {st["description"]: st for st in session.steps()}
-    entry = steps["Doublet Detection"]
-    assert not entry["available"] and "scrublet" in entry["needs"]
+    entry = steps["Needs Scrublet"]
+    assert not entry["available"] and entry["needs"] == ["scrublet"]
+    # listed and built: what it needs is in its panel, by flavor
+    assert steps["Doublet Detection"]["available"]
+    state = session.panel_state("Doublet Detection", {"flavor": "scrublet"})
+    assert state["needs"] == ["scrublet"] and state["unavailable"]
     assert steps["QC"]["available"] and steps["QC"]["needs"] == []
     assert not steps["Widget Step"]["available"]  # notebook only: no package
     assert steps["Widget Step"]["needs"] == []
 
     session.run("QC")
     history = session.history()
-    installed["scrublet"] = True  # as after micropip.install("scrublet")
+    # as after micropip.install("scrublet")
+    installed["scrublet"] = True
     session.refresh()
 
-    entry = {st["description"]: st for st in session.steps()}["Doublet Detection"]
+    entry = {st["description"]: st for st in session.steps()}["Needs Scrublet"]
     assert entry["available"] and entry["needs"] == [] and entry["unavailable"] is None
-    assert session.panel_state("Doublet Detection")["reason"] is None
+    state = session.panel_state("Doublet Detection")
+    assert state["unavailable"] is None and state["reason"] is None
+    assert state["params"]["flavor"]["option_needs"]["scrublet"] == []
     assert session.history() == history
     assert session.run("Doublet Detection")["status"] == "success"
+
+
+def test_panel_state_lists_options_not_installed(monkeypatch):
+    nothing_installed(monkeypatch)
+    session = Session(make_adata())
+    assert "Doublet Detection" in {st["description"] for st in session.steps()}
+
+    state = session.panel_state("Doublet Detection")
+    flavor, backend = state["params"]["flavor"], state["params"]["backend"]
+    assert flavor["value"] == "doubletdetection"  # none installed: the first listed
+    assert [v for _, v in flavor["options"]] == [
+        "doubletdetection",
+        "scDblFinder",
+        "scrublet",
+    ]
+    assert flavor["option_needs"] == {
+        "doubletdetection": ["doubletdetection"],
+        "scDblFinder": ["rpy2", "anndata2ri"],  # its Backend's: R, the first listed
+        "scrublet": ["scrublet"],
+    }
+    assert backend["value"] == "r" and not backend["visible"]
+    assert backend["option_needs"] == {
+        "r": ["rpy2", "anndata2ri"],
+        "python": ["pyscdblfinder", "igraph"],
+    }
+    assert state["needs"] == ["doubletdetection"]
+    assert "doubletdetection" in state["unavailable"] and state["reason"] is None
+
+    # an option not installed chosen: its reason and needs, flavor fields follow
+    state = session.panel_state(
+        "Doublet Detection", {"flavor": "scDblFinder", "backend": "python"}
+    )
+    assert state["params"]["backend"]["visible"]
+    assert state["needs"] == ["pyscdblfinder", "igraph"]
+    assert state["params"]["flavor"]["option_needs"]["scDblFinder"] == state["needs"]
+    assert "scdblfinder-py" in state["unavailable"] and state["reason"] is None
+    with pytest.raises(ValueError, match="scdblfinder-py"):
+        session.run("Doublet Detection")
+    state = session.panel_state("Doublet Detection", {"flavor": "doubletdetection"})
+    assert state["params"]["n_iters"]["visible"]
+
+    de = session.panel_state(DE)["params"]["method"]
+    assert de["option_needs"] == {
+        "wilcoxon": [],
+        "t-test": [],
+        "logreg": [],
+        "pseudobulk_limma": ["pylimma"],
+        "pseudobulk_edger": ["edgepython"],
+        "pseudobulk_deseq2": ["pydeseq2"],
+    }
+    hvg = session.panel_state("Preprocess")["params"]["hvg_methods"]
+    assert hvg["option_needs"] == {
+        "seurat": [],
+        "cell_ranger": [],
+        "seurat_v3": ["scikit-misc"],
+        "seurat_v3_paper": ["scikit-misc"],
+    }
+    flavors = session.panel_state("Integration")["params"]["flavor"]["option_needs"]
+    assert flavors["scanorama"] == ["scanorama", "scanpy"]
+    assert not any(v for k, v in flavors.items() if k != "scanorama")
 
 
 def test_refresh_relists_methods_of_an_available_step(monkeypatch):
