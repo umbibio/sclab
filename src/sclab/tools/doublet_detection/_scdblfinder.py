@@ -312,6 +312,7 @@ def _scdblfinder_python(
     from pyscdblfinder import sc_dbl_finder
     from scipy import sparse
 
+    from ._cxds import blas_cxds
     from ._fastcluster import fastcluster
 
     X = adata.X if layer == "X" else adata.layers[layer]
@@ -334,16 +335,17 @@ def _scdblfinder_python(
 
     nthreads = kwargs.pop("nthreads")
     processing = kwargs.pop("processing")
-    result = sc_dbl_finder(
-        sparse.csr_matrix(X, dtype=np.float64).T.tocsr(),  # genes x cells
-        clusters=clusters,
-        processing=_default_processing if processing == "default" else processing,
-        nthreads=1 if IS_WASM else max(int(nthreads), 0),  # <= 0: all CPUs
-        random_state=random_state,
-        verbose=verbose,
-        progress=verbose,
-        **kwargs,
-    )
+    with blas_cxds():  # same scores, its products through scipy's BLAS
+        result = sc_dbl_finder(
+            sparse.csr_matrix(X, dtype=np.float64).T.tocsr(),  # genes x cells
+            clusters=clusters,
+            processing=_default_processing if processing == "default" else processing,
+            nthreads=1 if IS_WASM else max(int(nthreads), 0),  # <= 0: all CPUs
+            random_state=random_state,
+            verbose=verbose,
+            progress=verbose,
+            **kwargs,
+        )
     real = result.real_cells()
 
     if clusters_col:

@@ -531,7 +531,9 @@ class TestScDblFinderPython:
     @pytest.fixture(scope="class")
     def result(self, doublet_data):
         adata = doublet_data[0].copy()
-        scdblfinder(adata, backend="python", clusters_col=True, verbose=False)
+        scdblfinder(
+            adata, backend="python", clusters_col=True, verbose=False, nthreads=1
+        )
         return adata
 
     def test_same_columns_as_r(self, result):
@@ -557,7 +559,9 @@ class TestScDblFinderPython:
         adata.obs["leiden"] = pd.Categorical(
             np.repeat(["0", "1", "2", "3"], [200, 200, 150, 25])
         )
-        scdblfinder(adata, backend="python", clusters_col="leiden", verbose=False)
+        scdblfinder(
+            adata, backend="python", clusters_col="leiden", verbose=False, nthreads=1
+        )
         assert (
             adata.obs["scDblFinder_cluster"]
             .astype(str)
@@ -616,6 +620,70 @@ class TestScDblFinderProcessing:
         adata = doublet_data[0].copy()
         scdblfinder(adata, backend="python", verbose=False, nthreads=nthreads)
         np.testing.assert_array_equal(adata.obs["scDblFinder_score"].to_numpy(), ref)
+
+
+@pytest.mark.skipif(
+    not scdbl_mod._pyscdblfinder_available(), reason="pyscdblfinder not installed"
+)
+class TestBlasCxds:
+    """The vendored cxds (products through scipy's BLAS) scores as pyscdblfinder's."""
+
+    @pytest.mark.parametrize("dense", [False, True])  # True: the p_nz > 0.5 branch
+    @pytest.mark.parametrize("with_dbls", [False, True])
+    def test_scores_equal(self, doublet_data, dense, with_dbls):
+        from pyscdblfinder.cxds import cxds_score as original
+
+        from sclab.tools.doublet_detection._cxds import cxds_score
+
+        x = doublet_data[0].X.T.tocsr()
+        if dense:
+            x = x.toarray() + 2.0
+        dbls = np.arange(500, 575) if with_dbls else None
+        # the products come from scipy's BLAS, not numpy's: the last decimals differ
+        np.testing.assert_allclose(
+            cxds_score(x, which_dbls=dbls),
+            original(x, which_dbls=dbls),
+            rtol=1e-12,
+            atol=0,
+        )
+
+    def test_run_scores_equal_with_and_without(self, doublet_data):
+        import pyscdblfinder.core as core
+        from pyscdblfinder import sc_dbl_finder
+        from scipy import sparse
+
+        from sclab.tools.doublet_detection._cxds import blas_cxds
+
+        x = sparse.csr_matrix(doublet_data[0].X, dtype=np.float64).T.tocsr()
+        kw = dict(random_state=31415, dbr_per1k=0.008, verbose=False, progress=False)
+        original = core.cxds_score
+        ref = sc_dbl_finder(x, nthreads=1, **kw).real_cells()["score"].to_numpy()
+        with blas_cxds():
+            assert core.cxds_score is not original
+            new = sc_dbl_finder(x, nthreads=1, **kw).real_cells()["score"].to_numpy()
+        assert core.cxds_score is original  # restored
+        np.testing.assert_array_equal(new, ref)
+
+    def test_restored_after_error(self):
+        import pyscdblfinder.core as core
+
+        from sclab.tools.doublet_detection._cxds import blas_cxds
+
+        original = core.cxds_score
+        with pytest.raises(RuntimeError), blas_cxds():
+            raise RuntimeError
+        assert core.cxds_score is original
+
+    def test_other_version_keeps_the_original(self, monkeypatch, caplog):
+        import pyscdblfinder.core as core
+
+        from sclab.tools.doublet_detection import _cxds
+
+        monkeypatch.setattr(_cxds, "version", lambda name: "0.0.0")
+        original = core.cxds_score
+        with caplog.at_level("DEBUG", logger=_cxds.logger.name), _cxds.blas_cxds():
+            assert core.cxds_score is original
+        assert "0.0.0" in caplog.text
 
 
 class TestFastcluster:
