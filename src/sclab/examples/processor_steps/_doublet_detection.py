@@ -2,7 +2,7 @@ import functools
 import inspect
 from contextlib import nullcontext
 
-from sclab._compat import missing
+from sclab._compat import default_option, installable, missing
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
@@ -39,9 +39,17 @@ FLAVORS = {
     "scrublet": ("scrublet", {}),
 }
 
-# the Flavor dropdown, installed or not (the first installed is the default)
+# the Flavor dropdown, installed or not (default: _compat.default_option)
 METHODS = ("doubletdetection", "scDblFinder", "scrublet")
-BACKENDS = (("R", "r"), ("Python", "python"))  # scDblFinder's; auto prefers R
+# scDblFinder's backends, Python first: the default (the library's "auto" prefers R)
+BACKENDS = (("Python", "python"), ("R", "r"))
+# the packages (_compat.FEATURES) of each, for the default where none is installed
+BACKEND_FEATURES = {"python": "scDblFinder-py", "r": "scDblFinder"}
+METHOD_FEATURES = {
+    "doubletdetection": ("doubletdetection",),
+    "scDblFinder": tuple(BACKEND_FEATURES.values()),
+    "scrublet": ("scrublet",),
+}
 
 # shown below the Run button, see ProcessorStepBase.tool
 TOOLS = {
@@ -75,7 +83,8 @@ class DoubletDetection(ProcessorStepBase):
 
     scDblFinder runs in R (``backend="r"``) or in Python (pyscdblfinder,
     ``backend="python"``), chosen in its Backend dropdown; it defaults to the
-    first installed, R first, as ``backend="auto"`` does.
+    first installed, Python first (unlike the library's ``backend="auto"``,
+    which prefers R; the generated code names the backend).
 
     The dropdowns list every flavor and backend, installed or not, defaulting
     to the first installed: one not installed gives the reason (and the
@@ -104,7 +113,11 @@ class DoubletDetection(ProcessorStepBase):
             "flavor",
             "Flavor",
             METHODS,
-            lambda step, params: next(iter(step.methods_available), METHODS[0]),
+            lambda step, params: default_option(
+                METHODS,
+                step.methods_available.__contains__,
+                lambda m: any(installable(f) for f in METHOD_FEATURES[m]),
+            ),
             unavailable=lambda step, params, flavor: step.unavailable(
                 {**params, "flavor": flavor}
             ),
@@ -113,7 +126,11 @@ class DoubletDetection(ProcessorStepBase):
             "backend",
             "Backend",
             BACKENDS,
-            lambda step, params: next(iter(step.scdblfinder_backends), "r"),
+            lambda step, params: default_option(
+                BACKEND_FEATURES,
+                step.scdblfinder_backends.__contains__,
+                lambda b: installable(BACKEND_FEATURES[b]),
+            ),
             visible=lambda step, params: params["flavor"] == "scDblFinder",
             unavailable=lambda step, params, backend: step.unavailable(
                 {**params, "flavor": "scDblFinder", "backend": backend}
@@ -144,7 +161,7 @@ class DoubletDetection(ProcessorStepBase):
 
     def _check_methods(self) -> None:
         # checked once per dashboard: checking for R starts R, which is slow
-        backends = {"r": _r_available(), "python": _pyscdblfinder_available()}
+        backends = {"python": _pyscdblfinder_available(), "r": _r_available()}
         self.scdblfinder_backends = [value for value, ok in backends.items() if ok]
         available = {
             "doubletdetection": doubletdetection_is_available(),
@@ -174,7 +191,7 @@ class DoubletDetection(ProcessorStepBase):
             self.combine.run_after_detection()
 
     def _default_backend(self) -> str | None:
-        """What ``backend="auto"`` picks here: R if installed."""
+        """The default Backend: Python if installed, else R."""
         return next(iter(self.scdblfinder_backends), None)
 
     def unavailable(self, params: dict) -> str | None:

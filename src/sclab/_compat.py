@@ -162,6 +162,25 @@ def install_command(feature: str) -> str:
     return f"pip install {' '.join(f.pip)}"
 
 
+def installable(feature: str) -> bool:
+    """Whether ``feature``'s packages can be pip/micropip-installed on this platform
+    (under Pyodide: not those needing R or listed in :data:`NOT_IN_PYODIDE`)."""
+    return not IS_WASM or (
+        FEATURES[feature].extra != "r" and feature not in NOT_IN_PYODIDE
+    )
+
+
+def default_option(options, is_installed, is_installable):
+    """The default of a Choice listing options whether installed or not: the first
+    installed, else the first installable on this platform, else the first listed."""
+    options = list(options)
+    for ok in (is_installed, is_installable):
+        for o in options:
+            if ok(o):
+                return o
+    return options[0]
+
+
 def _missing_modules(feature: str) -> list[str]:
     return [m for m in FEATURES[feature].modules if find_spec(m) is None]
 

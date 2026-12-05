@@ -949,10 +949,11 @@ class TestDoubletDetection:
         assert step._reason == compat.missing("doubletdetection")
 
         c["flavor"].value = "scDblFinder"  # its Backend shown: the first listed
-        assert c["backend"].layout.display is None and c["backend"].value == "r"
+        assert c["backend"].layout.display is None and c["backend"].value == "python"
+        assert step._reason == compat.missing("scDblFinder-py")
+        c["backend"].value = "r"
         assert step._reason == compat.missing("scDblFinder")
         c["backend"].value = "python"
-        assert step._reason == compat.missing("scDblFinder-py")
         assert step.run_button.disabled and "scdblfinder-py" in step.status.value
         with pytest.raises(ValueError, match="scdblfinder-py"):
             step.run()
@@ -973,7 +974,7 @@ class TestDoubletDetection:
         c = step.variable_controls
         c["flavor"].value = "scDblFinder"
         assert c["backend"].layout.display is None
-        assert [v for _, v in c["backend"].options] == ["r", "python"]
+        assert [v for _, v in c["backend"].options] == ["python", "r"]
         backend = "r" if r else "python"
         assert c["backend"].value == backend  # the installed one
         caption = step.tool_label.value
@@ -993,10 +994,11 @@ class TestDoubletDetection:
         assert "scrublet.Scrublet" in step.tool_label.value
         c["flavor"].value = "scDblFinder"
         assert c["backend"].layout.display is None
-        assert c["backend"].value == "r"  # what backend="auto" picks
+        assert c["backend"].value == "python"  # both installed: Python first
+        assert "Python · pyscdblfinder" in step.tool_label.value
+        c["backend"].value = "r"
         assert "R · scDblFinder::scDblFinder" in step.tool_label.value
         c["backend"].value = "python"
-        assert "Python · pyscdblfinder" in step.tool_label.value
 
         calls = []
 
@@ -1024,6 +1026,10 @@ class TestDoubletDetection:
         entry = d.processor.step_history[-2]
         assert entry["status"] == "success" and entry["params"]["backend"] == "r"
         assert "backend=" not in step.to_code(entry["params"])  # the default
+
+        # an entry recorded with the former default (R) replays with it
+        resolved = step.resolved_params({"flavor": "scDblFinder", "backend": "r"})
+        assert resolved["backend"] == "r"
 
         c["flavor"].value = "scrublet"  # no backend recorded for other flavors
         assert "backend" not in step.resolved_params(step._control_params())
