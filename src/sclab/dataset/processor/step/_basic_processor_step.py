@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, Any
 
 from ....event import EventClient
 from ....event._broker import NullOutput
+from .._selection_code import embed_mask
 from ._processor_step_base import error_html
 
 if TYPE_CHECKING:
@@ -137,6 +138,9 @@ class BasicProcessorStep(EventClient):
                     self.run_button.description = "Running..."
                 self.broker.publish(f"step_{self.function_name}_started")
 
+                if "mask" in params:  # self-contained entry, replays on other data
+                    adata = self.parent.dataset.adata
+                    params["mask"] = embed_mask(adata, params["mask"])
                 self.function(**params)
                 self.parent.append_to_step_history(
                     self.description, params, shape_before=shape_before

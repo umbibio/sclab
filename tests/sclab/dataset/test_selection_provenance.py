@@ -1,5 +1,6 @@
 """Keep/Drop/Label record how cells were selected; the emitted code reproduces it."""
 
+import base64
 import logging
 import re
 import tempfile
@@ -227,7 +228,8 @@ def test_point_picks_are_recorded_as_a_mask(dash):
     picked = ["c03", "c07", "c11"]
     dash.dataset.selected_rows = pd.Index(picked)  # e.g. set by code
     params = keep(dash)
-    assert params == {"mask": "sel1", "n": 3}
+    assert params["n"] == 3 and params["mask"]["id"] == "sel1"
+    assert params["mask"]["n_obs"] == 40 and set(params) == {"mask", "n"}
     stored = dash.dataset.adata.uns["sclab"]["selections"]["sel1"]
     assert stored["type"] == "mask" and stored["mask"].dtype == bool
     assert dash.dataset.adata.obs_names.tolist() == picked
@@ -274,7 +276,8 @@ def test_log_axes_selection_has_no_shape(dash):
     lasso(dash, inside=inside)
     assert len(dash.processor._plot_selection) == 2
     assert dash.processor._plot_shape is None
-    assert keep(dash) == {"mask": "sel1", "n": 2}
+    params = keep(dash)
+    assert params["mask"]["id"] == "sel1" and params["n"] == 2
 
 
 def test_keep_without_selection_does_nothing(dash):
@@ -343,12 +346,11 @@ def test_legacy_entries_and_mask_without_uns(dash, tmp_path):
     keep(dash)
     path = tmp_path / "history.json"
     dash.processor.save_step_history(path)
-    d2 = SCLabDashboard(original())  # its uns lacks the mask
+    d2 = SCLabDashboard(original())  # its uns lacks the mask: the entry carries it
     d2.processor.load_step_history(path)
-    with pytest.raises(RuntimeError, match=r"'sel1' not in adata.uns"):
-        d2.processor.apply_step_history()
-    entry = d2.processor.step_history[-1]
-    assert entry["status"] == "failed" and "'sel1' not in adata.uns" in entry["error"]
+    d2.processor.apply_step_history()
+    assert d2.dataset.adata.obs_names.tolist() == ["c00", "c01"]
+    assert d2.processor.step_history[-1]["status"] == "success"
 
 
 def test_label_on_bool_column(dash):
@@ -382,6 +384,11 @@ OPS = {
     "ge": ("num_f", {"ge": 5.0}, lambda o: o.num_f >= 5.0),
     "le": ("num_i", {"le": 9}, lambda o: o.num_i <= 9),
 }
+
+
+def embedded(sid, mask) -> dict:
+    bits = base64.b64encode(np.packbits(mask).tobytes()).decode()
+    return {"id": sid, "n_obs": len(mask), "bits": bits}
 
 
 def save(session, tmp_path):
@@ -442,7 +449,8 @@ def test_store_selection_mask_records_and_replays(tmp_path):
 
     params = {"mask": sid, "n": 4, "drop": True}
     entry = session.run("filter_rows", params)
-    assert entry["params"] == params and session.adata.n_obs == n_obs - 4
+    assert entry["params"] == {**params, "mask": embedded(sid, picked)}
+    assert session.adata.n_obs == n_obs - 4
     assert not session.adata.obs_names.isin(["c01", "c05", "c06", "c30"]).any()
 
     code = filter_rows_code(params)
@@ -514,3 +522,73 @@ def test_apply_label_into_an_unsuitable_column_raises_first():
         with pytest.raises(ValueError, match=f"column '{column}' is .*categorical"):
             session.dataset.apply_label(pd.Index(["c00"]), column, "x")
         pd.testing.assert_series_equal(session.adata.obs[column], before)
+
+
+def masked_session():
+    session = Session(original())
+    picked = np.zeros(session.adata.n_obs, bool)
+    picked[[1, 5, 6, 30]] = True
+    return session, session.store_selection(picked), picked
+
+
+def test_filter_rows_entry_with_mask_replays_without_uns(tmp_path):
+    session, sid, picked = masked_session()
+    entry = session.run("filter_rows", {"mask": sid, "n": 4})
+    assert entry["params"]["mask"] == embedded(sid, picked)
+    replay = Session(original())  # no uns selections
+    assert "selections" not in replay.adata.uns.get("sclab", {})
+    replay.processor.load_step_history(save(session, tmp_path))
+    replay.processor.apply_step_history()
+    assert replay.adata.obs_names.tolist() == ["c01", "c05", "c06", "c30"]
+    assert replay.adata.obs_names.equals(session.adata.obs_names)
+    # re-stored under its id, for the generated code
+    stored = replay.adata.uns["sclab"]["selections"][sid]["mask"]
+    np.testing.assert_array_equal(stored, picked)
+
+
+def test_apply_label_entry_with_mask_replays_without_uns(tmp_path):
+    session, sid, picked = masked_session()
+    entry = session.run("apply_label", {"column": "pick", "label": "yes", "mask": sid})
+    assert entry["params"]["mask"] == embedded(sid, picked)
+    replay = Session(original())
+    replay.processor.load_step_history(save(session, tmp_path))
+    replay.processor.apply_step_history()
+    pd.testing.assert_series_equal(replay.adata.obs["pick"], session.adata.obs["pick"])
+    assert replay.adata.obs["pick"].notna().sum() == 4
+    np.testing.assert_array_equal(
+        replay.adata.uns["sclab"]["selections"][sid]["mask"], picked
+    )
+
+
+def test_mask_n_obs_mismatch_raises_and_string_id_still_replays():
+    session, sid, picked = masked_session()
+    recorded = embedded(sid, picked)
+    other = Session(original()[:30].copy())
+    with pytest.raises(ValueError, match="mask was made on 40 cells, data has 30"):
+        other.run("filter_rows", {"mask": recorded})
+    assert other.adata.n_obs == 30
+    count = other.selection_count(mask=recorded)
+    assert count["reason"] == "mask was made on 40 cells, data has 30"
+
+    # a plain id, as older histories recorded it, reads the uns entry
+    older = Session(original())
+    assert older.store_selection(picked) == sid
+    step = session.run("filter_rows", {"mask": sid})["step"]
+    older.processor._loaded_step_history = [
+        {"step": step, "params": {"mask": sid, "n": 4}, "status": "success"}
+    ]
+    older.processor.apply_step_history()
+    assert older.adata.obs_names.tolist() == ["c01", "c05", "c06", "c30"]
+
+
+def test_selection_count_of_a_stale_length_mask_gives_a_reason():
+    session, sid, picked = masked_session()
+    session.adata.uns["sclab"]["selections"][sid]["mask"] = picked[:30]
+    count = session.selection_count(mask=sid)
+    assert count == {
+        "selected": 0,
+        "kept": 40,
+        "reason": "mask was made on 30 cells, data has 40",
+    }
+    with pytest.raises(ValueError, match="mask was made on 30 cells"):
+        session.run("filter_rows", {"mask": sid})

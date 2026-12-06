@@ -20,6 +20,7 @@ is the intersection of the active filter controls and the plot selection::
             "x": [1.2, 3.4], "y": [-2.0, 0.5],
         },
         "mask": "sel2",                       # instead of filters/shape, see below
+                                              # (recorded as {"id", "n_obs", "bits"})
         "n": 123,                             # selected cells, checked on replay
         "drop": True,                         # filter_rows only: Drop instead of Keep
     }
@@ -36,7 +37,11 @@ rotated axes, several lassos), the whole selection is recorded as a boolean
 ``adata.uns["sclab"]["selections"][id]`` as ``{"type", "basis"?, "dims", "x"?,
 "y"?}``, ``{"type": "lasso", "basis"?, "dims", "polygon": (n, 2) array}`` or
 ``{"type": "mask", "mask": bool array}``. Shape params also carry the geometry
-inline, so a saved history replays without the uns entry; a mask is only in uns.
+inline, so a saved history replays without the uns entry. A recorded mask is
+embedded too: ``{"id": "sel2", "n_obs": N, "bits": base64 of np.packbits(mask)}``
+(see ``embed_mask``); on replay it is re-stored under its id if the data lacks
+it, and ``ValueError`` if the data has another number of cells. A plain id
+string (older histories, callers) is read from uns.
 
 Pre-0.5 entries with an ``index`` list of obs names replay as before.
 
@@ -48,6 +53,7 @@ masks live only in ``adata.uns`` of the dashboard, so the code reads them from
 the adata the dashboard saved (``SELECTIONS_FILE``, to be edited by the user).
 """
 
+import base64
 import json
 
 import numpy as np
@@ -80,6 +86,32 @@ def store_selection(adata: AnnData, payload: dict, key: str | None = None) -> st
     return key
 
 
+class MaskLengthError(ValueError):
+    pass
+
+
+def _check_length(mask: np.ndarray, n_obs: int):
+    if mask.shape != (n_obs,):
+        raise MaskLengthError(f"mask was made on {mask.size} cells, data has {n_obs}")
+
+
+def embed_mask(adata: AnnData, mask):
+    """The recorded form of a stored mask id; anything else (or an id that
+    cannot be read) is returned as is, for the step to report."""
+    if isinstance(mask, str) and mask in (selections := stored_selections(adata)):
+        stored = np.asarray(selections[mask]["mask"], dtype=bool)
+        if stored.shape == (adata.n_obs,):
+            bits = base64.b64encode(np.packbits(stored).tobytes()).decode("ascii")
+            return {"id": mask, "n_obs": adata.n_obs, "bits": bits}
+    return mask
+
+
+def unpack_mask(mask: dict) -> np.ndarray:
+    """Boolean array of a recorded ``{"id", "n_obs", "bits"}`` mask."""
+    packed = np.frombuffer(base64.b64decode(mask["bits"]), dtype=np.uint8)
+    return np.unpackbits(packed, count=mask["n_obs"]).astype(bool)
+
+
 def shape_mask(adata: AnnData, shape: dict) -> np.ndarray:
     basis, dims = shape.get("basis"), list(shape["dims"])
     if shape["type"] == "box":
@@ -91,9 +123,11 @@ def selection_mask(
     adata: AnnData,
     filters: dict | None = None,
     shape: dict | None = None,
-    mask: str | None = None,
+    mask: str | dict | None = None,
 ) -> np.ndarray:
-    """Boolean mask of the cells a recorded selection picks in ``adata``."""
+    """Boolean mask of the cells a recorded selection picks in ``adata``.
+
+    ``mask``: a stored id, or the recorded ``{"id", "n_obs", "bits"}``."""
     selected = np.ones(adata.n_obs, dtype=bool)
     for column, f in (filters or {}).items():
         if column not in adata.obs:
@@ -115,11 +149,16 @@ def selection_mask(
     if shape:
         selected &= shape_mask(adata, shape)
     if mask:
-        if mask not in (selections := stored_selections(adata)):
+        if isinstance(mask, dict):
+            stored = unpack_mask(mask)
+        elif mask in (selections := stored_selections(adata)):
+            stored = np.asarray(selections[mask]["mask"], dtype=bool)
+        else:
             raise KeyError(
                 f"selection {mask!r} not in adata.uns['sclab']['selections']"
             )
-        selected &= np.asarray(selections[mask]["mask"], dtype=bool)
+        _check_length(stored, adata.n_obs)
+        selected &= stored
     return selected
 
 
@@ -195,7 +234,9 @@ def _mask_lines(params: dict) -> list[str]:
         setup.append(
             "# boolean mask of cells picked in the dashboard: read from the saved adata"
         )
-        terms.append(_saved_selection(params["mask"], "mask"))
+        mask = params["mask"]
+        mask = mask["id"] if isinstance(mask, dict) else mask
+        terms.append(_saved_selection(mask, "mask"))
     return [*setup, f"mask = {terms[0]}"] + [f"mask &= {t}" for t in terms[1:]]
 
 

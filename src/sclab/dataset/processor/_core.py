@@ -18,6 +18,7 @@ import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Literal
 
+import numpy as np
 import pandas as pd
 
 from ..._methods_registry import LazyStep, get_sclab_methods
@@ -25,7 +26,12 @@ from ...event import EventClient
 from ...utils import layer_keys
 from .._dataset import DatasetCore
 from . import _codegen, _history, _results, schema
-from ._selection_code import selection_mask, store_selection, stored_selections
+from ._selection_code import (
+    selection_mask,
+    store_selection,
+    stored_selections,
+    unpack_mask,
+)
 
 if TYPE_CHECKING:
     from ipywidgets import Accordion
@@ -635,6 +641,8 @@ class ProcessorCore(EventClient):
             return applied.get("error") or applied["status"]
         got = _history.entry_key(applied)["params"]
         want = _history.entry_key(entry)["params"]
+        if isinstance(want.get("mask"), str) and isinstance(got.get("mask"), dict):
+            got = {**got, "mask": got["mask"]["id"]}  # an older entry: the id only
         if differ := sorted(k for k in got.keys() & want.keys() if got[k] != want[k]):
             return f"replayed with other params than recorded ({', '.join(differ)})"
         return None
@@ -662,6 +670,11 @@ class ProcessorCore(EventClient):
         adata = self.dataset.adata
         if shape and "id" in shape and shape["id"] not in stored_selections(adata):
             store_selection(adata, shape, shape["id"])  # replay: for code export
+        if isinstance(mask, dict) and mask["n_obs"] == adata.n_obs:
+            stored = stored_selections(adata).get(mask["id"])  # replay: for the code
+            bits = unpack_mask(mask)
+            if stored is None or not np.array_equal(stored["mask"], bits):
+                store_selection(adata, {"type": "mask", "mask": bits}, mask["id"])
         selected = selection_mask(adata, filters, shape, mask)
         if n is not None and selected.sum() != n:
             message = f"Selection matched {selected.sum()} cells, recorded {n}"
@@ -679,7 +692,7 @@ class ProcessorCore(EventClient):
         index: pd.Index | list | None = None,
         filters: dict | None = None,
         shape: dict | None = None,
-        mask: str | None = None,
+        mask: str | dict | None = None,
         n: int | None = None,
         drop: bool = False,
     ):
@@ -702,7 +715,7 @@ class ProcessorCore(EventClient):
         label: str = "",
         filters: dict | None = None,
         shape: dict | None = None,
-        mask: str | None = None,
+        mask: str | dict | None = None,
         n: int | None = None,
     ):
         """Label the selected cells; see :mod:`._selection_code`.

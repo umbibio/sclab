@@ -30,7 +30,11 @@ from ._io import LOAD_FIRST, _lazy_store
 from .dataset._dataset import DatasetCore
 from .dataset.processor import _history, _results
 from .dataset.processor._core import ProcessorCore, _UnavailableStep
-from .dataset.processor._selection_code import selection_mask, store_selection
+from .dataset.processor._selection_code import (
+    MaskLengthError,
+    selection_mask,
+    store_selection,
+)
 from .dataset.processor.schema import step_schema
 from .dataset.processor.step import BasicProcessorStep
 from .utils import layer_keys
@@ -450,7 +454,7 @@ class Session:
         self,
         filters: dict | None = None,
         shape: dict | None = None,
-        mask: str | None = None,
+        mask: str | dict | None = None,
         drop: bool = False,
     ) -> dict:
         """Dry run of ``run("filter_rows", ...)``: ``{"selected": n, "kept":
@@ -461,7 +465,7 @@ class Session:
         adata = self.adata
         try:
             selected = int(selection_mask(adata, filters, shape, mask).sum())
-        except KeyError as e:
+        except (KeyError, MaskLengthError) as e:
             return {"selected": 0, "kept": adata.n_obs, "reason": str(e.args[0])}
         kept = adata.n_obs - selected if drop else selected
         reason = LOAD_FIRST if _lazy_store(adata) is not None else None
