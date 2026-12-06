@@ -349,6 +349,13 @@ class DatasetCore(EventClient):
                     f"column {column!r} is boolean: label must be True, False or empty"
                 )
         else:
+            if column in self._metadata.columns and not isinstance(
+                self._metadata[column].dtype, pd.CategoricalDtype
+            ):
+                raise ValueError(
+                    f"column {column!r} is {self._metadata[column].dtype}: labels go "
+                    "into categorical or boolean columns, or a new column"
+                )
             if column not in self._metadata.columns:
                 dtype = pd.CategoricalDtype([label], ordered=False)
                 self._metadata[column] = pd.Series(index=self.row_names, dtype=dtype)

@@ -12,12 +12,15 @@ from matplotlib.path import Path
 
 import sclab
 from sclab import SCLabDashboard
+from sclab._io import LOAD_FIRST
 from sclab.dataset.processor._selection_code import (
     MAX_INLINE_VERTICES,
     SELECTIONS_FILE,
     apply_label_code,
     filter_rows_code,
+    selection_mask,
 )
+from sclab.session import Session
 
 from .test_processor import make_adata
 
@@ -372,3 +375,142 @@ def test_long_isin_filter_is_wrapped():
     namespace = {"adata": adata, "np": np, "pd": pd, "sclab": sclab}
     exec(code, namespace)
     assert namespace["adata"].obs_names.tolist() == adata.obs_names[::2].tolist()
+
+
+OPS = {
+    "not_in": ("cat", {"not_in": ["a", "c"]}, lambda o: ~o.cat.isin(["a", "c"])),
+    "ge": ("num_f", {"ge": 5.0}, lambda o: o.num_f >= 5.0),
+    "le": ("num_i", {"le": 9}, lambda o: o.num_i <= 9),
+}
+
+
+def save(session, tmp_path):
+    session.processor.save_step_history(tmp_path / "h.json")
+    return tmp_path / "h.json"
+
+
+@pytest.mark.parametrize("op", OPS)
+def test_new_filter_ops_mask_code_and_replay(op, tmp_path):
+    column, f, expected = OPS[op]
+    adata = original()
+    want = expected(adata.obs).to_numpy()
+    np.testing.assert_array_equal(selection_mask(adata, {column: f}), want)
+    assert want.sum() not in (0, adata.n_obs)
+
+    session = Session(original())
+    params = {"filters": {column: f}, "n": int(want.sum()), "drop": True}
+    entry = session.run("filter_rows", params)
+    assert entry["status"] == "success" and entry["params"] == params
+    assert session.adata.obs_names.tolist() == adata.obs_names[~want].tolist()
+    code = filter_rows_code(params)
+    assert run_code(code, {}).obs_names.tolist() == session.adata.obs_names.tolist()
+
+    replayed = Session(original())
+    replayed.processor.load_step_history(save(session, tmp_path))
+    replayed.processor.apply_step_history()
+    assert replayed.adata.obs_names.tolist() == session.adata.obs_names.tolist()
+
+
+def test_new_ops_codegen_text():
+    code = filter_rows_code(
+        {"filters": {"cat": {"not_in": ["a"]}, "x": {"ge": 1.5}, "y": {"le": 2}}}
+    )
+    assert code.splitlines()[:3] == [
+        'mask = ~adata.obs["cat"].isin(["a"])',
+        'mask &= adata.obs["x"] >= 1.5',
+        'mask &= adata.obs["y"] <= 2',
+    ]
+    with pytest.raises(ValueError, match="no op"):
+        selection_mask(original(), {"num_i": {"gt": 1}})
+
+
+def test_store_selection_mask_records_and_replays(tmp_path):
+    session = Session(original())
+    n_obs = session.adata.n_obs
+    picked = np.zeros(n_obs, bool)
+    picked[[1, 5, 6, 30]] = True
+    sid = session.store_selection(session.adata.obs_names[picked])  # by names
+    assert sid == "sel1"
+    assert session.store_selection(picked) == "sel2"  # by mask: the same
+    np.testing.assert_array_equal(
+        session.adata.uns["sclab"]["selections"]["sel1"]["mask"], picked
+    )
+    with pytest.raises(ValueError, match="shape"):
+        session.store_selection(picked[:-1])
+    with pytest.raises(ValueError, match="not in adata"):
+        session.store_selection(["c01", "ghost"])
+
+    params = {"mask": sid, "n": 4, "drop": True}
+    entry = session.run("filter_rows", params)
+    assert entry["params"] == params and session.adata.n_obs == n_obs - 4
+    assert not session.adata.obs_names.isin(["c01", "c05", "c06", "c30"]).any()
+
+    code = filter_rows_code(params)
+    assert "adata[~mask]" in code
+    masks = {sid: {"mask": picked}}
+    assert run_code(code, masks).obs_names.tolist() == session.adata.obs_names.tolist()
+
+    # a replay on data carrying the stored mask matches exactly
+    replay = Session(original())
+    assert replay.store_selection(picked) == sid
+    replay.processor.load_step_history(save(session, tmp_path))
+    replay.processor.apply_step_history()
+    assert replay.adata.obs_names.tolist() == session.adata.obs_names.tolist()
+
+
+def test_selection_count():
+    session = Session(original())
+    n = session.adata.n_obs
+    f = {"cat": {"isin": ["a"]}}
+    assert session.selection_count(f) == {"selected": 10, "kept": 10, "reason": None}
+    assert session.selection_count(f, drop=True) == {
+        "selected": 10,
+        "kept": n - 10,
+        "reason": None,
+    }
+    assert session.selection_count({"num_i": {"ge": n}})["reason"] == "No cells left"
+    every = {"num_i": {"ge": 0}}
+    assert session.selection_count(every, drop=True) == {
+        "selected": n,
+        "kept": 0,
+        "reason": "No cells left",
+    }
+    assert session.selection_count({"nope": {"ge": 1}}) == {
+        "selected": 0,
+        "kept": n,
+        "reason": "column 'nope' not in adata.obs",
+    }
+    assert "sel9" in session.selection_count(mask="sel9")["reason"]
+
+
+def test_selection_count_of_lazy_data_says_to_load_first(monkeypatch):
+    session = Session(original())
+    monkeypatch.setattr("sclab.session._lazy_store", lambda adata: object())
+    count = session.selection_count({"cat": {"isin": ["a"]}})
+    assert count == {"selected": 10, "kept": 10, "reason": LOAD_FIRST}
+    with pytest.raises(ValueError, match=LOAD_FIRST):
+        session.run("filter_rows", {"filters": {"cat": {"isin": ["a"]}}})
+    assert session.adata.n_obs == 40 and session.history() == []
+
+
+@pytest.mark.parametrize("drop", [False, True])
+def test_empty_result_raises_and_changes_nothing(drop):
+    session = Session(original())
+    f = {"num_i": {"ge": 0 if drop else 100}}
+    with pytest.raises(ValueError, match="No cells left"):
+        session.run("filter_rows", {"filters": f, "drop": drop})
+    assert session.history() == [] and session.adata.n_obs == 40
+    # also below the Session (dashboard, replay): not an empty dataset
+    with pytest.raises(ValueError, match="No cells left"):
+        session.processor.filter_rows(index=[])
+    assert session.adata.n_obs == 40
+
+
+def test_apply_label_into_an_unsuitable_column_raises_first():
+    session = Session(original())
+    session.adata.obs["txt"] = "s"
+    for column in ("num_f", "num_i", "txt"):
+        before = session.adata.obs[column].copy()
+        with pytest.raises(ValueError, match=f"column '{column}' is .*categorical"):
+            session.dataset.apply_label(pd.Index(["c00"]), column, "x")
+        pd.testing.assert_series_equal(session.adata.obs[column], before)

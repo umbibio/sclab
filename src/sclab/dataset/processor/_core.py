@@ -691,6 +691,8 @@ class ProcessorCore(EventClient):
             selected = self._recorded_selection(filters, shape, mask, n)
             obs_names = self.dataset.adata.obs_names
             index = obs_names[~obs_names.isin(selected)] if drop else selected
+        if len(index) == 0:  # not an empty dataset
+            raise ValueError("No cells left")
         self.dataset.filter_rows(pd.Index(index))
 
     def apply_label(

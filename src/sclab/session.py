@@ -22,11 +22,15 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
+import numpy as np
+import pandas as pd
 from anndata import AnnData
 
+from ._io import LOAD_FIRST, _lazy_store
 from .dataset._dataset import DatasetCore
 from .dataset.processor import _history, _results
 from .dataset.processor._core import ProcessorCore, _UnavailableStep
+from .dataset.processor._selection_code import selection_mask, store_selection
 from .dataset.processor.schema import step_schema
 from .dataset.processor.step import BasicProcessorStep
 from .utils import layer_keys
@@ -396,6 +400,13 @@ class Session:
         st = self._step(step)
         n = len(self.processor.step_history)
         if isinstance(st, BasicProcessorStep):  # filter_rows, apply_label
+            if st.function_name == "filter_rows" and "index" not in (params or {}):
+                keys = ("filters", "shape", "mask", "drop")
+                counted = self.selection_count(
+                    **{k: v for k, v in (params or {}).items() if k in keys}
+                )
+                if counted["reason"]:  # raised, not recorded: nothing changed
+                    raise ValueError(counted["reason"])
             st.run(**(params or {}))
         else:
             with self._in_slot(st, slot):
@@ -407,6 +418,55 @@ class Session:
                 finally:
                     st._progress = None
         return self._new_entry(n)
+
+    def store_selection(self, mask) -> str:
+        """Store a boolean mask of cells; returns the id to pass as
+        ``params["mask"]`` to ``run("filter_rows", ...)`` or ``selection_count``.
+
+        ``mask``: a bool array of ``n_obs`` (in ``adata.obs_names`` order), or
+        the obs names of the selected cells. ``ValueError`` for another length
+        or an unknown name. The mask lives in ``adata.uns["sclab"]["selections"]``
+        (saved with the adata). Prefer recording a ``shape`` for a plot's box or
+        lasso, which replays from the data (see ``_selection_code``).
+        """
+        mask = np.asarray(mask)
+        obs_names = self.adata.obs_names
+        if mask.dtype == bool:
+            if mask.shape != (self.adata.n_obs,):
+                raise ValueError(
+                    f"mask has shape {mask.shape}, expected ({self.adata.n_obs},)"
+                )
+        else:
+            names = pd.Index(mask)
+            if not names.isin(obs_names).all():
+                missing = names[~names.isin(obs_names)]
+                raise ValueError(
+                    f"{len(missing)} obs names not in adata, e.g. {list(missing[:3])}"
+                )
+            mask = obs_names.isin(names)
+        return store_selection(self.adata, {"type": "mask", "mask": mask})
+
+    def selection_count(
+        self,
+        filters: dict | None = None,
+        shape: dict | None = None,
+        mask: str | None = None,
+        drop: bool = False,
+    ) -> dict:
+        """Dry run of ``run("filter_rows", ...)``: ``{"selected": n, "kept":
+        the cells left after Keep (or Drop if ``drop``), "reason": None or why
+        it cannot run}``. Reasons: "No cells left", "Load the data into memory
+        first", a missing column or selection (``selected`` is then 0). Changes
+        nothing."""
+        adata = self.adata
+        try:
+            selected = int(selection_mask(adata, filters, shape, mask).sum())
+        except KeyError as e:
+            return {"selected": 0, "kept": adata.n_obs, "reason": str(e.args[0])}
+        kept = adata.n_obs - selected if drop else selected
+        reason = LOAD_FIRST if _lazy_store(adata) is not None else None
+        reason = reason or ("No cells left" if kept == 0 else None)
+        return {"selected": selected, "kept": kept, "reason": reason}
 
     def run_action(
         self,

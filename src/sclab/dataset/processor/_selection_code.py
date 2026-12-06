@@ -8,7 +8,10 @@ is the intersection of the active filter controls and the plot selection::
         "filters": {                          # active filter controls, ANDed
             "batch": {"isin": ["b1"]},        # categorical / bool SelectMultiple
             "total_counts": {"between": [500, 5000]},  # range slider, inclusive
-        },
+            "cluster": {"not_in": ["3", "7"]},   # the complement of isin
+            "n_genes": {"ge": 200},              # one inclusive bound: >= 200
+            "pct_mito": {"le": 10},              # one inclusive bound: <= 10
+        },                                       # one op per column
         "shape": {                            # box or lasso drawn on the plot
             "id": "sel1",                     # key in adata.uns["sclab"]["selections"]
             "type": "box",                    # or "lasso" with "polygon": [[x, y], ...]
@@ -21,7 +24,12 @@ is the intersection of the active filter controls and the plot selection::
         "drop": True,                         # filter_rows only: Drop instead of Keep
     }
 
-Absent keys mean "not used". When filters and shape do not reproduce the
+Absent keys mean "not used". ``not_in``, ``ge`` and ``le`` are for other UIs
+(the dashboard records ``isin`` and ``between``); a missing value never passes
+``isin``, ``between``, ``ge`` or ``le``, and always passes ``not_in``. A UI
+that lassos or boxes a plot should record the ``shape`` (it replays from the
+data); only arbitrary selections need a ``mask`` (``Session.store_selection``).
+When filters and shape do not reproduce the
 selection exactly (cells picked by code, a plot selection on log, rank or
 rotated axes, several lassos), the whole selection is recorded as a boolean
 ``mask`` instead. Shapes and masks are stored h5ad-safe in
@@ -88,11 +96,21 @@ def selection_mask(
     """Boolean mask of the cells a recorded selection picks in ``adata``."""
     selected = np.ones(adata.n_obs, dtype=bool)
     for column, f in (filters or {}).items():
+        if column not in adata.obs:
+            raise KeyError(f"column {column!r} not in adata.obs")
         series = adata.obs[column]
         if "between" in f:
             series = series.between(*f["between"])
-        else:
+        elif "isin" in f:
             series = series.isin(f["isin"])
+        elif "not_in" in f:
+            series = ~series.isin(f["not_in"])
+        elif "ge" in f:
+            series = series >= f["ge"]
+        elif "le" in f:
+            series = series <= f["le"]
+        else:
+            raise ValueError(f"filter on {column!r}: no op in {sorted(f)}")
         selected &= series.to_numpy(dtype=bool, na_value=False)
     if shape:
         selected &= shape_mask(adata, shape)
@@ -144,13 +162,14 @@ def _shape_lines(shape: dict) -> tuple[list[str], str]:
     return lines, term
 
 
-def _isin_term(column: str, values: list) -> str:
+def _isin_term(column: str, values: list, negate: bool = False) -> str:
     """``adata.obs[column].isin([...])``, one value per line if it is long."""
-    term = f"adata.obs[{_lit(column)}].isin({_lit(values)})"
+    sign = "~" if negate else ""
+    term = f"{sign}adata.obs[{_lit(column)}].isin({_lit(values)})"
     if len(term) + len("mask &= ") <= 88:
         return term
     items = "".join(f"        {_lit(v)},\n" for v in values)
-    return f"adata.obs[{_lit(column)}].isin(\n    [\n{items}    ]\n)"
+    return f"{sign}adata.obs[{_lit(column)}].isin(\n    [\n{items}    ]\n)"
 
 
 def _mask_lines(params: dict) -> list[str]:
@@ -159,8 +178,16 @@ def _mask_lines(params: dict) -> list[str]:
         if "between" in f:
             lo, hi = f["between"]
             terms.append(f"adata.obs[{_lit(column)}].between({_lit(lo)}, {_lit(hi)})")
-        else:
+        elif "isin" in f:
             terms.append(_isin_term(column, list(f["isin"])))
+        elif "not_in" in f:
+            terms.append(_isin_term(column, list(f["not_in"]), negate=True))
+        elif "ge" in f:
+            terms.append(f"adata.obs[{_lit(column)}] >= {_lit(f['ge'])}")
+        elif "le" in f:
+            terms.append(f"adata.obs[{_lit(column)}] <= {_lit(f['le'])}")
+        else:
+            raise ValueError(f"filter on {column!r}: no op in {sorted(f)}")
     if params.get("shape"):
         setup, term = _shape_lines(params["shape"])
         terms.append(term)
