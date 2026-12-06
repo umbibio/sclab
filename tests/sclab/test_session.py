@@ -579,7 +579,8 @@ def test_guided_pseudotime_on_a_subset_of_cells(method):
 def test_guided_pseudotime_says_why_its_stages_cannot_run():
     guide = {"path": CIRCLE, "basis": "Y_array2", "dims": [0, 1]}
     auto = {"order_method": "Auto", "order_rep": "Y_array4"}
-    plane = {"order_method": "Plane fit", "order_rep": "Y_array4"}
+    plane = {"order_method": "Auto", "order_auto": "Principal curve"}
+    plane["order_rep"] = "Y_array4"
     fit = {"order_fit_key": "grp", "order_fit_values": ["B"]}
     for params, reason in [
         ({"cells_key": "grp", "cells_values": []}, "No cells selected"),
@@ -589,21 +590,22 @@ def test_guided_pseudotime_says_why_its_stages_cannot_run():
         ({"order_dims": [1, 0]}, "Draw the path again: the embedding changed"),
         ({"order_dims": [0, 1, 2]}, "Draw needs exactly 2 components"),
         ({"order_rep": "nope"}, "Embedding 'nope' not found"),
-        ({**auto, "order_dims": [0, 1, 2]}, "Auto uses 2 components for now"),
+        ({**auto, "order_dims": [0, 1, 2]}, "Polar uses 2 components for now"),
         ({**auto, "order_dims": [0, 9]}, "'dims' must be 2 column positions"),
         ({"order_method": "Auto", "guide": None}, "Choose an 'Embedding'"),
         ({"cells_key": "grp", "cells_values": ["A"]}, None),
         ({**auto, "order_dims": [1, 2]}, None),  # the guide is not used
         ({**auto, "order_fit_key": "nope"}, None),  # no fit subset: not passed
-        ({**plane, "order_dims": [0]}, "Plane fit needs 2 or more components"),
+        ({**auto, "order_auto": "Polar", "order_dims": [0, 1, 2]}, "Polar uses 2"),
+        ({**plane, "order_dims": [0]}, "Principal curve needs 2 or more components"),
         ({**plane, "order_dims": [0, 9]}, "'dims' must be 2 or more column positions"),
         ({**plane, "order_rep": "Y_array2"}, "'dims' must be 2 or more column"),
-        ({"order_method": "Plane fit", "guide": None}, "Choose an 'Embedding'"),
+        ({**plane, "order_rep": None, "guide": None}, "Choose an 'Embedding'"),
         ({**plane, "order_fit_key": "nope"}, "Fit subset by 'nope' not found"),
         ({**plane, **fit, "order_fit_values": ["Z"]}, "Fit categories 'Z' not found"),
         (
             {**plane, **fit, "cells_key": "grp", "cells_values": ["A"]},
-            "Plane fit needs at least 10 cells in the fit subset (got 0)",
+            "Principal curve needs at least 10 cells in the fit subset (got 0)",
         ),
         ({**plane, "order_dims": [2, 0]}, None),
         ({**plane, **fit}, None),
@@ -613,23 +615,37 @@ def test_guided_pseudotime_says_why_its_stages_cannot_run():
         assert got is None if reason is None else str(got).startswith(reason), got
 
 
-def test_guided_pseudotime_plane_fit(monkeypatch):
-    """Plane fit orders the cells in 3 components, fitted to its fit subset
-    (shown only for Plane fit); a run reuses the order while it is the same;
+def test_guided_pseudotime_principal_curve(monkeypatch):
+    """Auto's Principal curve orders the cells in 3 components, fitted to its
+    fit subset (shown only for it); a run reuses the order while it is the same;
     the history replays it and the generated code reproduces it."""
     import sclab.tools.cellflow as cellflow
 
     adata, even = halves_adata()
-    params = {"use_rep": "Y_array4", "order_method": "Plane fit"}
+    params = {"use_rep": "Y_array4", "order_method": "Auto"}
+    params["order_auto"] = "Principal curve"
     params.update(order_rep="Y_array4", order_fit_key="half")
     params.update(order_fit_values=["even"], start="Manual", start_offset=0.3)
     session = Session(adata.copy())
     state = session.panel_state(GP, params)
     assert state["reason"] is None
     assert state["params"]["order_fit_values"]["visible"]
-    assert state["params"]["order_method"]["options"][2] == ["Plane fit", "Plane fit"]
-    auto = session.panel_state(GP, {**params, "order_method": "Auto"})["params"]
-    assert not auto["order_fit_key"]["visible"]
+    assert state["params"]["order_method"]["options"] == [
+        ["Draw", "Draw"],
+        ["Auto", "Auto"],
+    ]
+    method = state["params"]["order_auto"]
+    assert method["options"] == [
+        ["Polar", "Polar"],
+        ["Principal curve", "Principal curve"],
+    ]
+    assert method["visible"] and method["value"] == "Principal curve"
+    for other in ({"order_auto": "Polar"}, {"order_method": "Draw"}):
+        hidden = session.panel_state(GP, {**params, **other})["params"]
+        assert not hidden["order_fit_key"]["visible"]
+        assert not hidden["order_fit_values"]["visible"]
+    draw = session.panel_state(GP, {**params, "order_method": "Draw"})["params"]
+    assert not draw["order_auto"]["visible"]
 
     calls = []
     original = cellflow.drawn_path
@@ -637,14 +653,14 @@ def test_guided_pseudotime_plane_fit(monkeypatch):
     monkeypatch.setattr(cellflow, "drawn_path", wrapped)
     assert session.run(GP, params)["status"] == "success"
     assert session.run(GP, {**params, "residue_threshold": 0.5})["status"] == "success"
-    assert len(calls) == 1  # the order is reused: Plane fit has no distance filter
+    assert len(calls) == 1  # the order is reused: no distance filter
     recorded = session.history()[-1]["params"]
     assert recorded["order_dims"] == [0, 1, 2]
     fit = (recorded["order_fit_key"], recorded["order_fit_values"])
     assert fit == ("half", ["even"])
 
     expected = adata.copy()
-    original(expected, "plane_fit", "Y_array4", [0, 1, 2], fit_cells=even)
+    original(expected, "principal_curve", "Y_array4", [0, 1, 2], fit_cells=even)
     order = session.adata.obs["drawn_path"]
     np.testing.assert_array_equal(order, expected.obs["drawn_path"])
     assert order.notna().all() and session.adata.uns["drawn_path"]["path_is_closed"]
@@ -662,7 +678,8 @@ def test_guided_pseudotime_plane_fit(monkeypatch):
 
 
 def test_guided_pseudotime_auto_ignores_the_fit_subset():
-    """Auto's order and record are those of a run without Plane fit's params."""
+    """Polar's order and record are those of a run without Principal curve's
+    params."""
     adata, _ = halves_adata()
     params = {"use_rep": "Y_array4", "order_method": "Auto", "order_rep": "Y_array2"}
     plain = Session(adata.copy())
@@ -674,6 +691,37 @@ def test_guided_pseudotime_auto_ignores_the_fit_subset():
     for key in ("drawn_path", "pseudotime"):
         np.testing.assert_array_equal(session.adata.obs[key], plain.adata.obs[key])
     assert session.to_code() == plain.to_code()
+
+
+def test_guided_pseudotime_auto_without_order_auto_is_polar():
+    """A history from before ``order_auto`` (``order_method="Auto"`` only)
+    replays as Polar, bit for bit; so does the generated code."""
+    from sclab.tools.cellflow import drawn_path
+
+    adata, _ = halves_adata()
+    params = {"use_rep": "Y_array4", "order_method": "Auto", "order_rep": "Y_array2"}
+    old = Session(adata.copy())
+    assert old.run(GP, params)["status"] == "success"
+    assert old.history()[-1]["params"]["order_auto"] == "Polar"
+    polar = Session(adata.copy())
+    assert polar.run(GP, {**params, "order_auto": "Polar"})["status"] == "success"
+    expected = adata.copy()
+    drawn_path(expected, "auto", "Y_array2", [0, 1])
+    for key in ("drawn_path", "pseudotime"):
+        np.testing.assert_array_equal(polar.adata.obs[key], old.adata.obs[key])
+    np.testing.assert_array_equal(
+        old.adata.obs["drawn_path"], expected.obs["drawn_path"]
+    )
+    entry = old.history()[-1]
+    recorded = {k: v for k, v in entry["params"].items() if k != "order_auto"}
+    target = Session(adata.copy())
+    target.replay([{**entry, "params": recorded}])
+    assert target.history()[-1]["params"]["order_auto"] == "Polar"
+    np.testing.assert_array_equal(
+        target.adata.obs["pseudotime"], old.adata.obs["pseudotime"]
+    )
+    assert target.to_code() == old.to_code() == polar.to_code()
+    assert "principal_curve" not in old.to_code()
 
 
 def test_guided_pseudotime_old_history_orders_on_its_guide():

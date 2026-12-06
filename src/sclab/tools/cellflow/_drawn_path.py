@@ -4,8 +4,8 @@ Guided Pseudotime's guide. The path is SVG path data in the plot's
 coordinates (``"M x,y L x,y ..."``, as plotly's drawn shapes give it; the
 pieces of a path drawn in several strokes concatenated), smoothed as the
 dashboard's plotter smooths it, or ``"auto"``: a closed path fitted around
-the cells, or ``"plane_fit"``: a closed order in any number of dims (see
-:func:`plane_fit_order`). The coordinates of the cells are
+the cells, or ``"principal_curve"``: a closed order in any number of dims (see
+:func:`principal_curve_order`). The coordinates of the cells are
 ``adata.obsm[basis]``'s columns ``dims`` (positions), or the obs columns
 ``dims`` if ``basis`` is None, as in :func:`sclab.tools.select_polygon`.
 """
@@ -33,11 +33,11 @@ CLOSED_TOLERANCE = 0.05
 # averaged out. Both are relative to the path: the same for PCA or UMAP scales.
 RESAMPLE_POINTS = 400
 RESAMPLE_LAM = 1e-7
-# "plane_fit": see plane_fit_order
-PLANE_FIT = "plane_fit"
-PLANE_FIT_CENTROIDS = 200
-PLANE_FIT_SUBSAMPLE = 20_000  # cells for k-means, at most
-PLANE_FIT_MIN_CELLS = 10
+# "principal_curve": see principal_curve_order
+PRINCIPAL_CURVE = "principal_curve"
+PRINCIPAL_CURVE_CENTROIDS = 200
+PRINCIPAL_CURVE_SUBSAMPLE = 20_000  # cells for k-means, at most
+PRINCIPAL_CURVE_MIN_CELLS = 10
 
 
 def make_periodic_smoothing_spline(
@@ -190,10 +190,10 @@ def _ellipse_angle(M: NDArray[float64], fit: NDArray[float64]) -> NDArray[float6
     from sklearn.covariance import MinCovDet
     from threadpoolctl import threadpool_limits
 
-    if len(fit) > PLANE_FIT_SUBSAMPLE:
+    if len(fit) > PRINCIPAL_CURVE_SUBSAMPLE:
         rng = np.random.default_rng(0)
-        fit = fit[rng.choice(len(fit), PLANE_FIT_SUBSAMPLE, replace=False)]
-    k = int(min(PLANE_FIT_CENTROIDS, max(5, len(fit) // 5)))
+        fit = fit[rng.choice(len(fit), PRINCIPAL_CURVE_SUBSAMPLE, replace=False)]
+    k = int(min(PRINCIPAL_CURVE_CENTROIDS, max(5, len(fit) // 5)))
     # one thread: OpenMP's sums vary in the last bit, which a loose fit amplifies
     with threadpool_limits(limits=1, user_api="openmp"):
         km = KMeans(n_clusters=k, n_init=1, random_state=0).fit(fit)
@@ -254,14 +254,14 @@ def _align(t_new: NDArray, t_old: NDArray) -> NDArray[float64]:
     return (f * t_new - np.angle(z) / _2PI) % 1
 
 
-def plane_fit_order(
+def principal_curve_order(
     X: NDArray[floating],
     n_dims: int = 3,
     fit_mask: NDArray[np.bool_] | None = None,
     refinements: int = 2,
 ) -> NDArray[float64]:
     """A periodic order of the rows (cells) of ``X``, from 0 to 1: Guided
-    Pseudotime's "Plane fit" order.
+    Pseudotime's "Principal curve" order.
 
     In the first ``n_dims`` columns of ``X``: k-means (200 centroids, on at
     most 20,000 cells, seeded) weighted by ``1 + log(count)``; a robust plane
@@ -302,13 +302,13 @@ def plane_fit_order(
 
     M = np.asarray(X, dtype=float)[:, :n_dims]
     if M.ndim != 2 or M.shape[1] < 2:
-        raise ValueError(f"Plane fit needs 2 or more dimensions (got {M.shape})")
+        raise ValueError(f"Principal curve needs 2 or more dimensions (got {M.shape})")
     fit = np.ones(len(M), bool) if fit_mask is None else np.asarray(fit_mask, bool)
     if fit.shape != (len(M),):
         raise ValueError(f"'fit_mask' must be a boolean mask of the {len(M)} cells")
-    if fit.sum() < PLANE_FIT_MIN_CELLS:
+    if fit.sum() < PRINCIPAL_CURVE_MIN_CELLS:
         raise ValueError(
-            f"Plane fit needs at least {PLANE_FIT_MIN_CELLS} cells to fit"
+            f"Principal curve needs at least {PRINCIPAL_CURVE_MIN_CELLS} cells to fit"
             + f" (got {fit.sum()})"
         )
     t = _rank01(_ellipse_angle(M, M[fit]))
@@ -483,7 +483,7 @@ def path_is_closed(path: str) -> bool:
     >>> path_is_closed("M0,0L1,0L1,1L0,1L0,0.25")  # gap: 6.4%
     False
     """
-    if path in (AUTO, PLANE_FIT):
+    if path in (AUTO, PRINCIPAL_CURVE):
         return True
     smoothed = smooth_path(path)
     return bool(smoothed is not None and smoothed[4])
@@ -608,26 +608,26 @@ def drawn_path(
         strokes of a path drawn in several concatenated), smoothed as the
         dashboard smooths a drawn path; a path whose ends are closer than 5%
         of its length is closed (periodic). Or ``"auto"``: a closed path fitted around the
-        cells. Or ``"plane_fit"``: the closed order of
-        :func:`plane_fit_order` in all the ``dims`` (2 or more, e.g.
+        cells. Or ``"principal_curve"``: the closed order of
+        :func:`principal_curve_order` in all the ``dims`` (2 or more, e.g.
         ``[0, 1, 2]``); every cell taking part gets a position.
     basis : str or None
         Key of ``adata.obsm`` holding the plotted coordinates (e.g.
         ``"X_umap"``). If None, ``dims`` are ``adata.obs`` column names.
     dims : sequence of int or str, optional
         Columns of ``adata.obsm[basis]`` (positions) or obs column names (if
-        ``basis`` is None) on the x and y axes (``"plane_fit"``: all the
+        ``basis`` is None) on the x and y axes (``"principal_curve"``: all the
         columns used). Default ``(0, 1)``.
     residue_threshold : float, optional
         Cells farther from the path than this fraction of the largest
         distance are left out (NaN), as are outliers beyond a jump in the
-        distances. Default 1.0. Not used by ``"plane_fit"``.
+        distances. Default 1.0. Not used by ``"principal_curve"``.
     cells : array-like of bool, optional
         The cells taking part (a mask of ``adata``'s cells); the others get
         NaN, are left out of the distances, and ``"auto"`` fits its path
         around the cells taking part only. None (default): all.
     fit_cells : array-like of bool, optional
-        ``"plane_fit"`` only: the cells (a mask of ``adata``'s cells) its plane
+        ``"principal_curve"`` only: the cells (a mask of ``adata``'s cells) its plane
         and curve are fitted to, among those taking part; all the cells taking
         part still get a position. None (default): all.
 
@@ -639,19 +639,19 @@ def drawn_path(
     Also sets ``adata.uns["drawn_path"]`` to ``{"t_range": [0.0, 1.0],
     "periodic": closed, "path_is_closed": closed}``.
     """
-    if path == PLANE_FIT:
+    if path == PRINCIPAL_CURVE:
         mask = cells_mask(adata, cells)
         keep = slice(None) if mask is None else mask
         X = _cells(adata, basis, dims, auto=True)[keep]
         fit = cells_mask(adata, fit_cells, "fit_cells")
         fit = None if fit is None else fit[keep]
-        t = plane_fit_order(X, X.shape[1], fit)
+        t = principal_curve_order(X, X.shape[1], fit)
         position = pd.Series(t, index=adata.obs_names[keep])
         if mask is not None:
             position = _expand(position, mask, adata.obs_names)
         closed = True
     elif fit_cells is not None:
-        raise ValueError("'fit_cells' is for path 'plane_fit' only")
+        raise ValueError("'fit_cells' is for path 'principal_curve' only")
     else:
         position, residue, closed = project_path(adata, path, basis, dims, cells)
         position = filter_by_residue(position, residue, residue_threshold)
