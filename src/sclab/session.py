@@ -374,12 +374,22 @@ class Session:
         return dict(history[-1]) if len(history) > n else None
 
     def run(
-        self, step: str, params: dict | None = None, *, slot: str | None = None
+        self,
+        step: str,
+        params: dict | None = None,
+        *,
+        slot: str | None = None,
+        progress: Callable[[int, int], None] | None = None,
     ) -> dict | None:
         """Run the step with ``params`` (by name; the others keep their values),
         as its Run button does. Returns the new history entry (None if the
         step records none); its ``status`` is "failed" if the step raised.
         ``slot``: the workflow slot (id) it runs from (see the class doc).
+        ``progress(i, n)``: called by the steps that report it, here Guided
+        Pseudotime's Principal curve Open, after each of its ``n``
+        initialisations (3, or 1 if fixed; ``i`` from 1; not called when its
+        Order is reused); raise from it to cancel. It changes no result nor
+        record.
 
         Raises ``ValueError`` if the step cannot run with these params (the
         panel's ``reason``)."""
@@ -391,7 +401,11 @@ class Session:
             with self._in_slot(st, slot):
                 if params:
                     st.values = {**st.values, **params}
-                st.run()
+                st._progress = progress
+                try:
+                    st.run()
+                finally:
+                    st._progress = None
         return self._new_entry(n)
 
     def run_action(

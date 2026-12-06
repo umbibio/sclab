@@ -449,6 +449,19 @@ def test_fit_path_orders_a_u_shape_in_10_dims():
     np.testing.assert_array_equal(again.curve, fit.curve)
 
 
+def test_fit_path_reports_progress_per_initialisation():
+    """``progress(i, n)`` after each of the n initialisations (3 for auto, 1
+    for a fixed one), without changing the fit."""
+    X, _ = u_shape(600)
+    calls = []
+    fit = fit_path(X, progress=lambda i, n: calls.append((i, n)))
+    assert calls == [(1, 3), (2, 3), (3, 3)]
+    np.testing.assert_array_equal(fit.order, fit_path(X).order)
+    calls.clear()
+    fit_path(X, init="diffusion", progress=lambda i, n: calls.append((i, n)))
+    assert calls == [(1, 1)]
+
+
 def test_fit_path_root_sets_the_direction_only():
     """Root cells at either end start the order there: the same fit, flipped
     or not, its curve reversed with it."""

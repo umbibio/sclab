@@ -1,4 +1,5 @@
 import hashlib
+from collections.abc import Callable
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
@@ -406,6 +407,8 @@ class GuidedPseudotime(ProcessorStepBase):
         self._stage_cache: dict[str, tuple] = {}
         self.loop_fit: dict | None = None  # the last Order's curve: see panel_state
         self.path_fit: dict | None = None  # the same, Open's
+        # Session.run(progress=...) for the length of a run: Open's initialisations
+        self._progress: Callable[[int, int], None] | None = None
         super().__init__(parent=parent)
         if not self._widgets:
             return
@@ -1168,7 +1171,11 @@ class GuidedPseudotime(ProcessorStepBase):
                 "n_holes": loop.n_holes,
             }
         elif path == PRINCIPAL_CURVE_OPEN_PATH:
-            fitted = _drawn_path(adata, path, rep, dims, cells=cells, fit_cells=fit)[1]
+            jobs = self.broker.jobs
+            progress = self._progress or (lambda i, n: jobs.progress(i / n))
+            fitted = _drawn_path(
+                adata, path, rep, dims, cells=cells, fit_cells=fit, progress=progress
+            )[1]
             self.path_fit = {
                 "rep": rep,
                 "columns": list(dims),  # the curve's: order_dims

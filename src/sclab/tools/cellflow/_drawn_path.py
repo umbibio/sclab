@@ -12,7 +12,7 @@ the cells, or ``"principal_curve"``: a closed order in any number of dims (see
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -781,6 +781,7 @@ def fit_path(
     root_mask: NDArray[np.bool_] | None = None,
     init: str = "auto",
     refinements: int = 3,
+    progress: Callable[[int, int], None] | None = None,
 ) -> PathFit:
     """An open curve through the rows (cells) of ``X`` and their order along
     it: Guided Pseudotime's "Principal curve" of shape "Open".
@@ -838,6 +839,10 @@ def fit_path(
         "auto" (default), "diffusion", "geodesic_km" or "robust_pc".
     refinements : int, optional
         Principal-curve rounds after the initialisation. Default 3.
+    progress : callable, optional
+        ``progress(i, n)`` after each of the ``n`` initialisations is
+        fitted (3 for ``init="auto"``, else 1), ``i`` from 1; raise from it
+        to cancel. It does not change the result.
 
     Returns
     -------
@@ -865,9 +870,11 @@ def fit_path(
     Mf = M[fit]
     pts = _centroids(Mf)[0] if set(inits) & {"geodesic_km", "robust_pc"} else None
     fits = {}
-    for name in inits:
+    for i, name in enumerate(inits, 1):
         t0 = _spread(M, _PATH_INITS[name](Mf, pts), fit)
         fits[name] = _refine_open(M, fit, _rank01_open(t0), refinements)
+        if progress is not None:
+            progress(i, len(inits))
     chosen = min(fits, key=lambda name: fits[name][1])  # ties: the first
     t = fits[chosen][0]
 
@@ -1222,10 +1229,12 @@ def _drawn_path(
     cells=None,
     fit_cells=None,
     root_cells=None,
+    progress=None,
 ) -> tuple[np.ndarray, LoopFit | PathFit | None]:
     """:func:`drawn_path`, and ``"principal_curve"``'s :class:`LoopFit` or
     ``"principal_curve_open"``'s :class:`PathFit` (its columns those of
-    ``dims``; before ``root_cells``; None for the other paths)."""
+    ``dims``; before ``root_cells``; None for the other paths).
+    ``progress``: :func:`fit_path`'s, for ``"principal_curve_open"`` only."""
     curve = None
     if path in (PRINCIPAL_CURVE, PRINCIPAL_CURVE_OPEN):
         mask = cells_mask(adata, cells)
@@ -1234,7 +1243,10 @@ def _drawn_path(
         fit = cells_mask(adata, fit_cells, "fit_cells")
         fit = None if fit is None else fit[keep]
         closed = path == PRINCIPAL_CURVE
-        curve = (fit_loop if closed else fit_path)(X, X.shape[1], fit)
+        if closed:
+            curve = fit_loop(X, X.shape[1], fit)
+        else:
+            curve = fit_path(X, X.shape[1], fit, progress=progress)
         position = pd.Series(curve.order, index=adata.obs_names[keep])
         if mask is not None:
             position = _expand(position, mask, adata.obs_names)

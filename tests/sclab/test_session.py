@@ -744,6 +744,26 @@ def open_adata(n_obs=1000):
     return adata, truth
 
 
+def test_session_run_reports_open_principal_curve_progress():
+    """``Session.run(progress=...)`` is called as ``(i, 3)`` after each of
+    Open's 3 initialisations; the results and the history are those of a run
+    without it, and the step keeps no callback afterwards."""
+    adata, _ = open_adata(600)
+    params = {"use_rep": "U", "order_method": "Auto", "order_rep": "U"}
+    params |= {"order_auto": "Principal curve", "order_shape": "Open"}
+    calls = []
+    with_progress = Session(adata.copy())
+    entry = with_progress.run(GP, params, progress=lambda i, n: calls.append((i, n)))
+    assert calls == [(1, 3), (2, 3), (3, 3)]
+    assert with_progress._step(GP)._progress is None
+    plain = Session(adata.copy())
+    assert plain.run(GP, params)["params"] == entry["params"]
+    np.testing.assert_array_equal(
+        with_progress.adata.obs["drawn_path"], plain.adata.obs["drawn_path"]
+    )
+    assert with_progress.to_code() == plain.to_code()
+
+
 def test_guided_pseudotime_principal_curve_open(monkeypatch):
     """Principal curve's Shape: Closed (default) or Open, an open order in
     the first 10 columns (recorded), not periodic, its curve in
