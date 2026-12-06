@@ -12,6 +12,7 @@ the cells, or ``"principal_curve"``: a closed order in any number of dims (see
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -38,6 +39,17 @@ PRINCIPAL_CURVE = "principal_curve"
 PRINCIPAL_CURVE_CENTROIDS = 200
 PRINCIPAL_CURVE_SUBSAMPLE = 20_000  # cells for k-means, at most
 PRINCIPAL_CURVE_MIN_CELLS = 10
+# fit_loop: the columns searched for the loop's plane (the first LOOP_DIMS), the
+# ring score's histogram (bins per axis; occupancy thresholds, cells per bin for
+# RING_CELLS cells, at most, sampled), the refits' columns (a periodic fit
+# explaining at least LOOP_R2_FLOOR of their variance and LOOP_R2_REL of the
+# best column's) and the curve's vertices
+LOOP_DIMS = 10
+RING_BINS = 24
+RING_LEVELS = (0.1, 0.2, 0.35, 0.5, 1, 2, 4, 8)
+RING_CELLS = 3000
+LOOP_R2_FLOOR, LOOP_R2_REL = 0.2, 0.25
+LOOP_CURVE_POINTS = 256
 
 
 def make_periodic_smoothing_spline(
@@ -184,7 +196,20 @@ def _rank01(t: NDArray) -> NDArray[float64]:
 
 def _ellipse_angle(M: NDArray[float64], fit: NDArray[float64]) -> NDArray[float64]:
     """Each row of ``M``'s angle, in [0, 1), on the ellipse fitted to ``fit``
-    (k-means centroids, a robust plane, a weighted soft-L1 ellipse in it)."""
+    (see :func:`_ellipse`)."""
+    return _angle_on(M, *_ellipse(fit))
+
+
+def _angle_on(M: NDArray, c: NDArray, u: NDArray, v: NDArray) -> NDArray[float64]:
+    """Each row of ``M``'s angle, in [0, 1), on the ellipse ``c + cos u + sin v``."""
+    d = M - c
+    return (np.arctan2((d @ v) / (v @ v), (d @ u) / (u @ u)) / _2PI) % 1
+
+
+def _ellipse(fit: NDArray[float64]) -> tuple[NDArray, NDArray, NDArray]:
+    """The ellipse ``c + cos(2 pi s) u + sin(2 pi s) v`` fitted to the rows of
+    ``fit``: ``(c, u, v)`` (k-means centroids, a robust plane, a weighted
+    soft-L1 ellipse in it)."""
     from scipy.optimize import least_squares
     from sklearn.cluster import KMeans
     from sklearn.covariance import MinCovDet
@@ -226,8 +251,7 @@ def _ellipse_angle(M: NDArray[float64], fit: NDArray[float64]) -> NDArray[float6
     c = centre + cx * e1 + cy * e2
     u = a * np.cos(th) * e1 + a * np.sin(th) * e2
     v = -b * np.sin(th) * e1 + b * np.cos(th) * e2
-    d = M - c
-    return (np.arctan2((d @ v) / (v @ v), (d @ u) / (u @ u)) / _2PI) % 1
+    return c, u, v
 
 
 def _project_closed(X: NDArray, P: NDArray) -> NDArray[float64]:
@@ -249,47 +273,270 @@ def _project_closed(X: NDArray, P: NDArray) -> NDArray[float64]:
 
 def _align(t_new: NDArray, t_old: NDArray) -> NDArray[float64]:
     """``t_new`` flipped and circularly shifted onto ``t_old``."""
+    f, shift = _flip_shift(t_new, t_old)
+    return (f * t_new - shift) % 1
+
+
+def _flip_shift(t_new: NDArray, t_old: NDArray) -> tuple[int, float]:
+    """``(f, shift)``: ``(f * t_new - shift) % 1`` is closest to ``t_old``."""
     z = [np.exp(2j * np.pi * (f * t_new - t_old)).mean() for f in (1, -1)]
     f, z = (1, z[0]) if abs(z[0]) >= abs(z[1]) else (-1, z[1])
-    return (f * t_new - np.angle(z) / _2PI) % 1
+    return f, np.angle(z) / _2PI
 
 
-def principal_curve_order(
+def _ring_score(Y: NDArray[float64]) -> tuple[float, int]:
+    """How ring-like the 2D point cloud ``Y`` is: ``(hole, n_holes)``.
+
+    Each axis scaled to its 0.5-99.5% range; a :data:`RING_BINS` square
+    histogram (counts per :data:`RING_CELLS` cells), smoothed (Gaussian, 1 bin);
+    at each occupancy threshold of :data:`RING_LEVELS`, the holes: the empty
+    regions enclosed by occupied bins (``scipy.ndimage.binary_fill_holes``), the
+    largest one over the filled area. ``hole``: its mean over the thresholds, 0
+    for a blob, a fold, a line or separate clusters; a real loop keeps its hole
+    over many thresholds (a sparse arc closes at the low ones, a thin loop's
+    hole opens at the high ones), a gap in the noise at one. ``n_holes``: the
+    holes of at least 3% of the filled area (2 for a figure eight) at the
+    threshold with the largest hole.
+    """
+    from scipy import ndimage
+
+    lo, hi = np.quantile(Y, [0.005, 0.995], axis=0)
+    span = np.where(hi > lo, hi - lo, 1.0)
+    Z = (Y - lo) / span
+    H = np.histogram2d(Z[:, 0], Z[:, 1], bins=RING_BINS, range=[[0, 1], [0, 1]])[0]
+    H = np.pad(ndimage.gaussian_filter(H * (RING_CELLS / len(Y)), 1.0), 1)
+    holes_at, best, n_holes = [], 0.0, 0
+    for level in RING_LEVELS:
+        occupied = H >= level
+        filled = ndimage.binary_fill_holes(occupied)
+        holes = filled & ~occupied
+        labels, n = ndimage.label(holes)
+        h = 0.0
+        if n:
+            sizes = np.asarray(ndimage.sum(holes, labels, range(1, n + 1)))
+            big = sizes[sizes >= max(0.03 * filled.sum(), 2)]
+            if len(big):
+                h = big.max() / filled.sum()
+                if h > best:
+                    best, n_holes = h, len(big)
+        holes_at.append(h)
+    return float(np.mean(holes_at)), n_holes
+
+
+def _loop_spline():
+    """The closed principal curve's spline (see :func:`fit_loop`)."""
+    from .utils.interpolate import NDBSpline
+
+    return NDBSpline(
+        t_range=(0, 1),
+        grid_size=128,
+        periodic=True,
+        roughness=3,
+        smoothing_fn=np.median,
+    )
+
+
+@dataclass(frozen=True, eq=False)
+class LoopFit:
+    """The closed curve :func:`fit_loop` fitted.
+
+    Attributes
+    ----------
+    order : numpy.ndarray of shape (n_cells,)
+        Each cell's position, in [0, 1) (ranks: evenly spread).
+    plane : tuple of 2 int
+        The columns (of the ``k`` searched) where the ring score found the loop.
+    dims : tuple of int
+        The columns of the principal-curve refits: ``plane`` and those the
+        loop's periodic fit explains.
+    centre : numpy.ndarray of shape (k,)
+        The ellipse's centre (off the plane: the fitted cells' mean).
+    axes : numpy.ndarray of shape (2, k)
+        ``u`` and ``v``: the ellipse is ``centre + cos(2 pi s) u + sin(2 pi s) v``
+        (0 off the plane).
+    curve : numpy.ndarray of shape (256, k)
+        The closed curve through the cells in all ``k`` columns, vertex ``i``
+        at order ``i / 256``.
+    hole, n_holes : float, int
+        ``plane``'s ring score (see :func:`fit_loop`).
+    """
+
+    order: NDArray[float64]
+    plane: tuple[int, int]
+    dims: tuple[int, ...]
+    centre: NDArray[float64]
+    axes: NDArray[float64]
+    curve: NDArray[float64]
+    hole: float
+    n_holes: int
+
+
+def fit_loop(
     X: NDArray[floating],
-    n_dims: int = 3,
+    k: int = LOOP_DIMS,
     fit_mask: NDArray[np.bool_] | None = None,
     refinements: int = 2,
-) -> NDArray[float64]:
-    """A periodic order of the rows (cells) of ``X``, from 0 to 1: Guided
-    Pseudotime's "Principal curve" order.
+) -> LoopFit:
+    """A closed curve through the rows (cells) of ``X`` and their periodic
+    order: Guided Pseudotime's "Principal curve".
 
-    In the first ``n_dims`` columns of ``X``: k-means (200 centroids, on at
-    most 20,000 cells, seeded) weighted by ``1 + log(count)``; a robust plane
-    through the centroids (MinCovDet, support fraction 0.7); a weighted 2D
-    ellipse fitted in it by least squares (soft-L1 loss); each cell's angle on
-    the ellipse. Then ``refinements`` closed principal-curve rounds: a
-    periodic B-spline through the cells by their ranks (grid 128, roughness 3,
-    median smoothing), each cell's nearest point on it (2048 points), ranked,
-    and aligned to the previous order (shift and flip); a curve with a stretch
-    without cells (not finite) keeps the previous order. Deterministic.
+    1. The plane: of all the pairs of the first ``k`` columns, the most
+       ring-like by a ring "hole score" (at most 3,000 of the cells, sampled
+       with a fixed seed): a 24 x 24 histogram of the pair, smoothed,
+       thresholded at occupancy levels from 0.1 to 8 cells per bin (for 3,000
+       cells); the holes are the empty regions enclosed by occupied bins
+       (``scipy.ndimage.binary_fill_holes``); the score is the largest hole's
+       share of the filled area, averaged over the thresholds, halved unless
+       there is exactly one hole (a figure eight has two). Ties: the first pair.
+    2. The ellipse in that plane: k-means (200 centroids, on at most 20,000
+       cells, seeded) weighted by ``1 + log(count)``; a robust plane through the
+       centroids (MinCovDet, support fraction 0.7); a weighted 2D ellipse fitted
+       in it by least squares (soft-L1 loss); each cell's angle on it, ranked.
+    3. ``refinements`` closed principal-curve rounds in the plane's columns and
+       those of the first ``k`` whose periodic fit along the order (a periodic
+       B-spline, grid 64) explains at least 20% of their variance and at least
+       25% of the best column's: a periodic B-spline through the cells by their
+       ranks (grid 128, roughness 3, median smoothing), each cell's nearest
+       point on it (2048 points), ranked, and aligned to the previous order
+       (shift and flip); a curve with a stretch without cells (not finite)
+       keeps the previous order.
+    4. The curve: that spline through the cells in all ``k`` columns, at 256
+       points (where it is not finite, the ellipse, aligned to the order).
 
-    The ellipse step is the author's notebook method ``sort_nd_ellipse_points``
-    (weighted PCA plane, radial-residual 2D ellipse, the angle on it), with
-    k-means centroids instead of voxels, a soft-L1 loss and a robust plane.
-    MinCovDet: Rousseeuw PJ, Van Driessen K (1999), A fast algorithm for the
-    minimum covariance determinant estimator, Technometrics 41:212-223
-    (scikit-learn's ``sklearn.covariance.MinCovDet``). Principal curves:
-    Hastie T, Stuetzle W (1989), Principal curves, JASA 84:502-516.
+    Deterministic (seeded, k-means on one thread).
+
+    The ring score is this project's own method (sclab). The ellipse step is
+    the author's notebook method ``sort_nd_ellipse_points`` (weighted PCA plane,
+    radial-residual 2D ellipse, the angle on it), with k-means centroids
+    instead of voxels, a soft-L1 loss and a robust plane. MinCovDet: Rousseeuw
+    PJ, Van Driessen K (1999), A fast algorithm for the minimum covariance
+    determinant estimator, Technometrics 41:212-223 (scikit-learn's
+    ``sklearn.covariance.MinCovDet``). Principal curves: Hastie T, Stuetzle W
+    (1989), Principal curves, JASA 84:502-516.
 
     Parameters
     ----------
     X : array of shape (n_cells, n_features)
         The cells' coordinates, e.g. an embedding.
-    n_dims : int, optional
-        The columns used (the first ``n_dims``, at least 2). Default 3.
+    k : int, optional
+        The columns searched (the first ``k``, at least 2; all if fewer).
+        Default 10.
     fit_mask : array of bool, optional
-        The cells the plane and the curve are fitted to (a mask of the rows of
-        ``X``); all the cells get an order. None (default): all.
+        The cells the plane, the ellipse and the curve are fitted to (a mask of
+        the rows of ``X``); all the cells get an order. None (default): all.
+    refinements : int, optional
+        Principal-curve rounds after the ellipse. Default 2.
+
+    Returns
+    -------
+    LoopFit
+        The order, the plane, the refits' columns, the ellipse, the curve and
+        the plane's ring score.
+    """
+    from .utils.interpolate import NDBSpline
+
+    Xk = np.asarray(X, dtype=float)[:, :k]
+    if Xk.ndim != 2 or Xk.shape[1] < 2:
+        raise ValueError(f"Principal curve needs 2 or more dimensions (got {Xk.shape})")
+    fit = np.ones(len(Xk), bool) if fit_mask is None else np.asarray(fit_mask, bool)
+    if fit.shape != (len(Xk),):
+        raise ValueError(f"'fit_mask' must be a boolean mask of the {len(Xk)} cells")
+    if fit.sum() < PRINCIPAL_CURVE_MIN_CELLS:
+        raise ValueError(
+            f"Principal curve needs at least {PRINCIPAL_CURVE_MIN_CELLS} cells to fit"
+            + f" (got {fit.sum()})"
+        )
+    k = Xk.shape[1]
+    Xf = Xk[fit]
+
+    # 1. the plane: the most ring-like pair, on the same sample for all pairs
+    sample = Xf
+    if len(Xf) > RING_CELLS:
+        rng = np.random.default_rng(0)
+        sample = Xf[np.sort(rng.choice(len(Xf), RING_CELLS, replace=False))]
+    plane, hole, n_holes, best = (0, 1), 0.0, 0, np.inf
+    for i in range(k):
+        for j in range(i + 1, k):
+            h, n = _ring_score(sample[:, [i, j]])
+            score = -h if n == 1 else -h / 2
+            if score < best:
+                plane, hole, n_holes, best = (i, j), h, n, score
+
+    # 2. the ellipse in it
+    Y = Xk[:, list(plane)]
+    c, u, v = _ellipse(Y[fit])
+    angle = _angle_on(Y, c, u, v)
+    t = _rank01(angle)
+
+    # 3. the refits' columns: the plane's and those the loop's periodic fit explains
+    dims = set(plane)
+    tf = _rank01(t[fit])
+    try:
+        F = NDBSpline(t_range=(0, 1), grid_size=64, periodic=True, roughness=3)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            r2 = F.fit(tf, Xf)(tf).var(0) / Xf.var(0)
+            explained = (r2 >= LOOP_R2_REL * r2.max()) & (r2 >= LOOP_R2_FLOOR)
+        dims |= set(np.flatnonzero(explained).tolist())
+    except ValueError:  # NaN: a stretch of the cycle without cells
+        pass
+    dims = tuple(sorted(dims))
+    M = Xk[:, list(dims)]
+    T = np.arange(2048) / 2048
+    for _ in range(refinements):
+        try:
+            P = _loop_spline().fit(t[fit], M[fit])(T)
+        except ValueError:  # NaN: a stretch of the cycle without cells
+            break
+        if not np.isfinite(P).all():  # the same, as NaN in the curve
+            break
+        t = _align(_rank01(_project_closed(M, P)), t)
+
+    # 4. the curve in all k columns
+    centre = Xf.mean(0)
+    centre[list(plane)] = c
+    axes = np.zeros((2, k))
+    axes[:, list(plane)] = u, v
+    T = np.arange(LOOP_CURVE_POINTS) / LOOP_CURVE_POINTS
+    try:
+        curve = _loop_spline().fit(t[fit], Xf)(T)
+    except ValueError:
+        curve = np.full((len(T), k), np.nan)
+    if not np.isfinite(curve).all():  # the ellipse, at the order's positions
+        f, shift = _flip_shift(angle[fit], t[fit])
+        s = _2PI * f * (T + shift)
+        curve = centre + np.outer(np.cos(s), axes[0]) + np.outer(np.sin(s), axes[1])
+    return LoopFit(
+        order=t,
+        plane=(int(plane[0]), int(plane[1])),
+        dims=tuple(int(d) for d in dims),
+        centre=centre,
+        axes=axes,
+        curve=curve,
+        hole=float(hole),
+        n_holes=int(n_holes),
+    )
+
+
+def principal_curve_order(
+    X: NDArray[floating],
+    k: int = LOOP_DIMS,
+    fit_mask: NDArray[np.bool_] | None = None,
+    refinements: int = 2,
+) -> NDArray[float64]:
+    """A periodic order of the rows (cells) of ``X``, from 0 to 1: Guided
+    Pseudotime's "Principal curve" order, ``fit_loop(X, k, fit_mask,
+    refinements).order`` (see :func:`fit_loop`, which also gives the curve).
+
+    Parameters
+    ----------
+    X : array of shape (n_cells, n_features)
+        The cells' coordinates, e.g. an embedding.
+    k : int, optional
+        The columns searched for the loop (the first ``k``, at least 2; all if
+        fewer). Default 10.
+    fit_mask : array of bool, optional
+        The cells the curve is fitted to (a mask of the rows of ``X``); all the
+        cells get an order. None (default): all.
     refinements : int, optional
         Principal-curve rounds after the ellipse. Default 2.
 
@@ -298,37 +545,7 @@ def principal_curve_order(
     numpy.ndarray
         Each cell's position, in [0, 1) (ranks: evenly spread).
     """
-    from .utils.interpolate import NDBSpline
-
-    M = np.asarray(X, dtype=float)[:, :n_dims]
-    if M.ndim != 2 or M.shape[1] < 2:
-        raise ValueError(f"Principal curve needs 2 or more dimensions (got {M.shape})")
-    fit = np.ones(len(M), bool) if fit_mask is None else np.asarray(fit_mask, bool)
-    if fit.shape != (len(M),):
-        raise ValueError(f"'fit_mask' must be a boolean mask of the {len(M)} cells")
-    if fit.sum() < PRINCIPAL_CURVE_MIN_CELLS:
-        raise ValueError(
-            f"Principal curve needs at least {PRINCIPAL_CURVE_MIN_CELLS} cells to fit"
-            + f" (got {fit.sum()})"
-        )
-    t = _rank01(_ellipse_angle(M, M[fit]))
-    T = np.arange(2048) / 2048
-    for _ in range(refinements):
-        spline = NDBSpline(
-            t_range=(0, 1),
-            grid_size=128,
-            periodic=True,
-            roughness=3,
-            smoothing_fn=np.median,
-        )
-        try:
-            P = spline.fit(t[fit], M[fit])(T)
-        except ValueError:  # NaN: a stretch of the cycle without cells
-            break
-        if not np.isfinite(P).all():  # the same, as NaN in the curve
-            break
-        t = _align(_rank01(_project_closed(M, P)), t)
-    return t
+    return fit_loop(X, k, fit_mask, refinements).order
 
 
 def project_on_path(
@@ -609,15 +826,16 @@ def drawn_path(
         dashboard smooths a drawn path; a path whose ends are closer than 5%
         of its length is closed (periodic). Or ``"auto"``: a closed path fitted around the
         cells. Or ``"principal_curve"``: the closed order of
-        :func:`principal_curve_order` in all the ``dims`` (2 or more, e.g.
-        ``[0, 1, 2]``); every cell taking part gets a position.
+        :func:`principal_curve_order`, its loop searched among all the
+        ``dims`` (2 or more, e.g. ``range(10)``); every cell taking part gets
+        a position.
     basis : str or None
         Key of ``adata.obsm`` holding the plotted coordinates (e.g.
         ``"X_umap"``). If None, ``dims`` are ``adata.obs`` column names.
     dims : sequence of int or str, optional
         Columns of ``adata.obsm[basis]`` (positions) or obs column names (if
         ``basis`` is None) on the x and y axes (``"principal_curve"``: all the
-        columns used). Default ``(0, 1)``.
+        columns searched). Default ``(0, 1)``.
     residue_threshold : float, optional
         Cells farther from the path than this fraction of the largest
         distance are left out (NaN), as are outliers beyond a jump in the
@@ -639,14 +857,25 @@ def drawn_path(
     Also sets ``adata.uns["drawn_path"]`` to ``{"t_range": [0.0, 1.0],
     "periodic": closed, "path_is_closed": closed}``.
     """
+    return _drawn_path(
+        adata, path, basis, dims, residue_threshold, cells, fit_cells
+    )[0]
+
+
+def _drawn_path(
+    adata, path, basis, dims=(0, 1), residue_threshold=1.0, cells=None, fit_cells=None
+) -> tuple[np.ndarray, LoopFit | None]:
+    """:func:`drawn_path`, and ``"principal_curve"``'s :class:`LoopFit` (its
+    columns those of ``dims``; None for the other paths)."""
+    loop = None
     if path == PRINCIPAL_CURVE:
         mask = cells_mask(adata, cells)
         keep = slice(None) if mask is None else mask
         X = _cells(adata, basis, dims, auto=True)[keep]
         fit = cells_mask(adata, fit_cells, "fit_cells")
         fit = None if fit is None else fit[keep]
-        t = principal_curve_order(X, X.shape[1], fit)
-        position = pd.Series(t, index=adata.obs_names[keep])
+        loop = fit_loop(X, X.shape[1], fit)
+        position = pd.Series(loop.order, index=adata.obs_names[keep])
         if mask is not None:
             position = _expand(position, mask, adata.obs_names)
         closed = True
@@ -659,4 +888,4 @@ def drawn_path(
     adata.uns["drawn_path"] = dict(
         t_range=[0.0, 1.0], periodic=closed, path_is_closed=closed
     )
-    return position.notna().to_numpy()
+    return position.notna().to_numpy(), loop

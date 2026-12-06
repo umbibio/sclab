@@ -8,6 +8,7 @@ from scipy.spatial import cKDTree
 
 from sclab.tools.cellflow import (
     drawn_path,
+    fit_loop,
     path_signal,
     principal_curve_order,
     pseudotime,
@@ -334,10 +335,10 @@ def _circular_spearman(est, truth):
 
 def test_principal_curve_orders_an_off_plane_noisy_ring_in_10_dims():
     X, truth, _ = _tilted_ring()
-    t = principal_curve_order(X, n_dims=10)
+    t = principal_curve_order(X, k=10)
     assert ((0 <= t) & (t < 1)).all()
     assert _circular_spearman(t, truth) > 0.95
-    np.testing.assert_array_equal(principal_curve_order(X, n_dims=10), t)  # seeded
+    np.testing.assert_array_equal(principal_curve_order(X, k=10), t)  # seeded
 
 
 def test_principal_curve_fits_to_the_fit_mask_and_orders_all():
@@ -348,13 +349,55 @@ def test_principal_curve_fits_to_the_fit_mask_and_orders_all():
     blob[:, 3] += 10
     Xb = np.r_[X, blob @ Q.T + 2.0]
     loop = np.arange(len(Xb)) < len(X)
-    assert _circular_spearman(principal_curve_order(Xb, 10)[loop], truth) < 0.9
+    assert _circular_spearman(principal_curve_order(Xb, 10)[loop], truth) < 0.95
     t = principal_curve_order(Xb, 10, fit_mask=loop)
     assert _circular_spearman(t[loop], truth) > 0.95
     assert np.isfinite(t).all()
 
     with pytest.raises(ValueError, match="at least 10 cells to fit"):
         principal_curve_order(Xb, 10, fit_mask=np.arange(len(Xb)) < 9)
+
+
+def _ring_in_3_and_7(n=3000, d=10, seed=0):
+    """A noisy ring in columns 3 and 7 of ``d``, under a larger column (0)
+    that is not cyclic: ``(X, truth in [0, 1))``."""
+    rng = np.random.default_rng(seed)
+    truth = rng.random(n)
+    a = 2 * np.pi * truth
+    X = rng.normal(size=(n, d)) * 0.5
+    X[:, 0] += rng.normal(size=n) * 8
+    X[:, 3] += 4 * np.cos(a)
+    X[:, 7] += 4 * np.sin(a)
+    return X, truth
+
+
+def test_fit_loop_finds_the_ring_off_the_first_columns():
+    """The ring score picks the ring's columns, not the largest ones."""
+    X, truth = _ring_in_3_and_7()
+    loop = fit_loop(X)
+    assert loop.plane == (3, 7)
+    assert set(loop.plane) <= set(loop.dims)
+    assert loop.n_holes == 1 and loop.hole > 0.1
+    assert _circular_spearman(loop.order, truth) > 0.95
+    np.testing.assert_array_equal(principal_curve_order(X), loop.order)
+
+
+@pytest.mark.parametrize("n_fit", [None, 40])  # 40: the spline fails, the ellipse
+def test_fit_loop_curve_and_axes(n_fit):
+    """The curve and the ellipse are finite, in all k columns; the curve's
+    vertices follow the order: each cell is near the vertex at its order."""
+    X, truth = _ring_in_3_and_7(n=2000)
+    fit = None if n_fit is None else np.arange(len(X)) < n_fit
+    loop = fit_loop(X, k=8, fit_mask=fit)
+    assert loop.order.shape == (2000,) and loop.centre.shape == (8,)
+    assert loop.axes.shape == (2, 8) and loop.curve.shape == (256, 8)
+    for a in (loop.centre, loop.axes, loop.curve):
+        assert np.isfinite(a).all()
+    off = [d for d in range(8) if d not in loop.plane]
+    assert not loop.axes[:, off].any()
+    vertex = loop.curve[(loop.order * 256).astype(int)][:, list(loop.plane)]
+    gap = np.linalg.norm(X[:, list(loop.plane)] - vertex, axis=1)
+    assert np.median(gap) < 1.5  # the ring's radius is 4
 
 
 def test_drawn_path_principal_curve_with_cells_and_fit_cells():

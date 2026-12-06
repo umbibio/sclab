@@ -80,13 +80,14 @@ def _cells(adata, params: dict, prefix: str = "cells") -> NDArray | None:
     return adata.obs[key].isin(list(values)).to_numpy()
 
 
-def _order(params: dict) -> tuple[str, str | None, list]:
+def _order(params: dict, adata=None) -> tuple[str, str | None, list]:
     """The Order stage's method (DRAW, POLAR or PRINCIPAL_CURVE: "Auto" is
     ``order_auto``'s, Polar without it, as a history from before it), embedding
     and components. A guide of "auto" (Automatic drawing) orders by Polar,
     unless Auto's Principal curve is chosen; without ``order_rep`` or
     ``order_dims`` (e.g. a history from before them), the guide's ``basis`` and
-    ``dims`` (Principal curve: the first 3)."""
+    ``dims`` (Principal curve: the first 10 columns of ``adata``'s embedding,
+    all if fewer)."""
     guide = params.get("guide")
     guide = guide if isinstance(guide, dict) else {}
     method = params.get("order_method")
@@ -98,7 +99,14 @@ def _order(params: dict) -> tuple[str, str | None, list]:
     if rep is None:
         rep = guide.get("basis")
     if dims is None:
-        dims = [0, 1, 2] if method == PRINCIPAL_CURVE else guide.get("dims", (0, 1))
+        dims = guide.get("dims", (0, 1))
+        if method == PRINCIPAL_CURVE:
+            from ...tools.cellflow._drawn_path import LOOP_DIMS
+
+            n = LOOP_DIMS
+            if adata is not None and rep in adata.obsm:
+                n = min(n, adata.obsm[rep].shape[1])
+            dims = list(range(n))
     return method or DRAW, rep, list(dims) if isinstance(dims, list | tuple) else dims
 
 
@@ -213,12 +221,14 @@ class GuidedPseudotime(ProcessorStepBase):
       (default "Polar"; a guide of "auto" is Polar, unless Auto's "Principal
       curve" is chosen): "Polar" fits a closed path around them (the angle
       around their mean, in 2 components); "Principal curve" orders them on a
-      closed curve fitted in ``order_dims`` (2 or more; default the first 3),
-      see :func:`sclab.tools.cellflow.principal_curve_order`, to the cells of
-      its fit subset (``order_fit_key``, ``order_fit_values``, as the cells
-      subset; default: all), every cell taking part getting an order
-      (``residue_threshold`` unused). Without ``order_rep`` / ``order_dims``,
-      the guide's.
+      closed curve through the loop it finds among ``order_dims`` (2 or more;
+      default the first 10, recorded), see
+      :func:`sclab.tools.cellflow.fit_loop`, fitted to the cells of its fit
+      subset (``order_fit_key``, ``order_fit_values``, as the cells subset;
+      default: all), every cell taking part getting an order
+      (``residue_threshold`` unused); the curve, for a preview, is in
+      :meth:`panel_state` (``"loop_fit"``). Without ``order_rep`` /
+      ``order_dims``, the guide's.
     - Fit (``use_rep``, Roughness, SNR, Key added), then Start.
     """
 
@@ -263,7 +273,8 @@ class GuidedPseudotime(ProcessorStepBase):
             "order_dims",
             "Components",
             help="The embedding's columns (positions): 2, or 2 or more for Principal"
-            + " curve (default the first 3); none: the path's",
+            + " curve (the columns it searches for the loop; default the first 10);"
+            + " none: the path's",
         ),
         # Principal curve's fit subset: the cells its curve is fitted to (default: all)
         schema.Choice(
@@ -340,6 +351,7 @@ class GuidedPseudotime(ProcessorStepBase):
     def __init__(self, parent: ProcessorCore) -> None:
         # the last Order and Fit: (inputs' key, outputs); see function
         self._stage_cache: dict[str, tuple] = {}
+        self.loop_fit: dict | None = None  # the last Order's curve: see panel_state
         super().__init__(parent=parent)
         if not self._widgets:
             return
@@ -482,7 +494,7 @@ class GuidedPseudotime(ProcessorStepBase):
     def _order_problem(self, params: dict) -> str | None:
         """Why the Order stage cannot run with ``params``, or None."""
         adata = self.parent.dataset.adata
-        method, rep, dims = _order(params)
+        method, rep, dims = _order(params, adata)
         guide = params.get("guide")
         if method == DRAW and guide is None:  # the drawn_path already in the data
             if "drawn_path" not in adata.uns or "drawn_path" not in adata.obs:
@@ -525,6 +537,17 @@ class GuidedPseudotime(ProcessorStepBase):
         ):
             return LOAD_FIRST
         return None
+
+    def panel_state(self, params: dict | None = None) -> dict:
+        """The panel as plain data (see ``ProcessorStepBase.panel_state``), and
+        ``"loop_fit"``: the last run's Principal curve (None if its Order was
+        another), for a preview: ``{"rep", "columns" (order_dims: the curve's
+        columns), "plane" and "dims" (the loop's plane and its refits' columns,
+        among them), "centre" (len(columns)), "axes" (2 x len(columns): the
+        ellipse is centre + cos(2 pi s) axes[0] + sin(2 pi s) axes[1]), "curve"
+        (256 x len(columns), vertex i at order i / 256), "hole", "n_holes"}``
+        (see :class:`sclab.tools.cellflow.LoopFit`)."""
+        return {**super().panel_state(params), "loop_fit": self.loop_fit}
 
     def _closed(self, params: dict) -> bool:
         """Whether the Order stage's path is closed (periodic): Polar's and
@@ -792,7 +815,7 @@ class GuidedPseudotime(ProcessorStepBase):
     def resolved_params(self, params: dict) -> dict:
         resolved = super().resolved_params(params)
         # the Order the run uses (see _order): the same record from any caller
-        method, rep, dims = _order(resolved)
+        method, rep, dims = _order(resolved, self.parent.dataset.adata)
         resolved.update(order_rep=rep, order_dims=dims)
         if method == DRAW:
             resolved["order_method"] = DRAW
@@ -951,6 +974,7 @@ class GuidedPseudotime(ProcessorStepBase):
             self.plot_start.button_style = "info"
 
         cells = _cells(adata, {"cells_key": cells_key, "cells_values": cells_values})
+        self.loop_fit = None
         method, rep, dims = _order(
             {
                 "guide": guide,
@@ -958,7 +982,8 @@ class GuidedPseudotime(ProcessorStepBase):
                 "order_auto": order_auto,
                 "order_rep": order_rep,
                 "order_dims": order_dims,
-            }
+            },
+            adata,
         )
         if method == PRINCIPAL_CURVE:
             fit = {"order_fit_key": order_fit_key, "order_fit_values": order_fit_values}
@@ -1024,24 +1049,37 @@ class GuidedPseudotime(ProcessorStepBase):
         """Order: ``obs["drawn_path"]`` and ``uns["drawn_path"]``, as
         :func:`~sclab.tools.cellflow.drawn_path` sets them; reused while its
         inputs are the same (e.g. a run changing only Fit or Start). ``fit``:
-        Principal curve's fit subset (its ``residue_threshold``: None, unused)."""
-        from ...tools.cellflow import drawn_path
+        Principal curve's fit subset (its ``residue_threshold``: None, unused),
+        whose curve it keeps in ``loop_fit`` (see :meth:`panel_state`)."""
+        from ...tools.cellflow._drawn_path import _drawn_path
 
         coords = adata.obs[dims] if rep is None else adata.obsm[rep]
         mask = () if cells is None else cells
         digest = _digest(coords, mask, () if fit is None else fit)
         key = (path, rep, tuple(dims), residue_threshold, digest)
         if (cached := self._cached("order", key)) is not None:
-            values, uns = cached
+            values, uns, self.loop_fit = cached
             adata.obs["drawn_path"] = values
             adata.uns["drawn_path"] = dict(uns)
             return
         if path == PRINCIPAL_CURVE_PATH:
-            drawn_path(adata, path, rep, dims, cells=cells, fit_cells=fit)
+            loop = _drawn_path(adata, path, rep, dims, cells=cells, fit_cells=fit)[1]
+            self.loop_fit = {
+                "rep": rep,
+                "columns": list(dims),  # the curve's: order_dims
+                "plane": [dims[i] for i in loop.plane],
+                "dims": [dims[i] for i in loop.dims],
+                "centre": loop.centre.tolist(),
+                "axes": loop.axes.tolist(),
+                "curve": loop.curve.tolist(),
+                "hole": loop.hole,
+                "n_holes": loop.n_holes,
+            }
         else:
-            drawn_path(adata, path, rep, dims, residue_threshold, cells)
+            _drawn_path(adata, path, rep, dims, residue_threshold, cells)
         values = adata.obs["drawn_path"].to_numpy().copy()
-        self._stage_cache["order"] = key, (values, dict(adata.uns["drawn_path"]))
+        uns = dict(adata.uns["drawn_path"])
+        self._stage_cache["order"] = key, (values, uns, self.loop_fit)
 
     def _fit_stage(self, adata, fit: dict, key_added: str, cells):
         """Fit: :func:`~sclab.tools.cellflow.pseudotime` with ``fit`` (its

@@ -7,6 +7,7 @@ analyses in single-cell data, including:
 - :func:`drawn_path` — each cell's position along a path drawn on a 2D plot.
 - :func:`path_is_closed` — whether a drawn path is closed (periodic).
 - :func:`principal_curve_order` — a periodic order of cells in any number of dims.
+- :func:`fit_loop` — that order and its closed curve (a :class:`LoopFit`).
 - :func:`path_signal` — a representation along the drawn path, and its fit.
 - :func:`pseudotime_curve` — the curve :func:`pseudotime` fitted.
 - :func:`estimate_start` — where a periodic pseudotime starts: the total counts drop.
@@ -21,7 +22,14 @@ analyses in single-cell data, including:
 
 from . import utils
 from ._density_dynamics import density_dynamics, real_time
-from ._drawn_path import drawn_path, path_is_closed, path_signal, principal_curve_order
+from ._drawn_path import (
+    LoopFit,
+    drawn_path,
+    fit_loop,
+    path_is_closed,
+    path_signal,
+    principal_curve_order,
+)
 from ._expression_dynamics import expression_dynamics
 from ._pseudotime._pseudotime import (
     apply_start,
@@ -38,6 +46,8 @@ __all__ = [
     "expression_dynamics",
     "density_dynamics",
     "drawn_path",
+    "fit_loop",
+    "LoopFit",
     "path_is_closed",
     "path_signal",
     "periodic_genes",

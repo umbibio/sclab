@@ -599,7 +599,8 @@ def test_guided_pseudotime_says_why_its_stages_cannot_run():
         ({**auto, "order_auto": "Polar", "order_dims": [0, 1, 2]}, "Polar uses 2"),
         ({**plane, "order_dims": [0]}, "Principal curve needs 2 or more components"),
         ({**plane, "order_dims": [0, 9]}, "'dims' must be 2 or more column positions"),
-        ({**plane, "order_rep": "Y_array2"}, "'dims' must be 2 or more column"),
+        ({**plane, "order_rep": "Y_array2"}, None),  # its 2 columns, all of them
+        ({**plane, "order_rep": "Y_array2", "order_dims": [0, 1, 2]}, "'dims' must"),
         ({**plane, "order_rep": None, "guide": None}, "Choose an 'Embedding'"),
         ({**plane, "order_fit_key": "nope"}, "Fit subset by 'nope' not found"),
         ({**plane, **fit, "order_fit_values": ["Z"]}, "Fit categories 'Z' not found"),
@@ -620,6 +621,7 @@ def test_guided_pseudotime_principal_curve(monkeypatch):
     fit subset (shown only for it); a run reuses the order while it is the same;
     the history replays it and the generated code reproduces it."""
     import sclab.tools.cellflow as cellflow
+    import sclab.tools.cellflow._drawn_path as drawn_path_module
 
     adata, even = halves_adata()
     params = {"use_rep": "Y_array4", "order_method": "Auto"}
@@ -648,12 +650,14 @@ def test_guided_pseudotime_principal_curve(monkeypatch):
     assert not draw["order_auto"]["visible"]
 
     calls = []
-    original = cellflow.drawn_path
-    wrapped = lambda *a, **k: calls.append(1) or original(*a, **k)
-    monkeypatch.setattr(cellflow, "drawn_path", wrapped)
+    original, inner = cellflow.drawn_path, drawn_path_module._drawn_path
+    wrapped = lambda *a, **k: calls.append(1) or inner(*a, **k)
+    monkeypatch.setattr(drawn_path_module, "_drawn_path", wrapped)
     assert session.run(GP, params)["status"] == "success"
+    loop = session.panel_state(GP)["loop_fit"]
     assert session.run(GP, {**params, "residue_threshold": 0.5})["status"] == "success"
     assert len(calls) == 1  # the order is reused: no distance filter
+    assert session.panel_state(GP)["loop_fit"] == loop  # and its curve
     recorded = session.history()[-1]["params"]
     assert recorded["order_dims"] == [0, 1, 2]
     fit = (recorded["order_fit_key"], recorded["order_fit_values"])
@@ -675,6 +679,44 @@ def test_guided_pseudotime_principal_curve(monkeypatch):
     exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
     np.testing.assert_array_equal(namespace["adata"].obs["pseudotime"], t)
     assert_same_start(namespace["adata"], session.adata)
+
+
+def test_guided_pseudotime_principal_curve_searches_the_first_10_columns():
+    """Without ``order_dims``, Principal curve searches the first 10 columns
+    (recorded); its curve is in ``panel_state()["loop_fit"]`` until an Order
+    of another method; the history and the generated code reproduce the
+    order exactly."""
+    adata = simple_loop_adata(n_obs=1000, n_vars=10)
+    noise = np.random.default_rng(0).normal(size=(adata.n_obs, 9)) * 0.1
+    adata.obsm["wide"] = np.c_[noise[:, :3], adata.obsm["Y_array4"], noise[:, 3:]]
+    params = {"use_rep": "Y_array4", "order_method": "Auto", "order_rep": "wide"}
+    params["order_auto"] = "Principal curve"
+    session = Session(adata.copy())
+    assert session.panel_state(GP, params)["loop_fit"] is None
+    assert session.run(GP, params)["status"] == "success"
+    assert session.history()[-1]["params"]["order_dims"] == list(range(10))
+    loop = session.panel_state(GP)["loop_fit"]
+    assert (loop["rep"], loop["columns"]) == ("wide", list(range(10)))
+    assert set(loop["plane"]) <= {3, 4, 5} and set(loop["plane"]) <= set(loop["dims"])
+    curve, axes = np.array(loop["curve"]), np.array(loop["axes"])
+    assert curve.shape == (256, 10) and axes.shape == (2, 10)
+    assert np.isfinite(curve).all() and np.isfinite(axes).all()
+
+    order = session.adata.obs["drawn_path"]
+    target = Session(adata.copy())  # the history replays it
+    target.replay(session.history())
+    np.testing.assert_array_equal(target.adata.obs["drawn_path"], order)
+    assert target.panel_state(GP)["loop_fit"] == loop
+    namespace = {"input_adata": adata.copy()}  # and so does the generated code
+    exec(session.to_code().replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    np.testing.assert_array_equal(namespace["adata"].obs["drawn_path"], order)
+    np.testing.assert_array_equal(
+        namespace["adata"].obs["pseudotime"], session.adata.obs["pseudotime"]
+    )
+
+    polar = {**params, "order_auto": "Polar", "order_rep": "Y_array2"}
+    assert session.run(GP, polar)["status"] == "success"
+    assert session.panel_state(GP)["loop_fit"] is None
 
 
 def test_guided_pseudotime_auto_ignores_the_fit_subset():
@@ -746,12 +788,16 @@ def test_guided_pseudotime_reruns_only_the_stages_changed(monkeypatch):
     """Changing Start does not refit nor redo Order; changing Fit does not
     redo Order; the results are those of a run from scratch, bit for bit."""
     import sclab.tools.cellflow as cellflow
+    import sclab.tools.cellflow._drawn_path as drawn_path_module
 
     calls = []
-    for name in ("drawn_path", "pseudotime"):
-        original = getattr(cellflow, name)
-        wrapped = lambda *a, _f=original, _n=name, **k: calls.append(_n) or _f(*a, **k)
-        monkeypatch.setattr(cellflow, name, wrapped)
+    for module, name, label in [
+        (drawn_path_module, "_drawn_path", "drawn_path"),
+        (cellflow, "pseudotime", "pseudotime"),
+    ]:
+        original = getattr(module, name)
+        wrapped = lambda *a, _f=original, _n=label, **k: calls.append(_n) or _f(*a, **k)
+        monkeypatch.setattr(module, name, wrapped)
 
     adata, _ = cycling_adata()
     adata.obs["grp"] = pd.cut(adata.obs["time"], bins=3, labels=["A", "B", "C"])
