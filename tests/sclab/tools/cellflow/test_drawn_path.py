@@ -9,6 +9,7 @@ from scipy.spatial import cKDTree
 from sclab.tools.cellflow import (
     drawn_path,
     fit_loop,
+    fit_path,
     path_signal,
     principal_curve_order,
     pseudotime,
@@ -22,7 +23,7 @@ from sclab.tools.cellflow._drawn_path import (
 )
 from sclab.tools.cellflow.pseudotime_tools import normalized_snr
 
-from ...test_utils import simple_loop_adata
+from ...test_utils import simple_loop_adata, u_shape
 
 CIRCLE = "M1,0L0.7,0.7L0,1L-0.7,0.7L-1,0L-0.7,-0.7L0,-1L0.7,-0.7L1,0"
 
@@ -418,3 +419,97 @@ def test_drawn_path_principal_curve_with_cells_and_fit_cells():
         drawn_path(adata, "auto", "Y_array2", fit_cells=fit)
     with pytest.raises(ValueError, match="'fit_cells' must be a boolean mask"):
         drawn_path(adata, "principal_curve", "Y_array4", [0, 1, 2], fit_cells=fit[1:])
+
+
+def _spearman(est, truth):
+    """Spearman's rank correlation."""
+    from scipy.stats import spearmanr
+
+    return spearmanr(est, truth)[0]
+
+
+def test_fit_path_orders_a_u_shape_in_10_dims():
+    """A noisy U in 10 dims: ordered along it (either direction), the order
+    from 0 to 1, the curve finite in all 10 columns, its ends at the order's
+    ends; deterministic."""
+    X, truth = u_shape(3000)
+    fit = fit_path(X)
+    assert abs(_spearman(fit.order, truth)) > 0.95
+    assert fit.order.shape == (3000,) and np.isfinite(fit.order).all()
+    assert fit.order.min() == 0 and fit.order.max() == 1
+    assert fit.dims == tuple(range(10)) and fit.curve.shape == (256, 10)
+    assert np.isfinite(fit.curve).all()
+    assert fit.init in ("diffusion", "geodesic_km", "robust_pc")
+    for end, vertex in ((0, 0), (1, -1)):  # the curve starts where the order does
+        cells = X[np.abs(fit.order - end) < 0.02]
+        gap = np.linalg.norm(cells.mean(0) - fit.curve[vertex])
+        assert gap < 1, gap  # the U is 10 across
+    again = fit_path(X)
+    np.testing.assert_array_equal(again.order, fit.order)
+    np.testing.assert_array_equal(again.curve, fit.curve)
+
+
+def test_fit_path_root_sets_the_direction_only():
+    """Root cells at either end start the order there: the same fit, flipped
+    or not, its curve reversed with it."""
+    X, truth = u_shape(3000)
+    plain = fit_path(X)
+    for root, sign in ((truth < 0.1, 1), (truth > 0.9, -1)):
+        fit = fit_path(X, root_mask=root)
+        assert sign * _spearman(fit.order, truth) > 0.95
+        flipped = not np.array_equal(fit.order, plain.order)
+        expected = 1 - plain.order if flipped else plain.order
+        np.testing.assert_array_equal(fit.order, expected)
+        curve = plain.curve[::-1] if flipped else plain.curve
+        np.testing.assert_array_equal(fit.curve, curve)
+    nobody = fit_path(X, root_mask=np.zeros(len(X), bool))
+    np.testing.assert_array_equal(nobody.order, plain.order)
+
+
+def test_fit_path_fits_to_the_fit_mask_and_orders_all():
+    """Fitted to the U's cells only, the U is ordered and a far blob's cells
+    get an order too (finite)."""
+    X, truth = u_shape(2000)
+    blob = np.random.default_rng(1).normal(size=(1000, 10)) * 0.5 + 15
+    Xb = np.r_[X, blob]
+    u = np.arange(len(Xb)) < len(X)
+    fit = fit_path(Xb, fit_mask=u)
+    assert abs(_spearman(fit.order[u], truth)) > 0.95
+    assert np.isfinite(fit.order).all() and np.isfinite(fit.curve).all()
+    assert fit.curve.shape == (256, 10)
+    with pytest.raises(ValueError, match="at least 10 cells to fit"):
+        fit_path(Xb, fit_mask=np.arange(len(Xb)) < 9)
+    with pytest.raises(ValueError, match="'root_mask' must be a boolean mask"):
+        fit_path(Xb, root_mask=u[1:])
+
+
+@pytest.mark.parametrize("n", [10, 40])
+def test_fit_path_on_few_cells_is_finite(n):
+    X, _ = u_shape(n)
+    fit = fit_path(X)
+    assert np.isfinite(fit.order).all() and np.isfinite(fit.curve).all()
+    assert fit.curve.shape == (256, 10)
+
+
+def test_drawn_path_principal_curve_open_with_cells_fit_and_root_cells():
+    """``"principal_curve_open"`` orders every cell taking part (fit_path in
+    all the dims, fitted to ``fit_cells``), reversed to start at
+    ``root_cells``; open."""
+    X, truth = u_shape(1000)
+    adata = AnnData(obs=pd.DataFrame(index=[f"c{i}" for i in range(1000)]))
+    adata.obsm["U"] = X
+    cells = np.arange(1000) % 4 != 0
+    fit = np.arange(1000) % 2 == 0
+    dims = list(range(10))
+    near = drawn_path(adata, "principal_curve_open", "U", dims, cells=cells, fit_cells=fit)
+    np.testing.assert_array_equal(near, cells)
+    expected = fit_path(X[cells], 10, fit[cells]).order
+    np.testing.assert_array_equal(adata.obs["drawn_path"][cells], expected)
+    assert adata.obs["drawn_path"][~cells].isna().all()
+    assert not adata.uns["drawn_path"]["path_is_closed"]
+    assert not adata.uns["drawn_path"]["periodic"]
+    for root, sign in ((truth < 0.1, 1), (truth > 0.9, -1)):
+        drawn_path(adata, "principal_curve_open", "U", dims, cells=cells, root_cells=root)
+        assert sign * _spearman(adata.obs["drawn_path"][cells], truth[cells]) > 0.95
+    with pytest.raises(ValueError, match="'root_cells' is for path 'principal_curve_open'"):
+        drawn_path(adata, "principal_curve", "U", dims, root_cells=root)

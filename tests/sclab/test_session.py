@@ -16,7 +16,7 @@ from sclab.tools.differential_expression import pylimma_is_available
 from .dataset.test_codegen import assert_same_adata, make_adata, run_steps
 from .dataset.test_combine_doublets_step import with_calls
 from .test_imports import run_without_ui
-from .test_utils import simple_loop_adata
+from .test_utils import simple_loop_adata, u_shape
 
 PIPELINE = [
     ("QC", {}),
@@ -584,6 +584,8 @@ def test_guided_pseudotime_says_why_its_stages_cannot_run():
     plane = {"order_method": "Auto", "order_auto": "Principal curve"}
     plane["order_rep"] = "Y_array4"
     fit = {"order_fit_key": "grp", "order_fit_values": ["B"]}
+    opened = {**plane, "order_shape": "Open"}
+    root = {"root_key": "grp", "root_values": ["A"]}
     for params, reason in [
         ({"cells_key": "grp", "cells_values": []}, "No cells selected"),
         ({"cells_key": "nope"}, "Subset by 'nope' not found"),
@@ -612,6 +614,14 @@ def test_guided_pseudotime_says_why_its_stages_cannot_run():
         ),
         ({**plane, "order_dims": [2, 0]}, None),
         ({**plane, **fit}, None),
+        ({**plane, "root_key": "nope"}, None),  # Closed: no start cells passed
+        ({**opened, **fit}, None),
+        ({**opened, "root_key": "nope"}, "Start at 'nope' not found"),
+        ({**opened, **root, "root_values": ["Z"]}, "Start categories 'Z' not found"),
+        ({**opened, **root}, None),
+        ({**opened, "root_key": "grp"}, None),  # no start categories: allowed
+        ({**opened, "start": "Manual"}, "The path is open: choose Start 'As drawn'"),
+        ({**opened, "order_dims": [0]}, "Principal curve needs 2 or more components"),
     ]:
         base = {"use_rep": "Y_array4", "guide": guide}
         got = Session(make_adata()).panel_state(GP, {**base, **params})["reason"]
@@ -722,6 +732,139 @@ def test_guided_pseudotime_principal_curve_searches_the_first_10_columns():
     polar = {**params, "order_auto": "Polar", "order_rep": "Y_array2"}
     assert session.run(GP, polar)["status"] == "success"
     assert session.panel_state(GP)["loop_fit"] is None
+
+
+def open_adata(n_obs=1000):
+    """simple_loop_adata's cells with an open U in ``obsm["U"]`` (10 dims),
+    its thirds along it in ``obs["stage"]``: ``(adata, truth)``."""
+    adata = simple_loop_adata(n_obs=n_obs, n_vars=10)
+    X, truth = u_shape(n_obs)
+    adata.obsm["U"] = X
+    adata.obs["stage"] = pd.cut(truth, 3, labels=["early", "mid", "late"])
+    return adata, truth
+
+
+def test_guided_pseudotime_principal_curve_open(monkeypatch):
+    """Principal curve's Shape: Closed (default) or Open, an open order in
+    the first 10 columns (recorded), not periodic, its curve in
+    ``panel_state()["path_fit"]``; Start at (Open only) sets its direction
+    without refitting; the history replays it and the generated code
+    reproduces it."""
+    from scipy.stats import spearmanr
+
+    import sclab.tools.cellflow._drawn_path as drawn_path_module
+    from sclab.methods import GuidedPseudotime
+
+    labels = {p.name: p.label for p in GuidedPseudotime.params}
+    assert labels["order_shape"] == "Shape"
+    assert (labels["root_key"], labels["root_values"]) == ("Start at", "Start categories")
+
+    adata, truth = open_adata()
+    params = {"use_rep": "U", "order_method": "Auto", "order_rep": "U"}
+    params["order_auto"] = "Principal curve"
+    session = Session(adata.copy())
+    state = session.panel_state(GP, params)["params"]
+    shape = state["order_shape"]
+    assert shape["visible"] and shape["value"] == "Closed"
+    assert shape["options"] == [["Closed", "Closed"], ["Open", "Open"]]
+    assert not state["root_key"]["visible"] and not state["root_values"]["visible"]
+    for other in ({"order_auto": "Polar"}, {"order_method": "Draw"}):
+        assert not session.panel_state(GP, {**params, **other})["params"]["order_shape"][
+            "visible"
+        ]
+    opened = {**params, "order_shape": "Open"}
+    state = session.panel_state(GP, opened)
+    assert state["reason"] is None
+    assert state["params"]["root_key"]["visible"]
+    assert not state["params"]["root_values"]["visible"]
+    early = {**opened, "root_key": "stage", "root_values": ["early"]}
+    state = session.panel_state(GP, early)["params"]["root_values"]
+    assert state["visible"] and state["options"][0] == ["early", "early"]
+
+    closed = {**params, "order_shape": "Closed"}  # panel_state kept Open
+    assert session.run(GP, closed)["status"] == "success"
+    recorded = session.history()[-1]["params"]
+    assert recorded["order_shape"] == "Closed" and recorded["periodic"]
+    state = session.panel_state(GP)
+    assert state["loop_fit"] is not None and state["path_fit"] is None
+
+    calls = []
+    inner = drawn_path_module._drawn_path
+    wrapped = lambda *a, **k: calls.append(1) or inner(*a, **k)
+    monkeypatch.setattr(drawn_path_module, "_drawn_path", wrapped)
+    assert session.run(GP, early)["status"] == "success"  # Open
+    recorded = session.history()[-1]["params"]
+    assert recorded["order_shape"] == "Open" and not recorded["periodic"]
+    assert recorded["order_dims"] == list(range(10))
+    assert (recorded["root_key"], recorded["root_values"]) == ("stage", ["early"])
+    assert not session.adata.uns["drawn_path"]["path_is_closed"]
+    order = session.adata.obs["drawn_path"].to_numpy()
+    assert spearmanr(order, truth)[0] > 0.95  # starts at the early cells
+    assert spearmanr(session.adata.obs["pseudotime"], truth)[0] > 0.95
+    state = session.panel_state(GP)
+    assert state["loop_fit"] is None
+    path = state["path_fit"]
+    assert set(path) == {"rep", "columns", "dims", "curve", "init"}
+    assert (path["rep"], path["columns"], path["dims"]) == ("U", [*range(10)], [*range(10)])
+    curve = np.array(path["curve"])
+    assert curve.shape == (256, 10) and np.isfinite(curve).all()
+    assert all(float(f"{v:.4g}") == v for v in curve.ravel())  # display-only
+    assert path["init"] in ("diffusion", "geodesic_km", "robust_pc")
+
+    late = {**early, "root_values": ["late"]}
+    assert session.run(GP, late)["status"] == "success"
+    assert len(calls) == 1  # the order is reused: only its direction changes
+    np.testing.assert_array_equal(session.adata.obs["drawn_path"], 1 - order)
+    assert session.panel_state(GP)["path_fit"]["curve"] == path["curve"][::-1]
+
+    t = session.adata.obs["pseudotime"]
+    target = Session(adata.copy())  # the history replays
+    target.replay(session.history())
+    np.testing.assert_array_equal(target.adata.obs["drawn_path"], 1 - order)
+    np.testing.assert_array_equal(target.adata.obs["pseudotime"], t)
+    assert target.panel_state(GP)["path_fit"] == session.panel_state(GP)["path_fit"]
+    code = session.to_code()
+    assert 'root_cells = adata.obs["stage"].isin(["late"]).to_numpy()' in code
+    assert '"principal_curve_open"' in code and "root_cells=root_cells" in code
+    namespace = {"input_adata": adata.copy()}  # and so does the generated code
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    np.testing.assert_array_equal(namespace["adata"].obs["drawn_path"], 1 - order)
+    np.testing.assert_array_equal(namespace["adata"].obs["pseudotime"], t)
+    for key in ("pseudotime_path", "pseudotime_path_derivative"):
+        np.testing.assert_array_equal(
+            namespace["adata"].obsm[key], session.adata.obsm[key]
+        )
+
+    polar = {**params, "order_auto": "Polar", "order_rep": "Y_array2"}
+    polar["order_dims"] = [0, 1]
+    assert session.run(GP, polar)["status"] == "success"
+    assert session.panel_state(GP)["path_fit"] is None
+
+    del adata.obs["stage"]  # a replay on data without the column says so
+    with pytest.raises(RuntimeError, match="Start at 'stage' not found"):
+        Session(adata).replay(session.history()[:-1])
+
+
+def test_guided_pseudotime_principal_curve_without_order_shape_is_closed():
+    """A history from before ``order_shape`` replays as Closed, bit for bit;
+    so does the generated code."""
+    adata, _ = halves_adata()
+    params = {"use_rep": "Y_array4", "order_method": "Auto", "order_rep": "Y_array4"}
+    params.update(order_auto="Principal curve", order_dims=[0, 1, 2])
+    session = Session(adata.copy())
+    assert session.run(GP, params)["status"] == "success"
+    entry = session.history()[-1]
+    new = ("order_shape", "root_key", "root_values")
+    recorded = {k: v for k, v in entry["params"].items() if k not in new}
+    target = Session(adata.copy())
+    target.replay([{**entry, "params": recorded}])
+    assert target.history()[-1]["params"]["order_shape"] == "Closed"
+    for key in ("drawn_path", "pseudotime"):
+        np.testing.assert_array_equal(target.adata.obs[key], session.adata.obs[key])
+    assert target.adata.uns["drawn_path"]["path_is_closed"]
+    assert target.panel_state(GP)["loop_fit"] == session.panel_state(GP)["loop_fit"]
+    assert target.to_code() == session.to_code()
+    assert "principal_curve_open" not in session.to_code()
 
 
 def test_guided_pseudotime_auto_ignores_the_fit_subset():
