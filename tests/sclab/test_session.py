@@ -579,6 +579,8 @@ def test_guided_pseudotime_on_a_subset_of_cells(method):
 def test_guided_pseudotime_says_why_its_stages_cannot_run():
     guide = {"path": CIRCLE, "basis": "Y_array2", "dims": [0, 1]}
     auto = {"order_method": "Auto", "order_rep": "Y_array4"}
+    plane = {"order_method": "Plane fit", "order_rep": "Y_array4"}
+    fit = {"order_fit_key": "grp", "order_fit_values": ["B"]}
     for params, reason in [
         ({"cells_key": "grp", "cells_values": []}, "No cells selected"),
         ({"cells_key": "nope"}, "Subset by 'nope' not found"),
@@ -592,10 +594,86 @@ def test_guided_pseudotime_says_why_its_stages_cannot_run():
         ({"order_method": "Auto", "guide": None}, "Choose an 'Embedding'"),
         ({"cells_key": "grp", "cells_values": ["A"]}, None),
         ({**auto, "order_dims": [1, 2]}, None),  # the guide is not used
+        ({**auto, "order_fit_key": "nope"}, None),  # no fit subset: not passed
+        ({**plane, "order_dims": [0]}, "Plane fit needs 2 or more components"),
+        ({**plane, "order_dims": [0, 9]}, "'dims' must be 2 or more column positions"),
+        ({**plane, "order_rep": "Y_array2"}, "'dims' must be 2 or more column"),
+        ({"order_method": "Plane fit", "guide": None}, "Choose an 'Embedding'"),
+        ({**plane, "order_fit_key": "nope"}, "Fit subset by 'nope' not found"),
+        ({**plane, **fit, "order_fit_values": ["Z"]}, "Fit categories 'Z' not found"),
+        (
+            {**plane, **fit, "cells_key": "grp", "cells_values": ["A"]},
+            "Plane fit needs at least 10 cells in the fit subset (got 0)",
+        ),
+        ({**plane, "order_dims": [2, 0]}, None),
+        ({**plane, **fit}, None),
     ]:
         base = {"use_rep": "Y_array4", "guide": guide}
         got = Session(make_adata()).panel_state(GP, {**base, **params})["reason"]
         assert got is None if reason is None else str(got).startswith(reason), got
+
+
+def test_guided_pseudotime_plane_fit(monkeypatch):
+    """Plane fit orders the cells in 3 components, fitted to its fit subset
+    (shown only for Plane fit); a run reuses the order while it is the same;
+    the history replays it and the generated code reproduces it."""
+    import sclab.tools.cellflow as cellflow
+
+    adata, even = halves_adata()
+    params = {"use_rep": "Y_array4", "order_method": "Plane fit"}
+    params.update(order_rep="Y_array4", order_fit_key="half")
+    params.update(order_fit_values=["even"], start="Manual", start_offset=0.3)
+    session = Session(adata.copy())
+    state = session.panel_state(GP, params)
+    assert state["reason"] is None
+    assert state["params"]["order_fit_values"]["visible"]
+    assert state["params"]["order_method"]["options"][2] == ["Plane fit", "Plane fit"]
+    auto = session.panel_state(GP, {**params, "order_method": "Auto"})["params"]
+    assert not auto["order_fit_key"]["visible"]
+
+    calls = []
+    original = cellflow.drawn_path
+    wrapped = lambda *a, **k: calls.append(1) or original(*a, **k)
+    monkeypatch.setattr(cellflow, "drawn_path", wrapped)
+    assert session.run(GP, params)["status"] == "success"
+    assert session.run(GP, {**params, "residue_threshold": 0.5})["status"] == "success"
+    assert len(calls) == 1  # the order is reused: Plane fit has no distance filter
+    recorded = session.history()[-1]["params"]
+    assert recorded["order_dims"] == [0, 1, 2]
+    fit = (recorded["order_fit_key"], recorded["order_fit_values"])
+    assert fit == ("half", ["even"])
+
+    expected = adata.copy()
+    original(expected, "plane_fit", "Y_array4", [0, 1, 2], fit_cells=even)
+    order = session.adata.obs["drawn_path"]
+    np.testing.assert_array_equal(order, expected.obs["drawn_path"])
+    assert order.notna().all() and session.adata.uns["drawn_path"]["path_is_closed"]
+
+    t = session.adata.obs["pseudotime"]
+    target = Session(adata.copy())  # the history replays
+    target.replay(session.history())
+    np.testing.assert_array_equal(target.adata.obs["pseudotime"], t)
+    code = session.to_code()
+    assert 'fit_cells = adata.obs["half"].isin(["even"]).to_numpy()' in code
+    namespace = {"input_adata": adata.copy()}  # and so does the generated code
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    np.testing.assert_array_equal(namespace["adata"].obs["pseudotime"], t)
+    assert_same_start(namespace["adata"], session.adata)
+
+
+def test_guided_pseudotime_auto_ignores_the_fit_subset():
+    """Auto's order and record are those of a run without Plane fit's params."""
+    adata, _ = halves_adata()
+    params = {"use_rep": "Y_array4", "order_method": "Auto", "order_rep": "Y_array2"}
+    plain = Session(adata.copy())
+    assert plain.run(GP, params)["status"] == "success"
+    fit = {"order_fit_key": "half", "order_fit_values": ["even"]}
+    session = Session(adata.copy())
+    assert session.run(GP, {**params, **fit})["status"] == "success"
+    assert session.history()[-1]["params"]["order_fit_key"] is None
+    for key in ("drawn_path", "pseudotime"):
+        np.testing.assert_array_equal(session.adata.obs[key], plain.adata.obs[key])
+    assert session.to_code() == plain.to_code()
 
 
 def test_guided_pseudotime_old_history_orders_on_its_guide():
