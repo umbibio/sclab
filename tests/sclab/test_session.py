@@ -1,5 +1,7 @@
 """Headless sessions: the same results, history and code as the dashboard."""
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -701,6 +703,9 @@ def test_guided_pseudotime_principal_curve_searches_the_first_10_columns():
     curve, axes = np.array(loop["curve"]), np.array(loop["axes"])
     assert curve.shape == (256, 10) and axes.shape == (2, 10)
     assert np.isfinite(curve).all() and np.isfinite(axes).all()
+    # display-only: 4 significant digits, so the JSON stays small
+    assert all(float(f"{v:.4g}") == v for v in np.r_[curve.ravel(), axes.ravel(), loop["centre"]])
+    assert len(json.dumps(loop)) < 26_000, len(json.dumps(loop))
 
     order = session.adata.obs["drawn_path"]
     target = Session(adata.copy())  # the history replays it

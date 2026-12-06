@@ -546,8 +546,13 @@ class GuidedPseudotime(ProcessorStepBase):
         among them), "centre" (len(columns)), "axes" (2 x len(columns): the
         ellipse is centre + cos(2 pi s) axes[0] + sin(2 pi s) axes[1]), "curve"
         (256 x len(columns), vertex i at order i / 256), "hole", "n_holes"}``
-        (see :class:`sclab.tools.cellflow.LoopFit`)."""
-        return {**super().panel_state(params), "loop_fit": self.loop_fit}
+        (see :class:`sclab.tools.cellflow.LoopFit`); "centre", "axes" and "curve"
+        are rounded to 4 significant digits."""
+        loop = self.loop_fit
+        if loop is not None:  # display-only: 4 significant digits (the JSON is ~50 KB)
+            r4 = np.vectorize(lambda v: float(f"{v:.4g}"))
+            loop = {**loop, **{k: r4(loop[k]).tolist() for k in ("centre", "axes", "curve")}}
+        return {**super().panel_state(params), "loop_fit": loop}
 
     def _closed(self, params: dict) -> bool:
         """Whether the Order stage's path is closed (periodic): Polar's and
