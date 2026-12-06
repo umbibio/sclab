@@ -999,6 +999,101 @@ def test_guided_pseudotime_reruns_only_the_stages_changed(monkeypatch):
         assert_same_start(session.adata, scratch.adata)
 
 
+def test_guided_pseudotime_previews(monkeypatch):
+    """``preview_order`` runs stages Cells and Order as a run does (sharing its
+    Order cache) and ``preview_fits`` fits along that order, both recording
+    no history; their results are in ``panel_state``; a run afterwards gives
+    the results, history and code of a run without them."""
+    import sclab.tools.cellflow._drawn_path as drawn_path_module
+
+    adata, _ = halves_adata()
+    params = {"use_rep": "Y_array4", "order_method": "Auto", "order_rep": "Y_array2"}
+    params |= {"cells_key": "half", "cells_values": ["even"], "min_snr": 0.5}
+    session = Session(adata.copy())
+    state = session.panel_state(GP, params)
+    assert state["actions"]["preview_order"]["enabled"]
+    fits = state["actions"]["preview_fits"]
+    assert (fits["enabled"], fits["tooltip"]) == (False, "Preview the order first")
+    with pytest.raises(ValueError, match="Preview the order first"):
+        session.run_action(GP, "preview_fits")
+    assert state["polar_fit"] is None and state["fit_preview"] is None
+    no_cells = session.panel_state(GP, {**params, "cells_values": []})["actions"]
+    assert no_cells["preview_order"] == {"enabled": False, "tooltip": "No cells selected"}
+
+    calls = []
+    inner = drawn_path_module._drawn_path
+    wrapped = lambda *a, **k: calls.append(1) or inner(*a, **k)
+    monkeypatch.setattr(drawn_path_module, "_drawn_path", wrapped)
+    assert session.run_action(GP, "preview_order", params) is None
+    assert session.history() == [] and "pseudotime" not in session.adata.obs
+    preview = session.adata.obs["drawn_path"].copy()
+    polar = session.panel_state(GP)["polar_fit"]
+    assert set(polar) == {"rep", "columns", "centre", "curve", "zero_angle", "direction"}
+    assert (polar["rep"], polar["columns"]) == ("Y_array2", [0, 1])
+    assert (polar["zero_angle"], polar["direction"]) == ([1.0, 0.0], "counterclockwise")
+    curve = np.array(polar["curve"])
+    assert curve.shape == (256, 2) and len(polar["centre"]) == 2
+    assert all(float(f"{v:.4g}") == v for v in np.r_[curve.ravel(), polar["centre"]])
+
+    state = session.panel_state(GP)
+    assert state["actions"]["preview_fits"]["enabled"]
+    assert session.run_action(GP, "preview_fits") is None
+    assert session.history() == [] and "pseudotime" not in session.adata.obs
+    pd.testing.assert_series_equal(session.adata.obs["drawn_path"], preview)
+    fit = session.panel_state(GP)["fit_preview"]
+    n = adata.obsm["Y_array4"].shape[1]
+    assert (fit["rep"], fit["columns"]) == ("Y_array4", [f"Dim {i + 1}" for i in range(n)])
+    assert len(fit["t"]) == 101 and (fit["t"][0], fit["t"][-1]) == (0.0, 1.0)
+    assert np.array(fit["curves"]).shape == (101, n) and len(fit["snr"]) == n
+    assert fit["min_snr"] == 0.5
+    assert fit["kept"] == [s >= 0.5 for s in fit["snr"]] and 0 < sum(fit["kept"]) < n
+    rounded = np.r_[fit["t"], np.ravel(fit["curves"]), fit["snr"]]
+    assert all(float(f"{v:.4g}") == v for v in rounded)
+
+    assert session.run(GP, params)["status"] == "success"
+    assert len(calls) == 1  # the run reuses the preview's order
+    state = session.panel_state(GP)
+    assert state["fit_preview"] is None and state["polar_fit"] == polar
+    pd.testing.assert_series_equal(session.adata.obs["drawn_path"], preview)
+    scratch = Session(adata.copy())
+    assert scratch.run(GP, params)["status"] == "success"
+    assert_same_adata(session.adata, scratch.adata)
+    for key in ("drawn_path", "pseudotime"):
+        np.testing.assert_array_equal(session.adata.obs[key], scratch.adata.obs[key])
+    assert without_time(session.history()) == without_time(scratch.history())
+    assert session.to_code() == scratch.to_code()
+
+    session.run_action(GP, "preview_fits")  # a new order makes it stale
+    curve = {**params, "order_auto": "Principal curve", "order_rep": "Y_array4"}
+    session.run_action(GP, "preview_order", curve)
+    state = session.panel_state(GP)
+    assert state["fit_preview"] is None and state["polar_fit"] is None
+    assert state["loop_fit"] is not None and len(session.history()) == 1
+
+
+def test_guided_pseudotime_preview_order_open_with_its_start():
+    """Open with Start at: ``preview_order`` gives the run's order (the
+    direction too) and reports progress as ``Session.run`` does."""
+    adata, _ = open_adata(600)
+    params = {"use_rep": "U", "order_method": "Auto", "order_rep": "U"}
+    params |= {"order_auto": "Principal curve", "order_shape": "Open"}
+    params |= {"root_key": "stage", "root_values": ["late"]}
+    calls = []
+    session = Session(adata.copy())
+    progress = lambda i, n: calls.append((i, n))
+    assert session.run_action(GP, "preview_order", params, progress=progress) is None
+    assert calls == [(1, 3), (2, 3), (3, 3)]
+    assert session._step(GP)._progress is None and session.history() == []
+    scratch = Session(adata.copy())
+    assert scratch.run(GP, params)["status"] == "success"
+    np.testing.assert_array_equal(
+        session.adata.obs["drawn_path"], scratch.adata.obs["drawn_path"]
+    )
+    assert session.adata.uns["drawn_path"] == scratch.adata.uns["drawn_path"]
+    assert session.panel_state(GP)["path_fit"] == scratch.panel_state(GP)["path_fit"]
+    assert session.panel_state(GP)["polar_fit"] is None
+
+
 def test_guided_pseudotime_dashboard_previews_the_subset():
     """The drawing's preview and the Signal plot use the cells taking part."""
     from sclab.tools.cellflow import drawn_path

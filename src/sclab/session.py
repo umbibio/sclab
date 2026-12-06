@@ -409,11 +409,19 @@ class Session:
         return self._new_entry(n)
 
     def run_action(
-        self, step: str, action: str, params: dict | None = None
+        self,
+        step: str,
+        action: str,
+        params: dict | None = None,
+        *,
+        progress: Callable[[int, int], None] | None = None,
     ) -> dict | None:
         """Call one of the step's ``actions`` (see the schema), as its button
         does, e.g. ``run_action("Combine Doublet Calls", "drop_doublets")``.
-        ``params`` as in :meth:`run`. Returns the new history entry, if any.
+        ``params`` as in :meth:`run`. Returns the new history entry, if any
+        (None for a preview, e.g. Guided Pseudotime's ``preview_order``).
+        ``progress(i, n)`` as in :meth:`run`: here Guided Pseudotime's
+        ``preview_order`` with Principal curve Open.
         Raises ``ValueError`` if the action is disabled."""
         st = self._step(step)
         if action not in {a.name for a in st.actions}:
@@ -422,7 +430,11 @@ class Session:
         if not state["enabled"]:
             raise ValueError(f"{action!r} is disabled: {state['tooltip']}")
         n = len(self.processor.step_history)
-        getattr(st, action)()
+        st._progress = progress
+        try:
+            getattr(st, action)()
+        finally:
+            st._progress = None
         return self._new_entry(n)
 
     def replay(

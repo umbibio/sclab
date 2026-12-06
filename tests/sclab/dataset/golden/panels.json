@@ -2227,6 +2227,22 @@
       "width": "98%"
      },
      {
+      "type": "Button",
+      "description": "Preview order",
+      "tooltip": "Order the cells (stages Cells and Order) without fitting",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Preview fits",
+      "tooltip": "Choose a 'Use representation'",
+      "disabled": true,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Choose a 'Use representation'</span>",
@@ -4549,6 +4565,22 @@
       "description": "",
       "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.cellflow.pseudotime</span>",
       "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Preview order",
+      "tooltip": "Order the cells (stages Cells and Order) without fitting",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Preview fits",
+      "tooltip": "Fit Use representation along the order, without a run",
+      "disabled": false,
+      "button_style": "info",
       "width": "98%"
      },
      {
@@ -6924,6 +6956,22 @@
       "width": "98%"
      },
      {
+      "type": "Button",
+      "description": "Preview order",
+      "tooltip": "Order the cells (stages Cells and Order) without fitting",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Preview fits",
+      "tooltip": "Fit Use representation along the order, without a run",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
       "type": "HTML",
       "description": "",
       "value": "",
@@ -9235,6 +9283,22 @@
       "width": "98%"
      },
      {
+      "type": "Button",
+      "description": "Preview order",
+      "tooltip": "Order the cells (stages Cells and Order) without fitting",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Preview fits",
+      "tooltip": "Fit Use representation along the order, without a run",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
       "type": "HTML",
       "description": "",
       "value": "",
@@ -11543,6 +11607,22 @@
       "description": "",
       "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.cellflow.pseudotime</span>",
       "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Preview order",
+      "tooltip": "Order the cells (stages Cells and Order) without fitting",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Preview fits",
+      "tooltip": "Fit Use representation along the order, without a run",
+      "disabled": false,
+      "button_style": "info",
       "width": "98%"
      },
      {
@@ -14488,6 +14568,22 @@
       "width": "98%"
      },
      {
+      "type": "Button",
+      "description": "Preview order",
+      "tooltip": "Finish drawing first",
+      "disabled": true,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Preview fits",
+      "tooltip": "Fit Use representation along the order, without a run",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Finish drawing first</span>",
@@ -14675,6 +14771,22 @@
       "description": "",
       "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.cellflow.pseudotime</span>",
       "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Preview order",
+      "tooltip": "Order the cells (stages Cells and Order) without fitting",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Preview fits",
+      "tooltip": "Fit Use representation along the order, without a run",
+      "disabled": false,
+      "button_style": "info",
       "width": "98%"
      },
      {
@@ -14873,6 +14985,22 @@
       "description": "",
       "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.cellflow.pseudotime</span>",
       "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Preview order",
+      "tooltip": "Order the cells (stages Cells and Order) without fitting",
+      "disabled": false,
+      "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Preview fits",
+      "tooltip": "Fit Use representation along the order, without a run",
+      "disabled": false,
+      "button_style": "info",
       "width": "98%"
      },
      {

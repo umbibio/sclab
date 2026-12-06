@@ -211,6 +211,40 @@ def test_auto_path_orders_by_the_angle_around_the_mean_not_the_origin():
     )
 
 
+def test_auto_path_exposes_its_centre_and_curve():
+    """``_auto_path``'s PolarFit: the cells' mean and the path's own points at
+    order i / 256, the order growing counterclockwise from +x (as
+    ``periodic_parameter``); ``auto_path``'s path unchanged."""
+    from sclab.tools.cellflow._drawn_path import _auto_path
+
+    rng = np.random.default_rng(0)
+    theta = rng.uniform(0, 2 * np.pi, 500)
+    ring = 5 * np.c_[np.cos(theta), np.sin(theta)] + [50.0, -30.0]
+    ring += rng.normal(scale=0.2, size=ring.shape)
+    T, P = auto_path(ring)
+    T2, P2, fit = _auto_path(ring)
+    np.testing.assert_array_equal(T, T2)
+    np.testing.assert_array_equal(P, P2)
+    np.testing.assert_array_equal(fit.centre, ring.mean(axis=0))
+    assert fit.curve.shape == (256, 2)
+    np.testing.assert_array_equal(fit.curve[:, 0] + 1j * fit.curve[:, 1], P[:-1:4])
+    x, y = (fit.curve - fit.centre).T
+    angle = np.unwrap(np.arctan2(y, x))
+    assert abs(angle[0]) < 0.1 and (np.diff(angle) > 0).all()  # counterclockwise
+    np.testing.assert_allclose(angle, 2 * np.pi * np.arange(256) / 256, atol=0.1)
+
+
+def test_path_signal_n_points():
+    adata = simple_loop_adata(n_obs=500, n_vars=10)
+    drawn_path(adata, CIRCLE, "Y_array2")
+    _, curve, snr = path_signal(adata, "Y_array4", 0.5)
+    _, few, snr101 = path_signal(adata, "Y_array4", 0.5, n_points=101)
+    n = adata.obsm["Y_array4"].shape[1]
+    assert curve.shape == (200, n) and few.shape == (101, n)
+    np.testing.assert_array_equal(few.index, np.linspace(0, 1, 101))
+    pd.testing.assert_series_equal(snr, snr101)
+
+
 def test_auto_path_without_2_plotted_dimensions_says_so():
     # the dashboard's plot before PCA: no columns (was "not enough values to unpack")
     with pytest.raises(ValueError, match="needs a plot of 2 dimensions"):

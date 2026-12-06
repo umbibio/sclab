@@ -165,6 +165,22 @@ def smooth_path(path: str):
 def auto_path(data_points: NDArray[floating]):
     """A closed path fitted around 2D ``data_points`` (an array of 2 columns):
     ``(times, points)``, the points complex ``x + 1j * y``."""
+    return _auto_path(data_points)[:2]
+
+
+@dataclass
+class PolarFit:
+    """The closed path of ``"auto"`` (Polar), for a preview: ``centre`` (2,),
+    the cells' mean, which the angle ``arctan2(y, x)`` (0 along +x, growing
+    counterclockwise) is measured around; ``curve`` (256 x 2), the path's
+    points, vertex i at order i / 256."""
+
+    centre: NDArray[float64]
+    curve: NDArray[float64]
+
+
+def _auto_path(data_points: NDArray[floating]):
+    """:func:`auto_path`, and its :class:`PolarFit`."""
     from .pseudotime_tools import periodic_parameter
     from .utils.interpolate import NDFourier
 
@@ -174,7 +190,8 @@ def auto_path(data_points: NDArray[floating]):
             + f" (got data of shape {data_points.shape}); run PCA or choose the axes"
         )
     # angle around the cells' mean, not the origin: UMAP and subsets are not centred
-    centred = data_points - data_points.mean(axis=0)
+    centre = data_points.mean(axis=0)
+    centred = data_points - centre
     ordr_points_array = periodic_parameter(centred) / _2PI
     F = NDFourier(t_range=(0, 1), grid_size=128, smoothing_fn=np.median)
     F.fit(ordr_points_array, data_points)
@@ -186,7 +203,10 @@ def auto_path(data_points: NDArray[floating]):
         raise ValueError(
             "Automatic drawing could not find a path through the data; draw it by hand"
         )
-    return T, path_points_array[:, 0] + 1j * path_points_array[:, 1]
+    # T[4 i] = i / 256 exactly (1 / 1024 is a power of 2): the path's own points
+    curve = path_points_array[: -1 : (len(T) - 1) // LOOP_CURVE_POINTS]
+    fit = PolarFit(centre=np.asarray(centre, float64), curve=curve)
+    return T, path_points_array[:, 0] + 1j * path_points_array[:, 1], fit
 
 
 def _rank01(t: NDArray) -> NDArray[float64]:
@@ -1066,11 +1086,18 @@ def project_path(
     (see :func:`project_on_path`), and whether the path is closed. Only the
     ``cells`` (a boolean mask, None: all) take part: the others get NaN, and
     "auto" fits its path around them only."""
+    return _project_path(adata, path, basis, dims, cells)[:3]
+
+
+def _project_path(adata, path, basis, dims=(0, 1), cells=None):
+    """:func:`project_path`, and ``"auto"``'s :class:`PolarFit` (None for
+    the other paths)."""
     mask = cells_mask(adata, cells)
     keep = slice(None) if mask is None else mask
+    fit = None
     if path == AUTO:
         data_points = _cells(adata, basis, dims, auto=True)[keep]
-        times, points = auto_path(data_points)
+        times, points, fit = _auto_path(data_points)
         xy = data_points[:, 0] + 1j * data_points[:, 1]
         closed = True
     else:
@@ -1083,7 +1110,7 @@ def project_path(
     if mask is not None:  # back to all the cells
         position = _expand(position, mask, adata.obs_names)
         residue = _expand(residue, mask, adata.obs_names)
-    return position, residue, bool(closed)
+    return position, residue, bool(closed), fit
 
 
 def _expand(values: pd.Series, mask: NDArray[np.bool_], index: pd.Index) -> pd.Series:
@@ -1095,7 +1122,11 @@ def _expand(values: pd.Series, mask: NDArray[np.bool_], index: pd.Index) -> pd.S
 
 
 def path_signal(
-    adata: AnnData, use_rep: str, roughness: float = 0.0, cells=None
+    adata: AnnData,
+    use_rep: str,
+    roughness: float = 0.0,
+    cells=None,
+    n_points: int = 200,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series]:
     """Each dimension of a representation along the drawn path, and the
     curves :func:`pseudotime` would fit: Guided Pseudotime's "Plot signal".
@@ -1111,6 +1142,8 @@ def path_signal(
     cells : array-like of bool, optional
         The cells taking part (a mask of ``adata``'s cells), as Guided
         Pseudotime's cell subset; None (default): all.
+    n_points : int, optional
+        The positions, from 0 to 1, the curves are evaluated at. Default 200.
 
     Returns
     -------
@@ -1118,7 +1151,7 @@ def path_signal(
         The cells with a position on the path (index): ``"drawn_path"`` and
         their values, columns ``"Dim 1"``, ``"Dim 2"``, ...
     curve : pandas.DataFrame
-        The fitted curves at 200 positions from 0 to 1 (index
+        The fitted curves at ``n_points`` positions from 0 to 1 (index
         ``"drawn_path"``), columns ``"Dim 1"``, ...
     snr : pandas.Series
         Each dimension's signal-to-noise ratio, relative to the largest (1);
@@ -1144,7 +1177,7 @@ def path_signal(
 
     cells = pd.DataFrame(X, index=adata.obs_names[t_mask], columns=columns)
     cells.insert(0, "drawn_path", t)
-    x = np.linspace(*t_range, 200)
+    x = np.linspace(*t_range, n_points)
     curve = pd.DataFrame(F(x), index=pd.Index(x, name="drawn_path"), columns=columns)
     return cells, curve, pd.Series(snr, index=columns)
 
@@ -1230,10 +1263,11 @@ def _drawn_path(
     fit_cells=None,
     root_cells=None,
     progress=None,
-) -> tuple[np.ndarray, LoopFit | PathFit | None]:
+) -> tuple[np.ndarray, LoopFit | PathFit | PolarFit | None]:
     """:func:`drawn_path`, and ``"principal_curve"``'s :class:`LoopFit` or
     ``"principal_curve_open"``'s :class:`PathFit` (its columns those of
-    ``dims``; before ``root_cells``; None for the other paths).
+    ``dims``; before ``root_cells``), or ``"auto"``'s :class:`PolarFit`; None
+    for a drawn path.
     ``progress``: :func:`fit_path`'s, for ``"principal_curve_open"`` only."""
     curve = None
     if path in (PRINCIPAL_CURVE, PRINCIPAL_CURVE_OPEN):
@@ -1255,7 +1289,9 @@ def _drawn_path(
             "'fit_cells' is for path 'principal_curve' or 'principal_curve_open' only"
         )
     else:
-        position, residue, closed = project_path(adata, path, basis, dims, cells)
+        position, residue, closed, curve = _project_path(
+            adata, path, basis, dims, cells
+        )
         position = filter_by_residue(position, residue, residue_threshold)
     if root_cells is not None:
         if path != PRINCIPAL_CURVE_OPEN:

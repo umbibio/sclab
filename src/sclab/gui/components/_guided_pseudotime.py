@@ -401,13 +401,35 @@ class GuidedPseudotime(ProcessorStepBase):
             visible=lambda step, p: p["start"] == MANUAL,
         ),
     ]
+    # previews for panel_state, recording no history
+    actions = [
+        schema.Action(
+            "preview_order",
+            "Preview order",
+            help="Order the cells (stages Cells and Order) without fitting",
+            enabled=lambda step, p: step._order_reason(p) is None,
+            tooltip=lambda step, p: step._order_reason(p),
+            style="info",
+        ),
+        schema.Action(
+            "preview_fits",
+            "Preview fits",
+            help="Fit Use representation along the order, without a run",
+            enabled=lambda step, p: step._fits_reason(p) is None,
+            tooltip=lambda step, p: step._fits_reason(p),
+            style="info",
+        ),
+    ]
 
     def __init__(self, parent: ProcessorCore) -> None:
         # the last Order and Fit: (inputs' key, outputs); see function
         self._stage_cache: dict[str, tuple] = {}
         self.loop_fit: dict | None = None  # the last Order's curve: see panel_state
         self.path_fit: dict | None = None  # the same, Open's
-        # Session.run(progress=...) for the length of a run: Open's initialisations
+        self.polar_fit: dict | None = None  # the same, Polar's
+        self.fit_preview: dict | None = None  # the last preview_fits: see panel_state
+        # Session.run / run_action(progress=...) for the length of a run or
+        # preview_order: Open's initialisations
         self._progress: Callable[[int, int], None] | None = None
         super().__init__(parent=parent)
         if not self._widgets:
@@ -491,6 +513,7 @@ class GuidedPseudotime(ProcessorStepBase):
             self.plot_signal,
             self.plot_start,
             self.run_button,
+            *self.action_buttons.values(),
             self.status,
             self.plot_fitted_pseudotime_curve,
             self.output,
@@ -578,13 +601,28 @@ class GuidedPseudotime(ProcessorStepBase):
                 return STALE_PATH
         return None
 
+    def _order_reason(self, params: dict) -> str | None:
+        """Why stages Cells and Order (:meth:`preview_order`) cannot run with
+        ``params``, or None: :meth:`validate`'s reasons not about Fit or
+        Start."""
+        if self._widgets and self.start_drawing_button.description != START_DRAWING:
+            return "Finish drawing first"
+        return self._cells_problem(params) or self._order_problem(params)
+
+    def _fits_reason(self, params: dict) -> str | None:
+        """Why :meth:`preview_fits` cannot run with ``params``, or None."""
+        adata = self.parent.dataset.adata
+        if "drawn_path" not in adata.obs or "drawn_path" not in adata.uns:
+            return "Preview the order first"
+        if params.get("use_rep") not in adata.obsm:
+            return "Choose a 'Use representation'"
+        return self._cells_problem(params)
+
     def validate(self, params: dict) -> str | None:
         adata = self.parent.dataset.adata
         if params.get("use_rep") not in adata.obsm:
             return "Choose a 'Use representation'"
-        if self._widgets and self.start_drawing_button.description != START_DRAWING:
-            return "Finish drawing first"
-        if (problem := self._cells_problem(params) or self._order_problem(params)):
+        if problem := self._order_reason(params):
             return problem
         closed = self._closed(params)
         if params.get("start", AS_DRAWN) != AS_DRAWN and not closed:
@@ -611,14 +649,69 @@ class GuidedPseudotime(ProcessorStepBase):
         "dims" (the fit's columns, all of them), "curve" (256 x len(columns),
         from start to end, vertex i at order i / 255; rounded the same way),
         "init" (the initialisation kept)}`` (see
-        :class:`sclab.tools.cellflow.PathFit`)."""
+        :class:`sclab.tools.cellflow.PathFit`). ``"polar_fit"``: the same for
+        Polar (None otherwise): ``{"rep", "columns" (its 2 columns), "centre"
+        (2: the cells' mean), "curve" (256 x 2, closed, vertex i at order
+        i / 256), "zero_angle" ([1.0, 0.0]: order 0 is along +x from the
+        centre), "direction" ("counterclockwise": the order grows with the
+        angle)}``. All three come from the last Order, of a run or of the
+        action ``preview_order``. ``"fit_preview"``: the last ``preview_fits``
+        (None after a run or ``preview_order``, as a new order makes it
+        stale): ``{"rep" (use_rep), "columns" (["Dim 1", ...]), "t" (101
+        positions from 0 to 1), "curves" (101 x len(columns): the fitted
+        curves at t), "snr" (len(columns)), "min_snr", "kept" (snr >=
+        min_snr)}`` (see :func:`sclab.tools.cellflow.path_signal`). Its
+        ``t``, ``curves`` and ``snr``, and Polar's ``centre`` and ``curve``,
+        are rounded to 4 significant digits too."""
         r4 = np.vectorize(lambda v: float(f"{v:.4g}"))
         loop, path = self.loop_fit, self.path_fit
+        polar, fits = self.polar_fit, self.fit_preview
         if loop is not None:  # display-only: 4 significant digits (the JSON is ~50 KB)
             loop = {**loop, **{k: r4(loop[k]).tolist() for k in ("centre", "axes", "curve")}}
         if path is not None:
             path = {**path, "curve": r4(path["curve"]).tolist()}
-        return {**super().panel_state(params), "loop_fit": loop, "path_fit": path}
+        if polar is not None:
+            polar = {**polar, **{k: r4(polar[k]).tolist() for k in ("centre", "curve")}}
+        if fits is not None:
+            fits = {**fits, **{k: r4(fits[k]).tolist() for k in ("t", "curves", "snr")}}
+        return {
+            **super().panel_state(params),
+            "loop_fit": loop,
+            "path_fit": path,
+            "polar_fit": polar,
+            "fit_preview": fits,
+        }
+
+    def preview_order(self):
+        """Stages Cells and Order with the panel's params, as a run does them
+        (the same ``obs["drawn_path"]``, ``uns["drawn_path"]``, Order cache
+        and :meth:`panel_state` curves), without Fit or Start; records no
+        history."""
+        # function's defaults for the params the panel omits (hidden ones)
+        self._cells_and_order(**super().resolved_params(self._control_params()))
+        self.refresh()  # the dashboard's Preview fits button: enabled now
+
+    def preview_fits(self):
+        """:func:`~sclab.tools.cellflow.path_signal` of the current order with
+        the panel's ``use_rep``, Roughness and cells, at 101 positions, kept
+        for :meth:`panel_state` (``"fit_preview"``); writes nothing to the
+        data and records no history."""
+        from ...tools.cellflow import path_signal
+
+        params, adata = self._control_params(), self.parent.dataset.adata
+        use_rep, min_snr = params["use_rep"], params["min_snr"]
+        _, curve, snr = path_signal(
+            adata, use_rep, params["roughness"], _cells(adata, params), n_points=101
+        )
+        self.fit_preview = {
+            "rep": use_rep,
+            "columns": list(curve.columns),
+            "t": curve.index.to_numpy(),
+            "curves": curve.to_numpy(),
+            "snr": snr.to_numpy(),
+            "min_snr": min_snr,
+            "kept": (snr >= min_snr).tolist(),
+        }
 
     def _closed(self, params: dict) -> bool:
         """Whether the Order stage's path is closed (periodic): Polar's and
@@ -1048,7 +1141,6 @@ class GuidedPseudotime(ProcessorStepBase):
         **kwargs,
     ):
         from ...tools.cellflow import apply_start, estimate_start
-        from ...tools.cellflow._drawn_path import _start_at
 
         adata = self.parent.dataset.adata
         if self._widgets:  # the run replaces what they show
@@ -1057,35 +1149,21 @@ class GuidedPseudotime(ProcessorStepBase):
             self.plot_start.description = PLOT_START
             self.plot_start.button_style = "info"
 
-        cells = _cells(adata, {"cells_key": cells_key, "cells_values": cells_values})
-        self.loop_fit = self.path_fit = None
-        method, rep, dims = _order(
-            {
-                "guide": guide,
-                "order_method": order_method,
-                "order_auto": order_auto,
-                "order_rep": order_rep,
-                "order_dims": order_dims,
-            },
-            adata,
+        cells = self._cells_and_order(
+            guide=guide,
+            residue_threshold=residue_threshold,
+            cells_key=cells_key,
+            cells_values=cells_values,
+            order_method=order_method,
+            order_auto=order_auto,
+            order_rep=order_rep,
+            order_dims=order_dims,
+            order_fit_key=order_fit_key,
+            order_fit_values=order_fit_values,
+            order_shape=order_shape,
+            root_key=root_key,
+            root_values=root_values,
         )
-        if method == PRINCIPAL_CURVE:
-            fit = {"order_fit_key": order_fit_key, "order_fit_values": order_fit_values}
-            fit = _cells(adata, fit, "order_fit")
-            is_open = order_shape == OPEN
-            path = PRINCIPAL_CURVE_OPEN_PATH if is_open else PRINCIPAL_CURVE_PATH
-            self._order_stage(adata, path, rep, dims, None, cells, fit)
-            if is_open and root_key is not None:  # after Order: not refitted
-                root = {"root_key": root_key, "root_values": root_values}
-                root = _cells(adata, root, "root")
-                position, flipped = _start_at(adata.obs["drawn_path"], root)
-                adata.obs["drawn_path"] = position  # as drawn_path(root_cells=...)
-                if flipped:
-                    curve = self.path_fit["curve"][::-1]
-                    self.path_fit = {**self.path_fit, "curve": curve}
-        elif method == POLAR or guide is not None:  # else: obs["drawn_path"]
-            path = AUTO if method == POLAR else guide["path"]
-            self._order_stage(adata, path, rep, dims, residue_threshold, cells)
         periodic = adata.uns["drawn_path"]["path_is_closed"]
 
         self.output.clear_output(wait=True)
@@ -1131,6 +1209,62 @@ class GuidedPseudotime(ProcessorStepBase):
         self.send_fitted_pseudotime_plot()
         self.update_output(message)
 
+    def _cells_and_order(
+        self,
+        guide,
+        residue_threshold,
+        cells_key,
+        cells_values,
+        order_method,
+        order_auto,
+        order_rep,
+        order_dims,
+        order_fit_key,
+        order_fit_values,
+        order_shape,
+        root_key,
+        root_values,
+        **_,
+    ) -> NDArray | None:
+        """Stages Cells and Order of a run (and of :meth:`preview_order`): sets
+        ``obs["drawn_path"]`` and ``uns["drawn_path"]`` (Draw without a
+        guide: those already in the data) and the curves of
+        :meth:`panel_state`, and clears ``fit_preview``. Returns the cells
+        taking part (None: all)."""
+        from ...tools.cellflow._drawn_path import _start_at
+
+        adata = self.parent.dataset.adata
+        cells = _cells(adata, {"cells_key": cells_key, "cells_values": cells_values})
+        self.loop_fit = self.path_fit = self.polar_fit = self.fit_preview = None
+        method, rep, dims = _order(
+            {
+                "guide": guide,
+                "order_method": order_method,
+                "order_auto": order_auto,
+                "order_rep": order_rep,
+                "order_dims": order_dims,
+            },
+            adata,
+        )
+        if method == PRINCIPAL_CURVE:
+            fit = {"order_fit_key": order_fit_key, "order_fit_values": order_fit_values}
+            fit = _cells(adata, fit, "order_fit")
+            is_open = order_shape == OPEN
+            path = PRINCIPAL_CURVE_OPEN_PATH if is_open else PRINCIPAL_CURVE_PATH
+            self._order_stage(adata, path, rep, dims, None, cells, fit)
+            if is_open and root_key is not None:  # after Order: not refitted
+                root = {"root_key": root_key, "root_values": root_values}
+                root = _cells(adata, root, "root")
+                position, flipped = _start_at(adata.obs["drawn_path"], root)
+                adata.obs["drawn_path"] = position  # as drawn_path(root_cells=...)
+                if flipped:
+                    curve = self.path_fit["curve"][::-1]
+                    self.path_fit = {**self.path_fit, "curve": curve}
+        elif method == POLAR or guide is not None:  # else: obs["drawn_path"]
+            path = AUTO if method == POLAR else guide["path"]
+            self._order_stage(adata, path, rep, dims, residue_threshold, cells)
+        return cells
+
     def _cached(self, stage: str, key: tuple):
         """The outputs of the last run of ``stage`` if its inputs were ``key``
         (ending in their digest: None, not hashable, is never cached)."""
@@ -1144,8 +1278,8 @@ class GuidedPseudotime(ProcessorStepBase):
         :func:`~sclab.tools.cellflow.drawn_path` sets them; reused while its
         inputs are the same (e.g. a run changing only Fit or Start). ``fit``:
         Principal curve's fit subset (its ``residue_threshold``: None, unused),
-        whose curve it keeps in ``loop_fit`` (Open: ``path_fit``; see
-        :meth:`panel_state`)."""
+        whose curve it keeps in ``loop_fit`` (Open: ``path_fit``; Polar's:
+        ``polar_fit``; see :meth:`panel_state`)."""
         from ...tools.cellflow._drawn_path import _drawn_path
 
         coords = adata.obs[dims] if rep is None else adata.obsm[rep]
@@ -1153,7 +1287,7 @@ class GuidedPseudotime(ProcessorStepBase):
         digest = _digest(coords, mask, () if fit is None else fit)
         key = (path, rep, tuple(dims), residue_threshold, digest)
         if (cached := self._cached("order", key)) is not None:
-            values, uns, self.loop_fit, self.path_fit = cached
+            values, uns, self.loop_fit, self.path_fit, self.polar_fit = cached
             adata.obs["drawn_path"] = values
             adata.uns["drawn_path"] = dict(uns)
             return
@@ -1184,10 +1318,21 @@ class GuidedPseudotime(ProcessorStepBase):
                 "init": fitted.init,
             }
         else:
-            _drawn_path(adata, path, rep, dims, residue_threshold, cells)
+            polar = _drawn_path(adata, path, rep, dims, residue_threshold, cells)[1]
+            if path == AUTO:
+                self.polar_fit = {
+                    "rep": rep,
+                    "columns": list(dims),
+                    "centre": polar.centre,
+                    "curve": polar.curve,
+                    # as periodic_parameter: arctan2(y, x) around the centre
+                    "zero_angle": [1.0, 0.0],
+                    "direction": "counterclockwise",
+                }
         values = adata.obs["drawn_path"].to_numpy().copy()
         uns = dict(adata.uns["drawn_path"])
-        self._stage_cache["order"] = key, (values, uns, self.loop_fit, self.path_fit)
+        fits = self.loop_fit, self.path_fit, self.polar_fit
+        self._stage_cache["order"] = key, (values, uns, *fits)
 
     def _fit_stage(self, adata, fit: dict, key_added: str, cells):
         """Fit: :func:`~sclab.tools.cellflow.pseudotime` with ``fit`` (its
