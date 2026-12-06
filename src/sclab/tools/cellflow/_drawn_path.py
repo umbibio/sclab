@@ -4,9 +4,10 @@ Guided Pseudotime's guide. The path is SVG path data in the plot's
 coordinates (``"M x,y L x,y ..."``, as plotly's drawn shapes give it; the
 pieces of a path drawn in several strokes concatenated), smoothed as the
 dashboard's plotter smooths it, or ``"auto"``: a closed path fitted around
-the cells. The coordinates of the cells are ``adata.obsm[basis]``'s columns
-``dims`` (positions), or the obs columns ``dims`` if ``basis`` is None, as in
-:func:`sclab.tools.select_polygon`.
+the cells, or ``"plane_fit"``: a closed order in any number of dims (see
+:func:`plane_fit_order`). The coordinates of the cells are
+``adata.obsm[basis]``'s columns ``dims`` (positions), or the obs columns
+``dims`` if ``basis`` is None, as in :func:`sclab.tools.select_polygon`.
 """
 
 import re
@@ -32,6 +33,11 @@ CLOSED_TOLERANCE = 0.05
 # averaged out. Both are relative to the path: the same for PCA or UMAP scales.
 RESAMPLE_POINTS = 400
 RESAMPLE_LAM = 1e-7
+# "plane_fit": see plane_fit_order
+PLANE_FIT = "plane_fit"
+PLANE_FIT_CENTROIDS = 200
+PLANE_FIT_SUBSAMPLE = 20_000  # cells for k-means, at most
+PLANE_FIT_MIN_CELLS = 10
 
 
 def make_periodic_smoothing_spline(
@@ -170,6 +176,161 @@ def auto_path(data_points: NDArray[floating]):
     return T, path_points_array[:, 0] + 1j * path_points_array[:, 1]
 
 
+def _rank01(t: NDArray) -> NDArray[float64]:
+    from scipy.stats import rankdata
+
+    return (rankdata(t, method="ordinal") - 1) / len(t)
+
+
+def _ellipse_angle(M: NDArray[float64], fit: NDArray[float64]) -> NDArray[float64]:
+    """Each row of ``M``'s angle, in [0, 1), on the ellipse fitted to ``fit``
+    (k-means centroids, a robust plane, a weighted soft-L1 ellipse in it)."""
+    from scipy.optimize import least_squares
+    from sklearn.cluster import KMeans
+    from sklearn.covariance import MinCovDet
+    from threadpoolctl import threadpool_limits
+
+    if len(fit) > PLANE_FIT_SUBSAMPLE:
+        rng = np.random.default_rng(0)
+        fit = fit[rng.choice(len(fit), PLANE_FIT_SUBSAMPLE, replace=False)]
+    k = int(min(PLANE_FIT_CENTROIDS, max(5, len(fit) // 5)))
+    # one thread: OpenMP's sums vary in the last bit, which a loose fit amplifies
+    with threadpool_limits(limits=1, user_api="openmp"):
+        km = KMeans(n_clusters=k, n_init=1, random_state=0).fit(fit)
+    counts = np.bincount(km.labels_, minlength=k)
+    pts, w = km.cluster_centers_[counts > 0], 1.0 + np.log(counts[counts > 0])
+
+    centre = np.average(pts, axis=0, weights=w)
+    # robust: a distant small cluster can out-vary the loop's minor axis
+    cov = MinCovDet(support_fraction=0.7, random_state=0).fit(pts).covariance_
+    e2, e1 = np.linalg.eigh(cov)[1][:, -2:].T  # the 2 largest axes
+    x, y = (pts - centre) @ e1, (pts - centre) @ e2
+
+    def resid(p):
+        cx, cy, a, b, th = p
+        c, s = np.cos(th), np.sin(th)
+        dx, dy = x - cx, y - cy
+        r = np.hypot((dx * c + dy * s) / a, (-dx * s + dy * c) / b)
+        return (r - 1.0) * np.sqrt(w)
+
+    p0 = [np.average(x, weights=w), np.average(y, weights=w)]
+    p0 += [max(np.ptp(x) / 2, 1e-6), max(np.ptp(y) / 2, 1e-6), 0.0]
+    bounds = ([-np.inf, -np.inf, 1e-9, 1e-9, -np.inf], [np.inf] * 5)
+    p = least_squares(resid, p0, bounds=bounds).x
+    r = resid(p) / np.sqrt(w)  # soft-L1 scale: the MAD of the plain fit's error
+    f_scale = max(1.4826 * np.median(np.abs(r - np.median(r))), 0.02)
+    cx, cy, a, b, th = least_squares(
+        resid, p, bounds=bounds, loss="soft_l1", f_scale=f_scale
+    ).x
+
+    c = centre + cx * e1 + cy * e2
+    u = a * np.cos(th) * e1 + a * np.sin(th) * e2
+    v = -b * np.sin(th) * e1 + b * np.cos(th) * e2
+    d = M - c
+    return (np.arctan2((d @ v) / (v @ v), (d @ u) / (u @ u)) / _2PI) % 1
+
+
+def _project_closed(X: NDArray, P: NDArray) -> NDArray[float64]:
+    """Each row of ``X``'s position, in [0, 1), at its nearest point on the
+    closed polyline ``P`` (vertex i at i / len(P)), in any number of dims
+    (:func:`project_on_path` is 2D)."""
+    m = len(P)
+    k = cKDTree(P).query(X)[1]
+    best, t = np.full(len(X), np.inf), np.zeros(len(X))
+    for i in ((k - 1) % m, k):  # the 2 segments at the nearest vertex
+        A, AB = P[i], P[(i + 1) % m] - P[i]
+        s = ((X - A) * AB).sum(1) / np.maximum((AB * AB).sum(1), 1e-300)
+        s = np.clip(s, 0, 1)
+        dist = np.linalg.norm(X - (A + s[:, None] * AB), axis=1)
+        better = dist < best
+        best[better], t[better] = dist[better], ((i + s) / m)[better]
+    return t % 1
+
+
+def _align(t_new: NDArray, t_old: NDArray) -> NDArray[float64]:
+    """``t_new`` flipped and circularly shifted onto ``t_old``."""
+    z = [np.exp(2j * np.pi * (f * t_new - t_old)).mean() for f in (1, -1)]
+    f, z = (1, z[0]) if abs(z[0]) >= abs(z[1]) else (-1, z[1])
+    return (f * t_new - np.angle(z) / _2PI) % 1
+
+
+def plane_fit_order(
+    X: NDArray[floating],
+    n_dims: int = 3,
+    fit_mask: NDArray[np.bool_] | None = None,
+    refinements: int = 2,
+) -> NDArray[float64]:
+    """A periodic order of the rows (cells) of ``X``, from 0 to 1: Guided
+    Pseudotime's "Plane fit" order.
+
+    In the first ``n_dims`` columns of ``X``: k-means (200 centroids, on at
+    most 20,000 cells, seeded) weighted by ``1 + log(count)``; a robust plane
+    through the centroids (MinCovDet, support fraction 0.7); a weighted 2D
+    ellipse fitted in it by least squares (soft-L1 loss); each cell's angle on
+    the ellipse. Then ``refinements`` closed principal-curve rounds: a
+    periodic B-spline through the cells by their ranks (grid 128, roughness 3,
+    median smoothing), each cell's nearest point on it (2048 points), ranked,
+    and aligned to the previous order (shift and flip); a curve with a stretch
+    without cells (not finite) keeps the previous order. Deterministic.
+
+    The ellipse step is the author's notebook method ``sort_nd_ellipse_points``
+    (weighted PCA plane, radial-residual 2D ellipse, the angle on it), with
+    k-means centroids instead of voxels, a soft-L1 loss and a robust plane.
+    MinCovDet: Rousseeuw PJ, Van Driessen K (1999), A fast algorithm for the
+    minimum covariance determinant estimator, Technometrics 41:212-223
+    (scikit-learn's ``sklearn.covariance.MinCovDet``). Principal curves:
+    Hastie T, Stuetzle W (1989), Principal curves, JASA 84:502-516.
+
+    Parameters
+    ----------
+    X : array of shape (n_cells, n_features)
+        The cells' coordinates, e.g. an embedding.
+    n_dims : int, optional
+        The columns used (the first ``n_dims``, at least 2). Default 3.
+    fit_mask : array of bool, optional
+        The cells the plane and the curve are fitted to (a mask of the rows of
+        ``X``); all the cells get an order. None (default): all.
+    refinements : int, optional
+        Principal-curve rounds after the ellipse. Default 2.
+
+    Returns
+    -------
+    numpy.ndarray
+        Each cell's position, in [0, 1) (ranks: evenly spread).
+    """
+    from .utils.interpolate import NDBSpline
+
+    M = np.asarray(X, dtype=float)[:, :n_dims]
+    if M.ndim != 2 or M.shape[1] < 2:
+        raise ValueError(f"Plane fit needs 2 or more dimensions (got {M.shape})")
+    fit = np.ones(len(M), bool) if fit_mask is None else np.asarray(fit_mask, bool)
+    if fit.shape != (len(M),):
+        raise ValueError(f"'fit_mask' must be a boolean mask of the {len(M)} cells")
+    if fit.sum() < PLANE_FIT_MIN_CELLS:
+        raise ValueError(
+            f"Plane fit needs at least {PLANE_FIT_MIN_CELLS} cells to fit"
+            + f" (got {fit.sum()})"
+        )
+    t = _rank01(_ellipse_angle(M, M[fit]))
+    T = np.arange(2048) / 2048
+    for _ in range(refinements):
+        spline = NDBSpline(
+            t_range=(0, 1),
+            grid_size=128,
+            periodic=True,
+            roughness=3,
+            smoothing_fn=np.median,
+        )
+        try:
+            P = spline.fit(t[fit], M[fit])(T)
+        except ValueError:  # NaN: a stretch of the cycle without cells
+            break
+        if not np.isfinite(P).all():  # the same, as NaN in the curve
+            break
+        t = _align(_rank01(_project_closed(M, P)), t)
+    return t
+
+
 def project_on_path(
     time_points: NDArray[floating],
     data_points: NDArray,
@@ -281,7 +442,7 @@ def _cells(adata: AnnData, basis: str | None, dims: Sequence, auto: bool):
     return x + 1j * y
 
 
-def cells_mask(adata: AnnData, cells) -> NDArray[np.bool_] | None:
+def cells_mask(adata: AnnData, cells, name: str = "cells") -> NDArray[np.bool_] | None:
     """``cells`` (a boolean mask of ``adata``'s cells, or None: all) as an
     array, checked."""
     if cells is None:
@@ -289,7 +450,7 @@ def cells_mask(adata: AnnData, cells) -> NDArray[np.bool_] | None:
     mask = np.asarray(cells, dtype=bool)
     if mask.shape != (adata.n_obs,):
         raise ValueError(
-            f"'cells' must be a boolean mask of the {adata.n_obs} cells"
+            f"{name!r} must be a boolean mask of the {adata.n_obs} cells"
             + f" (got shape {mask.shape})"
         )
     return mask
@@ -322,7 +483,7 @@ def path_is_closed(path: str) -> bool:
     >>> path_is_closed("M0,0L1,0L1,1L0,1L0,0.25")  # gap: 6.4%
     False
     """
-    if path == AUTO:
+    if path in (AUTO, PLANE_FIT):
         return True
     smoothed = smooth_path(path)
     return bool(smoothed is not None and smoothed[4])
@@ -429,6 +590,7 @@ def drawn_path(
     dims: Sequence[int] | Sequence[str] = (0, 1),
     residue_threshold: float = 1.0,
     cells=None,
+    fit_cells=None,
 ) -> np.ndarray:
     """Set ``adata.obs["drawn_path"]``: each cell's position along a path drawn
     on a 2D plot of the cells, from 0 to 1 (NaN for cells far from it).
@@ -446,21 +608,28 @@ def drawn_path(
         strokes of a path drawn in several concatenated), smoothed as the
         dashboard smooths a drawn path; a path whose ends are closer than 5%
         of its length is closed (periodic). Or ``"auto"``: a closed path fitted around the
-        cells.
+        cells. Or ``"plane_fit"``: the closed order of
+        :func:`plane_fit_order` in all the ``dims`` (2 or more, e.g.
+        ``[0, 1, 2]``); every cell taking part gets a position.
     basis : str or None
         Key of ``adata.obsm`` holding the plotted coordinates (e.g.
         ``"X_umap"``). If None, ``dims`` are ``adata.obs`` column names.
     dims : sequence of int or str, optional
         Columns of ``adata.obsm[basis]`` (positions) or obs column names (if
-        ``basis`` is None) on the x and y axes. Default ``(0, 1)``.
+        ``basis`` is None) on the x and y axes (``"plane_fit"``: all the
+        columns used). Default ``(0, 1)``.
     residue_threshold : float, optional
         Cells farther from the path than this fraction of the largest
         distance are left out (NaN), as are outliers beyond a jump in the
-        distances. Default 1.0.
+        distances. Default 1.0. Not used by ``"plane_fit"``.
     cells : array-like of bool, optional
         The cells taking part (a mask of ``adata``'s cells); the others get
         NaN, are left out of the distances, and ``"auto"`` fits its path
         around the cells taking part only. None (default): all.
+    fit_cells : array-like of bool, optional
+        ``"plane_fit"`` only: the cells (a mask of ``adata``'s cells) its plane
+        and curve are fitted to, among those taking part; all the cells taking
+        part still get a position. None (default): all.
 
     Returns
     -------
@@ -470,8 +639,22 @@ def drawn_path(
     Also sets ``adata.uns["drawn_path"]`` to ``{"t_range": [0.0, 1.0],
     "periodic": closed, "path_is_closed": closed}``.
     """
-    position, residue, closed = project_path(adata, path, basis, dims, cells)
-    position = filter_by_residue(position, residue, residue_threshold)
+    if path == PLANE_FIT:
+        mask = cells_mask(adata, cells)
+        keep = slice(None) if mask is None else mask
+        X = _cells(adata, basis, dims, auto=True)[keep]
+        fit = cells_mask(adata, fit_cells, "fit_cells")
+        fit = None if fit is None else fit[keep]
+        t = plane_fit_order(X, X.shape[1], fit)
+        position = pd.Series(t, index=adata.obs_names[keep])
+        if mask is not None:
+            position = _expand(position, mask, adata.obs_names)
+        closed = True
+    elif fit_cells is not None:
+        raise ValueError("'fit_cells' is for path 'plane_fit' only")
+    else:
+        position, residue, closed = project_path(adata, path, basis, dims, cells)
+        position = filter_by_residue(position, residue, residue_threshold)
     adata.obs["drawn_path"] = position.clip(0, 1)
     adata.uns["drawn_path"] = dict(
         t_range=[0.0, 1.0], periodic=closed, path_is_closed=closed

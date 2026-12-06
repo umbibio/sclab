@@ -9,6 +9,7 @@ from scipy.spatial import cKDTree
 from sclab.tools.cellflow import (
     drawn_path,
     path_signal,
+    plane_fit_order,
     pseudotime,
     pseudotime_curve,
 )
@@ -301,3 +302,76 @@ def test_cells_must_be_a_mask_of_all_cells():
     adata = simple_loop_adata(n_obs=100, n_vars=10)
     with pytest.raises(ValueError, match="'cells' must be a boolean mask of the 100"):
         drawn_path(adata, CIRCLE, "Y_array2", cells=np.ones(99, bool))
+
+
+def _tilted_ring(n=2000, d=10, seed=0):
+    """A noisy closed loop bent off its plane (a saddle), rotated into ``d``
+    dims and off the origin: ``(X, truth in [0, 1), rotation)``."""
+    rng = np.random.default_rng(seed)
+    truth = rng.random(n)
+    a = 2 * np.pi * truth
+    X = rng.normal(size=(n, d)) * 0.5
+    X[:, 0] += 5 * np.cos(a)
+    X[:, 1] += 3 * np.sin(a)
+    X[:, 2] += 2 * np.cos(2 * a)
+    Q = np.linalg.qr(rng.normal(size=(d, d)))[0]
+    return X @ Q.T + 2.0, truth, Q
+
+
+def _circular_spearman(est, truth):
+    """1 - 12 mean(d^2), d the wrapped rank difference, best over the flip
+    and shift of the circle: 1 perfect, ~0 random."""
+    n = len(est)
+    re = np.argsort(np.argsort(est)) / n
+    rt = np.argsort(np.argsort(truth)) / n
+    best = -np.inf
+    for f in (1, -1):
+        dd = f * re - rt
+        shift = np.angle(np.exp(2j * np.pi * dd).mean()) / (2 * np.pi)
+        best = max(best, 1 - 12 * np.mean(((dd - shift + 0.5) % 1 - 0.5) ** 2))
+    return best
+
+
+def test_plane_fit_orders_an_off_plane_noisy_ring_in_10_dims():
+    X, truth, _ = _tilted_ring()
+    t = plane_fit_order(X, n_dims=10)
+    assert ((0 <= t) & (t < 1)).all()
+    assert _circular_spearman(t, truth) > 0.95
+    np.testing.assert_array_equal(plane_fit_order(X, n_dims=10), t)  # seeded
+
+
+def test_plane_fit_fits_to_the_fit_mask_and_orders_all():
+    """A blob as large as the loop spoils the fit; fitted to the loop's
+    cells only, the loop is ordered and the blob's cells get an order too."""
+    X, truth, Q = _tilted_ring()
+    blob = np.random.default_rng(1).normal(size=(len(X), 10)) * 0.5
+    blob[:, 3] += 10
+    Xb = np.r_[X, blob @ Q.T + 2.0]
+    loop = np.arange(len(Xb)) < len(X)
+    assert _circular_spearman(plane_fit_order(Xb, 10)[loop], truth) < 0.9
+    t = plane_fit_order(Xb, 10, fit_mask=loop)
+    assert _circular_spearman(t[loop], truth) > 0.95
+    assert np.isfinite(t).all()
+
+    with pytest.raises(ValueError, match="at least 10 cells to fit"):
+        plane_fit_order(Xb, 10, fit_mask=np.arange(len(Xb)) < 9)
+
+
+def test_drawn_path_plane_fit_with_cells_and_fit_cells():
+    """``"plane_fit"`` orders every cell taking part (no distance filter),
+    fitted to ``fit_cells`` among them; closed."""
+    adata = simple_loop_adata(n_obs=1000, n_vars=10)
+    cells = np.arange(adata.n_obs) % 4 != 0
+    fit = np.arange(adata.n_obs) % 2 == 0
+    near = drawn_path(
+        adata, "plane_fit", "Y_array4", [0, 1, 2], cells=cells, fit_cells=fit
+    )
+    np.testing.assert_array_equal(near, cells)
+    expected = plane_fit_order(adata.obsm["Y_array4"][cells], 3, fit[cells])
+    np.testing.assert_array_equal(adata.obs["drawn_path"][cells], expected)
+    assert adata.uns["drawn_path"]["path_is_closed"]
+    assert _circular_spearman(expected, adata.obs["time"][cells]) > 0.95
+    with pytest.raises(ValueError, match="'fit_cells' is for path 'plane_fit'"):
+        drawn_path(adata, "auto", "Y_array2", fit_cells=fit)
+    with pytest.raises(ValueError, match="'fit_cells' must be a boolean mask"):
+        drawn_path(adata, "plane_fit", "Y_array4", [0, 1, 2], fit_cells=fit[1:])
