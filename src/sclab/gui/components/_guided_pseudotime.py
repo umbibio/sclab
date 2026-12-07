@@ -1134,7 +1134,8 @@ class GuidedPseudotime(ProcessorStepBase):
             keyed = f"{column}.isin({literal(values)}).to_numpy()"
         if not _active(selection):
             return f"{name} = {keyed}"
-        lines = [*_mask_lines(selection), f"{name} = np.asarray(mask, dtype=bool)"]
+        # np.array copies: it is modified in place, and pandas 3's asarray is read-only
+        lines = [*_mask_lines(selection), f"{name} = np.array(mask, dtype=bool)"]
         if key is not None:
             lines.append(f"{name} &= {keyed}")
         return "\n".join(lines)

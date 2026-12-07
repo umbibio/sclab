@@ -760,7 +760,7 @@ def test_guided_pseudotime_order_fit_selection_equals_the_fit_subset():
         target.adata.obs["pseudotime"], session.adata.obs["pseudotime"]
     )
     code = session.to_code()
-    assert "fit_cells = np.asarray(mask, dtype=bool)" in code
+    assert "fit_cells = np.array(mask, dtype=bool)" in code
     out = exec_code(code, adata.copy())
     np.testing.assert_array_equal(
         out.obs["pseudotime"], session.adata.obs["pseudotime"]

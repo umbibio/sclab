@@ -493,10 +493,10 @@ def test_guided_pseudotime_selections_roundtrip():
         ),
     ]
     code, adata, _ = roundtrip(steps)
-    assert 'cells = np.asarray(mask, dtype=bool)\ncells &= adata.obs["grp"].isin(' in code
+    assert 'cells = np.array(mask, dtype=bool)\ncells &= adata.obs["grp"].isin(' in code
     assert "sclab.tools.select_box(adata," in code
     assert 'adata.obs["time"].between(0.5, 6.0)' in code
-    assert "fit_cells = np.asarray(mask, dtype=bool)" in code
+    assert "fit_cells = np.array(mask, dtype=bool)" in code
     assert "dashboard.h5ad" not in code
     time, grp = adata.obs["time"], adata.obs["grp"]
     assert adata.obs["drawn_path"].notna().sum() <= (time >= 1.0).sum()
