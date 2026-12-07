@@ -379,7 +379,8 @@ class Session:
 
     def _new_entry(self, n: int) -> dict | None:
         history = self.processor.step_history
-        return dict(history[-1]) if len(history) > n else None
+        # the first new entry is the step's own; later ones are follow-ups (e.g. the combine after a detection)
+        return dict(history[n]) if len(history) > n else None
 
     def run(
         self,
@@ -390,8 +391,9 @@ class Session:
         progress: Callable[[int, int], None] | None = None,
     ) -> dict | None:
         """Run the step with ``params`` (by name; the others keep their values),
-        as its Run button does. Returns the new history entry (None if the
-        step records none); its ``status`` is "failed" if the step raised.
+        as its Run button does. Returns the step's own new history entry (the
+        first one it appended, not a follow-up such as Doublet Detection's
+        Combine Doublet Calls; None if the step records none); its ``status`` is "failed" if the step raised.
         ``slot``: the workflow slot (id) it runs from (see the class doc).
         ``progress(i, n)``: called by the steps that report it, here Guided
         Pseudotime's Principal curve Open, after each of its ``n``

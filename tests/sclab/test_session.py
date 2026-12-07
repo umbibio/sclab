@@ -14,7 +14,7 @@ from sclab.session import Session
 from sclab.tools.differential_expression import pylimma_is_available
 
 from .dataset.test_codegen import assert_same_adata, exec_code, make_adata, run_steps
-from .dataset.test_combine_doublets_step import with_calls
+from .dataset.test_combine_doublets_step import fake_scrublet, with_calls  # noqa: F401
 from .test_imports import run_without_ui
 from .test_utils import simple_loop_adata, u_shape
 
@@ -1440,6 +1440,14 @@ def test_run_action_drops_doublets_as_the_button():
     assert '# filter_rows\nmask = adata.obs["doublet_label"].isin(["doublet"])' in (
         session.to_code()
     )
+
+
+def test_run_returns_the_steps_own_entry_not_a_follow_up(fake_scrublet):  # noqa: F811
+    session = Session(with_calls(("scDblFinder",)))
+    entry = session.run("Doublet Detection", {"flavor": "scrublet"})
+    steps = [e["step"] for e in session.history()]
+    assert steps == ["Doublet Detection", "Combine Doublet Calls"]  # two appended
+    assert entry["step"] == "Doublet Detection"
 
 
 def test_read_step_history():
