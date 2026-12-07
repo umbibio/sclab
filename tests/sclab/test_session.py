@@ -775,6 +775,18 @@ def test_guided_pseudotime_order_fit_selection_equals_the_fit_subset():
     assert Session(adata.copy()).panel_state(GP, {**polar, **selection})["reason"] is None
 
 
+def test_guided_pseudotime_records_order_fit_selection_only_for_principal_curve():
+    adata, _, _ = selection_adata()
+    params = {"use_rep": "Y_array4", "order_method": "Auto", "start": "Manual"}
+    params |= {"start_offset": 0.3, "order_fit_selection": BIG}
+    polar = {"order_auto": "Polar", "order_rep": "Y_array2"}
+    curve = {"order_auto": "Principal curve", "order_rep": "Y_array4"}
+    for order, recorded in ((polar, False), (curve, True)):
+        session = Session(adata.copy())
+        assert session.run(GP, {**params, **order})["status"] == "success"
+        assert ("order_fit_selection" in session.history()[-1]["params"]) is recorded
+
+
 def test_guided_pseudotime_says_why_a_selection_cannot_be_used():
     adata, _, _ = selection_adata()
     plane = {"use_rep": "Y_array4", "order_method": "Auto", "order_rep": "Y_array4"}

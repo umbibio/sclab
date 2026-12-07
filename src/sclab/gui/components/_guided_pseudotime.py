@@ -1040,6 +1040,8 @@ class GuidedPseudotime(ProcessorStepBase):
         for key in ("cells_selection", "order_fit_selection"):
             if resolved.get(key) is None:  # not recorded: histories stay as before
                 resolved.pop(key, None)
+        if method != PRINCIPAL_CURVE:  # only Principal curve fits a subset
+            resolved.pop("order_fit_selection", None)
         # recorded unless estimate_start's default (layer=None) sums it too
         layer = self._counts_layer()
         if resolved.get("start") == COUNTS_DROP and layer not in (None, "counts"):
