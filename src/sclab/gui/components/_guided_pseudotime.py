@@ -11,6 +11,11 @@ from numpy.typing import NDArray
 from sclab._io import LOAD_FIRST, _lazy_store
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call, literal
+from sclab.dataset.processor._selection_code import (
+    MaskLengthError,
+    _mask_lines,
+    selection_mask,
+)
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
 from sclab.utils import layer_keys
@@ -88,16 +93,28 @@ def _is_open(params: dict) -> bool:
     return _order(params)[0] == PRINCIPAL_CURVE and params.get("order_shape") == OPEN
 
 
+def _active(selection: dict | None) -> bool:
+    """A recorded selection (see ``_selection_code``) that picks cells."""
+    return bool(selection) and any(selection.get(k) for k in ("filters", "shape", "mask"))
+
+
 def _cells(adata, params: dict, prefix: str = "cells") -> NDArray | None:
     """The cells taking part (stage Cells): a mask of those whose
-    ``cells_key`` is one of ``cells_values``; None for all (no ``cells_key``).
-    ``prefix="order_fit"``: Principal curve's fit subset, ``prefix="root"``:
-    Open's start cells, the same way."""
+    ``cells_key`` is one of ``cells_values`` and which ``cells_selection``
+    picks; None for all (neither given). ``prefix="order_fit"``: Principal
+    curve's fit subset, ``prefix="root"``: Open's start cells (no selection),
+    the same way."""
     key = params.get(f"{prefix}_key")
-    if key is None:
-        return None
-    values = params.get(f"{prefix}_values") or ()
-    return adata.obs[key].isin(list(values)).to_numpy()
+    selected = None
+    if key is not None:
+        values = params.get(f"{prefix}_values") or ()
+        selected = adata.obs[key].isin(list(values)).to_numpy()
+    if _active(selection := params.get(f"{prefix}_selection")):
+        picked = selection_mask(
+            adata, selection.get("filters"), selection.get("shape"), selection.get("mask")
+        )
+        selected = picked if selected is None else selected & picked
+    return selected
 
 
 def _order(params: dict, adata=None) -> tuple[str, str | None, list]:
@@ -230,10 +247,21 @@ class GuidedPseudotime(ProcessorStepBase):
     while its inputs are the same (a run changing only Fit or Start does not
     redo Order; one changing only Start does not refit):
 
-    - Cells (``cells_key``, ``cells_values``): the cells taking part, those
-      whose obs column ``cells_key`` is one of ``cells_values`` (default:
-      all). The others get NaN in ``obs[key_added]`` and NaN rows in
-      ``obsm[key_added + "_path"]``.
+    - Cells (``cells_key``, ``cells_values``, ``cells_selection``): the cells
+      taking part, those whose obs column ``cells_key`` is one of
+      ``cells_values`` and which ``cells_selection`` picks (default: all). The
+      others get NaN in ``obs[key_added]`` and NaN rows in
+      ``obsm[key_added + "_path"]``. ``cells_selection`` is None or a recorded
+      selection ``{"filters", "shape", "mask", "n"}``, as Keep's without
+      ``drop`` (see :mod:`sclab.dataset.processor._selection_code`), e.g.
+      ``{"filters": {"total_counts": {"ge": 500}}}``, ``{"mask": id}`` with
+      the id of ``Session.store_selection`` (recorded as ``{"id", "n_obs",
+      "bits"}``, so the history replays from itself) or a ``shape`` (box or
+      lasso): code-only selections are rebuilt in the generated code, a stored
+      mask is read from the saved dashboard adata. With ``cells_key`` the
+      subset is the intersection. An empty selection, a missing column or a
+      stale mask are reasons (``validate``), as for Keep; the dashboard has no
+      widget for it.
     - Order (``order_method``, ``order_auto``, ``order_rep``, ``order_dims``,
       ``residue_threshold``): "Draw" projects the cells on the guide's path,
       drawn on ``order_rep``'s columns ``order_dims`` (which must be the
@@ -246,8 +274,8 @@ class GuidedPseudotime(ProcessorStepBase):
       recorded), see :func:`sclab.tools.cellflow.fit_loop`, or ("Open") on
       an open curve in all of ``order_dims``, see
       :func:`sclab.tools.cellflow.fit_path`, fitted to the cells of its fit
-      subset (``order_fit_key``, ``order_fit_values``, as the cells subset;
-      default: all), every cell taking part getting an order
+      subset (``order_fit_key``, ``order_fit_values``, ``order_fit_selection``,
+      as the cells subset; default: all), every cell taking part getting an order
       (``residue_threshold`` unused); the curve, for a preview, is in
       :meth:`panel_state` (``"loop_fit"``, ``"path_fit"``). Then Open's
       start (``root_key``, ``root_values``: "Start at"): the order is
@@ -275,6 +303,13 @@ class GuidedPseudotime(ProcessorStepBase):
             multiple=True,
             rows=5,
             visible=lambda step, p: p["cells_key"] is not None,
+        ),
+        # the same as a recorded selection of Keep/Drop (no widgets: set by code)
+        schema.Data(
+            "cells_selection",
+            "Cells selection",
+            help="Cells taking part: {'filters', 'shape', 'mask', 'n'} as the"
+            + " Keep step's, ANDed with Subset by",
         ),
         # stage Order: the cells' first order, from the drawn path ("guide")
         schema.Choice("order_method", "Order", [DRAW, AUTO_ORDER], DRAW),
@@ -330,6 +365,12 @@ class GuidedPseudotime(ProcessorStepBase):
                 _principal_curve(step, p) and p["order_fit_key"] is not None
             ),
             omit_hidden=True,
+        ),
+        schema.Data(
+            "order_fit_selection",
+            "Fit selection",
+            help="Cells Principal curve fits to: as Cells selection, ANDed with"
+            + " Fit subset by (Principal curve only)",
         ),
         # Open's start: the cells its order starts at (default: none)
         schema.Choice(
@@ -537,19 +578,26 @@ class GuidedPseudotime(ProcessorStepBase):
         """Why the cells subset (stage Cells; ``prefix="order_fit"``: Principal
         curve's fit subset; ``"root"``: Open's start) cannot be used, or None;
         also for a replay's params, which are not resolved."""
-        obs, key = self.parent.dataset.adata.obs, params.get(f"{prefix}_key")
+        adata = self.parent.dataset.adata
+        obs, key = adata.obs, params.get(f"{prefix}_key")
         subset, categories = SUBSETS[prefix]
-        if key is None:
+        if key is not None:
+            if key not in obs:
+                return f"{subset} {key!r} not found"
+            values = params.get(f"{prefix}_values") or ()
+            offered = set(obs[key].unique())
+            if lost := [v for v in values if v not in offered]:
+                return f"{categories} {lost[0]!r} not found"
+        if prefix != "cells" and not _active(params.get(f"{prefix}_selection")):
+            return None  # Principal curve counts the cells it fits to
+        try:
+            cells = _cells(adata, params, prefix)
+        except (KeyError, MaskLengthError) as e:  # as Session.selection_count
+            lazy = isinstance(e, KeyError) and _lazy_store(adata) is not None
+            return LOAD_FIRST if lazy else str(e.args[0])
+        if prefix != "cells":
             return None
-        if key not in obs:
-            return f"{subset} {key!r} not found"
-        values = params.get(f"{prefix}_values") or ()
-        offered = set(obs[key].unique())
-        if lost := [v for v in values if v not in offered]:
-            return f"{categories} {lost[0]!r} not found"
-        if prefix != "cells":  # Principal curve counts the cells it fits to
-            return None
-        return None if _cells(self.parent.dataset.adata, params).any() else NO_CELLS
+        return None if cells is None or cells.any() else NO_CELLS
 
     def _principal_curve_problem(self, params: dict) -> str | None:
         """Why Principal curve's fit subset cannot be used, or None: enough
@@ -566,7 +614,8 @@ class GuidedPseudotime(ProcessorStepBase):
             if (mask := _cells(adata, params, prefix)) is not None:
                 fit &= mask
         if (n := int(fit.sum())) < PRINCIPAL_CURVE_MIN_CELLS:
-            where = " in the fit subset" if params.get("order_fit_key") else ""
+            fit = params.get("order_fit_key") or _active(params.get("order_fit_selection"))
+            where = " in the fit subset" if fit else ""
             return (
                 f"Principal curve needs at least {PRINCIPAL_CURVE_MIN_CELLS}"
                 + f" cells{where} (got {n})"
@@ -988,6 +1037,9 @@ class GuidedPseudotime(ProcessorStepBase):
         else:
             resolved.update(order_method=AUTO_ORDER, order_auto=method)
         resolved["periodic"] = self._closed(resolved)
+        for key in ("cells_selection", "order_fit_selection"):
+            if resolved.get(key) is None:  # not recorded: histories stay as before
+                resolved.pop(key, None)
         # recorded unless estimate_start's default (layer=None) sums it too
         layer = self._counts_layer()
         if resolved.get("start") == COUNTS_DROP and layer not in (None, "counts"):
@@ -998,7 +1050,10 @@ class GuidedPseudotime(ProcessorStepBase):
         return "Python · sclab.tools.cellflow.pseudotime"
 
     def to_code(self, params: dict) -> str:
-        subset = {} if params.get("cells_key") is None else {"cells": Name("cells")}
+        has_cells = params.get("cells_key") is not None or _active(
+            params.get("cells_selection")
+        )
+        subset = {"cells": Name("cells")} if has_cells else {}
         code = call(
             "sclab.tools.cellflow.pseudotime",
             ADATA,
@@ -1019,7 +1074,9 @@ class GuidedPseudotime(ProcessorStepBase):
         method, rep, dims = _order(params)
         if method == PRINCIPAL_CURVE:
             fit, root, is_open = {}, {}, _is_open(params)
-            if params.get("order_fit_key") is not None:
+            if params.get("order_fit_key") is not None or _active(
+                params.get("order_fit_selection")
+            ):
                 fit = {"fit_cells": Name("fit_cells")}
                 cells += [
                     "# the cells Principal curve fits its curve to",
@@ -1069,10 +1126,18 @@ class GuidedPseudotime(ProcessorStepBase):
 
     @staticmethod
     def _subset_code(params: dict, prefix: str, name: str = "cells") -> str:
-        """The line setting ``name``: the mask of a subset (see ``_cells``)."""
-        values = list(params.get(f"{prefix}_values") or ())
-        column = f"adata.obs[{literal(params[f'{prefix}_key'])}]"
-        return f"{name} = {column}.isin({literal(values)}).to_numpy()"
+        """The lines setting ``name``: the mask of a subset (see ``_cells``)."""
+        key, selection = params.get(f"{prefix}_key"), params.get(f"{prefix}_selection")
+        if key is not None:
+            values = list(params.get(f"{prefix}_values") or ())
+            column = f"adata.obs[{literal(key)}]"
+            keyed = f"{column}.isin({literal(values)}).to_numpy()"
+        if not _active(selection):
+            return f"{name} = {keyed}"
+        lines = [*_mask_lines(selection), f"{name} = np.asarray(mask, dtype=bool)"]
+        if key is not None:
+            lines.append(f"{name} &= {keyed}")
+        return "\n".join(lines)
 
     @staticmethod
     def _start_code(params: dict) -> str:
@@ -1129,12 +1194,14 @@ class GuidedPseudotime(ProcessorStepBase):
         flip: bool = False,
         cells_key: str | None = None,
         cells_values: list | tuple = (),
+        cells_selection: dict | None = None,
         order_method: str = DRAW,
         order_auto: str = POLAR,
         order_rep: str | None = None,
         order_dims: list[int] | None = None,
         order_fit_key: str | None = None,
         order_fit_values: list | tuple = (),
+        order_fit_selection: dict | None = None,
         order_shape: str = CLOSED,
         root_key: str | None = None,
         root_values: list | tuple = (),
@@ -1154,12 +1221,14 @@ class GuidedPseudotime(ProcessorStepBase):
             residue_threshold=residue_threshold,
             cells_key=cells_key,
             cells_values=cells_values,
+            cells_selection=cells_selection,
             order_method=order_method,
             order_auto=order_auto,
             order_rep=order_rep,
             order_dims=order_dims,
             order_fit_key=order_fit_key,
             order_fit_values=order_fit_values,
+            order_fit_selection=order_fit_selection,
             order_shape=order_shape,
             root_key=root_key,
             root_values=root_values,
@@ -1224,6 +1293,8 @@ class GuidedPseudotime(ProcessorStepBase):
         order_shape,
         root_key,
         root_values,
+        cells_selection=None,
+        order_fit_selection=None,
         **_,
     ) -> NDArray | None:
         """Stages Cells and Order of a run (and of :meth:`preview_order`): sets
@@ -1234,7 +1305,15 @@ class GuidedPseudotime(ProcessorStepBase):
         from ...tools.cellflow._drawn_path import _start_at
 
         adata = self.parent.dataset.adata
-        cells = _cells(adata, {"cells_key": cells_key, "cells_values": cells_values})
+        self._register_selection(cells_selection)
+        cells = _cells(
+            adata,
+            {
+                "cells_key": cells_key,
+                "cells_values": cells_values,
+                "cells_selection": cells_selection,
+            },
+        )
         self.loop_fit = self.path_fit = self.polar_fit = self.fit_preview = None
         method, rep, dims = _order(
             {
@@ -1247,7 +1326,12 @@ class GuidedPseudotime(ProcessorStepBase):
             adata,
         )
         if method == PRINCIPAL_CURVE:
-            fit = {"order_fit_key": order_fit_key, "order_fit_values": order_fit_values}
+            self._register_selection(order_fit_selection)
+            fit = {
+                "order_fit_key": order_fit_key,
+                "order_fit_values": order_fit_values,
+                "order_fit_selection": order_fit_selection,
+            }
             fit = _cells(adata, fit, "order_fit")
             is_open = order_shape == OPEN
             path = PRINCIPAL_CURVE_OPEN_PATH if is_open else PRINCIPAL_CURVE_PATH
@@ -1264,6 +1348,18 @@ class GuidedPseudotime(ProcessorStepBase):
             path = AUTO if method == POLAR else guide["path"]
             self._order_stage(adata, path, rep, dims, residue_threshold, cells)
         return cells
+
+    def _register_selection(self, selection: dict | None):
+        """As a replay of Keep does (see ``ProcessorCore._recorded_selection_mask``):
+        store the selection's shape and mask under their ids, for the code
+        export, and warn if it matches other than its recorded ``n`` cells."""
+        if _active(selection):
+            self.parent._recorded_selection_mask(
+                selection.get("filters"),
+                selection.get("shape"),
+                selection.get("mask"),
+                selection.get("n"),
+            )
 
     def _cached(self, stage: str, key: tuple):
         """The outputs of the last run of ``stage`` if its inputs were ``key``
@@ -1380,9 +1476,12 @@ class GuidedPseudotime(ProcessorStepBase):
         """The cells taking part, as the panel's Subset by and Categories set
         them (None: all)."""
         c = self.variable_controls
-        params = {k: c[k].value for k in ("cells_key", "cells_values")}
+        keys = ("cells_key", "cells_values", "cells_selection")
+        params = {k: c[k].value for k in keys}
         adata = self.parent.dataset.adata
-        return _cells(adata, params) if params["cells_key"] in adata.obs else None
+        if params["cells_key"] is not None and params["cells_key"] not in adata.obs:
+            return None
+        return _cells(adata, params)
 
     def _on_cells_change(self, *_):
         if self._syncing:

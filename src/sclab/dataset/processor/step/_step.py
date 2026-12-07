@@ -20,6 +20,7 @@ from ...._io import LOAD_FIRST, _lazy_store
 from ....event import EventClient, StepCancelled
 from ....event._broker import NullOutput
 from .. import schema
+from .._selection_code import embed_masks
 
 _ENTRIES = ("obsm", "varm", "obsp", "varp", "layers", "uns")
 _MISSING = object()
@@ -449,6 +450,8 @@ class Step(EventClient):
         """The run as a job: :meth:`run` and the Run button drive it."""
         # extra params will override fixed and variable params
         params = {**self.fixed_params, **self.variable_params, **extra_params}
+        # a selection param's stored mask id is recorded as the mask itself
+        params = embed_masks(self.parent.dataset.adata, params)
         self._check(params)
         self.output.clear_output(wait=False)
         self._error = None

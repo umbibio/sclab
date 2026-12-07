@@ -13,7 +13,7 @@ from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.session import Session
 from sclab.tools.differential_expression import pylimma_is_available
 
-from .dataset.test_codegen import assert_same_adata, make_adata, run_steps
+from .dataset.test_codegen import assert_same_adata, exec_code, make_adata, run_steps
 from .dataset.test_combine_doublets_step import with_calls
 from .test_imports import run_without_ui
 from .test_utils import simple_loop_adata, u_shape
@@ -626,6 +626,192 @@ def test_guided_pseudotime_says_why_its_stages_cannot_run():
         base = {"use_rep": "Y_array4", "guide": guide}
         got = Session(make_adata()).panel_state(GP, {**base, **params})["reason"]
         assert got is None if reason is None else str(got).startswith(reason), got
+
+
+def selection_adata():
+    """``halves_adata`` with ``obs["total_counts"]`` and ``obs["big"]`` (the
+    cells of total_counts >= 5, as a category)."""
+    adata, even = halves_adata()
+    adata.obs["total_counts"] = (np.arange(adata.n_obs) % 10).astype(float)
+    big = adata.obs["total_counts"] >= 5
+    adata.obs["big"] = pd.Categorical(np.where(big, "yes", "no"))
+    return adata, even, big.to_numpy()
+
+
+GP_ORDER = {"order_method": "Draw", "order_rep": "Y_array2", "order_dims": [0, 1]}
+GP_ORDER |= {"guide": {"path": CIRCLE, "basis": "Y_array2", "dims": [0, 1]}}
+GP_ORDER |= {"use_rep": "Y_array4", "residue_threshold": 0.5}
+BIG = {"filters": {"total_counts": {"ge": 5}}}
+
+
+def test_guided_pseudotime_cells_selection_equals_the_subset_by_a_column():
+    """``cells_selection`` {filters ge} takes the same cells as ``cells_key``;
+    with it, the subset is the intersection; no selection records nothing new;
+    the history replays and the generated code reproduces it."""
+    adata, even, big = selection_adata()
+    column = {"cells_key": "big", "cells_values": ["yes"]}
+    by_column = Session(adata.copy())
+    assert by_column.run(GP, {**GP_ORDER, **column})["status"] == "success"
+    assert "cells_selection" not in by_column.history()[-1]["params"]
+    t = by_column.adata.obs["pseudotime"]
+    assert t[~big].isna().all() and t[big].notna().sum() > 100
+
+    session = Session(adata.copy())
+    assert session.panel_state(GP, {**GP_ORDER, "cells_selection": BIG})["reason"] is None
+    assert session.run(GP, {**GP_ORDER, "cells_selection": BIG})["status"] == "success"
+    recorded = session.history()[-1]["params"]
+    assert recorded["cells_selection"] == BIG and recorded["cells_key"] is None
+    np.testing.assert_array_equal(session.adata.obs["pseudotime"], t)
+    np.testing.assert_array_equal(
+        session.adata.obsm["pseudotime_path"], by_column.adata.obsm["pseudotime_path"]
+    )
+
+    both = {"cells_key": "half", "cells_values": ["even"], "cells_selection": BIG}
+    session.run(GP, {**GP_ORDER, **both})
+    keep = big & even  # the intersection
+    t_both = session.adata.obs["pseudotime"]
+    assert t_both[~keep].isna().all() and t_both[keep].notna().sum() > 100
+
+    target = Session(adata.copy())  # the history replays
+    target.replay(session.history())
+    np.testing.assert_array_equal(target.adata.obs["pseudotime"], t_both)
+    code = session.to_code()
+    assert "mask = adata.obs[\"total_counts\"] >= 5" in code
+    assert "dashboard.h5ad" not in code  # code-only: no saved adata needed
+    out = exec_code(code, adata.copy())
+    np.testing.assert_array_equal(out.obs["pseudotime"], t_both)
+    assert out.obs["pseudotime"].notna().sum() == t_both.notna().sum()
+
+
+def test_guided_pseudotime_cells_selection_mask_replays_from_the_history():
+    """A stored mask id is recorded as ``{"id", "n_obs", "bits"}``; the history
+    replays it on data without ``uns`` selections, the code reads the saved adata."""
+    adata, _, big = selection_adata()
+    session = Session(adata.copy())
+    mask_id = session.store_selection(big)
+    for params in (  # the actions take it too
+        {**GP_ORDER, "cells_selection": {"mask": mask_id}},
+        {**GP_ORDER, "cells_selection": {"mask": mask_id, "n": int(big.sum())}},
+    ):
+        assert session.panel_state(GP, params)["reason"] is None
+        assert session.run_action(GP, "preview_order", params) is None
+        assert session.adata.obs["drawn_path"][~big].isna().all()
+        assert session.history() == []
+    assert session.run(GP, params)["status"] == "success"
+    recorded = session.history()[-1]["params"]["cells_selection"]
+    assert set(recorded["mask"]) == {"id", "n_obs", "bits"}
+    assert recorded["mask"]["id"] == mask_id and recorded["mask"]["n_obs"] == adata.n_obs
+    t = session.adata.obs["pseudotime"]
+    assert t[~big].isna().all() and t[big].notna().sum() > 100
+
+    fresh = Session(adata.copy())  # no uns selections: the history alone
+    assert "selections" not in fresh.adata.uns.get("sclab", {})
+    fresh.replay(session.history())
+    np.testing.assert_array_equal(fresh.adata.obs["pseudotime"], t)
+    code = fresh.to_code()
+    assert "dashboard.h5ad" in code and f'["{mask_id}"]["mask"]' in code
+    out = exec_code(code, adata.copy(), saved=fresh.adata)
+    np.testing.assert_array_equal(out.obs["pseudotime"], t)
+
+    other = Session(adata[:100].copy())  # a stale mask is a reason, nothing is recorded
+    reason = other.panel_state(GP, {**GP_ORDER, "cells_selection": recorded})["reason"]
+    assert reason == f"mask was made on {adata.n_obs} cells, data has 100"
+    with pytest.raises(ValueError, match="data has 100"):
+        other.run(GP, {**GP_ORDER, "cells_selection": recorded})
+    assert other.history() == []
+
+
+def test_guided_pseudotime_selection_previews_equal_the_subset_by_a_column():
+    adata, _, big = selection_adata()
+    params = {**GP_ORDER, "order_method": "Auto", "min_snr": 0.5}
+    previews = []
+    for subset in ({"cells_key": "big", "cells_values": ["yes"]}, {"cells_selection": BIG}):
+        session = Session(adata.copy())
+        session.run_action(GP, "preview_order", {**params, **subset})
+        session.run_action(GP, "preview_fits", {**params, **subset})
+        previews.append((session.adata.obs["drawn_path"], session.panel_state(GP)))
+    (order, state), (order_s, state_s) = previews
+    pd.testing.assert_series_equal(order, order_s)
+    assert order[~big].isna().all() and order[big].notna().sum() > 100
+    assert state["polar_fit"] == state_s["polar_fit"]
+    assert state["fit_preview"] == state_s["fit_preview"]
+
+
+def test_guided_pseudotime_order_fit_selection_equals_the_fit_subset():
+    adata, _, big = selection_adata()
+    params = {"use_rep": "Y_array4", "order_method": "Auto", "order_rep": "Y_array4"}
+    params |= {"order_auto": "Principal curve", "start": "Manual", "start_offset": 0.3}
+    by_column = Session(adata.copy())
+    fit = {"order_fit_key": "big", "order_fit_values": ["yes"]}
+    assert by_column.run(GP, {**params, **fit})["status"] == "success"
+    session = Session(adata.copy())
+    selection = {"order_fit_selection": BIG}
+    assert session.run(GP, {**params, **selection})["status"] == "success"
+    assert session.history()[-1]["params"]["order_fit_selection"] == BIG
+    for key in ("drawn_path", "pseudotime"):
+        np.testing.assert_array_equal(
+            session.adata.obs[key], by_column.adata.obs[key]
+        )
+    assert session.adata.obs["drawn_path"].notna().all()  # every cell gets an order
+
+    target = Session(adata.copy())
+    target.replay(session.history())
+    np.testing.assert_array_equal(
+        target.adata.obs["pseudotime"], session.adata.obs["pseudotime"]
+    )
+    code = session.to_code()
+    assert "fit_cells = np.asarray(mask, dtype=bool)" in code
+    out = exec_code(code, adata.copy())
+    np.testing.assert_array_equal(
+        out.obs["pseudotime"], session.adata.obs["pseudotime"]
+    )
+
+    # with the fit subset by a column too: the intersection
+    both = {**selection, "order_fit_key": "half", "order_fit_values": ["even"]}
+    state = Session(adata.copy()).panel_state(GP, {**params, **both})
+    assert state["reason"] is None
+    # Polar ignores it, as the fit subset
+    polar = {**params, "order_auto": "Polar", "order_rep": "Y_array2"}
+    assert Session(adata.copy()).panel_state(GP, {**polar, **selection})["reason"] is None
+
+
+def test_guided_pseudotime_says_why_a_selection_cannot_be_used():
+    adata, _, _ = selection_adata()
+    plane = {"use_rep": "Y_array4", "order_method": "Auto", "order_rep": "Y_array4"}
+    plane["order_auto"] = "Principal curve"
+    stale = {"id": "sel1", "n_obs": 7, "bits": "AA=="}
+    for params, reason in [
+        ({"cells_selection": {"filters": {"total_counts": {"ge": 99}}}}, "No cells selected"),
+        ({"cells_selection": {"filters": {"nope": {"ge": 1}}}}, "column 'nope' not in adata.obs"),
+        ({"cells_selection": {"mask": "sel9"}}, "selection 'sel9' not in adata.uns"),
+        ({"cells_selection": {"mask": stale}}, f"mask was made on 7 cells, data has {adata.n_obs}"),
+        ({"cells_selection": {}}, None),  # picks nothing: all cells
+        ({"cells_selection": None}, None),
+        (  # the empty intersection with the subset by a column
+            {
+                "cells_key": "half",
+                "cells_values": ["even"],
+                "cells_selection": {"filters": {"half": {"isin": ["odd"]}}},
+            },
+            "No cells selected",
+        ),
+        (
+            {**plane, "order_fit_selection": {"filters": {"total_counts": {"ge": 99}}}},
+            "Principal curve needs at least 10 cells in the fit subset (got 0)",
+        ),
+        (
+            {**plane, "order_fit_selection": {"filters": {"nope": {"ge": 1}}}},
+            "column 'nope' not in adata.obs",
+        ),
+        ({**plane, "order_fit_selection": {"filters": {"total_counts": {"ge": 5}}}}, None),
+    ]:
+        base = {"guide": GP_ORDER["guide"], "use_rep": "Y_array4"}
+        got = Session(adata.copy()).panel_state(GP, {**base, **params})["reason"]
+        assert got is None if reason is None else str(got).startswith(reason), got
+    session = Session(adata.copy())
+    with pytest.raises(ValueError, match="No cells selected"):
+        session.run(GP, {**GP_ORDER, "cells_selection": {"filters": {"total_counts": {"ge": 99}}}})
+    assert session.history() == []
 
 
 def test_guided_pseudotime_principal_curve(monkeypatch):

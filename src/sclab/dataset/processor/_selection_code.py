@@ -43,6 +43,11 @@ embedded too: ``{"id": "sel2", "n_obs": N, "bits": base64 of np.packbits(mask)}`
 it, and ``ValueError`` if the data has another number of cells. A plain id
 string (older histories, callers) is read from uns.
 
+A step may take such a selection dict as a param (Guided Pseudotime's
+``cells_selection`` and ``order_fit_selection``): ``{"filters", "shape",
+"mask", "n"}`` as above, without ``drop``; its stored mask id is embedded the
+same way when the step is recorded.
+
 Pre-0.5 entries with an ``index`` list of obs names replay as before.
 
 ``filter_rows_code`` and ``apply_label_code`` render an entry's params as
@@ -104,6 +109,20 @@ def embed_mask(adata: AnnData, mask):
             bits = base64.b64encode(np.packbits(stored).tobytes()).decode("ascii")
             return {"id": mask, "n_obs": adata.n_obs, "bits": bits}
     return mask
+
+
+def embed_masks(adata: AnnData, params: dict) -> dict:
+    """``params`` as recorded: a stored mask id embedded (see ``embed_mask``) in
+    ``params["mask"]`` and in the ``"mask"`` of any param that is itself a
+    selection dict (e.g. Guided Pseudotime's ``cells_selection``). ``params``
+    and the dicts in it are not modified."""
+    out = dict(params)
+    if "mask" in out:
+        out["mask"] = embed_mask(adata, out["mask"])
+    for key, value in params.items():
+        if isinstance(value, dict) and isinstance(value.get("mask"), str):
+            out[key] = {**value, "mask": embed_mask(adata, value["mask"])}
+    return out
 
 
 def unpack_mask(mask: dict) -> np.ndarray:

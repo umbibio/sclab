@@ -667,6 +667,13 @@ class ProcessorCore(EventClient):
         return self._get_step_history_hash(self.step_history)
 
     def _recorded_selection(self, filters, shape, mask, n) -> pd.Index:
+        selected = self._recorded_selection_mask(filters, shape, mask, n)
+        return self.dataset.adata.obs_names[selected]
+
+    def _recorded_selection_mask(self, filters, shape, mask, n) -> np.ndarray:
+        """The cells a recorded selection picks, as a bool array; a replay
+        stores its shape and mask under their ids, for the code export, and
+        warns if it matches other than ``n`` cells."""
         adata = self.dataset.adata
         if shape and "id" in shape and shape["id"] not in stored_selections(adata):
             store_selection(adata, shape, shape["id"])  # replay: for code export
@@ -685,7 +692,7 @@ class ProcessorCore(EventClient):
                 f"{where}{message}; {continued} with the cells matched here",
                 UserWarning,
             )
-        return self.dataset.adata.obs_names[selected]
+        return selected
 
     def filter_rows(
         self,

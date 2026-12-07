@@ -458,6 +458,51 @@ def test_guided_pseudotime_flags_the_drawn_path():
     assert "periodic=True" in code
 
 
+def test_guided_pseudotime_selections_roundtrip():
+    """The cells and the fit subset as recorded selections: filters and a box
+    are rebuilt in the code, which reproduces the run on its own; with a column
+    too, the subset is the intersection."""
+    selection = {
+        "filters": {"time": {"ge": 1.0}},
+        "shape": {
+            "id": "sel1",
+            "type": "box",
+            "basis": "Y_array2",
+            "dims": [0, 1],
+            "x": [-2.0, 2.0],
+            "y": [-2.0, 2.0],
+        },
+    }
+    fit = {"filters": {"time": {"between": [0.5, 6.0]}}}
+    steps = [
+        *BASE,
+        (
+            "Guided Pseudotime",
+            {
+                "cells_key": "grp",
+                "cells_values": ("A", "B"),
+                "cells_selection": selection,
+                "order_method": "Auto",
+                "order_auto": "Principal curve",
+                "order_rep": "Y_array4",
+                "order_fit_key": "grp",
+                "order_fit_values": ("A", "B"),
+                "order_fit_selection": fit,
+                "use_rep": "Y_array4",
+            },
+        ),
+    ]
+    code, adata, _ = roundtrip(steps)
+    assert 'cells = np.asarray(mask, dtype=bool)\ncells &= adata.obs["grp"].isin(' in code
+    assert "sclab.tools.select_box(adata," in code
+    assert 'adata.obs["time"].between(0.5, 6.0)' in code
+    assert "fit_cells = np.asarray(mask, dtype=bool)" in code
+    assert "dashboard.h5ad" not in code
+    time, grp = adata.obs["time"], adata.obs["grp"]
+    assert adata.obs["drawn_path"].notna().sum() <= (time >= 1.0).sum()
+    assert adata.obs["pseudotime"][~((time >= 1.0) & grp.isin(["A", "B"]))].isna().all()
+
+
 def test_load_line_from_path(tmp_path):
     path = tmp_path / "data.h5ad"
     make_adata().write_h5ad(path)

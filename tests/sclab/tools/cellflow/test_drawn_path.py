@@ -560,3 +560,23 @@ def test_drawn_path_principal_curve_open_with_cells_fit_and_root_cells():
         assert sign * _spearman(adata.obs["drawn_path"][cells], truth[cells]) > 0.95
     with pytest.raises(ValueError, match="'root_cells' is for path 'principal_curve_open'"):
         drawn_path(adata, "principal_curve", "U", dims, root_cells=root)
+
+
+def test_guided_pseudotime_cells_are_the_intersection_of_column_and_selection():
+    """``_cells``: the column subset, the recorded selection, or both ANDed;
+    none given: None (all cells)."""
+    from sclab.gui.components._guided_pseudotime import _cells
+
+    adata = AnnData(np.zeros((8, 1)))
+    adata.obs["g"] = list("aabbaabb")
+    adata.obs["n"] = np.arange(8.0)
+    by_g = adata.obs["g"].eq("a").to_numpy()
+    by_n = (adata.obs["n"] >= 3).to_numpy()
+    ge = {"filters": {"n": {"ge": 3}}}
+    g = {"cells_key": "g", "cells_values": ["a"]}
+    assert _cells(adata, {}) is None and _cells(adata, {"cells_selection": {}}) is None
+    np.testing.assert_array_equal(_cells(adata, g), by_g)
+    np.testing.assert_array_equal(_cells(adata, {"cells_selection": ge}), by_n)
+    np.testing.assert_array_equal(_cells(adata, {**g, "cells_selection": ge}), by_g & by_n)
+    fit = {"order_fit_selection": ge}
+    np.testing.assert_array_equal(_cells(adata, fit, "order_fit"), by_n)
