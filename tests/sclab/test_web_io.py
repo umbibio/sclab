@@ -1,5 +1,6 @@
 """read_adata from URLs and .zarr stores; write_web_zarr and gene_values."""
 
+import asyncio
 import functools
 import io
 import re
@@ -169,6 +170,154 @@ def test_write_web_zarr_dense_x_and_uint32_cell_indices(tmp_path):
 def test_write_web_zarr_needs_x(tmp_path):
     with pytest.raises(ValueError, match="adata.X"):
         write_web_zarr(ad.AnnData(obs=pd.DataFrame(index=["a"])), tmp_path / "w.zarr")
+
+
+class RecordingStore(zarr.storage.MemoryStore):
+    """A MemoryStore that logs every call (name, key) in ``calls``, each ``set``
+    with its size in ``sizes``, and the most ``set`` calls ever in flight; with
+    ``fail_on``, a ``set`` of a key containing it raises OSError."""
+
+    def __init__(self, fail_on=None, **kwargs):  # zarr reopens it with store_dict
+        super().__init__(**kwargs)
+        self.calls, self.sizes, self.fail_on = [], [], fail_on
+        self.in_flight = self.max_in_flight = 0
+        self.threads = set()
+
+    def _log(self, name, key=""):
+        self.calls.append((name, key))
+
+    async def set(self, key, value, byte_range=None):
+        self._log("set", key)
+        self.sizes.append((key, len(value.to_bytes())))
+        self.threads.add(threading.get_ident())
+        self.in_flight += 1
+        self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        try:
+            await asyncio.sleep(0)  # lets a concurrent set start
+            if self.fail_on and self.fail_on in key:
+                raise OSError(f"network error at {key}")
+            await super().set(key, value, byte_range)
+        finally:
+            self.in_flight -= 1
+
+    async def get(self, key, prototype, byte_range=None):
+        self._log("get", key)
+        return await super().get(key, prototype, byte_range)
+
+    async def set_if_not_exists(self, key, value):
+        self._log("set_if_not_exists", key)
+        return await super().set_if_not_exists(key, value)
+
+    async def delete_dir(self, prefix):
+        self._log("delete_dir", prefix)
+        return await super().delete_dir(prefix)
+
+    async def clear(self):
+        self._log("clear")
+        return await super().clear()
+
+    def list_dir(self, prefix):
+        self._log("list_dir", prefix)
+        return super().list_dir(prefix)
+
+    def list_prefix(self, prefix):
+        self._log("list_prefix", prefix)
+        return super().list_prefix(prefix)
+
+    @property
+    def objects(self):
+        return {k: v.to_bytes() for k, v in self._store_dict.items()}
+
+
+def test_write_web_zarr_to_a_store_equals_the_path(tmp_path):
+    adata = make_adata()
+    adata.layers["counts"] = adata.X.copy()
+    path = tmp_path / "web.zarr"
+    write_web_zarr(adata, path, csc_layers=["counts"])
+    plain = {}  # a StoreLike
+    write_web_zarr(adata, plain, csc_layers=["counts"])
+    store = zarr.storage.MemoryStore()
+    write_web_zarr(adata, store, csc_layers=["counts"])
+
+    files = {  # the same objects, byte for byte
+        p.relative_to(path).as_posix(): p.read_bytes()
+        for p in path.rglob("*")
+        if p.is_file()
+    }
+    objects = {k: v.to_bytes() for k, v in store._store_dict.items()}
+    assert set(objects) == set(files) == set(plain)
+    assert objects == files
+    assert_same(adata, ad.read_zarr(store))
+    assert_same(adata, ad.read_zarr(path))
+    group = zarr.open_group(store, mode="r")
+    assert group.metadata.consolidated_metadata is not None
+    dense = adata.X.toarray()
+    for j in (0, 7, adata.n_vars - 1):
+        np.testing.assert_array_equal(gene_values(group, j), dense[:, j])
+        np.testing.assert_array_equal(gene_values(group, j, layer="counts"), dense[:, j])
+
+    folder = tmp_path / "from_store.zarr"  # and sclab's reader on it
+    for key, data in objects.items():
+        (folder / key).parent.mkdir(parents=True, exist_ok=True)
+        (folder / key).write_bytes(data)
+    assert_identical(read_adata(path), read_adata(folder))
+
+    old = zarr.storage.MemoryStore()  # written before: replaced, not merged
+    zarr.open_group(old, mode="w").create_array("stale", shape=(3,), dtype="i4")
+    write_web_zarr(adata, old, csc_layers=["counts"])
+    assert {k: v.to_bytes() for k, v in old._store_dict.items()} == objects
+
+
+def test_write_web_zarr_hands_each_object_to_the_store_once(monkeypatch):
+    """Every shard is one ``set``; the order is fixed and the calls are
+    sequential; the store answers from what it holds (no shard is read back)."""
+    import sclab._io
+
+    monkeypatch.setattr(sclab._io, "_WEB_SHARD_BYTES", 20_000)  # several shards
+    adata = make_adata(n_obs=3000, n_vars=100)
+    stores = [RecordingStore(), RecordingStore()]
+    for store in stores:
+        write_web_zarr(adata, store, csc_layers=[])
+    store, again = stores
+    assert [c for c in store.calls if c[0] == "set"] == [
+        c for c in again.calls if c[0] == "set"
+    ]  # the same order twice
+    assert store.max_in_flight == 1  # sequential, not gathered
+    assert len(store.threads) == 1  # all on zarr's one I/O thread
+    sets = [k for k, _ in store.sizes]
+    shards = [(k, n) for k, n in store.sizes if not k.endswith("zarr.json")]
+    assert len({k for k, _ in shards}) == len(shards) > 5  # each shard once
+    assert any(k.startswith("X/data/c/") for k, _ in shards)
+    assert max(n for _, n in shards) < 2 * 20_000  # about one shard
+    assert sets[-1] == "zarr.json"  # the consolidated root, last
+    assert_same(adata, ad.read_zarr(store))
+
+    names = {name for name, _ in store.calls}
+    assert names == {
+        "set", "get", "set_if_not_exists", "delete_dir", "clear", "list_dir", "list_prefix"
+    }  # no exists, delete or get_partial_values
+    assert store.calls[:2] == [("delete_dir", ""), ("list_prefix", "")]
+    set_at = {}
+    for i, (name, key) in enumerate(store.calls):
+        if name == "set":
+            set_at.setdefault(key, i)
+    for i, (name, key) in enumerate(store.calls):
+        if name == "get" and not key.endswith("zarr.json"):
+            # only a chunk about to be written, or consolidation's probes
+            assert key.startswith(".z") or set_at.get(key, i + 1) > i, key
+    reads = {k for name, k in store.calls if name == "get"}
+    assert all(k.endswith("zarr.json") or k.startswith(".z") or "/c/" in k for k in reads)
+
+
+def test_write_web_zarr_store_error_propagates():
+    adata = make_adata()
+    store = RecordingStore(fail_on="X/data/c/0")
+    with pytest.raises(OSError, match="network error at X/data/c/0"):
+        write_web_zarr(adata, store, csc_layers=[])
+    assert store.in_flight == 0  # nothing left running
+    with pytest.raises(OSError, match="network error at zarr.json"):
+        write_web_zarr(adata, RecordingStore(fail_on="zarr.json"), csc_layers=[])
+    write_web_zarr(adata, RecordingStore(), csc_layers=[])  # and it still writes
 
 
 def test_gene_values_of_layers(tmp_path):

@@ -7,6 +7,7 @@ import warnings
 from collections.abc import Callable, Sequence
 from io import BytesIO
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlparse
 
 import numpy as np
@@ -14,6 +15,10 @@ import pandas as pd
 import requests
 from anndata import AnnData, read_h5ad
 from tqdm.auto import tqdm
+
+if TYPE_CHECKING:
+    from zarr.abc.store import Store
+    from zarr.storage import StoreLike
 
 _URL_SUFFIXES = (".h5", ".h5ad")
 UNS_KEY = "sclab"  # as in sclab.dataset.processor._history (circular import)
@@ -954,7 +959,9 @@ _WEB_SHARD_BYTES = 64_000_000
 
 
 def write_web_zarr(
-    adata: AnnData, path: str | Path, csc_layers: Sequence[str] | None = None
+    adata: AnnData,
+    path: "str | Path | Store | StoreLike",
+    csc_layers: Sequence[str] | None = None,
 ) -> None:
     """Write ``adata`` to a ``.zarr`` store laid out for reading over HTTP.
 
@@ -996,8 +1003,12 @@ def write_web_zarr(
     ----------
     adata : AnnData
         The data. ``adata.X`` must be set.
-    path : str or Path
-        The ``.zarr`` folder to write; replaced if it exists.
+    path : str, Path, zarr Store or StoreLike
+        The ``.zarr`` folder to write; replaced if it exists. A zarr v3
+        ``Store`` (or anything ``zarr.open_group`` takes, e.g. a dict) may be
+        passed instead, which then gets the objects shard by shard: each
+        shard, chunk and metadata document is one ``Store.set`` call (see
+        Notes).
     csc_layers : sequence of str, optional
         Layers that also get a gene-major copy. Default None: the layer the
         dashboard's Gene Expression step plots by default
@@ -1011,6 +1022,25 @@ def write_web_zarr(
         If ``adata.X`` is None.
     KeyError
         If a name in ``csc_layers`` is not a layer.
+
+    Notes
+    -----
+    Writing to a store (not a path) runs with ``zarr.config``
+    ``async.concurrency`` 1, so a subclass's ``set`` calls are sequential, in a
+    fixed order, and an exception from ``set`` propagates out of this
+    function. ``set`` is an ``async def`` that may block (e.g. a synchronous
+    request per shard): zarr awaits it on its I/O event loop (natively the
+    ``zarr_io`` thread, not the caller's), one call at a time. Its value is a
+    zarr ``Buffer``: ``value.as_buffer_like()`` is a zero-copy ``memoryview``,
+    ``value.to_bytes()`` a copy.
+    Besides ``set``, zarr calls ``delete_dir("")`` and ``clear`` first (the
+    store is emptied: ``mode="w"``), ``get`` of the ``zarr.json`` of the
+    groups and arrays it wrote (and of chunk keys it is about to set, which
+    must answer ``None`` until set), ``set_if_not_exists`` of group
+    ``zarr.json`` and, to consolidate metadata, ``get`` of ``.zgroup``,
+    ``.zattrs`` and ``.zmetadata`` (not there), ``list_dir`` and ``get`` of
+    every ``zarr.json``; no shard or chunk is read back. A group or array's
+    ``zarr.json`` is set several times (the last one wins); each shard once.
     """
     import anndata as ad
     import scipy.sparse as sp
@@ -1038,15 +1068,18 @@ def write_web_zarr(
         csc_kwargs = {**dataset_kwargs, "chunks": (chunk,)}
         ad.io.write_elem(group[key], "csc", M.tocsc(), dataset_kwargs=csc_kwargs)
 
+    config = {"array.target_shard_size_bytes": _WEB_SHARD_BYTES}
+    if not isinstance(path, str | Path):  # a store: sequential, in a fixed order
+        config["async.concurrency"] = 1
     with (
         ad.settings.override(write_csr_csc_indices_with_min_possible_dtype=True),
-        zarr.config.set({"array.target_shard_size_bytes": _WEB_SHARD_BYTES}),
+        zarr.config.set(config),
     ):
         root = zarr.open_group(path, mode="w", zarr_format=3)
         write_dispatched(root, "/", adata, callback=callback)
-    with warnings.catch_warnings():  # as anndata.write_zarr: not yet in the v3 spec
-        warnings.filterwarnings("ignore", r".*[Cc]onsolidated metadata.*")
-        zarr.consolidate_metadata(root.store)
+        with warnings.catch_warnings():  # as anndata.write_zarr: not in the v3 spec
+            warnings.filterwarnings("ignore", r".*[Cc]onsolidated metadata.*")
+            zarr.consolidate_metadata(root.store)
 
 
 def gene_values(
