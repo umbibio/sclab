@@ -18,13 +18,13 @@ def normalize_weighted(
 ) -> None:
     """Normalize counts using entropy-weighted library-size normalization.
 
-    Each gene's contribution to each cell's library size is weighted by the
-    information-entropy of that gene's count distribution across cells. This
-    up-weights ubiquitously expressed genes in the library-size calculation,
-    so that normalization is driven primarily by housekeeping genes rather
-    than informative ones. When ``batch_key`` is provided, normalization is
-    applied independently within each batch so that cross-batch count
-    differences do not confound the weights.
+    A cell's library size is the sum of its counts, each gene's counts
+    weighted by the Shannon entropy of that gene's count distribution across
+    cells. The weights vary little between genes, so the result stays close to
+    total-count normalization; genes detected in more cells and with more
+    counts carry somewhat more weight. When ``batch_key`` is provided,
+    normalization is applied independently within each batch so that
+    cross-batch count differences do not confound the weights.
 
     Parameters
     ----------
