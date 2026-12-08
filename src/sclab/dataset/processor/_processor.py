@@ -42,7 +42,7 @@ from ...utils import (
 )
 from .._dataset import SCLabDataset
 from ..plotter import Plotter
-from . import _history
+from . import _column_edit, _history
 from ._citations_panel import CitationsPanel
 from ._core import ProcessorCore, _accepted_params, _UnavailableStep  # noqa: F401
 from ._results_panel import ResultsPanel
@@ -231,7 +231,8 @@ class Processor(ProcessorCore):
         self.plotter.data_hash = self.data_hash  # for pinned views
 
     def _connect_widgets(self):
-        for name in ("filter_rows", "apply_label"):  # their panels are not shown
+        names = ("filter_rows", "apply_label", *_column_edit.EDITS)
+        for name in names:  # their panels are not shown
             self.steps[name].status = self.selection_status
         self.broker.subscribe("dset_metadata_change", self._make_selection_controls)
         for event in ("dspr_batch_key_change", "dset_counts_layer_change"):

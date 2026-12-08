@@ -28,7 +28,7 @@ from anndata import AnnData
 
 from ._io import LOAD_FIRST, _lazy_store
 from .dataset._dataset import DatasetCore
-from .dataset.processor import _history, _results
+from .dataset.processor import _column_edit, _history, _results
 from .dataset.processor._core import ProcessorCore, _UnavailableStep
 from .dataset.processor._selection_code import (
     MaskLengthError,
@@ -212,7 +212,7 @@ class Session:
         ids = self.workflow.ids() if self.workflow else []
         out = []
         for st in self.processor.steps.values():
-            if isinstance(st, BasicProcessorStep):  # filter_rows, apply_label
+            if isinstance(st, BasicProcessorStep):  # filter_rows, apply_label, edits
                 continue
             missing = isinstance(st, _UnavailableStep)
             schema = step_schema(st.step if missing else type(st))
@@ -402,10 +402,16 @@ class Session:
         record.
 
         Raises ``ValueError`` if the step cannot run with these params (the
-        panel's ``reason``)."""
+        panel's ``reason``; for the column edits ``drop_columns``,
+        ``add_column`` and ``set_categories``, their error), before changing or
+        recording anything."""
         st = self._step(step)
         n = len(self.processor.step_history)
-        if isinstance(st, BasicProcessorStep):  # filter_rows, apply_label
+        if isinstance(st, BasicProcessorStep):  # filter_rows, apply_label, edits
+            if st.function_name in _column_edit.EDITS:  # raised, not recorded
+                self.processor._edit_columns(
+                    st.function_name, check=True, **(params or {})
+                )
             if st.function_name == "filter_rows" and "index" not in (params or {}):
                 keys = ("filters", "shape", "mask", "drop")
                 counted = self.selection_count(

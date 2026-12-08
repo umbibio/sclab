@@ -25,7 +25,7 @@ from ..._methods_registry import LazyStep, get_sclab_methods
 from ...event import EventClient
 from ...utils import layer_keys
 from .._dataset import DatasetCore
-from . import _codegen, _history, _results, schema
+from . import _codegen, _column_edit, _history, _results, schema
 from ._selection_code import (
     selection_mask,
     store_selection,
@@ -104,7 +104,8 @@ class ProcessorCore(EventClient):
 
     Builds the registered steps (see :func:`sclab.methods.register_sclab_method`)
     and the built-in ``filter_rows`` and ``apply_label`` steps (Keep/Drop and
-    Label of a selection). Steps run synchronously. A step that declares no
+    Label of a selection) and column edits (``drop_columns``, ``add_column``,
+    ``set_categories``). Steps run synchronously. A step that declares no
     ``params`` needs widgets: it is an :class:`_UnavailableStep` here.
 
     Parameters
@@ -157,6 +158,8 @@ class ProcessorCore(EventClient):
         self.steps = {}
         self.add_step_func("filter_rows", self.filter_rows, use_run_button=False)
         self.add_step_func("apply_label", self.apply_label, use_run_button=False)
+        for edit in _column_edit.EDITS:
+            self.add_step_func(edit, getattr(self, edit), use_run_button=False)
 
         super().__init__(self.broker)
         self._connect_widgets()
@@ -732,6 +735,80 @@ class ProcessorCore(EventClient):
         if index is None:
             index = self._recorded_selection(filters, shape, mask, n)
         self.dataset.apply_label(pd.Index(index), column, label)
+
+    def drop_columns(self, axis: str, columns: list[str]):
+        """Drop ``columns`` of ``adata.obs`` or ``adata.var`` (``axis``)."""
+        self._edit_columns("drop_columns", axis, columns=columns)
+
+    def add_column(
+        self,
+        axis: str,
+        column: str,
+        dtype: str,
+        value=None,
+        categories: list[str] | None = None,
+        ordered: bool = False,
+    ):
+        """Add ``column`` to ``adata.obs`` or ``adata.var`` (``axis``), ``value``
+        in every row (None: NA) as ``dtype``: "category", "bool" (``boolean``),
+        "int" (``Int64``), "float" or "string". ``categories`` and ``ordered``
+        are for "category" only; categories default to ``[value]`` (``[]`` for
+        None).
+        """
+        self._edit_columns(
+            "add_column",
+            axis,
+            column=column,
+            dtype=dtype,
+            value=value,
+            categories=categories,
+            ordered=ordered,
+        )
+
+    def set_categories(
+        self,
+        axis: str,
+        column: str,
+        categories: list[str],
+        ordered: bool,
+        rename: dict[str, str] | None = None,
+    ):
+        """Rename (``rename``: old to new, no merging), then set the categories
+        of the categorical ``column`` to ``categories``, in order: new names are
+        added, the ones left out removed (their cells become NA).
+        """
+        self._edit_columns(
+            "set_categories",
+            axis,
+            column=column,
+            categories=categories,
+            ordered=ordered,
+            rename=rename,
+        )
+
+    def _edit_columns(self, edit: str, axis: str, *, check: bool = False, **params):
+        """Make the column edit ``edit`` (see :mod:`._column_edit`); with
+        ``check``, only raise the ``ValueError`` it would raise."""
+        if axis not in _column_edit.AXES:
+            raise ValueError(f"axis must be 'obs' or 'var', not {axis!r}")
+        df = self.dataset._metadata if axis == "obs" else self.dataset.adata.var
+        targets = [*params.get("columns", ()), params.get("column")]
+        blocked = axis == "obs" and edit != "add_column" and self.batch_key
+        if blocked and self.batch_key in targets:
+            raise ValueError(
+                f"{self.batch_key!r} is the batch key: clear the batch key first"
+            )
+        new = _column_edit.EDITS[edit](df.iloc[:1] if check else df, **params)
+        if check:
+            return
+        df.drop(columns=[c for c, v in new.items() if v is None], inplace=True)
+        for column, values in new.items():
+            if values is not None:
+                df[column] = values
+        if axis == "obs":
+            self.broker.publish("dset_metadata_change", self.dataset.metadata)
+        else:
+            self.broker.publish("dset_var_dataframe_change", self.dataset.adata.var)
 
     def set_batch_key(self, batch_key: str | None):
         """Set ``batch_key`` (None or "": none); steps update their defaults.

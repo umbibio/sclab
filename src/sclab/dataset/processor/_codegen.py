@@ -23,6 +23,7 @@ import re
 from typing import Callable
 
 from . import _history
+from ._column_edit import add_column_code, drop_columns_code, set_categories_code
 from ._selection_code import apply_label_code, filter_rows_code
 
 LOAD_PLACEHOLDER = "adata = ...  # load your data here"
@@ -86,6 +87,9 @@ def _merge_code(params: dict) -> str:
 
 register_step_codegen("filter_rows", filter_rows_code)
 register_step_codegen("apply_label", apply_label_code)
+register_step_codegen("drop_columns", drop_columns_code)
+register_step_codegen("add_column", add_column_code)
+register_step_codegen("set_categories", set_categories_code)
 register_step_codegen("load", lambda params: None)  # the script's load line
 register_step_codegen("merge", _merge_code)
 
