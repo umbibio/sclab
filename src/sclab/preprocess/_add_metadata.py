@@ -24,7 +24,9 @@ def _examples(keys) -> str:
     return ", ".join(map(repr, keys[:_N_EXAMPLES])) + more
 
 
-def read_table(path: str | os.PathLike, on: str | None = None) -> pd.DataFrame:
+def read_table(
+    path: str | os.PathLike, on: str | None = None, **kwargs
+) -> pd.DataFrame:
     """Read a metadata table: ``.csv``, ``.tsv``/``.txt`` (tab-separated) or ``.xlsx``.
 
     The text types may also be gzipped (``.csv.gz``, ``.tsv.gz``, ``.txt.gz``).
@@ -36,6 +38,12 @@ def read_table(path: str | os.PathLike, on: str | None = None) -> pd.DataFrame:
     on : str or None, optional
         A column read as text (keys such as ``"001"`` keep their zeros).
         Default is None.
+    **kwargs
+        Passed to :func:`pandas.read_csv` (``.xlsx``:
+        :func:`pandas.read_excel`), e.g. ``usecols``, ``nrows`` (``nrows=0``:
+        the header only) or ``chunksize`` (``read_csv`` only: then an iterator
+        of tables is returned). Not ``sep``, set by the extension, nor
+        ``dtype`` with ``on``.
 
     Returns
     -------
@@ -47,12 +55,12 @@ def read_table(path: str | os.PathLike, on: str | None = None) -> pd.DataFrame:
     # pandas infers gzip from the name
     suffix = suffix_of(path).lower().removesuffix(".gz")
     if suffix == ".csv":
-        return pd.read_csv(path, dtype=dtype)
+        return pd.read_csv(path, dtype=dtype, **kwargs)
     if suffix in (".tsv", ".txt"):
-        return pd.read_csv(path, sep="\t", dtype=dtype)
+        return pd.read_csv(path, sep="\t", dtype=dtype, **kwargs)
     if suffix == ".xlsx":
         _compat.require("openpyxl")
-        return pd.read_excel(path, dtype=dtype)
+        return pd.read_excel(path, dtype=dtype, **kwargs)
     raise ValueError(
         f"Cannot read {path.name}: use a {', '.join(TABLE_SUFFIXES)} file"
     )
@@ -92,9 +100,11 @@ def match_metadata(
     if key is not None and key not in frame.columns:
         raise KeyError(f"No column {key!r} in adata.{target}")
 
-    table = table[table[on].notna()]  # e.g. blank rows at the end of a spreadsheet
+    blank = table[on].isna()  # e.g. blank rows at the end of a spreadsheet
+    if blank.any():  # a copy of the table only then
+        table = table[~blank]
     index = pd.Index(table[on].astype(str), name=on)
-    if index.has_duplicates:
+    if not index.is_unique:  # hashes the keys, once: get_indexer reuses it
         duplicated = index[index.duplicated()].unique()
         n = len(duplicated)
         what = "1 key appears" if n == 1 else f"{n} keys appear"
@@ -103,7 +113,7 @@ def match_metadata(
         )
     values = pd.Series(frame.index if key is None else frame[key].to_numpy())
     keys = values.astype(str).where(values.notna())
-    return table.set_axis(index), keys, keys.isin(index).to_numpy()
+    return table.set_axis(index), keys, index.get_indexer(keys) >= 0
 
 
 @cites()
@@ -201,6 +211,9 @@ def add_metadata(
     if missing := [c for c in columns if c not in indexed.columns]:
         raise KeyError(f"No columns {missing} in the table")
 
+    # the matched rows only, in table order: categories are made from them
+    rows = indexed.index.get_indexer(keys)
+    indexed = indexed.iloc[np.unique(rows[rows >= 0])]
     frame = getattr(adata, target)
     for column in columns:
         values = indexed[column]

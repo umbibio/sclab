@@ -1,7 +1,7 @@
 from html import escape
 from pathlib import Path
 
-from pandas.api.types import is_float_dtype
+from pandas.api.types import infer_dtype, is_float_dtype
 
 from sclab._compat import Missing, install_command, missing
 from sclab._io import suffix_of
@@ -18,11 +18,11 @@ from sclab.preprocess._add_metadata import (
 
 
 def _columns(step, params) -> list:
-    """The columns of the table at 'path'; none without one, or if it cannot
-    be read (validate says why)."""
+    """The columns of the table at 'path' (its header only); none without
+    one, or if it cannot be read (validate says why)."""
     path = params.get("path")
     try:
-        return list(step._table(path).columns) if path else []
+        return list(read_table(path, nrows=0).columns) if path else []
     except (OSError, ImportError, ValueError):
         return []
 
@@ -89,7 +89,7 @@ class AttachMetadata(ProcessorStepBase):
 
     def __init__(self, parent: ProcessorCore) -> None:
         self._preview = ""
-        self._cache = (None, None)  # ((path, on, mtime), table)
+        self._cache = (None, None, {})  # (path, size, mtime), table, text keys
         if getattr(parent, "widgets", True):  # the dashboard's file picker
             from ipywidgets import HTML
 
@@ -119,10 +119,31 @@ class AttachMetadata(ProcessorStepBase):
         self.variable_controls["path"].value = rel.as_posix()
 
     def _table(self, path: str, on: str | None = None):
-        cache_key = (path, on, Path(path).stat().st_mtime)
-        if self._cache[0] != cache_key:
-            self._cache = (cache_key, read_table(path, on=on))
-        return self._cache[1]
+        """The table at ``path``, parsed once per file version; with ``on``,
+        that column as text, as ``read_table(path, on=on)`` reads it."""
+        stat = Path(path).stat()
+        version = (path, stat.st_size, stat.st_mtime_ns)
+        if self._cache[0] != version:
+            self._cache = (None, None, {})  # the old table is freed first
+            self._cache = (version, read_table(path), {})
+        _, table, text = self._cache
+        if on is None or on not in table.columns:
+            return table
+        if on not in text:  # None: the column is text already
+            is_text = infer_dtype(table[on], skipna=True) == "string"
+            # numbers lost their text ("001" is 1): read that column again
+            only = {"usecols": [on]} if isinstance(on, str) else {}  # ints: positions
+            text[on] = None if is_text else read_table(path, on, **only)[on]
+        if text[on] is None:
+            return table
+        table = table.copy(deep=False)
+        table[on] = text[on]
+        return table
+
+    def clear_cache(self) -> None:
+        """Free the table read for the panel (it is read again when needed),
+        e.g. after a run, when an app no longer shows this step's panel."""
+        self._cache = (None, None, {})
 
     def validate(self, params: dict) -> str | None:
         self._preview = ""
@@ -143,6 +164,7 @@ class AttachMetadata(ProcessorStepBase):
         try:
             table, key = self._table(path, on), params.get("key")
             adata = self.parent.dataset.adata
+            table = table[[on]] if on in table.columns else table  # KeyError below
             _, keys, matched = match_metadata(adata, table, on, key, target)
         except (OSError, ImportError, KeyError, ValueError) as e:
             message = e.args[0] if isinstance(e, KeyError) else e
@@ -214,7 +236,7 @@ class AttachMetadata(ProcessorStepBase):
         with capture(self.output):  # shows the warning of a partial match
             add_metadata(
                 dataset.adata,
-                path,
+                self._table(path, on),  # parsed once; the code records the path
                 on=on,
                 key=key,
                 target=target,

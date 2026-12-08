@@ -166,3 +166,45 @@ def test_table_errors_disable_the_step(nb):
     step.variable_controls["key"].value = "sample"
     assert "1 key appears more than once" in step.status.value
     assert step.run_button.disabled and step.preview.value == ""
+
+
+def test_table_parsed_once_keys_as_read_table_reads_them(nb, monkeypatch):
+    from sclab.gui.components import _attach_metadata as module
+    from sclab.preprocess._add_metadata import read_table
+
+    (nb / "t.csv").write_text("s,i,f,b,na\nx,001,1.50,True,\ny,2,2.0,False,\n,3,,True,\n")
+    reads = []
+    monkeypatch.setattr(
+        module, "read_table", lambda *a, **k: reads.append(k) or read_table(*a, **k)
+    )
+    step = step_of(SCLabDashboard(make_adata()))
+    pick(step, "t.csv")
+    step.variable_controls["key"].value = "sample"
+    step.variable_controls["overwrite"].value = True  # another refresh
+    assert [k for k in reads if k != {"nrows": 0}] == [{}]  # the rest: headers
+    for on in ("s", "i", "f", "b", "na"):  # numbers: that column read again
+        pd.testing.assert_frame_equal(
+            step._table("t.csv", on), read_table("t.csv", on=on), check_exact=True
+        )
+    assert step._table("t.csv")["i"].tolist() == [1, 2, 3]  # the cache unchanged
+    assert [k for k in reads if "usecols" in k] == [
+        {"usecols": [on]} for on in ("i", "f", "b", "na")
+    ]
+    step.clear_cache()
+    assert step._cache[1] is None
+
+
+def test_clear_cache_frees_the_table_and_the_next_refresh_reads_it(nb):
+    from sclab.session import Session
+
+    session = Session(make_adata())
+    step = session._step("Attach Metadata")
+    state = session.panel_state("Attach Metadata", {"path": "meta.csv", "key": "sample"})
+    assert state["reason"] is None and step._cache[1] is not None
+    with pytest.warns(UserWarning):
+        session.run("Attach Metadata")
+    assert step._cache[1] is not None  # kept: the dashboard's panel refreshes
+    step.clear_cache()
+    assert step._cache == (None, None, {})
+    assert session.panel_state("Attach Metadata")["reason"] is None
+    assert step._cache[1]["donor"].tolist() == ["x", "y"]  # parsed again

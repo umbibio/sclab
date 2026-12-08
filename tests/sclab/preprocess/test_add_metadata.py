@@ -5,9 +5,11 @@ import numpy as np
 import pandas as pd
 import pytest
 from anndata import AnnData
+from pandas.api.types import is_object_dtype, is_string_dtype
 
 from sclab import _compat
 from sclab.preprocess import add_metadata
+from sclab.preprocess._add_metadata import read_table
 
 
 @pytest.fixture
@@ -167,3 +169,63 @@ def test_unknown_extension(adata, tmp_path):
         add_metadata(adata, tmp_path / "meta.json", on="id")
     with pytest.raises(ValueError, match="Cannot read meta.gz"):
         add_metadata(adata, tmp_path / "meta.gz", on="id")
+
+
+def test_read_table_passes_reader_options(tmp_path):
+    path = tmp_path / "meta.tsv.gz"
+    path.write_bytes(gzip.compress(b"id\tdonor\tage\n001\td1\t30\n002\td2\t40\n"))
+    assert list(read_table(path, nrows=0).columns) == ["id", "donor", "age"]
+    only = read_table(path, on="id", usecols=["id"])
+    assert only.columns.tolist() == ["id"] and only["id"].tolist() == ["001", "002"]
+    chunks = list(read_table(path, chunksize=1))
+    assert [len(c) for c in chunks] == [1, 1] and chunks[1]["age"].item() == 40
+
+
+def _add_metadata_before_0_5(adata, table, on, key):
+    """add_metadata as it was: the whole table made categorical, then reindexed."""
+    frame = adata.obs
+    table = table[table[on].notna()]
+    indexed = table.set_axis(pd.Index(table[on].astype(str), name=on))
+    values = pd.Series(frame.index if key is None else frame[key].to_numpy())
+    keys = values.astype(str).where(values.notna())
+    for column in [c for c in indexed.columns if c != on]:
+        values = indexed[column]
+        if pd.api.types.is_bool_dtype(values):
+            values = values.astype("boolean")
+        elif is_object_dtype(values) or is_string_dtype(values):
+            values = values.astype("category")
+        values = values.reindex(keys)
+        if isinstance(values.dtype, pd.CategoricalDtype):
+            values = values.cat.remove_unused_categories()
+        frame[column] = values.array
+
+
+@pytest.mark.parametrize("key", [None, "sample"])
+def test_same_result_as_before_the_matched_rows_cut(adata, key):
+    # blank keys, keys repeated in the dataset (samples), dataset keys without
+    # a row, and 300 table rows without a cell, of categories used nowhere else
+    # (the whole table needs wider category codes than the result)
+    on, n = "cell" if key is None else "id", 300
+    ids = ["c3", "c0", "c1", "c5"] if key is None else ["3", "1"]
+    m, total = len(ids), len(ids) + 2 + n
+    table = pd.DataFrame(
+        {
+            on: ids + [None, None] + [f"x{i}" for i in range(n)],
+            "kind": [None, *[f"k{i % 2}" for i in range(m - 1)], "z", "a"]
+            + [f"u{i}" for i in range(n)],
+            "mixed": [1, "b"] * (m // 2) + [None, "c"] + [3.5] * n,
+            "flag": [True, False] * (m // 2) + [True, True] + [False] * n,
+            "n": range(total),
+            "x": np.linspace(0, 1, total),
+        }
+    )
+    before, after = adata.copy(), adata.copy()
+    _add_metadata_before_0_5(before, table, on, key)
+    with pytest.warns(UserWarning, match="2 of 6 cells have no row"):
+        add_metadata(after, table, on=on, key=key)
+    pd.testing.assert_frame_equal(after.obs, before.obs, check_exact=True)
+    for column in ("kind", "mixed"):
+        new, old = after.obs[column].cat, before.obs[column].cat
+        assert new.codes.dtype == old.codes.dtype
+        assert new.categories.dtype == old.categories.dtype
+    assert table[on].isna().sum() == 2  # the caller's table is not changed
