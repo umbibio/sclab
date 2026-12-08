@@ -1,6 +1,6 @@
 [project]
 name = "sclab"
-version = "0.5.0.dev59"
+version = "0.5.0.dev60"
 description = "sclab"
 readme = "README.md"
 license = "GPL-3.0-or-later"
