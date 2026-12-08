@@ -45,11 +45,11 @@ PRINCIPAL_CURVE_PATH = "principal_curve"  # drawn_path's path for Principal curv
 CLOSED, OPEN = "Closed", "Open"
 PRINCIPAL_CURVE_OPEN_PATH = "principal_curve_open"
 NO_CELLS = "No cells selected"
-STALE_PATH = "Draw the path again: the embedding changed"
+STALE_PATH = "Embedding changed · redraw the path"
 DIMS_REASON = {
     DRAW: "Draw needs exactly 2 components",
-    POLAR: "Polar uses 2 components for now",
-    PRINCIPAL_CURVE: "Principal curve needs 2 or more components",
+    POLAR: "Polar uses 2 components",
+    PRINCIPAL_CURVE: "Principal curve needs 2+ components",
 }
 # the subsets' params (prefix + "_key" / "_values") and their labels
 SUBSETS = {
@@ -617,8 +617,7 @@ class GuidedPseudotime(ProcessorStepBase):
             fit = params.get("order_fit_key") or _active(params.get("order_fit_selection"))
             where = " in the fit subset" if fit else ""
             return (
-                f"Principal curve needs at least {PRINCIPAL_CURVE_MIN_CELLS}"
-                + f" cells{where} (got {n})"
+                f"Principal curve needs {PRINCIPAL_CURVE_MIN_CELLS}+ cells{where} (got {n})"
             )
         return None
 
@@ -675,7 +674,7 @@ class GuidedPseudotime(ProcessorStepBase):
             return problem
         closed = self._closed(params)
         if params.get("start", AS_DRAWN) != AS_DRAWN and not closed:
-            return "The path is open: choose Start 'As drawn'"
+            return "Path is open · set Start to 'As drawn'"
         if (  # it sums the counts layer, still in the store
             params.get("start") == COUNTS_DROP
             and "total_counts" not in adata.obs

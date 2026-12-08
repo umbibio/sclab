@@ -432,7 +432,7 @@ def test_guided_pseudotime_start_needs_a_closed_path():
     assert session.panel_state(GP, params)["reason"] is None
     for start in ("Total counts drop", "Manual"):
         state = session.panel_state(GP, {**params, "start": start})
-        assert state["reason"] == "The path is open: choose Start 'As drawn'"
+        assert state["reason"] == "Path is open · set Start to 'As drawn'"
     state = session.panel_state(GP, {"guide": None})  # start: still Manual
     assert state["reason"] is None  # make_adata's drawn path is closed
     run = {**params, "start": "As drawn"}
@@ -590,18 +590,18 @@ def test_guided_pseudotime_says_why_its_stages_cannot_run():
         ({"cells_key": "grp", "cells_values": []}, "No cells selected"),
         ({"cells_key": "nope"}, "Subset by 'nope' not found"),
         ({"cells_key": "grp", "cells_values": ["A", "Z"]}, "Categories 'Z' not found"),
-        ({"order_rep": "Y_array4"}, "Draw the path again: the embedding changed"),
-        ({"order_dims": [1, 0]}, "Draw the path again: the embedding changed"),
+        ({"order_rep": "Y_array4"}, "Embedding changed · redraw the path"),
+        ({"order_dims": [1, 0]}, "Embedding changed · redraw the path"),
         ({"order_dims": [0, 1, 2]}, "Draw needs exactly 2 components"),
         ({"order_rep": "nope"}, "Embedding 'nope' not found"),
-        ({**auto, "order_dims": [0, 1, 2]}, "Polar uses 2 components for now"),
+        ({**auto, "order_dims": [0, 1, 2]}, "Polar uses 2 components"),
         ({**auto, "order_dims": [0, 9]}, "'dims' must be 2 column positions"),
         ({"order_method": "Auto", "guide": None}, "Choose an 'Embedding'"),
         ({"cells_key": "grp", "cells_values": ["A"]}, None),
         ({**auto, "order_dims": [1, 2]}, None),  # the guide is not used
         ({**auto, "order_fit_key": "nope"}, None),  # no fit subset: not passed
         ({**auto, "order_auto": "Polar", "order_dims": [0, 1, 2]}, "Polar uses 2"),
-        ({**plane, "order_dims": [0]}, "Principal curve needs 2 or more components"),
+        ({**plane, "order_dims": [0]}, "Principal curve needs 2+ components"),
         ({**plane, "order_dims": [0, 9]}, "'dims' must be 2 or more column positions"),
         ({**plane, "order_rep": "Y_array2"}, None),  # its 2 columns, all of them
         ({**plane, "order_rep": "Y_array2", "order_dims": [0, 1, 2]}, "'dims' must"),
@@ -610,7 +610,7 @@ def test_guided_pseudotime_says_why_its_stages_cannot_run():
         ({**plane, **fit, "order_fit_values": ["Z"]}, "Fit categories 'Z' not found"),
         (
             {**plane, **fit, "cells_key": "grp", "cells_values": ["A"]},
-            "Principal curve needs at least 10 cells in the fit subset (got 0)",
+            "Principal curve needs 10+ cells in the fit subset (got 0)",
         ),
         ({**plane, "order_dims": [2, 0]}, None),
         ({**plane, **fit}, None),
@@ -620,8 +620,8 @@ def test_guided_pseudotime_says_why_its_stages_cannot_run():
         ({**opened, **root, "root_values": ["Z"]}, "Start categories 'Z' not found"),
         ({**opened, **root}, None),
         ({**opened, "root_key": "grp"}, None),  # no start categories: allowed
-        ({**opened, "start": "Manual"}, "The path is open: choose Start 'As drawn'"),
-        ({**opened, "order_dims": [0]}, "Principal curve needs 2 or more components"),
+        ({**opened, "start": "Manual"}, "Path is open · set Start to 'As drawn'"),
+        ({**opened, "order_dims": [0]}, "Principal curve needs 2+ components"),
     ]:
         base = {"use_rep": "Y_array4", "guide": guide}
         got = Session(make_adata()).panel_state(GP, {**base, **params})["reason"]
@@ -809,7 +809,7 @@ def test_guided_pseudotime_says_why_a_selection_cannot_be_used():
         ),
         (
             {**plane, "order_fit_selection": {"filters": {"total_counts": {"ge": 99}}}},
-            "Principal curve needs at least 10 cells in the fit subset (got 0)",
+            "Principal curve needs 10+ cells in the fit subset (got 0)",
         ),
         (
             {**plane, "order_fit_selection": {"filters": {"nope": {"ge": 1}}}},
