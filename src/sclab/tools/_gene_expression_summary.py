@@ -226,8 +226,16 @@ def expression_by_group(
 def _local_linear(xs, ys, x0, k):
     """LOESS at each of ``x0``: local linear, tricube weights over the ``k``
     nearest of the sorted ``xs``. Returns the fit, ``sum(l_i**2)`` and the
-    weight ``l`` a cell at ``x0`` itself gets (the hat matrix diagonal)."""
+    weight ``l`` a cell at ``x0`` itself gets (the hat matrix diagonal).
+
+    Ties: if fewer than 2 distinct x values get a positive weight, ``h`` grows
+    to the next distinct distance, over all the cells, until 2 do. If ``xs``
+    has one distinct value, the fit is the mean of all cells (``l = 1/n``)."""
     n = len(xs)
+    if xs[0] == xs[-1]:
+        full = lambda v: np.full(len(x0), v)  # noqa: E731
+        return full(ys.mean()), full(1 / n), full(1 / n)
+    ux = xs[np.r_[True, xs[1:] != xs[:-1]]]
     # the k nearest form a window xs[a:a+k]; binary search for its start a
     i = np.searchsorted(xs, x0)
     lo, hi = np.maximum(0, i - k), np.minimum(i, n - k)
@@ -247,6 +255,17 @@ def _local_linear(xs, ys, x0, k):
         u = np.abs(d) / h if h > 0 else (d != 0.0) * 1.0
         u = np.maximum(1 - u * u * u, 0)
         w = u * u * u
+        pos = d[w > 0]  # d is sorted: 2+ distinct values iff first != last
+        if not (len(pos) and pos[0] != pos[-1]):
+            # shortest h with 2+ distinct x strictly inside it, over all cells
+            ds = np.sort(np.abs(ux - x))
+            bigger = ds[ds > ds[1]]
+            h = bigger[0] if len(bigger) else 2 * ds[-1]
+            c, e = np.searchsorted(xs, [x - h, x + h])
+            d, y = xs[c:e] - x, ys[c:e]
+            u = np.abs(d) / h
+            u = np.maximum(1 - u * u * u, 0)
+            w = u * u * u
         wd = w * d
         s0, s1, s2 = w.sum(), wd.sum(), (wd * d).sum()
         det = s0 * s2 - s1**2
@@ -296,6 +315,17 @@ def expression_trend(
     (the unbiased estimate of Cleveland & Grosse 1991); above 500 cells, at
     500 cells evenly spaced in x order. The band reflects the noise around
     the curve, not the choice of ``frac``.
+
+    Ties and few distinct x values: tricube weights are 0 at distance ``h``
+    and beyond, so (1) if fewer than 2 distinct x values get a positive
+    weight at a grid point (every neighbour tied at distance ``h``, or all
+    the weighted cells at one x), ``h`` grows to the next distinct distance
+    to a cell, taking all the cells within it rather than the ``k`` nearest,
+    until 2 distinct x values have positive weight, so the local line is
+    defined; (2) if x has a single distinct value, the fit is a local
+    constant, the mean of all cells, with ``l_i = 1/n``, so the band uses the
+    same ``sigma`` and ``l`` formulas (``sigma / sqrt(n)``). The same rules
+    apply to the residuals that give ``sigma``.
 
     Parameters
     ----------

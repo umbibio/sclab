@@ -1,4 +1,6 @@
 import json
+import warnings
+from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
@@ -212,6 +214,69 @@ def test_loess_recovers_curve():
     exact = expression_trend(adata, "g", "t", fit="loess")["fit"]
     np.testing.assert_allclose(exact["y"], 3 * np.asarray(exact["x"]) - 1, atol=1e-8)
     assert expression_trend(adata, "g", "t")["fit"] is None
+
+
+def _trend_adata(x, y):
+    adata = AnnData(np.asarray(y, dtype=np.float64)[:, None])
+    adata.var_names = ["g"]
+    adata.obs["t"] = np.asarray(x, dtype=np.float64)
+    return adata
+
+
+def _loess_no_warnings(adata, **kw):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        return expression_trend(adata, "g", "t", fit="loess", **kw)["fit"]
+
+
+def test_loess_continuous_unchanged():
+    # values from the implementation before ties were handled
+    rng = np.random.default_rng(7)
+    t = rng.uniform(0, 10, 60)
+    y = np.abs(np.sin(t) + rng.normal(0, 0.3, 60)).astype(np.float32)
+    f = _loess_no_warnings(_trend_adata(t, y), n_grid=5)
+    expected = {
+        "x": [0.0373424205208, 2.51675752398, 4.99617262743, 7.47558773089, 9.95500283434],
+        "y": [0.281734350505, 0.520516051742, 0.93943622484, 0.833772213035, 0.351707810986],
+        "lo": [0.0482865546473, 0.37509593024, 0.785985326614, 0.663760542257, 0.087541908949],
+        "hi": [0.515182146362, 0.665936173245, 1.09288712307, 1.00378388381, 0.615873713023],
+    }
+    for key, values in expected.items():
+        np.testing.assert_allclose(f[key], values, rtol=1e-9)
+
+
+def test_loess_two_levels():
+    rng = np.random.default_rng(0)
+    x = rng.integers(0, 2, 200) * 3.0 + 1.0  # levels 1 and 4
+    y = rng.normal(0, 0.5, 200) + np.where(x == 1, 2.0, 5.0)
+    f = _loess_no_warnings(_trend_adata(x, y))
+    gx, gy = np.asarray(f["x"]), np.asarray(f["y"])
+    assert np.isfinite([f["y"], f["lo"], f["hi"]]).all()
+    m1, m4 = y[x == 1].mean(), y[x == 4].mean()
+    np.testing.assert_allclose([gy[0], gy[-1]], [m1, m4], rtol=1e-9)
+    np.testing.assert_allclose(gy, m1 + (m4 - m1) * (gx - 1) / 3, rtol=1e-9)
+    assert np.all(np.asarray(f["lo"]) < gy) and np.all(gy < np.asarray(f["hi"]))
+
+
+def test_loess_one_level():
+    rng = np.random.default_rng(0)
+    y = rng.normal(3, 1, 50)
+    f = _loess_no_warnings(_trend_adata(np.full(50, 2.0), y), n_grid=7)
+    np.testing.assert_allclose(f["x"], 2.0)
+    np.testing.assert_allclose(f["y"], y.mean())
+    # the band is the mean's: sd / sqrt(n)
+    half = NormalDist().inv_cdf(0.975) * y.std(ddof=1) / np.sqrt(50)
+    np.testing.assert_allclose(np.asarray(f["hi"]) - f["y"], half, rtol=1e-9)
+
+
+@pytest.mark.parametrize("n", [300, 3000])
+def test_loess_integer_ties(n):
+    rng = np.random.default_rng(1)
+    x = rng.poisson(1.5, n)
+    y = x * 0.5 + rng.normal(0, 1, n)
+    f = _loess_no_warnings(_trend_adata(x, y), n_grid=50)
+    assert np.isfinite([f["y"], f["lo"], f["hi"]]).all()
+    assert np.abs(np.asarray(f["y"]) - 0.5 * np.asarray(f["x"])).max() < 1.0  # sparse tail
 
 
 def test_errors():
