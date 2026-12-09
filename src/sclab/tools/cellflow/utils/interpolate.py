@@ -79,7 +79,7 @@ def fit_smoothing_spline(
 
     if periodic:
         xx = np.concatenate([x + i * tspan for i in range(n_reps)])
-        yy = np.tile(y, n_reps)
+        yy = np.concatenate([y] * n_reps)  # along axis 0: y may be 2-D
         ww = np.tile(w, n_reps) if w is not None else None
     else:
         xx = x
