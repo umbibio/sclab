@@ -67,14 +67,30 @@ def _kde(values: np.ndarray, grid: np.ndarray, h: float) -> np.ndarray:
     return np.interp(grid, lo + d * np.arange(m + 1), smooth)
 
 
-def _categorical(adata: AnnData, groupby: str) -> pd.Categorical:
+def _categorical(adata: AnnData, groupby: str, what: str = "groupby") -> pd.Categorical:
     column = adata.obs[groupby]
     kind = pd.api.types.infer_dtype(column, skipna=True)
     if kind not in ("categorical", "string", "boolean", "empty"):
         raise ValueError(
-            f"groupby {groupby!r} must be categorical, string or bool; got {kind}"
+            f"{what} {groupby!r} must be categorical, string or bool; got {kind}"
         )
     return pd.Categorical(column)
+
+
+def _split_colors(adata: AnnData, split_by: str, splits: list[str]) -> dict | None:
+    """The splits' colors as the sclab scatter plots color the column, or None
+    if plotly (which ``color_spec`` needs) is not installed."""
+    try:  # lazy: the plotter module imports plotly and ipywidgets
+        from ..dataset.plotter._backends import color_spec
+    except ImportError:
+        return None
+    series = adata.obs[split_by]
+    if not isinstance(series.dtype, pd.CategoricalDtype) and not (
+        pd.api.types.is_bool_dtype(series)
+    ):
+        series = series.astype("category")  # as plotter._categorical._labels
+    spec = color_spec(series)
+    return None if spec is None else {s: spec["colors"][s] for s in splits}
 
 
 def expression_by_group(
@@ -87,6 +103,7 @@ def expression_by_group(
     expr_threshold: float = 0,
     n_points: int = 0,
     seed: int = 0,
+    split_by: str | None = None,
 ) -> dict:
     """One gene's expression per group: box-plot numbers and a violin.
 
@@ -105,6 +122,15 @@ def expression_by_group(
     ``grid`` (trapezoid rule) equals the group's expressing fraction. Groups
     with more than ``2**20 / n_grid`` expressing cells are binned to a fine
     histogram and convolved with the kernel instead of summed exactly.
+
+    With ``split_by`` (a second obs column) every group is split further and
+    the result has one entry per non-empty (group, split) combination, for
+    dodged violins; the grid and the bandwidth stay shared by all entries.
+    There is no cap on the number of entries: the cost is one KDE per entry,
+    so it grows with the number of non-empty combinations (a fixed cost each,
+    plus time proportional to its expressing cells times ``n_grid``, or a
+    fixed-size convolution above the binning limit), and so does the size of
+    the result (``2 * n_grid`` floats per entry).
 
     Parameters
     ----------
@@ -130,18 +156,30 @@ def expression_by_group(
         If > 0, a random sample of up to ``n_points`` cells per group is
         returned in ``points`` (for a strip of dots). Default 0.
     seed : int, optional
-        Seed of ``numpy.random.default_rng`` for the sample. Default 0.
+        Seed of ``numpy.random.default_rng`` for the sample, drawn entry by
+        entry in the order of ``groups``. Default 0.
+    split_by : str or None, optional
+        A second ``adata.obs`` column, categorical, string or bool and not
+        ``groupby``, splitting every group. Cells with a missing value in
+        either column are left out. Default None.
 
     Returns
     -------
     dict
-        ``{"gene": str, "groupby": str, "bandwidth": float, "groups": list}``.
-        ``bandwidth`` is the KDE bandwidth (NaN if fewer than 2 cells
-        express the gene; the density is then a single bump of width one
-        grid step). ``groups`` has one dict per group, in category order
-        (only groups with cells), with keys:
+        ``{"gene": str, "groupby": str, "bandwidth": float, "groups": list}``,
+        and with ``split_by`` also ``"split_by"``, ``"splits"`` (the split
+        categories in order, only those with cells; str) and
+        ``"split_colors"`` (``{split: color}``, the colors the scatter plots
+        give that column with the default palette, from
+        ``sclab.dataset.plotter._backends.color_spec``; None if plotly is not
+        installed). ``bandwidth`` is the KDE bandwidth (NaN if fewer than 2
+        cells express the gene; the density is then a single bump of width one
+        grid step). ``groups`` has one dict per group, or with ``split_by``
+        per non-empty (group, split) combination, in group order and then
+        split order (only entries with cells), with keys:
 
         - ``group`` — the group (str; bool as ``"True"``/``"False"``).
+        - ``split`` — only with ``split_by``: the split (str, same rule).
         - ``n`` — number of cells (int).
         - ``n_expressing`` — cells with value > ``expr_threshold`` (int).
         - ``pct_expressing`` — ``100 * n_expressing / n`` (float).
@@ -152,6 +190,8 @@ def expression_by_group(
           ``numpy.quantile``).
         - ``whisker_low``, ``whisker_high`` — Tukey's whiskers: the lowest
           and highest values within ``1.5 * (q3 - q1)`` of the quartiles.
+        - ``min``, ``max`` — the lowest and highest value over all the
+          entry's cells: min/max whiskers, as an alternative to Tukey's.
         - ``grid`` — ``n_grid`` values from the minimum to the maximum over
           all groups' cells (list of float; the same in every group).
         - ``density`` — the violin on ``grid`` (list of float; all zero if
@@ -163,21 +203,31 @@ def expression_by_group(
     Raises
     ------
     KeyError
-        If ``gene`` is not in ``adata.var_names``, ``groupby`` is not an obs
-        column, ``layer`` is not a layer, or ``mask`` is not a stored
-        selection id.
+        If ``gene`` is not in ``adata.var_names``, ``groupby`` or
+        ``split_by`` is not an obs column, ``layer`` is not a layer, or
+        ``mask`` is not a stored selection id.
     ValueError
-        If ``groupby`` is not categorical, string or bool, or ``mask`` is
-        not one of the forms above or has the wrong length.
+        If ``groupby`` or ``split_by`` is not categorical, string or bool,
+        ``split_by`` equals ``groupby``, or ``mask`` is not one of the forms
+        above or has the wrong length.
 
     Examples
     --------
     >>> v = sclab.tools.expression_by_group(adata, "CD3E", "leiden")
     >>> [(g["group"], g["median"]) for g in v["groups"]]
     """
+    if split_by is not None and split_by == groupby:
+        raise ValueError("split_by must differ from groupby")
     x = _gene_values(adata, gene, layer)
     groups = _categorical(adata, groupby)
     keep = _cell_mask(adata, mask) & (groups.codes >= 0)
+    codes = groups.codes.astype(np.int64)
+    n_split = 1
+    if split_by is not None:
+        splitting = _categorical(adata, split_by, "split_by")
+        keep &= splitting.codes >= 0
+        n_split = len(splitting.categories)
+        codes = codes * n_split + splitting.codes
 
     kept = x[keep]
     lo, hi = (kept.min(), kept.max()) if kept.size else (0.0, 0.0)
@@ -188,11 +238,15 @@ def expression_by_group(
     h_kde = h if h > 0 else (step or 1.0)  # one value, or all equal: a narrow bump
     rng = np.random.default_rng(seed)
 
+    # cells of each non-empty (group, split) combination, ascending, in entry order
+    kept_cells = np.flatnonzero(keep)
+    order = np.argsort(codes[kept_cells], kind="stable")
+    combos, starts = np.unique(codes[kept_cells][order], return_index=True)
+    bounds = np.append(starts, len(order))
     out = []
-    for code, name in enumerate(groups.categories):
-        cells = np.flatnonzero(keep & (groups.codes == code))
-        if not cells.size:
-            continue
+    for k, combo in enumerate(combos):
+        cells = kept_cells[order[bounds[k] : bounds[k + 1]]]
+        name = groups.categories[combo // n_split]
         v = x[cells]
         expressing = v[v > expr_threshold]
         q1, median, q3 = np.quantile(v, [0.25, 0.5, 0.75])
@@ -205,6 +259,7 @@ def expression_by_group(
             density = density * fraction / area if area > 0 else density * 0
         entry = {
             "group": str(name),
+            **({"split": str(splitting.categories[combo % n_split])} if split_by else {}),
             "n": int(len(v)),
             "n_expressing": int(len(expressing)),
             "pct_expressing": 100 * fraction,
@@ -215,6 +270,8 @@ def expression_by_group(
             "q3": float(q3),
             "whisker_low": float(v[v >= q1 - 1.5 * iqr].min()),
             "whisker_high": float(v[v <= q3 + 1.5 * iqr].max()),
+            "min": float(v.min()),
+            "max": float(v.max()),
             "grid": grid.tolist(),
             "density": density.tolist(),
         }
@@ -222,7 +279,14 @@ def expression_by_group(
             sample = np.sort(rng.choice(cells, min(n_points, len(cells)), False))
             entry["points"] = {"index": sample.tolist(), "value": x[sample].tolist()}
         out.append(entry)
-    return {"gene": gene, "groupby": groupby, "bandwidth": float(h), "groups": out}
+    result = {"gene": gene, "groupby": groupby, "bandwidth": float(h), "groups": out}
+    if split_by is not None:
+        present = {e["split"] for e in out}
+        splits = [str(c) for c in splitting.categories if str(c) in present]
+        result["split_by"] = split_by
+        result["splits"] = splits
+        result["split_colors"] = _split_colors(adata, split_by, splits)
+    return result
 
 
 def _local_linear(xs, ys, x0, k):

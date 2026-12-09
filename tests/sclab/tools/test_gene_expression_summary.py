@@ -423,3 +423,106 @@ def test_lazy_zarr_same_as_loaded(tmp_path):
         b = expression_trend(eager, "g1", "t", layer=layer, fit="loess")
         pd.testing.assert_frame_equal(a.pop("bins"), b.pop("bins"))
         assert a == b
+
+
+def split_adata():
+    adata = make_adata(n=600)
+    rng = np.random.default_rng(1)
+    split = np.array(["y", "x", "z"], dtype=object)[rng.integers(0, 3, 600)]
+    split[5:8] = None  # a missing split label
+    split[adata.obs["grp"].to_numpy() == "a"] = "z"  # group a has one split only
+    adata.obs["spl"] = pd.Categorical(split, ["z", "x", "y", "unused"])
+    return adata
+
+
+def test_split_by_entries_and_numbers():
+    adata = split_adata()
+    out = expression_by_group(adata, "g1", "grp", split_by="spl", n_points=5, seed=2)
+    json.dumps(out)
+    obs, x = adata.obs, dense(adata, "g1")
+    keep = (obs["grp"].notna() & obs["spl"].notna()).to_numpy()
+    expected = [
+        (g, s)
+        for g in ["c", "b", "a"]
+        for s in ["z", "x", "y"]
+        if ((obs["grp"] == g) & (obs["spl"] == s)).any()  # a: only z
+    ]
+    assert [(e["group"], e["split"]) for e in out["groups"]] == expected
+    assert len(expected) == 7  # empty combinations (a, x), (a, y) omitted
+    assert out["split_by"] == "spl" and out["groupby"] == "grp"
+    assert out["splits"] == ["z", "x", "y"]  # "unused" has no cells
+
+    # one grid and one bandwidth for all, as without the split
+    pooled = x[keep & (x > 0)]
+    assert out["bandwidth"] == pytest.approx(pooled.std(ddof=1) * len(pooled) ** -0.2)
+    grid = np.linspace(x[keep].min(), x[keep].max(), 64)
+    assert all(e["grid"] == out["groups"][0]["grid"] for e in out["groups"])
+    np.testing.assert_allclose(out["groups"][0]["grid"], grid)
+
+    rng = np.random.default_rng(2)  # points: one RNG, entry order
+    for e in out["groups"]:
+        in_entry = (obs["grp"] == e["group"]) & (obs["spl"] == e["split"])
+        cells = np.flatnonzero(in_entry.to_numpy())
+        v = x[cells]
+        q1, q3 = np.quantile(v, [0.25, 0.75])
+        assert e["n"] == len(v)
+        assert e["n_expressing"] == (v > 0).sum()
+        assert e["mean"] == pytest.approx(v.mean())
+        assert (e["q1"], e["median"], e["q3"]) == pytest.approx((q1, np.median(v), q3))
+        assert (e["min"], e["max"]) == (v.min(), v.max())
+        assert integral(e["density"], e["grid"]) == pytest.approx(
+            1 - e["zero_fraction"]
+        )
+        sample = np.sort(rng.choice(cells, min(5, len(cells)), False))
+        assert e["points"] == {"index": sample.tolist(), "value": x[sample].tolist()}
+
+
+def test_split_by_colors_match_color_spec():
+    pytest.importorskip("plotly")
+    from sclab.dataset.plotter._backends import color_spec
+
+    adata = split_adata()
+    out = expression_by_group(adata, "g1", "grp", split_by="spl")
+    colors = color_spec(adata.obs["spl"])["colors"]  # as the scatter plots
+    assert out["split_colors"] == {s: colors[s] for s in ["z", "x", "y"]}
+    # a string column is colored as its categorical version
+    adata.obs["spl"] = adata.obs["spl"].astype(object)
+    strs = expression_by_group(adata, "g1", "grp", split_by="spl")
+    assert strs["splits"] == ["x", "y", "z"]
+    cat = color_spec(adata.obs["spl"].astype("category"))["colors"]
+    assert strs["split_colors"] == {s: cat[s] for s in ["x", "y", "z"]}
+    flag = expression_by_group(adata, "g1", "grp", split_by="flag")
+    assert flag["splits"] == ["False", "True"]
+    flag_colors = color_spec(adata.obs["flag"])["colors"]
+    assert flag["split_colors"] == {s: flag_colors[s] for s in ["False", "True"]}
+
+
+def test_split_by_errors_mask_and_min_max():
+    adata = split_adata()
+    with pytest.raises(ValueError, match="differ"):
+        expression_by_group(adata, "g1", "grp", split_by="grp")
+    with pytest.raises(KeyError):
+        expression_by_group(adata, "g1", "grp", split_by="nope")
+    with pytest.raises(ValueError, match="split_by"):
+        expression_by_group(adata, "g1", "grp", split_by="t")
+
+    # the missing split label (cells 5-7) is left out
+    out = expression_by_group(adata, "g1", "grp", split_by="spl")
+    kept = adata.obs["grp"].notna() & adata.obs["spl"].notna()
+    assert sum(e["n"] for e in out["groups"]) == kept.sum()
+
+    # a mask still applies; same as on the subset
+    mask = adata.obs["t"].to_numpy() < 5
+    masked = expression_by_group(adata, "g1", "grp", mask=mask, split_by="spl")
+    sub = expression_by_group(adata[mask].copy(), "g1", "grp", split_by="spl")
+    assert masked["groups"] == sub["groups"]
+    assert sum(e["n"] for e in masked["groups"]) == (kept & mask).sum()
+
+    # min/max without a split too, and nothing else changes
+    plain = expression_by_group(adata, "g1", "grp")
+    x = dense(adata, "g1")
+    for g in plain["groups"]:
+        v = x[(adata.obs["grp"] == g["group"]).to_numpy()]
+        assert (g["min"], g["max"]) == (v.min(), v.max())
+        assert "split" not in g
+    assert "splits" not in plain and "split_colors" not in plain
