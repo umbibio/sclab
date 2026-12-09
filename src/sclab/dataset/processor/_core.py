@@ -551,8 +551,9 @@ class ProcessorCore(EventClient):
         params), else ``AssertionError``; failed and cancelled entries are
         skipped. Before applying any, every step to replay is checked: if one
         cannot run here (not a step of this dashboard, a missing package, see
-        ``ProcessorStepBase.unavailable``, or summarized params), ``ValueError``
-        lists them all and nothing is applied.
+        ``ProcessorStepBase.unavailable``, summarized params, or a step that
+        would substitute params here, see ``ProcessorStepBase.replay_problem``),
+        ``ValueError`` lists them all and nothing is applied.
 
         Each step runs with its recorded params, including the ``backend`` it
         ran with (``"native"`` is not replaced by scanpy, nor the reverse).
@@ -565,7 +566,8 @@ class ProcessorCore(EventClient):
         the step no longer accepts, or new defaults it adds, are not a mismatch.
         The steps before it stay applied and are in ``step_history`` (the
         failed one too, as ``failed``): fix the cause and call this again to
-        continue from the failed step.
+        continue from the failed step. A step that ran and recorded a success
+        with other params stays applied too (the message says so).
         """
         assert self._loaded_step_history is not None, "No step history loaded"
 
@@ -594,7 +596,9 @@ class ProcessorCore(EventClient):
             elif _history.is_summarized(entry["params"]):
                 reason = "summarized params (from adata.uns) cannot be replayed"
             elif hasattr(step, "unavailable"):  # not BasicProcessorStep
-                reason = step.unavailable(entry["params"])
+                reason = step.unavailable(entry["params"]) or step.replay_problem(
+                    entry["params"]
+                )
             else:
                 reason = None
             if reason:
@@ -615,19 +619,27 @@ class ProcessorCore(EventClient):
             self._replaying = f"step {i}/{N} ({step_description})"
             self._slot = entry.get("slot")  # recorded again, as slot_label
             self._slot_label = entry.get("slot_label")
+            ran = False  # recorded a success: stays applied even if params differ
             try:
                 step.run(**_accepted_params(step.function, entry["params"]))
             except Exception as e:  # e.g. refused by validate() before running
                 cause, reason = e, f"{type(e).__name__}: {e}"
             else:
                 cause, reason = None, self._replay_failure(entry, n_recorded)
+                ran = len(self.step_history) > n_recorded and (
+                    self.step_history[-1]["status"] == "success"
+                )
             finally:
                 self._replaying = self._slot = self._slot_label = None
             if reason:
+                applied = (
+                    f"Steps 1-{i} stay applied (step {i} ran with other params)"
+                    if ran
+                    else f"Steps 1-{i - 1} stay applied"
+                )
                 raise RuntimeError(
                     f"Replay stopped at step {i}/{N} ({step_description}): {reason}. "
-                    f"Steps 1-{i - 1} stay applied (see step_history); later steps "
-                    "were not run."
+                    f"{applied} (see step_history); later steps were not run."
                 ) from cause
 
     def _replay_failure(self, entry: dict, n_recorded: int) -> str | None:

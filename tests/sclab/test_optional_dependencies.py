@@ -1,5 +1,6 @@
 """sclab without its optional packages (as under Pyodide), and the WASM guard."""
 
+import json
 import subprocess
 import sys
 import threading
@@ -236,6 +237,54 @@ def test_preprocess_step_records_the_hvg_fallback(monkeypatch):
     # what ran: a replay or the generated code does the same anywhere
     assert tuple(d.processor.step_history[-1]["params"]["hvg_methods"]) == ("seurat",)
     assert 'hvg_methods=["seurat"],' in d.generate_code()
+
+
+def test_replay_refuses_hvg_flavors_that_cannot_run(monkeypatch, tmp_path):
+    d = SCLabDashboard(make_adata(), counts_layer="counts")
+    run_step(d, "QC", min_counts=0, min_genes=0, min_cells=0)
+    run_step(d, "Preprocess", hvg_methods=("seurat",))
+    path = tmp_path / "history.json"
+    d.processor.save_step_history(path)
+    history = json.loads(path.read_text())
+    history[1]["params"]["hvg_methods"] = ["seurat", "seurat_v3_paper"]  # as recorded
+    path.write_text(json.dumps(history))  # with scikit-misc
+
+    monkeypatch.setitem(sys.modules, "skmisc", None)
+    d2 = SCLabDashboard(make_adata(), counts_layer="counts")
+    d2.processor.load_step_history(path)
+    with pytest.raises(ValueError, match="nothing was applied") as error:
+        d2.processor.apply_step_history()
+    assert (
+        "step 2 (Preprocess): HVG flavors seurat_v3_paper need scikit-misc, "
+        "which is not installed here"
+    ) in str(error.value)
+    assert d2.processor.step_history == []  # not even the QC
+
+
+def test_replay_after_a_substituting_step_says_it_stays_applied(
+    monkeypatch, tmp_path
+):
+    d = SCLabDashboard(make_adata(), counts_layer="counts")
+    run_step(d, "Preprocess", hvg_methods=("seurat",))
+    path = tmp_path / "history.json"
+    d.processor.save_step_history(path)
+
+    d2 = SCLabDashboard(make_adata(), counts_layer="counts")
+    d2.processor.load_step_history(path)
+    # the preflight does not see it (a step without the hook): the run does
+    d2.processor.steps["Preprocess"].replay_problem = lambda params: None
+    d2.processor._loaded_step_history[0]["params"]["hvg_methods"] = [
+        "seurat",
+        "seurat_v3_paper",
+    ]
+    monkeypatch.setitem(sys.modules, "skmisc", None)
+    with pytest.warns(UserWarning, match="seurat_v3_paper"):
+        with pytest.raises(RuntimeError) as error:
+            d2.processor.apply_step_history()
+    message = str(error.value)
+    assert "other params than recorded (hvg_methods)" in message
+    assert "Steps 1-1 stay applied (step 1 ran with other params)" in message
+    assert len(d2.processor.step_history) == 1
 
 
 @pytest.mark.skipif(not pylimma_is_available(), reason="pylimma not installed")
@@ -477,8 +526,6 @@ def test_periodic_genes_runs_without_scanpy(monkeypatch):
 def test_replay_checks_every_step_before_applying_any(
     without_optional, monkeypatch, tmp_path
 ):
-    import json
-
     monkeypatch.setitem(sys.modules, "pyscdblfinder", None)
     d = SCLabDashboard(make_adata(), counts_layer="counts")
     run_step(d, "QC", min_counts=0, min_genes=0, min_cells=0)

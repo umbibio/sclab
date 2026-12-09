@@ -289,6 +289,18 @@ class Step(EventClient):
         """
         return self.scanpy_missing(params)
 
+    def replay_problem(self, params: dict) -> str | None:
+        """Why replaying the recorded ``params`` would run with others here.
+
+        None if it would not. A step that substitutes params depending on what
+        is installed (e.g. dropping a flavor) overrides this: a replay then
+        refuses up front (:meth:`Processor.apply_step_history`) instead of
+        running the step and finding the recorded params changed. Interactive
+        runs still substitute. Like :meth:`unavailable`, it must not depend on
+        the data. The default is None.
+        """
+        return None
+
     @staticmethod
     def scanpy_missing(params: dict, *features: str) -> str | None:
         """For a run recorded with ``backend="scanpy"``: the reason if scanpy,

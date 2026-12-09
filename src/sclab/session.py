@@ -527,7 +527,8 @@ class Session:
 
         Raises ``ValueError`` (nothing applied) if a step cannot run here, and
         ``RuntimeError`` at the first step that fails; the steps before it
-        stay applied."""
+        stay applied (the step too, if it ran and recorded a success with other
+        params than recorded)."""
         n = len(self.processor.step_history)
         self.processor._loaded_step_history = [
             _history.normalize_entry(e) for e in entries

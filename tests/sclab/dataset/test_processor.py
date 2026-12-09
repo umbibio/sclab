@@ -402,7 +402,10 @@ class TestStepHistory:
 
     def test_replay_stops_at_failing_step(self, tmp_path):
         d2 = self._boom_history(tmp_path, lambda: 1 / 0)
-        with pytest.raises(RuntimeError, match=r"step 2/3 \(Boom\).*ZeroDivisionError"):
+        with pytest.raises(
+            RuntimeError,
+            match=r"step 2/3 \(Boom\).*ZeroDivisionError.*Steps 1-1 stay applied",
+        ):
             d2.processor.apply_step_history()
         assert [(e["step"], e["status"]) for e in d2.processor.step_history] == [
             ("apply_label", "success"),
@@ -419,7 +422,7 @@ class TestStepHistory:
 
         # e.g. validate() or a running job refusing the step: raises, records nothing
         d2.processor.steps["Boom"].run = refuse
-        with pytest.raises(RuntimeError, match=r"step 2/3 \(Boom\)") as e:
+        with pytest.raises(RuntimeError, match=r"step 2/3 \(Boom\).*Steps 1-1 stay") as e:
             d2.processor.apply_step_history()
         assert isinstance(e.value.__cause__, ValueError)
         assert len(d2.processor.step_history) == 1
@@ -430,8 +433,12 @@ class TestStepHistory:
             d2.processor.append_to_step_history("Boom", {"n": 1})
         )
         d2.processor._loaded_step_history[1]["params"] = {"n": 2}
-        with pytest.raises(RuntimeError, match=r"step 2/3 \(Boom\).*\(n\)"):
+        # step 2 ran and recorded a success: it stays applied
+        with pytest.raises(
+            RuntimeError, match=r"step 2/3 \(Boom\).*\(n\)\. Steps 1-2 stay applied"
+        ):
             d2.processor.apply_step_history()
+        assert [e["step"] for e in d2.processor.step_history] == ["apply_label", "Boom"]
         assert "B" not in d2.dataset.adata.obs["lab"].tolist()
 
     def test_old_format_file_is_accepted(self, tmp_path):

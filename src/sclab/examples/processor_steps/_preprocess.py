@@ -94,6 +94,13 @@ class Preprocess(ProcessorStepBase):
             warnings.simplefilter("ignore")  # warning() says it
             return available_hvg_methods(params.get("hvg_methods") or ())
 
+    def replay_problem(self, params: dict) -> str | None:
+        methods = tuple(params.get("hvg_methods") or ())
+        if (ran := self._hvg_methods(params)) != methods:
+            dropped = ", ".join(m for m in methods if m not in ran)
+            return f"HVG flavors {dropped} need scikit-misc, which is not installed here"
+        return None
+
     def warning(self, params: dict) -> str | None:
         methods = tuple(params.get("hvg_methods") or ())
         if (ran := self._hvg_methods(params)) != methods:
