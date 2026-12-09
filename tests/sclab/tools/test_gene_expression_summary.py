@@ -290,13 +290,30 @@ def test_spline_recovers_curve():
     assert np.abs(gy - truth(gx)).max() < 0.1
     assert np.mean((lo <= truth(gx)) & (truth(gx) <= hi)) >= 0.8
     assert np.all(lo < hi) and 0.01 < np.median(hi - lo) < 0.2
-    assert f["lam"] > 0
+    assert f["roughness"] == 1 and f["lam"] == 1 / f["grid_size"] / 10
 
     # seed: same seed, same result; another seed moves only the band
     again = expression_trend(adata, "g", "t", fit="spline", n_grid=50)["fit"]
     assert again == f
     other = expression_trend(adata, "g", "t", fit="spline", n_grid=50, seed=1)["fit"]
     assert other["y"] == f["y"] and other["lo"] != f["lo"]
+
+
+@pytest.mark.parametrize("period", [None, 1.0])
+def test_spline_is_ndbspline(period):
+    # the default is Guided Pseudotime's fit: NDBSpline with roughness 1
+    from sclab.tools.cellflow.utils.interpolate import NDBSpline
+
+    rng = np.random.default_rng(4)
+    x = rng.uniform(0, 1, 3000)
+    y = np.cos(2 * np.pi * x) + rng.normal(0, 0.5, len(x))
+    f = expression_trend(_trend_adata(x, y), "g", "t", fit="spline", period=period)
+    f = f["fit"]
+    t_range = (0, 1) if period else (x.min(), x.max())
+    F = NDBSpline(t_range=t_range, periodic=period is not None, roughness=1)
+    F.fit(x, y[:, None])
+    assert (f["grid_size"], f["lam"]) == (F.grid_size, F.lam)
+    np.testing.assert_allclose(f["y"], F(np.asarray(f["x"]))[:, 0], atol=1e-9)
 
 
 def test_spline_periodic():
@@ -315,10 +332,10 @@ def test_spline_periodic():
     slope0, slope1 = np.diff(gy)[[0, -1]] / (gx[1] - gx[0])
     assert slope0 == pytest.approx(slope1, rel=1e-3)  # slope at the wrap
     # no seam anywhere: the fit to the cycle shifted by half is the same
-    # curve shifted (the width bins map onto each other), stiff ones too
+    # curve shifted (the grids map onto each other)
     shifted = _trend_adata(x + 0.5, adata.X[:, 0])
-    for lam in (1e-6, 1e-4, 1.0, 10.0):
-        kw = dict(fit="spline", period=1.0, smoothing=lam, n_grid=1001)
+    for roughness in (0, 1, 3):
+        kw = dict(fit="spline", period=1.0, roughness=roughness, n_grid=1001)
         a = np.asarray(expression_trend(adata, "g", "t", **kw)["fit"]["y"])
         b = np.asarray(expression_trend(shifted, "g", "t", **kw)["fit"]["y"])
         np.testing.assert_allclose(b[:-1], np.roll(a[:-1], 500), atol=1e-6)
@@ -333,52 +350,30 @@ def test_spline_periodic():
     pd.testing.assert_frame_equal(q.iloc[1:-1], wrapped["bins"].iloc[1:-1])
 
 
-@pytest.mark.parametrize("period", [None, 1.0])
-def test_spline_gcv_near_best(period):
-    # a narrow peak: the best λ is small (scipy's own GCV, lam=None, misses it)
-    rng = np.random.default_rng(3)
-    x = rng.uniform(0, 1, 20_000)
-    def truth(x):
-        return 1 + np.sin(2 * np.pi * x) + 2 * np.exp(-(((x - 0.5) / 0.03) ** 2))
-
-    adata = _trend_adata(x, truth(x) + rng.normal(0, 1, len(x)))
-
-    def error(smoothing=None):
-        kw = dict(fit="spline", period=period, smoothing=smoothing)
-        f = expression_trend(adata, "g", "t", **kw)["fit"]
-        return np.mean((np.asarray(f["y"]) - truth(np.asarray(f["x"]))) ** 2)
-
-    best = min(error(lam) for lam in 10.0 ** np.arange(-10, 0, 0.5))
-    assert error() < 1.5 * best
-
-
-def test_spline_smoothing_and_few_bins():
+def test_spline_roughness_and_few_values():
     rng = np.random.default_rng(2)
     x = rng.uniform(0, 1, 2000)
     adata = _trend_adata(x, np.cos(3 * x) + rng.normal(0, 0.5, len(x)))
-    gcv = expression_trend(adata, "g", "t", fit="spline")["fit"]
-    # the λ reported is the one GCV used: passing it back gives the same fit
-    same = expression_trend(adata, "g", "t", fit="spline", smoothing=gcv["lam"])
-    assert same["fit"]["lam"] == gcv["lam"]
-    np.testing.assert_allclose(same["fit"]["y"], gcv["y"], rtol=1e-6)
-    stiff = expression_trend(adata, "g", "t", fit="spline", smoothing=1e3)["fit"]
-    assert stiff["lam"] == 1e3
+    fits = {
+        r: expression_trend(adata, "g", "t", fit="spline", roughness=r)["fit"]
+        for r in (0, 1, 3)
+    }
+    for r, f in fits.items():
+        assert f["roughness"] == r and f["lam"] == 1 / f["grid_size"] / 10**r
     curvature = lambda f: np.abs(np.diff(f["y"], 2)).max()  # noqa: E731
-    assert curvature(stiff) < curvature(gcv) / 10
+    assert curvature(fits[0]) < curvature(fits[1]) < curvature(fits[3])
 
     zeros = expression_trend(_trend_adata(x, 0 * x), "g", "t", fit="spline")["fit"]
     assert set(zeros["y"] + zeros["lo"] + zeros["hi"]) == {0}
 
-    for period in (None, 1.0):  # λ = 0: the interpolating spline
-        kw = dict(fit="spline", period=period, smoothing=0)
-        assert np.isfinite(expression_trend(adata, "g", "t", **kw)["fit"]["y"]).all()
     nobody = np.zeros(adata.n_obs, dtype=bool)
     assert expression_trend(adata, "g", "t", fit="spline", mask=nobody)["fit"] is None
 
-    few = _trend_adata(rng.integers(0, 4, 100), rng.normal(0, 1, 100))
-    with pytest.raises(ValueError, match="5 or more"):
-        expression_trend(few, "g", "t", fit="spline")
-    expression_trend(few, "g", "t", fit="loess")  # LOESS still fits
+    for few in (rng.integers(0, 2, 100), np.full(100, 3.0)):  # no grid of 4+
+        few = _trend_adata(few, rng.normal(0, 1, 100))
+        with pytest.raises(ValueError, match="4 or more"):
+            expression_trend(few, "g", "t", fit="spline")
+        expression_trend(few, "g", "t", fit="loess")  # LOESS still fits
 
 
 def test_errors():

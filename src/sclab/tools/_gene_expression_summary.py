@@ -8,7 +8,6 @@ from scipy import sparse
 
 _EXACT_KDE_MAX = 2**20  # cells × grid points evaluated exactly; above: binned
 _SIGMA_CELLS = 500  # cells whose residuals estimate the LOESS noise level
-_SPLINE_BINS = 100  # equal-width bins over x whose means the spline is fit to
 _SPLINE_BOOT = 200  # parametric bootstrap refits for the spline's band
 
 
@@ -282,126 +281,71 @@ def _local_linear(xs, ys, x0, k):
     return fit, sum_l2, self_l
 
 
-def _gcv_lam(x, y, w, span, period) -> float:
-    """The λ minimizing the generalized cross-validation score (Craven &
-    Wahba 1979) ``mean(w r**2) / (1 - tr(S) / m)**2`` of the cubic smoothing
-    spline fit to ``(x, y, w)`` (``m`` knots), searched over ``log λ``. The
-    smoother ``S = (W + λK)^-1 W``, ``K = Q R^-1 Q'``, is solved in Reinsch
-    form, ``(R + λ Q'W^-1 Q) γ = Q'y`` (Green & Silverman 1994,
-    "Nonparametric Regression and Generalized Linear Models", sec. 2.1-2.3;
-    cyclic ``Q`` and ``R`` if periodic). Not scipy's GCV (``lam=None``): its
-    linear search over ``(0, len(x))`` with tolerance 1e-5 misses small λ
-    and can stop at the upper bound, a flat fit (seen on real data)."""
-    from scipy.optimize import minimize_scalar
-    from scipy.sparse.linalg import splu
+def _spline_fit(xs, ys, x_range, period, roughness, ci, n_grid, seed) -> dict:
+    """``fit="spline"`` of :func:`expression_trend`, on sorted ``xs``: the
+    cells' smoothing spline as ``cellflow``'s pseudotime fits it
+    (:class:`NDBSpline`), and its bootstrap band."""
+    from scipy.interpolate import make_smoothing_spline
 
-    m = len(x)
-    if period:  # a second derivative at every knot, neighbours across the wrap
-        h = np.diff(np.r_[x, x[0] + period])
-        k = m
-        i = np.arange(k)
-        Q, R = np.zeros((m, k)), np.diag((h[i - 1] + h) / 3)
-        Q[i - 1, i], Q[(i + 1) % m, i] = 1 / h[i - 1], 1 / h
-        Q[i, i] = -1 / h[i - 1] - 1 / h
-        R[i, (i + 1) % k] = R[(i + 1) % k, i] = h / 6
-    else:  # second derivatives at the interior knots x[1:-1]
-        h = np.diff(x)
-        k = m - 2
-        i = np.arange(k)
-        Q, R = np.zeros((m, k)), np.diag((h[:-1] + h[1:]) / 3)
-        Q[i, i], Q[i + 2, i] = 1 / h[:-1], 1 / h[1:]
-        Q[i + 1, i] = -1 / h[:-1] - 1 / h[1:]
-        R[i[:-1], i[1:]] = R[i[1:], i[:-1]] = h[1:-1] / 6
-    # sparse matrices and solves: dense BLAS / LAPACK calls on these small
-    # arrays can take milliseconds each (threading overhead)
-    Q, R = sparse.csc_matrix(Q), sparse.csc_matrix(R)
-    B = Q.T @ sparse.diags(1 / w) @ Q  # Q' W^-1 Q: 5 bands (cyclic if periodic)
-    # (R + λB) [γ | X] = [Q'y | R]: γ gives the residuals, tr(X) = tr(S) - (m - k)
-    rhs = np.column_stack([Q.T @ y, R.toarray()])
-
-    def score(log_lam):
-        lam = span**3 * 10**log_lam
-        X = splu(sparse.csc_matrix(R + lam * B)).solve(rhs)
-        r = lam * (Q @ X[:, 0]) / w
-        dof = m - k + np.trace(X[:, 1:])
-        return np.mean(w * r * r) / (1 - dof / m) ** 2
-
-    # λ / span**3 = m (bandwidth / span)**4: bandwidths from a tenth of a bin
-    # to the whole span, 4 per decade, then refined around the best
-    grid = np.arange(np.log10(m * (0.1 / m) ** 4), np.log10(m) + 0.01, 0.25)
-    scores = [score(v) for v in grid]
-    best = int(np.argmin(scores))
-    bounds = grid[max(best - 1, 0)], grid[min(best + 1, len(grid) - 1)]
-    xatol = {"xatol": 0.01}
-    found = minimize_scalar(score, bounds=bounds, method="bounded", options=xatol)
-    return float(span**3 * 10 ** (found.x if found.fun < scores[best] else grid[best]))
-
-
-def _spline_fit(xs, ys, x_range, period, smoothing, ci, n_grid, seed) -> dict:
-    """``fit="spline"`` of :func:`expression_trend`, on sorted ``xs``."""
-    from scipy.interpolate import BSpline, make_smoothing_spline
-
-    from .cellflow.utils.interpolate import fit_smoothing_spline
+    from .cellflow.utils.interpolate import NDBSpline, fit_smoothing_spline
+    from .cellflow.utils.smoothen import choose_grid_size
 
     lo, hi = x_range
-    b = np.zeros(len(xs), dtype=np.int64)
-    if hi > lo:
-        b = ((xs - lo) * (_SPLINE_BINS / (hi - lo))).astype(np.int64)
-        b = np.minimum(b, _SPLINE_BINS - 1)
-    n = np.bincount(b, minlength=_SPLINE_BINS)
-    filled = n > 0
-    if filled.sum() < 5:
-        raise ValueError(
-            f"fit='spline' needs x in 5 or more of its {_SPLINE_BINS} bins, "
-            f"got {filled.sum()} (too few distinct x values); use fit='loess'"
-        )
-    means = np.bincount(b, ys, _SPLINE_BINS) / np.maximum(n, 1)
-    ss = np.bincount(b, (ys - means[b]) ** 2, _SPLINE_BINS)[filled]
-    xb = (np.bincount(b, xs, _SPLINE_BINS) / np.maximum(n, 1))[filled]
-    n, means = n[filled], means[filled]
-    w = n / n.mean()
     periodic = period is not None
-    lam = smoothing
-    if lam is None:
-        lam = _gcv_lam(xb, means, w, hi - lo, period)
-    reps = 3
-    if periodic:
-        # copies of the cycle on each side out to 26 equivalent-kernel widths
-        # (Silverman 1984: (lam / bins per unit x) ** 1/4), so the far ends'
-        # pull on the middle copy, its mismatch at the wrap, is ~1e-8
-        h = (lam * period / len(n)) ** 0.25
-        # shortcut: at most 25 copies a side, periodic to ~1e-8 up to
-        # lam ~ 100 * period**3 (stiffer: nearly flat anyway)
-        reps = 2 * min(max(int(np.ceil(26 * h / period)), 1), 25) + 1
-
-    # for a fixed λ the fit is linear in the bin means: fit each unit vector
-    # once (a grid x bins matrix); the fit and every refit are products
-    eye = np.eye(len(n))
-    if "axis" in inspect.signature(make_smoothing_spline).parameters:  # n-D y
-        unit = fit_smoothing_spline(xb, eye, x_range, w, lam, periodic, reps)
-    else:  # older scipy: one column at a time
-        fits = [
-            fit_smoothing_spline(xb, e, x_range, w, lam, periodic, reps) for e in eye
-        ]
-        unit = BSpline(fits[0].t, np.stack([f.c for f in fits], axis=1), 3)
+    try:  # the grid NDBSpline would choose (no empty interval), here to check it
+        grid_size = choose_grid_size(xs, x_range) if hi > lo else 1
+    except ValueError:
+        grid_size = 1
+    if grid_size < 4:
+        raise ValueError(
+            "fit='spline' needs x spread over its range: no grid of 4 or more "
+            "equal intervals without an empty one (too few distinct x values, or "
+            "gaps); use fit='loess'"
+        )
+    # second column, the squares: their window means give each window's sd
+    # (its own spline is not used)
+    F = NDBSpline(
+        t_range=x_range, grid_size=grid_size, periodic=periodic, roughness=roughness
+    ).fit(xs, np.c_[ys, ys * ys])
     grid = np.linspace(lo, hi, n_grid)
-    # the periodic spline is whole on [first node, first node + period] only
-    at_grid = unit(xb[0] + (grid - xb[0]) % period if periodic else grid)
+    curve = F(grid)[:, 0]
 
-    # parametric bootstrap: each bin mean + N(0, sem), refit with the same λ
-    pooled = np.sqrt(ss.sum() / (n - 1).sum()) if (n > 1).any() else np.nan
-    sem = np.sqrt(ss / np.maximum(n - 1, 1) / n)
-    sem = np.where((n < 2) | (sem == 0), pooled / np.sqrt(n), sem)
+    # parametric bootstrap: each grid value (a window mean) + N(0, sem), the
+    # same λ; the fit is linear in them, so only the noise is fit
+    nodes = np.linspace(lo, hi, grid_size + 1)
+    step = (hi - lo) / grid_size  # the window: node ± step, as smoothen_data
+
+    def count(a, b):
+        return np.searchsorted(xs, b, "right") - np.searchsorted(xs, a, "left")
+
+    n = count(nodes - step, nodes + step)
+    if periodic:
+        n += count(nodes - step - period, nodes + step - period)
+        n += count(nodes - step + period, nodes + step + period)
+    mean, mean_sq = F.X_smooth[:, 0], F.X_smooth[:, 1]
+    var = np.maximum(mean_sq - mean * mean, 0) * n / np.maximum(n - 1, 1)
+    pooled = np.sqrt(np.sum((n - 1) * var) / np.sum(n - 1)) if (n > 1).any() else np.nan
+    sem = np.where((n < 2) | (var == 0), pooled, np.sqrt(var)) / np.sqrt(n)
     rng = np.random.default_rng(seed)
-    noise = rng.standard_normal((len(n), _SPLINE_BOOT)) * sem[:, None]
-    fits = at_grid @ (means[:, None] + np.c_[np.zeros(len(n)), noise])  # no 1-D @
-    band_lo, band_hi = np.percentile(fits[:, 1:], [50 * (1 - ci), 50 * (1 + ci)], 1)
+    noise = rng.standard_normal((grid_size + 1, _SPLINE_BOOT)) * sem[:, None]
+    unit = np.linspace(0, 1, grid_size + 1)  # NDBSpline fits on x rescaled to [0, 1]
+    def refit(y):
+        return fit_smoothing_spline(unit, y, (0, 1), None, F.lam, periodic).c
+
+    if "axis" in inspect.signature(make_smoothing_spline).parameters:  # n-D y
+        c = refit(noise)
+    else:  # older scipy: one column at a time
+        c = np.stack([refit(e) for e in noise.T], axis=1)
+    boot = NDBSpline(F.t, c, 3, x_range, grid_size, periodic)(grid)
+    band_lo, band_hi = np.percentile(boot, [50 * (1 - ci), 50 * (1 + ci)], axis=1)
     return {
         "x": grid.tolist(),
-        "y": fits[:, 0].tolist(),
-        "lo": band_lo.tolist(),
-        "hi": band_hi.tolist(),
-        "lam": float(lam),
+        "y": curve.tolist(),
+        "lo": (curve + band_lo).tolist(),
+        "hi": (curve + band_hi).tolist(),
+        "roughness": float(roughness),
+        "grid_size": int(grid_size),
+        "lam": float(F.lam),
     }
 
 
@@ -418,7 +362,7 @@ def expression_trend(
     ci: float = 0.95,
     n_grid: int = 100,
     expr_threshold: float = 0,
-    smoothing: float | None = None,
+    roughness: float = 1,
     period: float | None = None,
     seed: int = 0,
 ) -> dict:
@@ -456,32 +400,28 @@ def expression_trend(
     same ``sigma`` and ``l`` formulas (``sigma / sqrt(n)``). The same rules
     apply to the residuals that give ``sigma``.
 
-    The fit ``fit="spline"`` is a cubic smoothing spline
-    (``scipy.interpolate.make_smoothing_spline``, minimizing
-    ``sum_i w_i (m_i - f(x_i))**2 + lam * integral f''(x)**2 dx``) fit to the
-    means ``m_i`` of the cells in 100 equal-width bins over the x range
-    (``_SPLINE_BINS``; separate from ``bins``), at each non-empty bin's mean
-    x, weighted ``w_i = n_i / mean(n)``. ``smoothing`` is ``lam``, in x's
-    units (it scales with x's range cubed); None: the λ minimizing the
-    generalized cross-validation score of the bin means (Craven & Wahba
-    1979), searched over ``lam / range**3`` on a log scale (sclab's own
-    search: scipy's ``lam=None`` searches linearly over ``(0, n_bins)`` and
-    can stop at a bound, a nearly flat or nearly interpolating fit). It
-    needs 5 or more non-empty bins (else ValueError).
+    The fit ``fit="spline"`` is the smoothing spline ``cellflow``'s pseudotime
+    fits (``NDBSpline(t_range, periodic=..., roughness=roughness).fit(x, y)``):
+    the cells are averaged onto a grid of ``grid_size + 1`` equally spaced
+    points over the x range (``choose_grid_size``: the largest of 1024, 512,
+    ... with no empty interval), each point the mean of the cells within one
+    grid step of it, and a cubic smoothing spline
+    (``scipy.interpolate.make_smoothing_spline``, unweighted) is fit to those
+    means with x rescaled to [0, 1] and ``lam = 1 / grid_size /
+    10**roughness``: higher ``roughness``, smaller ``lam``, a rougher curve.
+    It needs such a grid of 4 or more intervals (else ValueError).
     The band is an approximate parametric bootstrap, seeded with ``seed``:
-    200 refits with the same ``lam`` to the bin means plus N(0, sem) noise
-    (sem: the bin's ``sd / sqrt(n)``; for a bin of one cell, or sd 0, the
-    pooled within-bin sd ``/ sqrt(n)``), the pointwise ``ci`` percentile
-    interval of the refits. It ignores the uncertainty of ``lam`` (GCV's
-    choice) and the bias of the smoothing, so it is narrow where the curve
-    bends sharply, and NaN if no bin has 2 cells.
+    200 refits with the same ``lam`` to the grid means plus N(0, sem) noise
+    (sem: the window's ``sd / sqrt(n)``; for a window of one cell, or sd 0,
+    the pooled within-window sd ``/ sqrt(n)``), the pointwise ``ci``
+    percentile interval of the refits. It ignores the bias of the smoothing
+    and that neighbouring windows share cells, so it is too narrow where the
+    curve bends sharply, and NaN if no window has 2 cells.
 
     With ``period``, x is cyclic: every x is taken modulo ``period``, the
-    range is ``[0, period)``, and the spline is periodic: fit to copies of
-    the cycle side by side (``fit_smoothing_spline(..., periodic=True)``),
-    as many as ``lam`` needs for the value and slope at 0 and ``period`` to
-    match to about 1e-8 (up to ``lam`` ~ ``100 * period**3``). LOESS is not
-    periodic.
+    range is ``[0, period)``, the windows wrap around, and the spline is
+    periodic (``NDBSpline(periodic=True)``: fit to 3 copies of the cycle side
+    by side). LOESS is not periodic.
 
     Parameters
     ----------
@@ -518,9 +458,10 @@ def expression_trend(
         Number of x values the fit is evaluated at. Default 100.
     expr_threshold : float, optional
         A cell expresses the gene if its value is greater. Default 0.
-    smoothing : float or None, optional
-        The spline's ``lam`` (``fit="spline"`` only); larger: smoother.
-        None: chosen by GCV. Default None.
+    roughness : float, optional
+        The spline's roughness (``fit="spline"`` only), as Guided
+        Pseudotime's: ``lam = 1 / grid_size / 10**roughness`` on x rescaled
+        to [0, 1]; higher: rougher. Default 1.
     period : float or None, optional
         If set, x is cyclic with this period (e.g. 1 for a periodic
         pseudotime in ``[0, 1)``): bins and fit cover ``[0, period)``, the
@@ -545,8 +486,8 @@ def expression_trend(
           ``n_grid`` floats, from the minimum to the maximum x (the band
           is NaN when fewer than 3 cells are used); with ``period``, from 0
           to ``period`` (both ends: the same point of the cycle). The
-          spline's also has ``"lam"`` (float): the λ used, ``smoothing`` or
-          GCV's choice.
+          spline's also has ``"roughness"`` (float), ``"grid_size"`` (int)
+          and ``"lam"`` (float, on x rescaled to [0, 1]).
 
     Raises
     ------
@@ -556,7 +497,7 @@ def expression_trend(
     ValueError
         If ``x_key`` is not numeric, ``binning`` or ``fit`` is not one of the
         choices, ``mask`` is invalid, ``period`` is not positive or is given
-        with ``fit="loess"``, or the spline has fewer than 5 non-empty bins.
+        with ``fit="loess"``, or x has no spline grid (see above).
 
     Examples
     --------
@@ -635,7 +576,7 @@ def expression_trend(
             "hi": (yhat + half).tolist(),
         }
     elif fit == "spline" and n:
-        curve = _spline_fit(xs, ys, x_range, period, smoothing, ci, n_grid, seed)
+        curve = _spline_fit(xs, ys, x_range, period, roughness, ci, n_grid, seed)
     return {
         "gene": gene,
         "x_key": x_key,
