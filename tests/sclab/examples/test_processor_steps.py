@@ -1603,6 +1603,10 @@ class TestDifferentialExpressionStep:
 
     def test_unique_keys_for_repeated_and_named_runs(self, dash):
         uns = dash.dataset.adata.uns
+        # module-scoped dash: earlier tests may already have written the base key
+        if "differential_expression" not in uns:
+            _, ok = run_step(dash, DE, **de_params())
+            assert ok and "differential_expression" in uns
         _, ok = run_step(dash, DE, **de_params())
         assert ok and "differential_expression_2" in uns
         _, ok = run_step(dash, DE, **de_params(name="x"))
@@ -1896,6 +1900,10 @@ def test_pseudobulk_background_run_stores_params_and_table():
 class TestDifferentialExpressionResults:
     @pytest.fixture(scope="class")
     def results(self, dash):
+        # tests switch to the unnamed result: make sure it exists (module-scoped dash)
+        if "differential_expression" not in dash.dataset.adata.uns:
+            _, ok = run_step(dash, DE, **de_params())
+            assert ok
         params = de_params(cell_identity="batch", name="viewer")
         step, ok = run_step(dash, DE, **params)
         assert ok

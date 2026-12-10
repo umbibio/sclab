@@ -1138,7 +1138,8 @@ def path_signal(
     use_rep : str
         Key of ``adata.obsm``: the representation to fit.
     roughness : float, optional
-        The fit's roughness (as :func:`pseudotime`'s). Default 0.0.
+        The fit's roughness (as :func:`pseudotime`'s: higher
+        values follow the data more closely). Default 0.0.
     cells : array-like of bool, optional
         The cells taking part (a mask of ``adata``'s cells), as Guided
         Pseudotime's cell subset; None (default): all.

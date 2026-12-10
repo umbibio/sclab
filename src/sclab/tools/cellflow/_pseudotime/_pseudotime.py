@@ -74,8 +74,9 @@ def pseudotime(
         Highest harmonic to include when ``method="fourier"``. Ignored for
         ``method="splines"``. Default is 5.
     roughness : float or None, optional
-        Roughness penalty for the smoothing spline when ``method="splines"``.
-        If ``None``, an automatic penalty is chosen. Default is ``None``.
+        Smoothing-spline roughness (``method="splines"``): ``lam = 1 / grid_size
+        / 10**roughness``, so higher values follow the data more closely.
+        ``None`` means 1. Default is ``None``.
     key_added : str, optional
         Base key under which results are stored. Default is ``"pseudotime"``.
         The following entries are written to ``adata``:

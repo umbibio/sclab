@@ -136,8 +136,8 @@ def _compute_pseudotime(
         Highest harmonic used when ``method="fourier"``. Ignored for
         ``"splines"``. Default is ``5``.
     roughness : float, optional
-        Roughness penalty for the B-spline fit. When *None*, the default
-        penalty of :class:`NDBSpline` is used. Default is *None*.
+        B-spline roughness: ``lam = 1 / grid_size / 10**roughness``, so higher
+        values follow the data more closely. *None* means 1. Default is *None*.
     progress : bool, optional
         If *True*, display a progress bar during iterative refinement.
         Default is *True*.
