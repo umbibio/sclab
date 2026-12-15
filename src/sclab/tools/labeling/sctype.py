@@ -554,6 +554,7 @@ def _build(
         columns=None,
         ambiguous_columns=False,
         n_markers=None,
+        n_genes=None,
         n_cell_types=None,
         tissues=None,
     )
@@ -592,6 +593,7 @@ def _build(
     if markers is not None:
         markers = _finish(markers)
         info["n_markers"] = len(markers)
+        info["n_genes"] = int(markers["names"].nunique())
         info["n_cell_types"] = len(markers[MARKER_CLASS_KEY].cat.categories)
     return info, markers
 
@@ -638,9 +640,13 @@ def describe_markers(
         positive genes column, ``weight`` the negative one), else None;
         ``ambiguous_columns``, True when a needed column could not be
         detected (pass it); ``n_markers`` (rows of the marker table),
-        ``n_cell_types`` and, with ``var_names``, ``n_found`` (distinct
-        marker genes among ``var_names``), all None until the columns and,
-        for ScTypeDB, the tissue are decided; ``tissues``, the file's
+        ``n_genes`` (distinct marker gene symbols, a gene listed for
+        several cell types counts once), ``n_cell_types`` and, with
+        ``var_names``, ``n_found`` (those of the ``n_genes`` genes among
+        ``var_names``, so "``n_found`` of ``n_genes`` genes found"), all
+        None until the columns and, for ScTypeDB, the tissue are decided;
+        ``n_genes`` is always present, ``n_found`` only with ``var_names``;
+        ``tissues``, the file's
         tissues for ScTypeDB, else None.
 
     Raises

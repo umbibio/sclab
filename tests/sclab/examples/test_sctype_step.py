@@ -116,7 +116,7 @@ def test_read_markers_each_format_labels_clusters(tmp_path, adata, fmt):
     assert info["format"] == fmt
     assert info["ambiguous_columns"] is False
     assert (info["n_markers"], info["n_cell_types"]) == (len(markers), 2)
-    assert info["n_found"] == 6
+    assert (info["n_genes"], info["n_found"]) == (6, 6)
 
     classify_cells(adata, markers, "cell_type", cluster_key="clusters", key_added="ct")
     assert (adata.obs["ct"].astype(str) == adata.obs["truth"].astype(str)).all()
@@ -131,11 +131,13 @@ def test_describe_markers_columns_tissues_and_ambiguity(tmp_path):
         "weight": "logfoldchanges",
     }
     assert info["tissues"] is None and "n_found" not in info
+    assert info["n_genes"] == 6  # present without var_names
 
     pd.DataFrame({"foo": ["A"], "bar": ["g0"]}).to_csv(tmp_path / "odd.csv", index=False)
     info = describe_markers(tmp_path / "odd.csv", var_names=["g0"])
     assert info["ambiguous_columns"] is True
     assert info["n_markers"] is None and info["n_found"] is None
+    assert info["n_genes"] is None
     with pytest.raises(ValueError, match="Cannot tell the marker columns"):
         read_markers(tmp_path / "odd.csv")
     info = describe_markers(tmp_path / "odd.csv", gene_col="bar", celltype_col="foo")
@@ -150,6 +152,7 @@ def test_describe_markers_columns_tissues_and_ambiguity(tmp_path):
         read_markers(tmp_path / "db.xlsx")
     info = describe_markers(tmp_path / "db.xlsx", tissue="Brain", var_names=["g0"])
     assert (info["n_markers"], info["n_cell_types"], info["n_found"]) == (1, 1, 0)
+    assert info["n_genes"] == 1
 
 
 def test_step_schema():
@@ -284,9 +287,10 @@ def test_match_case(tmp_path, adata):
     path = tmp_path / "sets.gmt"
     path.write_text("A\tset A\tG0\tG1\tG2\nB\tset B\tG4\tG5\tG6\n")
     mouse = adata.copy()
-    assert describe_markers(path, var_names=mouse.var_names)["n_found"] == 6
+    info = describe_markers(path, var_names=mouse.var_names)
+    assert (info["n_genes"], info["n_found"]) == (6, 6)
     info = describe_markers(path, var_names=mouse.var_names, match_case=True)
-    assert info["n_found"] == 0
+    assert (info["n_genes"], info["n_found"]) == (6, 0)
 
     session = Session(mouse.copy())
     params = {"markers_path": str(path), "cluster_key": "clusters"}
@@ -301,3 +305,11 @@ def test_match_case(tmp_path, adata):
 
     state = session.panel_state(STEP, {**params, "match_case": True})
     assert state["reason"] == "None of the marker genes of 'sets.gmt' are in the data"
+
+
+def test_describe_markers_counts_a_shared_gene_once(tmp_path):
+    """A gene listed for two cell types is one gene (n_markers counts rows)."""
+    path = tmp_path / "shared.gmt"
+    path.write_text("A\tset A\tg0\tg1\nB\tset B\tg1\tg2\n")
+    info = describe_markers(path, var_names=["g0", "g1", "x"])
+    assert (info["n_markers"], info["n_genes"], info["n_found"]) == (4, 3, 2)
