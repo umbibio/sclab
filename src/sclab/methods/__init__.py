@@ -33,6 +33,7 @@ __all__ = [
     "GeneExpression",
     "DifferentialExpression",
     "GuidedPseudotime",
+    "TransferMetadata",
     "AttachMetadata",
 ]
 

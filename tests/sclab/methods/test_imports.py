@@ -54,4 +54,6 @@ def test_sclabs_steps_declare_params():
     import sclab.methods
 
     for attr in sclab.methods.__all__:  # so they all run headless
-        assert getattr(sclab.methods, attr).params, attr
+        obj = getattr(sclab.methods, attr)
+        if isinstance(obj, type):  # __all__ also lists register_step/unregister_step
+            assert obj.params, attr
