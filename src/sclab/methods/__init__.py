@@ -1,4 +1,4 @@
-from .._methods_registry import register_sclab_method
+from .._methods_registry import register_sclab_method, unregister_sclab_method
 from ..examples.processor_steps import (
     PCA,
     QC,
@@ -15,6 +15,8 @@ from ..examples.processor_steps import (
 from ..gui.components import AttachMetadata, GuidedPseudotime, TransferMetadata
 
 __all__ = [
+    "register_sclab_method",
+    "unregister_sclab_method",
     "QC",
     "Preprocess",
     "PCA",

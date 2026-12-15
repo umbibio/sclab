@@ -48,6 +48,23 @@ class LazyStep:
 methods_registry: dict[str, list[ProcessorStepBase | LazyStep]] = {}
 
 
+def _path(entry) -> str:
+    """``module:qualname`` of a registered class (or a LazyStep's path)."""
+    if isinstance(entry, LazyStep):
+        return entry.path
+    return f"{entry.__module__}:{entry.__qualname__}"
+
+
+def _entries():
+    return [(c, m) for c, ms in methods_registry.items() for m in ms]
+
+
+def _forget(category: str, entry) -> None:
+    methods_registry[category].remove(entry)
+    if not methods_registry[category]:
+        del methods_registry[category]
+
+
 def register_sclab_method(
     category: str,
     name: str | None = None,
@@ -73,11 +90,36 @@ def register_sclab_method(
 
     Returns:
         Decorated class
+
+    Raises:
+        ValueError: if the step's name or description is already registered by
+            a different class (nothing is changed). Registering the same class
+            again, also after a module reload (same module and qualified name),
+            replaces the earlier entry, so it is safe to repeat. See
+            :func:`unregister_sclab_method`.
     """
     # sclab's own steps first, as when `import sclab` registered them
     import sclab.methods  # noqa: F401
 
     def decorator(cls: Type[ProcessorStepBase]) -> Type[ProcessorStepBase]:
+        new_name = name or getattr(cls, "name", None)
+        new_description = description or getattr(cls, "description", None)
+        same = None
+        for entry_category, entry in _entries():
+            if _path(entry) == _path(cls):
+                same = entry_category, entry
+                continue
+            for what, value in (("name", new_name), ("description", new_description)):
+                if value is not None and value == getattr(entry, what, None):
+                    raise ValueError(
+                        f"Cannot register {_path(cls)} as a sclab method: the "
+                        f"{what} {value!r} is already registered by {_path(entry)} "
+                        f"(category {entry_category!r}); choose another {what}, or "
+                        "call unregister_sclab_method first"
+                    )
+        if same is not None:  # a repeat or a module reload: replace the entry
+            _forget(*same)
+
         if name:
             cls.name = name
 
@@ -110,6 +152,25 @@ def register_sclab_method(
         return cls
 
     return decorator
+
+
+def unregister_sclab_method(step: "str | type") -> type:
+    """Remove a registered step, by its name, its description or its class.
+
+    Dashboards, sessions and processors built afterwards no longer have it;
+    those already built keep the steps they made. Raises ``KeyError`` if no
+    step matches. Returns the class (a lazily registered step is imported).
+    """
+    for category, entry in _entries():
+        match = (
+            _path(entry) == _path(step)
+            if isinstance(step, type)
+            else step in (entry.name, entry.description)
+        )
+        if match:
+            _forget(category, entry)
+            return entry.load() if isinstance(entry, LazyStep) else entry
+    raise KeyError(f"No registered sclab method {step!r}")
 
 
 def get_sclab_methods(load: bool = True):

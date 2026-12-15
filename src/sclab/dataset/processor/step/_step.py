@@ -257,6 +257,23 @@ class Step(EventClient):
     def _control_params(self) -> dict:
         return {**self.fixed_params, **self.variable_params}
 
+    @classmethod
+    def estimate(cls, params: dict, n_obs: int, n_vars: int) -> dict | None:
+        """Optional: rough peak memory and time of a run, for steps sclab has
+        no built-in model for (:func:`sclab.estimate`'s models win for its own
+        steps). Override as a classmethod; the base returns None (no model).
+
+        ``params`` are the params the run would record, ``n_obs`` and
+        ``n_vars`` the data's shape. Return a dict with the keys of
+        :func:`sclab.estimate`: ``memory_bytes`` (int, the expected peak memory
+        above the current usage), ``seconds_hint`` (float, a rough
+        single-threaded run time) and ``basis`` (str, the model in words, e.g.
+        ``"~ 0.9 GB: 38k cells"``); or None for no model. It is called by
+        :meth:`sclab.session.Session.estimate` and in ``panel_state()``, so it
+        must be cheap; an exception is logged and counts as no model.
+        """
+        return None
+
     def validate(self, params: dict) -> str | None:
         """Why the step cannot run with ``params``, or None if it can.
 

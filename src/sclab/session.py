@@ -18,6 +18,7 @@ unavailable, with the reason.
 """
 
 import importlib
+import logging
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
@@ -38,6 +39,8 @@ from .dataset.processor._selection_code import (
 from .dataset.processor.schema import step_schema
 from .dataset.processor.step import BasicProcessorStep
 from .utils import layer_keys
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from .workflows import Workflow
@@ -360,7 +363,17 @@ class Session:
     def _estimate(self, st) -> dict:
         from ._estimate import estimate
 
-        return estimate(st.name, self._resolved(st), self.adata)
+        params = self._resolved(st)
+        result = estimate(st.name, params, self.adata)
+        if result["memory_bytes"] is None and hasattr(st, "estimate"):
+            try:  # the step's own model, if it has one (see Step.estimate)
+                custom = st.estimate(params, *self.adata.shape)
+            except Exception:
+                logger.warning("Estimate of %r failed", st.name, exc_info=True)
+                custom = None
+            if custom is not None:
+                return custom
+        return result
 
     def estimate(self, step: str, params: dict | None = None) -> dict:
         """Rough peak extra memory and time of running the step with

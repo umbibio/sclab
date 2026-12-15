@@ -161,6 +161,36 @@ step can go between two of them. `pipeline=True` marks a step of the core
 pipeline, and `short_label` gives a label of up to 14 characters for compact
 lists of steps.
 
+A step's `name` and `description` must be unique: registering a different class
+with a name or description that is already taken (by sclab or another plugin)
+raises `ValueError` at once, so one clash cannot stop datasets from opening.
+Registering the same class again, also after a module reload, replaces its
+entry. `unregister_sclab_method(step)` (a name, a description or the class)
+removes a step: dashboards and sessions built afterwards no longer have it.
+
+A step whose constructor raises (any exception, not only `ImportError`) is
+listed as unavailable, with "Type: message" as the reason and its traceback
+logged as a warning; the other steps and the dataset are unaffected.
+
+### Estimates for your step
+
+`sclab.estimate` has models for sclab's own steps only. For your own, define
+the optional classmethod `estimate(params, n_obs, n_vars)` on the step; it is
+used by `Session.estimate` and `panel_state()["estimate"]`:
+
+```python
+@classmethod
+def estimate(cls, params, n_obs, n_vars):
+    return {
+        "memory_bytes": 40 * n_obs,  # peak memory above the current usage (int)
+        "seconds_hint": 1e-5 * n_obs,  # single-threaded run time (float)
+        "basis": "~ 40 B per cell",  # the model in words (str)
+    }
+```
+
+Return None (the default) for no model. It must be cheap; an exception is
+logged and counts as no model.
+
 ## Steps that build their own widgets
 
 A step can also build its ipywidgets itself and pass them to

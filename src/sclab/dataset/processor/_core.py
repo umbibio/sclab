@@ -71,9 +71,12 @@ def _accepted_params(function: callable, params: dict) -> dict:
 class _UnavailableStep:
     """The panel of a step that could not be built: the package it needs.
 
-    Added by :meth:`ProcessorCore.add_steps` when the step's constructor raises
-    ``ImportError`` (a missing optional dependency), or, without widgets, for a
-    step that declares no ``params``; running it re-raises ``error``.
+    Added by :meth:`ProcessorCore.add_steps` when the step's constructor raises:
+    ``ImportError`` (a missing optional dependency), or any other exception
+    (``error`` is then a ``RuntimeError`` reading "Type: message", with the
+    exception as ``__cause__``, and the traceback is logged); and, without
+    widgets, for a step that declares no ``params``. Running it raises
+    ``error``.
     """
 
     def __init__(self, step: type, error: Exception):
@@ -288,12 +291,21 @@ class ProcessorCore(EventClient):
         if not self.widgets and step.params is None:
             reason = "Notebook only: its panel is built from widgets, not params"
             return _UnavailableStep(step, RuntimeError(reason))
-        if isinstance(step, LazyStep):
-            step = step.load()
         try:
-            return step(self)
+            return (step.load() if isinstance(step, LazyStep) else step)(self)
         except ImportError as error:  # a missing optional dependency
             return _UnavailableStep(step, error)
+        except Exception as error:  # a broken (plugin) step must not stop the dataset
+            logger.warning(
+                "Step %r could not be built: %s: %s",
+                step.description,
+                type(error).__name__,
+                error,
+                exc_info=True,
+            )
+            reason = RuntimeError(f"{type(error).__name__}: {error}")
+            reason.__cause__ = error
+            return _UnavailableStep(step, reason)
 
     def refresh_availability(self):
         """Re-check the packages the steps need, e.g. after installing some:
