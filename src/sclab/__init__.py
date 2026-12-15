@@ -20,7 +20,7 @@ __all__ = [
     "workflows",
 ]
 
-__version__ = "0.5.0.dev65"
+__version__ = "0.5.0.dev66"
 
 # imported on first access: `import sclab` loads no widget or plotting library
 __getattr__, __dir__ = lazy_attrs(
