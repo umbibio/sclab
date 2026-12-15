@@ -1,0 +1,420 @@
+import functools
+import hashlib
+import os
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from sclab._compat import missing
+from sclab._io import suffix_of
+from sclab.dataset.processor import ProcessorCore, schema
+from sclab.dataset.processor._codegen import ADATA, Name, call
+from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.tools.labeling.sctype import (
+    MARKER_CLASS_KEY,
+    _is_gmt,
+    _parse_file,
+    classify_cells,
+    describe_markers,
+    read_markers,
+)
+from sclab.utils import (
+    layer_keys,
+    layer_options,
+    layer_scaled,
+    looks_like_raw_counts,
+    unscaled_layer,
+)
+
+FORMATS = (
+    ("auto", "auto"),
+    ("long table", "long"),
+    ("positive/negative sheet", "sheet"),
+    ("scType DB (xlsx)", "sctype_db"),
+    ("GMT", "gmt"),
+)
+# the column params, by read_markers' long-table and sheet formats
+COLUMN_PARAMS = ("gene_col", "celltype_col", "weight_col")
+NEEDS_LOG = "Needs log-normalized data (run Preprocess)"
+
+
+@functools.lru_cache(maxsize=16)
+def _sha256(path: str, mtime_ns: int, size: int) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def markers_file_record(path: str) -> dict:
+    """What the history records of the markers file: its name, sha256 and size."""
+    stat = os.stat(path)
+    return {
+        "markers_file": Path(path).name,
+        "markers_sha256": _sha256(os.fspath(path), stat.st_mtime_ns, stat.st_size),
+        "markers_size": stat.st_size,
+    }
+
+
+def neighbors_keys(adata) -> list[str]:
+    """The ``uns`` keys of the neighbor graphs stored in ``adata`` (as
+    ``sc.pp.neighbors(key_added=...)`` stores them)."""
+    keys = []
+    for key, value in adata.uns.items():
+        if not isinstance(value, Mapping) or "n_neighbors" not in value.get(
+            "params", {}
+        ):
+            continue
+        obsp = (
+            value.get("distances_key", "distances"),
+            value.get("connectivities_key", "connectivities"),
+        )
+        if all(k in adata.obsp for k in obsp):
+            keys.append(key)
+    return keys
+
+
+def _file_info(step, params) -> dict | None:
+    """The markers file as :func:`describe_markers` sees it (format only), or
+    None if there is none or it cannot be read (validate says why)."""
+    path = params.get("markers_path")
+    try:
+        return describe_markers(path, params.get("markers_format") or "auto")
+    except (OSError, ImportError, ValueError, TypeError):
+        return None
+
+
+def _format(step, params) -> str | None:
+    info = _file_info(step, params)
+    return None if info is None else info["format"]
+
+
+def _is_db(step, params) -> bool:
+    return _format(step, params) == "sctype_db"
+
+
+def _has_columns(step, params) -> bool:
+    return _format(step, params) in ("long", "sheet")
+
+
+def _tissues(step, params) -> dict:
+    info = _file_info(step, params)
+    return {"": None, **{t: t for t in (info or {}).get("tissues") or ()}}
+
+
+def _default_tissue(step, params) -> str | None:
+    tissues = [t for t in _tissues(step, params).values() if t is not None]
+    return tissues[0] if len(tissues) == 1 else None
+
+
+def _file_columns(step, params) -> dict:
+    """The table's columns, after "" (None: detected)."""
+    if not _has_columns(step, params):
+        return {"": None}
+    path, fmt = params["markers_path"], params.get("markers_format") or "auto"
+    try:  # parsed already (cached), by _has_columns
+        stat = os.stat(path)
+        raw = _parse_file(path, stat.st_mtime_ns, stat.st_size, _is_gmt(path, fmt))
+    except (OSError, ImportError, ValueError):
+        return {"": None}
+    return {"": None, **{str(c): c for c in raw.columns}}
+
+
+def _column_label(what: str, sheet_what: str):
+    def label(step, params) -> str:
+        return sheet_what if _format(step, params) == "sheet" else what
+
+    return label
+
+
+def _neighbors(step, params) -> dict:
+    return {"": None, **{k: k for k in neighbors_keys(step.parent.dataset.adata)}}
+
+
+def _default_neighbors(step, params) -> str | None:
+    keys = neighbors_keys(step.parent.dataset.adata)
+    return "neighbors" if "neighbors" in keys else None
+
+
+class ScType(ProcessorStepBase):
+    """Cell-type annotation with ScType marker genes.
+
+    Reads a marker file with :func:`sclab.tools.labeling.sctype.read_markers`
+    (``markers_path``, a local file path; ``markers_format``: ``"auto"``,
+    ``"long"`` (a table, one marker per row, e.g. a ``rank_genes_groups``
+    export), ``"sheet"`` (cell type, comma-separated positive and negative
+    genes), ``"sctype_db"`` (the ScTypeDB spreadsheet; choose its
+    ``tissue``) or ``"gmt"``), then runs
+    :func:`sclab.tools.labeling.sctype.classify_cells`: per cluster of the
+    obs column ``cluster_key``, or per cell (``cluster_key`` None), pooling
+    each cell's neighbors in the graph ``neighbors_key`` (None: no pooling).
+    For the long table and the sheet, ``gene_col``, ``celltype_col`` and
+    ``weight_col`` name the columns (None: detected by name; sheet: the
+    positive and negative genes columns are ``gene_col`` and ``weight_col``).
+
+    The expression is the log-normalized unscaled data (``adata.X``, or the
+    layer Preprocess kept before scaling it, see
+    :func:`sclab.utils.unscaled_layer`); raw counts are refused, scaled
+    data run with a warning. Labels go to ``obs[key_added]`` (NA below
+    ``threshold``) and ``obs[key_added + "_noNA"]``; with ``save_scores``,
+    also ``obs[key_added + "_score"]`` and ``obsm[key_added + "_scores"]``.
+
+    The history records the markers file's name, sha256 and size
+    (``markers_file``, ``markers_sha256``, ``markers_size``), and the
+    format, tissue and columns used. A replay refuses to run if the file
+    at ``markers_path`` is missing or its sha256 differs. The generated code
+    reads the file with ``read_markers`` and calls ``classify_cells``.
+    """
+
+    parent: ProcessorCore
+    name: str = "sctype"
+    description: str = "Cell type (scType)"
+    background = True
+    params = [
+        schema.Text("markers_path", "Markers file", "", placeholder="file path"),
+        schema.Choice("markers_format", "Format", FORMATS, "auto"),
+        schema.Choice(
+            "tissue",
+            "Tissue",
+            _tissues,
+            _default_tissue,
+            visible=_is_db,
+            omit_hidden=True,
+        ),
+        schema.Choice(
+            "gene_col",
+            _column_label("Gene column", "Positive genes column"),
+            _file_columns,
+            None,
+            visible=_has_columns,
+            omit_hidden=True,
+        ),
+        schema.Choice(
+            "celltype_col",
+            "Cell type column",
+            _file_columns,
+            None,
+            visible=_has_columns,
+            omit_hidden=True,
+        ),
+        schema.Choice(
+            "weight_col",
+            _column_label("Weight column", "Negative genes column"),
+            _file_columns,
+            None,
+            visible=_has_columns,
+            omit_hidden=True,
+        ),
+        schema.Choice(
+            "cluster_key",
+            "Clusters",
+            schema.ObsColumns(),
+            None,
+            help="Empty: classify each cell",
+        ),
+        schema.Choice(
+            "neighbors_key",
+            "Pool neighbors",
+            _neighbors,
+            _default_neighbors,
+            help="Per cell: pool each cell's neighbors in this graph",
+            visible=lambda step, params: params["cluster_key"] is None,
+            omit_hidden=True,
+        ),
+        schema.Choice(
+            "layer",
+            "Layer",
+            lambda step, params: layer_options(step.parent.dataset.adata),
+            lambda step, params: unscaled_layer(step.parent.dataset.adata),
+        ),
+        schema.Float("threshold", "Threshold", 0.25, min=0.0),
+        schema.Bool("penalize_non_specific", "Penalize non-specific", True),
+        schema.Bool("save_scores", "Save scores", False),
+        schema.Text("key_added", "Key added", "sctype"),
+    ]
+
+    def __init__(self, parent: ProcessorCore) -> None:
+        self._raw_checked: dict[str, tuple[Any, bool]] = {}
+        super().__init__(parent)
+
+    def _looks_raw(self, layer: str) -> bool:
+        adata = self.parent.dataset.adata
+        X = adata.X if layer == "X" else adata.layers[layer]
+        checked = self._raw_checked.get(layer)
+        if checked is None or checked[0] is not X:  # once per matrix: reads all values
+            checked = self._raw_checked[layer] = (X, looks_like_raw_counts(X))
+        return checked[1]
+
+    @staticmethod
+    def _read_kwargs(params: dict) -> dict:
+        """read_markers' keyword arguments from ``params``."""
+        kwargs = {"format": params.get("markers_format") or "auto"}
+        for key in ("tissue", *COLUMN_PARAMS):
+            if params.get(key) is not None:
+                kwargs[key] = params[key]
+        return kwargs
+
+    def unavailable(self, params: dict) -> str | None:
+        path = params.get("markers_path") or ""
+        if suffix_of(path).lower() == ".xlsx" and (reason := missing("openpyxl")):
+            return reason
+        return super().unavailable(params)
+
+    def replay_problem(self, params: dict) -> str | None:
+        path = params.get("markers_path") or ""
+        name = params.get("markers_file") or Path(path).name
+        try:
+            sha256 = markers_file_record(path)["markers_sha256"]
+        except OSError:
+            sha256 = None
+        if sha256 is None or sha256 != params.get("markers_sha256"):
+            return f"Markers file '{name}' is missing or changed (sha256 differs)"
+        return None
+
+    def warning(self, params: dict) -> str | None:
+        adata = self.parent.dataset.adata
+        layer = params.get("layer")
+        if layer is None or not layer_scaled(adata, layer):
+            return None
+        what = "adata.X" if layer == "X" else f"layer {layer!r}"
+        text = f"{what} is scaled: scType z-scores each gene itself."
+        alt = unscaled_layer(adata)
+        if not layer_scaled(adata, alt):
+            use = "adata.X" if alt == "X" else f"layer {alt!r}"
+            return f"{text} Use {use} (unscaled)."
+        return f"{text} Rerun Preprocess to keep the unscaled data."
+
+    def validate(self, params: dict) -> str | None:
+        path = params.get("markers_path")
+        if not path:
+            return "Choose a markers file"
+        if reason := self.unavailable(params):
+            return reason
+        name = Path(path).name
+        if not os.path.isfile(path):
+            return f"Markers file '{name}' not found"
+        adata = self.parent.dataset.adata
+        try:
+            info = describe_markers(
+                path, var_names=adata.var_names, **self._read_kwargs(params)
+            )
+        except (OSError, ImportError, ValueError) as e:
+            return f"Cannot read markers file '{name}': {e}"
+        if info["ambiguous_columns"]:
+            return f"Cannot tell the columns of '{name}': choose them"
+        if info["format"] == "sctype_db" and info["n_markers"] is None:
+            return "Choose a 'Tissue'"
+        if not info["n_markers"]:
+            return f"No markers in '{name}'"
+        layer = params.get("layer")
+        if layer is None:
+            return "Choose a layer"
+        if layer != "X" and layer not in layer_keys(adata):
+            return f"No layer {layer!r} in the data"
+        if self._looks_raw(layer):
+            return NEEDS_LOG
+        if not info["n_found"]:
+            return f"None of the marker genes of '{name}' are in the data"
+        cluster_key = params.get("cluster_key")
+        if cluster_key is not None and cluster_key not in adata.obs:
+            return f"No column {cluster_key!r} in the data"
+        if not params.get("key_added"):
+            return "Choose a 'Key added'"
+        return None
+
+    def tool(self, params: dict) -> str:
+        return "Python · sclab.tools.labeling.sctype (ScType)"
+
+    def resolved_params(self, params: dict) -> dict:
+        resolved = super().resolved_params(params)
+        path = resolved["markers_path"]
+        info = describe_markers(path, **self._read_kwargs(resolved))
+        resolved["markers_format"] = info["format"]
+        if info["format"] == "sctype_db":  # the file's only tissue, if not given
+            tissues = info["tissues"]
+            if resolved.get("tissue") is None and len(tissues) == 1:
+                resolved["tissue"] = tissues[0]
+        else:
+            resolved.pop("tissue", None)
+        for key, column in zip(COLUMN_PARAMS, ("gene", "celltype", "weight")):
+            if info["columns"] is None:
+                resolved.pop(key, None)
+            else:  # recorded as used, also when detected
+                resolved[key] = info["columns"][column]
+        if resolved.get("cluster_key") is not None:
+            resolved["neighbors_key"] = None
+        return {**resolved, **markers_file_record(path)}
+
+    def to_code(self, params: dict) -> str:
+        layer = params["layer"]
+        read = call(
+            "sclab.tools.labeling.sctype.read_markers",
+            params["markers_path"],
+            **self._read_kwargs(params),
+        )
+        classify = call(
+            "sclab.tools.labeling.sctype.classify_cells",
+            ADATA,
+            Name("markers"),
+            MARKER_CLASS_KEY,
+            cluster_key=params["cluster_key"],
+            layer=None if layer == "X" else layer,
+            key_added=params["key_added"],
+            threshold=params["threshold"],
+            penalize_non_specific=params["penalize_non_specific"],
+            neighbors_key=params["neighbors_key"],
+            save_scores=params["save_scores"],
+        )
+        return f"markers = {read}\n{classify}"
+
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        key = params.get("key_added") or "sctype"
+        obs = [key, f"{key}_noNA", f"{key}_score"]
+        title = f"scType cell types ({params.get('markers_file')})"
+        return [{"kind": "obs_columns", "location": {"obs": obs}, "title": title}]
+
+    def function(
+        self,
+        markers_path: str,
+        markers_format: str = "auto",
+        tissue: str | None = None,
+        gene_col: str | None = None,
+        celltype_col: str | None = None,
+        weight_col: str | None = None,
+        cluster_key: str | None = None,
+        neighbors_key: str | None = None,
+        layer: str = "X",
+        threshold: float = 0.25,
+        penalize_non_specific: bool = True,
+        save_scores: bool = False,
+        key_added: str = "sctype",
+    ):
+        markers = read_markers(
+            markers_path,
+            markers_format,
+            tissue,
+            gene_col=gene_col,
+            celltype_col=celltype_col,
+            weight_col=weight_col,
+        )
+
+        def work(adata):
+            with self.broker.jobs.output():
+                classify_cells(
+                    adata,
+                    markers,
+                    MARKER_CLASS_KEY,
+                    cluster_key=cluster_key,
+                    layer=None if layer == "X" else layer,
+                    key_added=key_added,
+                    threshold=threshold,
+                    penalize_non_specific=penalize_non_specific,
+                    neighbors_key=None if cluster_key is not None else neighbors_key,
+                    save_scores=save_scores,
+                )
+
+        yield from self.compute(work)
+        dataset = self.parent.dataset
+        self.broker.publish("dset_metadata_change", dataset.metadata, key_added)

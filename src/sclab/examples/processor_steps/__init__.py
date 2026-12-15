@@ -13,6 +13,7 @@ __all__ = [
     "SubsampleCells",
     "GeneExpression",
     "DifferentialExpression",
+    "ScType",
 ]
 
 __getattr__, __dir__ = lazy_attrs(
@@ -28,6 +29,7 @@ __getattr__, __dir__ = lazy_attrs(
         "PCA": "._pca:PCA",
         "Preprocess": "._preprocess:Preprocess",
         "QC": "._qc:QC",
+        "ScType": "._sctype:ScType",
         "SubsampleCells": "._subsample:SubsampleCells",
         "UMAP": "._umap:UMAP",
     },

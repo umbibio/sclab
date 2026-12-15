@@ -234,6 +234,12 @@ headless:
   `session.run("Attach Metadata", {"path": "uploads/meta.csv", "key": "sample"})`.
   `on` (the table's key column) defaults to its first column, `columns` to
   the others.
+- Cell type (scType): `markers_path`, a marker file's path (a text field in
+  the dashboard too); write the file first, as for Attach Metadata.
+  `sclab.tools.labeling.sctype.describe_markers(path, var_names=...)` gives
+  its format, columns (`ambiguous_columns`: ask for them), tissues and the
+  number of marker genes found. The history records the file's sha256; a
+  replay refuses if the file is missing or changed.
 - Guided Pseudotime: `guide`, the path drawn on the plot,
   `{"path": <SVG path data in the plot's coordinates, or "auto">,
   "basis": <obsm key, or None for obs columns>, "dims": [x, y]}`, e.g.

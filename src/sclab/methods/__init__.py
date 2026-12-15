@@ -14,6 +14,7 @@ from ..examples.processor_steps import (
     Integration,
     Neighbors,
     Preprocess,
+    ScType,
     SubsampleCells,
 )
 from ..gui.components import AttachMetadata, GuidedPseudotime, TransferMetadata
@@ -32,6 +33,7 @@ __all__ = [
     "SubsampleCells",
     "GeneExpression",
     "DifferentialExpression",
+    "ScType",
     "GuidedPseudotime",
     "TransferMetadata",
     "AttachMetadata",
@@ -57,3 +59,5 @@ register_step("Processing", order=80, short_label="Subsample")(SubsampleCells)
 register_step("Analysis", short_label="Expression")(GeneExpression)
 register_step("Analysis", short_label="DE")(DifferentialExpression)
 register_step("Analysis", short_label="Pseudotime")(GuidedPseudotime)
+
+register_step("Annotation", short_label="scType")(ScType)

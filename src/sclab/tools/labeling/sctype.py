@@ -1,4 +1,7 @@
+import functools
 import logging
+import os
+import re
 from typing import Literal, Optional
 
 import numpy as np
@@ -9,6 +12,7 @@ from scipy import stats
 from scipy.sparse import csc_matrix, csr_matrix, issparse
 
 from ..._citations import cites
+from ..._io import suffix_of
 from ...preprocess import pool_neighbors
 from ...utils import looks_like_raw_counts
 
@@ -287,8 +291,9 @@ def classify_cells(
     if cluster_key is not None:
         mappings = {}
         mappings_nona = {}
-        for c in adata.obs[cluster_key].cat.categories:
-            cluster_scores_matrix = Xc[adata.obs[cluster_key] == c]
+        clusters = adata.obs[cluster_key].astype("category")  # also text columns
+        for c in clusters.cat.categories:
+            cluster_scores_matrix = Xc[clusters == c]
             n_cells_in_cluster = cluster_scores_matrix.shape[0]
 
             scores = cluster_scores_matrix.sum(axis=0)
@@ -301,8 +306,8 @@ def classify_cells(
                     f"Cluster {str(c):>5} classified as Unknown with confidence score {confidence: 8.2f}"
                 )
             mappings_nona[c] = classes[np.argmax(scores)]
-        classifications = adata.obs[cluster_key].map(mappings).astype(dtype)
-        classifications_nona = adata.obs[cluster_key].map(mappings_nona).astype(dtype)
+        classifications = clusters.map(mappings).astype(dtype)
+        classifications_nona = clusters.map(mappings_nona).astype(dtype)
     else:
         if neighbors_key is not None:
             n_neigs = adata.uns[neighbors_key]["params"]["n_neighbors"]
@@ -329,3 +334,365 @@ def classify_cells(
     if save_scores:
         adata.obs[key_added + "_score"] = Xc.max(axis=1)
         adata.obsm[key_added + "_scores"] = Xc
+
+
+# ---- marker files -----------------------------------------------------------
+# read_markers' formats: "long" (a table, one gene per row), "sheet" (one cell
+# type per row, comma-separated positive/negative genes), "sctype_db" (the
+# ScTypeDB spreadsheet) and "gmt" (gene sets: positive markers only)
+MARKER_FORMATS = ("auto", "long", "sheet", "sctype_db", "gmt")
+MARKER_CLASS_KEY = "cell_type"  # the cell-type column of read_markers' table
+SCTYPE_DB_COLUMNS = ("tissueType", "cellName", "geneSymbolmore1", "geneSymbolmore2")
+
+# column names (lowercase, letters and digits only) by preference tier
+_GENE_NAMES = (
+    ("names", "gene", "genes", "genesymbol", "symbol", "genename", "genenames"),
+    ("feature", "featurename", "marker", "markers", "markergene", "geneid"),
+)
+_CELLTYPE_NAMES = (
+    ("celltype", "celltypes", "cellname", "cell"),
+    ("group", "cluster", "label", "annotation", "contrast", "set", "geneset", "type"),
+)
+_WEIGHT_NAMES = (
+    ("logfoldchanges", "logfoldchange", "logfc", "log2fc", "avglog2fc", "lfc"),
+    ("log2foldchange", "weight", "sign"),
+)
+_NO_GENE = {"", "nan", "none", "na"}
+
+
+def _norm(name) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(name).lower())
+
+
+def _pick(columns, tiers, exclude=()) -> tuple[str | None, bool]:
+    """The column named as in the first tier that names any, and whether
+    that is ambiguous (none named, or several in that tier)."""
+    columns = [c for c in columns if c not in exclude]
+    for tier in tiers:
+        found = [c for c in columns if _norm(c) in tier]
+        if found:
+            return (found[0], False) if len(found) == 1 else (None, True)
+    return None, True
+
+
+def _comma_columns(raw: pd.DataFrame, exclude=()) -> list:
+    """Text columns whose values mostly hold comma-separated lists."""
+    out = []
+    for c in raw.columns:
+        values = raw[c].dropna()
+        if c in exclude or values.empty or raw[c].dtype.kind not in "OSU":
+            continue
+        if values.astype(str).str.contains(",").mean() > 0.5:
+            out.append(c)
+    return out
+
+
+@functools.lru_cache(maxsize=4)
+def _parse_file(path: str, mtime_ns: int, size: int, gmt: bool) -> pd.DataFrame:
+    """The file's table, parsed once per version (path, mtime, size).
+
+    GMT: ``cell_type`` and ``names`` columns, one row per gene. Do not modify
+    the result: it is shared."""
+    if gmt:
+        rows = []
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                name, _, *genes = line.rstrip("\r\n").split("\t") + [""]
+                rows.extend((name, g) for g in genes)
+        return pd.DataFrame(rows, columns=[MARKER_CLASS_KEY, "names"])
+    from ...preprocess._add_metadata import read_table
+
+    return read_table(path)
+
+
+def _is_gmt(path, format: str) -> bool:
+    return format == "gmt" or (format == "auto" and suffix_of(path).lower() == ".gmt")
+
+
+def _detect_format(path, raw: pd.DataFrame) -> str:
+    if suffix_of(path).lower() == ".gmt":
+        return "gmt"
+    if set(SCTYPE_DB_COLUMNS[:3]) <= set(raw.columns):
+        return "sctype_db"
+    norms = [_norm(c) for c in raw.columns]
+    if any("pos" in n or "neg" in n for n in norms) or _comma_columns(raw):
+        return "sheet"
+    return "long"
+
+
+def _columns(raw: pd.DataFrame, fmt: str, gene_col, celltype_col, weight_col):
+    """The (gene, cell type, weight) columns given or detected, and whether
+    one needed could not be detected. Sheet: gene is the positive genes
+    column, weight the negative one."""
+    given = {"gene": gene_col, "celltype": celltype_col, "weight": weight_col}
+    for what, column in given.items():
+        if column is not None and column not in raw.columns:
+            raise ValueError(f"No column {column!r} in the markers file ({what})")
+    ambiguous = False
+    celltype = celltype_col
+    if celltype is None:
+        celltype, unsure = _pick(raw.columns, _CELLTYPE_NAMES, (gene_col, weight_col))
+        ambiguous |= unsure
+    taken = (celltype, gene_col, weight_col)
+    if fmt == "long":
+        gene = gene_col
+        if gene is None:
+            gene, unsure = _pick(raw.columns, _GENE_NAMES, taken)
+            ambiguous |= unsure
+        weight = weight_col
+        if weight is None:  # none: all positive markers
+            weight, _ = _pick(raw.columns, _WEIGHT_NAMES, (*taken, gene))
+        return {"gene": gene, "celltype": celltype, "weight": weight}, ambiguous
+
+    def named(pattern, exact):
+        found = [
+            c
+            for c in raw.columns
+            if c not in taken and (pattern in _norm(c) or _norm(c) == exact)
+        ]
+        return found[0] if len(found) == 1 else None
+
+    negative = weight_col or named("neg", "genesymbolmore2")
+    positive = gene_col or named("pos", "genesymbolmore1")
+    if positive is None:  # e.g. "cell type, markers": the comma column
+        commas = _comma_columns(raw, (*taken, negative))
+        positive = commas[0] if len(commas) == 1 else None
+        ambiguous |= positive is None and negative is None
+    return {"gene": positive, "celltype": celltype, "weight": negative}, ambiguous
+
+
+def _finish(markers: pd.DataFrame) -> pd.DataFrame:
+    names = markers["names"].astype(str).str.strip()
+    keep = (
+        markers["names"].notna()
+        & ~names.str.lower().isin(_NO_GENE)
+        & markers[MARKER_CLASS_KEY].notna()
+        & (markers["logfoldchanges"] != 0)
+        & markers["logfoldchanges"].notna()
+    )
+    out = pd.DataFrame(
+        {
+            MARKER_CLASS_KEY: markers[MARKER_CLASS_KEY][keep].astype(str).str.strip(),
+            "names": names[keep],
+            "logfoldchanges": markers["logfoldchanges"][keep].astype(float),
+        }
+    )
+    sign = np.sign(out["logfoldchanges"])
+    out = out[~out.assign(sign=sign).duplicated([MARKER_CLASS_KEY, "names", "sign"])]
+    out[MARKER_CLASS_KEY] = out[MARKER_CLASS_KEY].astype("category")
+    return out.reset_index(drop=True)
+
+
+def _gene_lists(raw: pd.DataFrame, celltype, columns_signs) -> pd.DataFrame:
+    frames = []
+    for column, sign in columns_signs:
+        if column is None:
+            continue
+        genes = raw[column].fillna("").astype(str).str.split(",")
+        frame = pd.DataFrame({MARKER_CLASS_KEY: raw[celltype], "names": genes})
+        frames.append(frame.explode("names").assign(logfoldchanges=sign))
+    if not frames:
+        return pd.DataFrame(columns=[MARKER_CLASS_KEY, "names", "logfoldchanges"])
+    return pd.concat(frames, ignore_index=True)
+
+
+@functools.lru_cache(maxsize=16)
+def _build(
+    path: str,
+    mtime_ns: int,
+    size: int,
+    format: str,
+    tissue,
+    gene_col,
+    celltype_col,
+    weight_col,
+) -> tuple[dict, pd.DataFrame | None]:
+    """describe_markers' dict (without ``n_found``) and the markers (None if
+    the columns or the tissue are undecided). Shared: do not modify them."""
+    if format not in MARKER_FORMATS:
+        raise ValueError(f"format must be one of {MARKER_FORMATS}, got {format!r}")
+    raw = _parse_file(path, mtime_ns, size, _is_gmt(path, format))
+    fmt = _detect_format(path, raw) if format == "auto" else format
+    info = dict(
+        format=fmt,
+        columns=None,
+        ambiguous_columns=False,
+        n_markers=None,
+        n_cell_types=None,
+        tissues=None,
+    )
+    markers = None
+    if fmt == "gmt":
+        markers = raw.assign(logfoldchanges=1.0)
+    elif fmt == "sctype_db":
+        if missing := [c for c in SCTYPE_DB_COLUMNS[:3] if c not in raw.columns]:
+            raise ValueError(f"Not a ScTypeDB file: no column(s) {', '.join(missing)}")
+        tissues = list(pd.unique(raw["tissueType"].dropna().astype(str)))
+        info["tissues"] = tissues
+        if tissue is None and len(tissues) == 1:
+            tissue = tissues[0]
+        if tissue is not None:
+            if tissue not in tissues:
+                raise ValueError(f"Tissue {tissue!r} not in the file: {tissues}")
+            rows = raw[raw["tissueType"].astype(str) == tissue]
+            negative = "geneSymbolmore2" if "geneSymbolmore2" in raw.columns else None
+            lists = (("geneSymbolmore1", 1.0), (negative, -1.0))
+            markers = _gene_lists(rows, "cellName", lists)
+    else:
+        columns, ambiguous = _columns(raw, fmt, gene_col, celltype_col, weight_col)
+        info["columns"], info["ambiguous_columns"] = columns, ambiguous
+        if not ambiguous:
+            celltype, gene = columns["celltype"], columns["gene"]
+            weight = columns["weight"]
+            if fmt == "long":
+                values = 1.0
+                if weight is not None:
+                    values = pd.to_numeric(raw[weight], errors="coerce")
+                markers = pd.DataFrame(
+                    {MARKER_CLASS_KEY: raw[celltype], "names": raw[gene]}
+                ).assign(logfoldchanges=values)
+            else:
+                markers = _gene_lists(raw, celltype, ((gene, 1.0), (weight, -1.0)))
+    if markers is not None:
+        markers = _finish(markers)
+        info["n_markers"] = len(markers)
+        info["n_cell_types"] = len(markers[MARKER_CLASS_KEY].cat.categories)
+    return info, markers
+
+
+def _built(path, format, tissue, gene_col, celltype_col, weight_col):
+    stat = os.stat(path)
+    return _build(
+        os.fspath(path),
+        stat.st_mtime_ns,
+        stat.st_size,
+        format,
+        tissue,
+        gene_col,
+        celltype_col,
+        weight_col,
+    )
+
+
+def describe_markers(
+    path: str | os.PathLike,
+    format: str = "auto",
+    tissue: str | None = None,
+    var_names=None,
+    gene_col: str | None = None,
+    celltype_col: str | None = None,
+    weight_col: str | None = None,
+) -> dict:
+    """What :func:`read_markers` finds in a marker file, without failing on
+    undecided columns or tissue: for a UI to show, and to ask what it cannot tell.
+
+    The file is parsed once per version (path, modification time and size),
+    so calling this again is cheap. The parameters are those of
+    :func:`read_markers`; ``var_names``: the dataset's gene names, to count
+    the markers present.
+
+    Returns
+    -------
+    dict
+        ``format`` (the detected one for ``"auto"``); ``columns``, for the
+        ``"long"`` and ``"sheet"`` formats ``{"gene", "celltype", "weight"}``
+        (given or detected, None if not found; sheet: ``gene`` is the
+        positive genes column, ``weight`` the negative one), else None;
+        ``ambiguous_columns``, True when a needed column could not be
+        detected (pass it); ``n_markers`` (rows of the marker table),
+        ``n_cell_types`` and, with ``var_names``, ``n_found`` (distinct
+        marker genes among ``var_names``), all None until the columns and,
+        for ScTypeDB, the tissue are decided; ``tissues``, the file's
+        tissues for ScTypeDB, else None.
+
+    Raises
+    ------
+    OSError
+        If the file cannot be read.
+    ValueError
+        If it cannot be parsed, a given column or tissue is not in it, or
+        ``format`` is unknown.
+    ImportError
+        For a .xlsx file without openpyxl.
+    """
+    info, markers = _built(path, format, tissue, gene_col, celltype_col, weight_col)
+    info = {k: list(v) if isinstance(v, list) else v for k, v in info.items()}
+    if isinstance(info["columns"], dict):
+        info["columns"] = dict(info["columns"])
+    if var_names is not None:
+        info["n_found"] = None
+        if markers is not None:
+            genes = pd.Index(markers["names"].unique())
+            info["n_found"] = int(genes.isin(var_names).sum())
+    return info
+
+
+def read_markers(
+    path: str | os.PathLike,
+    format: str = "auto",
+    tissue: str | None = None,
+    gene_col: str | None = None,
+    celltype_col: str | None = None,
+    weight_col: str | None = None,
+) -> pd.DataFrame:
+    """Read a marker gene file into the table :func:`classify_cells` takes.
+
+    Parameters
+    ----------
+    path
+        A .csv, .tsv/.txt (optionally .gz) or .xlsx table (.xlsx needs
+        openpyxl), or a .gmt file.
+    format
+        - ``"long"``: one marker per row: a gene column (e.g. ``names``,
+          ``gene``), a cell-type column (e.g. ``cell_type``, ``group``,
+          ``cluster``) and optionally a weight column (e.g.
+          ``logfoldchanges``, ``logFC``) whose sign makes a positive or
+          negative marker (without one, all are positive), as a
+          ``rank_genes_groups`` or :func:`sclab.tools.de` export. Every row
+          is a marker: filter the table first.
+        - ``"sheet"``: one cell type per row, with comma-separated positive
+          and negative genes (columns named e.g. ``positive genes`` /
+          ``negative genes``).
+        - ``"sctype_db"``: the ScTypeDB spreadsheet (columns ``tissueType``,
+          ``cellName``, ``geneSymbolmore1`` (positive), ``geneSymbolmore2``
+          (negative)).
+        - ``"gmt"``: gene sets (set name, description, genes, tab-separated):
+          positive markers.
+        - ``"auto"`` (default): .gmt files are GMT; tables with the ScTypeDB
+          columns are ScTypeDB; tables with columns named "pos..."/"neg...",
+          or holding comma-separated lists, are sheets; others long tables.
+    tissue
+        ScTypeDB: the ``tissueType`` to use; may be None if the file has one.
+    gene_col, celltype_col, weight_col
+        Long table: the gene, cell-type and weight columns (None: detected
+        by name). Sheet: ``celltype_col``, and the positive (``gene_col``)
+        and negative (``weight_col``) genes columns.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per (cell type, gene, sign): ``cell_type`` (categorical),
+        ``names`` (the gene) and ``logfoldchanges`` (the weight; its sign
+        makes a positive or negative marker). Use with
+        ``classify_cells(adata, markers, "cell_type")``. Empty gene names,
+        zero weights and duplicate markers are dropped.
+
+    Raises
+    ------
+    ValueError
+        If a column cannot be detected (pass it), the tissue is needed or
+        unknown, or the file has no markers. See also :func:`describe_markers`.
+    """
+    info, markers = _built(path, format, tissue, gene_col, celltype_col, weight_col)
+    name = os.path.basename(os.fspath(path))
+    if info["ambiguous_columns"]:
+        found = {k: v for k, v in info["columns"].items() if v is not None}
+        raise ValueError(
+            f"Cannot tell the marker columns of {name!r} (found {found}): pass "
+            "gene_col and celltype_col"
+        )
+    if markers is None:
+        raise ValueError(f"Choose a tissue of {name!r}: {info['tissues']}")
+    if markers.empty:
+        raise ValueError(f"No markers in {name!r}")
+    return markers.copy()

@@ -391,12 +391,13 @@ def step_title(step) -> str:
 
 def step_category(step) -> str:
     """Where a UI lists a step (class or object): "pipeline" (a core pipeline
-    step), "processing", "analysis", or the category a plugin registered it
-    under (see ``register_step``)."""
+    step), "processing", "analysis", "annotation", or the category a plugin
+    registered it under (see ``register_step``)."""
     if step.pipeline:
         return "pipeline"
     category = getattr(step, "category", None) or "Processing"
-    return {"Processing": "processing", "Analysis": "analysis"}.get(category, category)
+    builtin = {"Processing", "Analysis", "Annotation"}
+    return category.lower() if category in builtin else category
 
 
 def step_schema(step_cls) -> dict:

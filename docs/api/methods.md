@@ -86,6 +86,12 @@ The base class for all processor steps — subclass this to create custom steps.
 
 ---
 
+### ScType
+
+::: sclab.examples.processor_steps.ScType
+
+---
+
 ### GuidedPseudotime
 
 ::: sclab.gui.components.GuidedPseudotime

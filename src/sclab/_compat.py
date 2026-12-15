@@ -109,8 +109,11 @@ FEATURES: dict[str, Feature] = {
         "jscatter 2D plot backend", ("jscatter",), "jscatter", ("jupyter-scatter",)
     ),
     "openpyxl": Feature(
-        "Attach metadata from .xlsx tables", ("openpyxl",), None, ("openpyxl",),
-        steps=("attach_metadata",),
+        "Attach metadata from .xlsx tables; scType .xlsx marker files",
+        ("openpyxl",),
+        None,
+        ("openpyxl",),
+        steps=("attach_metadata", "sctype"),
     ),
     "lazy": Feature(
         "Lazy loading of large datasets", ("xarray", "dask"), "lazy", ("xarray", "dask")

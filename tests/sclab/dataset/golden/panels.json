@@ -2261,6 +2261,160 @@
       "width": "98%"
      }
     ]
+   },
+   "Cell type (scType)": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Text",
+      "description": "Markers file",
+      "value": "",
+      "placeholder": "file path",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Format",
+      "value": "auto",
+      "disabled": false,
+      "options": [
+       [
+        "auto",
+        "auto"
+       ],
+       [
+        "long table",
+        "long"
+       ],
+       [
+        "positive/negative sheet",
+        "sheet"
+       ],
+       [
+        "scType DB (xlsx)",
+        "sctype_db"
+       ],
+       [
+        "GMT",
+        "gmt"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Clusters",
+      "tooltip": "Empty: classify each cell",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "batch",
+        "batch"
+       ],
+       [
+        "grp",
+        "grp"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Pool neighbors",
+      "tooltip": "Per cell: pool each cell's neighbors in this graph",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "X",
+      "disabled": false,
+      "options": [
+       [
+        "X",
+        "X"
+       ],
+       [
+        "counts",
+        "counts"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Threshold",
+      "value": 0.25,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Penalize non-specific",
+      "value": true,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Save scores",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Key added",
+      "value": "sctype",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.labeling.sctype (ScType)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a markers file</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
    }
   }
  },
@@ -4595,6 +4749,169 @@
       "description": "Plot fitted pseudotime curve",
       "disabled": false,
       "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Cell type (scType)": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Text",
+      "description": "Markers file",
+      "value": "",
+      "placeholder": "file path",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Format",
+      "value": "auto",
+      "disabled": false,
+      "options": [
+       [
+        "auto",
+        "auto"
+       ],
+       [
+        "long table",
+        "long"
+       ],
+       [
+        "positive/negative sheet",
+        "sheet"
+       ],
+       [
+        "scType DB (xlsx)",
+        "sctype_db"
+       ],
+       [
+        "GMT",
+        "gmt"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Clusters",
+      "tooltip": "Empty: classify each cell",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "batch",
+        "batch"
+       ],
+       [
+        "grp",
+        "grp"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Pool neighbors",
+      "value": "neighbors",
+      "tooltip": "Per cell: pool each cell's neighbors in this graph",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "neighbors",
+        "neighbors"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts_normt_log1p",
+      "disabled": false,
+      "options": [
+       [
+        "X (counts_normt_log1p_scale)",
+        "X"
+       ],
+       [
+        "counts",
+        "counts"
+       ],
+       [
+        "counts_normt_log1p",
+        "counts_normt_log1p"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Threshold",
+      "value": 0.25,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Penalize non-specific",
+      "value": true,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Save scores",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Key added",
+      "value": "sctype",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.labeling.sctype (ScType)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a markers file</span>",
+      "placeholder": "\u200b",
       "width": "98%"
      },
      {
@@ -6990,6 +7307,173 @@
       "width": "98%"
      }
     ]
+   },
+   "Cell type (scType)": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Text",
+      "description": "Markers file",
+      "value": "",
+      "placeholder": "file path",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Format",
+      "value": "auto",
+      "disabled": false,
+      "options": [
+       [
+        "auto",
+        "auto"
+       ],
+       [
+        "long table",
+        "long"
+       ],
+       [
+        "positive/negative sheet",
+        "sheet"
+       ],
+       [
+        "scType DB (xlsx)",
+        "sctype_db"
+       ],
+       [
+        "GMT",
+        "gmt"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Clusters",
+      "tooltip": "Empty: classify each cell",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "batch",
+        "batch"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Pool neighbors",
+      "value": "neighbors",
+      "tooltip": "Per cell: pool each cell's neighbors in this graph",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "neighbors",
+        "neighbors"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts_normt_log1p",
+      "disabled": false,
+      "options": [
+       [
+        "X (counts_normt_log1p_scale)",
+        "X"
+       ],
+       [
+        "counts",
+        "counts"
+       ],
+       [
+        "counts_normt_log1p",
+        "counts_normt_log1p"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Threshold",
+      "value": 0.25,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Penalize non-specific",
+      "value": true,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Save scores",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Key added",
+      "value": "sctype",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.labeling.sctype (ScType)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a markers file</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
    }
   }
  },
@@ -9317,6 +9801,173 @@
       "width": "98%"
      }
     ]
+   },
+   "Cell type (scType)": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Text",
+      "description": "Markers file",
+      "value": "",
+      "placeholder": "file path",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Format",
+      "value": "auto",
+      "disabled": false,
+      "options": [
+       [
+        "auto",
+        "auto"
+       ],
+       [
+        "long table",
+        "long"
+       ],
+       [
+        "positive/negative sheet",
+        "sheet"
+       ],
+       [
+        "scType DB (xlsx)",
+        "sctype_db"
+       ],
+       [
+        "GMT",
+        "gmt"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Clusters",
+      "tooltip": "Empty: classify each cell",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Pool neighbors",
+      "value": "neighbors",
+      "tooltip": "Per cell: pool each cell's neighbors in this graph",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "neighbors",
+        "neighbors"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts_normt_log1p",
+      "disabled": false,
+      "options": [
+       [
+        "X (counts_normt_log1p_scale)",
+        "X"
+       ],
+       [
+        "counts",
+        "counts"
+       ],
+       [
+        "counts_normt_log1p",
+        "counts_normt_log1p"
+       ],
+       [
+        "raw",
+        "raw"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Threshold",
+      "value": 0.25,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Penalize non-specific",
+      "value": true,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Save scores",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Key added",
+      "value": "sctype",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.labeling.sctype (ScType)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a markers file</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
    }
   }
  },
@@ -11637,6 +12288,173 @@
       "description": "Plot fitted pseudotime curve",
       "disabled": true,
       "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Cell type (scType)": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Text",
+      "description": "Markers file",
+      "value": "",
+      "placeholder": "file path",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Format",
+      "value": "auto",
+      "disabled": false,
+      "options": [
+       [
+        "auto",
+        "auto"
+       ],
+       [
+        "long table",
+        "long"
+       ],
+       [
+        "positive/negative sheet",
+        "sheet"
+       ],
+       [
+        "scType DB (xlsx)",
+        "sctype_db"
+       ],
+       [
+        "GMT",
+        "gmt"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Clusters",
+      "tooltip": "Empty: classify each cell",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "quadrant",
+        "quadrant"
+       ],
+       [
+        "grp",
+        "grp"
+       ],
+       [
+        "scrublet_label",
+        "scrublet_label"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Pool neighbors",
+      "value": "neighbors",
+      "tooltip": "Per cell: pool each cell's neighbors in this graph",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "neighbors",
+        "neighbors"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts_normt_log1p",
+      "disabled": false,
+      "options": [
+       [
+        "X (counts_normt_log1p_scale)",
+        "X"
+       ],
+       [
+        "counts",
+        "counts"
+       ],
+       [
+        "counts_normt_log1p",
+        "counts_normt_log1p"
+       ],
+       [
+        "raw",
+        "raw"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Threshold",
+      "value": 0.25,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Penalize non-specific",
+      "value": true,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Save scores",
+      "value": false,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Key added",
+      "value": "sctype",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.labeling.sctype (ScType)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a markers file</span>",
+      "placeholder": "\u200b",
       "width": "98%"
      },
      {

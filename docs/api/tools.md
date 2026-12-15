@@ -66,6 +66,14 @@ Advanced analysis functions available via `sclab.tools`.
 
 ---
 
+::: sclab.tools.labeling.sctype.read_markers
+
+---
+
+::: sclab.tools.labeling.sctype.describe_markers
+
+---
+
 ## Differential Expression
 
 ::: sclab.tools.de
