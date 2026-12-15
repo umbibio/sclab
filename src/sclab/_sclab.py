@@ -73,9 +73,10 @@ class SCLabDashboard(GridBox):
     name : str, optional
         Display name for the dashboard. Default is "SCLab Dashboard".
     counts_layer : str or None, optional
-        Name of the layer to use for raw counts (if absent, made or found as
-        :func:`sclab.dataset.ensure_x_and_counts` says).
-        None: the stored setting, else "counts".
+        Name of the layer to use for raw counts (if present, used as is,
+        also a float layer; if absent, made or found as
+        :func:`sclab.dataset.ensure_x_and_counts` says). None: the stored
+        setting, else "counts", used only if it holds raw counts.
     batch_key : str or None, optional
         Key in ``adata.obs`` identifying batches/samples for batch-aware
         steps such as Integration and Neighbors; "" for none. None: the
@@ -265,6 +266,7 @@ class SCLabDashboard(GridBox):
             counts_layer=str(counts_layer),
             copy=copy,
             broker=self.broker,
+            trust_counts_layer=self.counts_layer is not None,  # given: as is
         )
         self.plotter = Plotter(self.dataset, backend=str(backend))
         self.processor = Processor(

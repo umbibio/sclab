@@ -14,6 +14,7 @@ from ..utils import layer_keys, looks_like_raw_counts, text_columns
 from ._exceptions import InvalidRowSubset
 
 
+_DEFAULT_COUNTS = object()  # counts_layer not given: "counts", if raw counts
 COUNTS_NAMES = ("raw", "counts", "rawcounts", "raw_counts", "umi", "umis")
 LOGNORM_NAMES = ("logcounts", "log1p", "lognorm", "normalized", "data")
 
@@ -28,7 +29,7 @@ def _looks_log_normalized(X) -> bool:
 
 
 def ensure_x_and_counts(
-    adata: AnnData, counts_layer: str | None = "counts"
+    adata: AnnData, counts_layer: str | None = "counts", *, trust: bool = True
 ) -> str | None:
     """Prepare a loaded ``adata`` in place, as the dashboard and ``Session`` do:
     fill a missing X and find the raw counts layer. Returns the counts layer to
@@ -54,8 +55,10 @@ def ensure_x_and_counts(
     "counts" layer holding floats) or two candidates leave the role unset.
     Then:
 
-    - an existing ``counts_layer`` is used if it holds raw counts (else, as
-      any conflict, it is not a counts layer);
+    - an existing ``counts_layer`` is used as is with ``trust`` (default: the
+      caller named it, e.g. a float layer from CellBender or SoupX), else
+      only if it holds raw counts (else, as any conflict, it is not a counts
+      layer); ``trust=False`` is for a default or stored setting;
     - otherwise, a single counts candidate is returned (not copied) for the
       caller to use as its counts layer;
     - otherwise there is none, and a warning names the layers and how to set
@@ -104,7 +107,7 @@ def ensure_x_and_counts(
     if counts_layer is None:
         return None
     if counts_layer in names:
-        if looks_like_raw_counts(adata.layers[counts_layer]):
+        if trust or looks_like_raw_counts(adata.layers[counts_layer]):
             return counts_layer
     elif not several and looks_like_raw_counts(adata.X):
         adata.layers[counts_layer] = adata.X.copy()
@@ -146,8 +149,11 @@ class DatasetCore(EventClient):
         Display name used in exported table filenames. Default is
         ``"SCLabDataset"``.
     counts_layer : str or None, optional
-        Name of the raw counts layer. If the layer does not exist it is
-        created from ``adata.X`` when X is the only matrix and looks like raw
+        Name of the raw counts layer. An existing layer given here is used
+        as is (also float "counts", e.g. from CellBender or SoupX); the
+        default "counts" only if it holds raw counts (see
+        ``trust_counts_layer``). If the layer does not exist it is created
+        from ``adata.X`` when X is the only matrix and looks like raw
         counts, or another layer is used when its name and content say it is
         raw counts; otherwise there is none (steps that need raw counts say
         so) until one is set with :meth:`set_counts_layer`. None: no raw
@@ -159,6 +165,10 @@ class DatasetCore(EventClient):
     broker : BrokerCore or None, optional
         Shared event broker. A new one (without widgets) is created if None.
         Default is None.
+    trust_counts_layer : bool or None, optional
+        Use an existing ``counts_layer`` without checking that it holds raw
+        counts. None (default): when ``counts_layer`` is given. ``Session``
+        and the dashboard pass False for a stored or default setting.
 
     Attributes
     ----------
@@ -206,17 +216,24 @@ class DatasetCore(EventClient):
         self,
         adata: AnnData,
         name: str = "SCLabDataset",
-        counts_layer: str | None = "counts",
+        counts_layer: str | None = _DEFAULT_COUNTS,
         copy: bool = True,
         broker: EventBroker | None = None,
+        *,
+        trust_counts_layer: bool | None = None,
     ):
         if not isinstance(adata, AnnData):
             raise TypeError("adata must be an instance of AnnData")
 
         self.name = name
 
+        if trust_counts_layer is None:
+            trust_counts_layer = counts_layer is not _DEFAULT_COUNTS
+        if counts_layer is _DEFAULT_COUNTS:
+            counts_layer = "counts"
         # we keep the original counts layer to be able to reset it
         self.counts_layer = counts_layer
+        self._trust_counts = trust_counts_layer
 
         self.load_adata(adata, copy=copy)
 
@@ -239,7 +256,9 @@ class DatasetCore(EventClient):
         else:
             self.adata = adata
 
-        layer = ensure_x_and_counts(self.adata, self.counts_layer)
+        layer = ensure_x_and_counts(
+            self.adata, self.counts_layer, trust=self._trust_counts
+        )
         if getattr(self, "broker", None) is None:  # from __init__: no steps yet
             self.counts_layer = layer
         else:  # e.g. after Session.load_x
@@ -249,6 +268,7 @@ class DatasetCore(EventClient):
         """Use the existing ``layer`` as the counts layer; steps update their
         defaults. None: no raw counts (steps that need them say so)."""
         old, self.counts_layer = self.counts_layer, layer
+        self._trust_counts = True  # chosen, or checked by load_adata
         if layer != old:
             self.broker.publish("dset_counts_layer_change", old, layer)
 
@@ -528,9 +548,11 @@ class SCLabDataset(DatasetCore):
         self,
         adata: AnnData,
         name: str = "SCLabDataset",
-        counts_layer: str | None = "counts",
+        counts_layer: str | None = _DEFAULT_COUNTS,
         copy: bool = True,
         broker: EventBroker | None = None,
+        *,
+        trust_counts_layer: bool | None = None,
     ):
         import itables.options
         from ipywidgets import GridBox, Layout
@@ -540,7 +562,14 @@ class SCLabDataset(DatasetCore):
         itables.options.maxBytes = "50MB"
         if broker is None:
             broker = EventBroker()
-        super().__init__(adata, name, counts_layer, copy, broker)
+        super().__init__(
+            adata,
+            name,
+            counts_layer,
+            copy,
+            broker,
+            trust_counts_layer=trust_counts_layer,
+        )
 
         # obs/var tables (7 MB for 16k cells) are built and sent only while their
         # tab is shown: SCLabDashboard ties them to its tabs with show_when()

@@ -11,6 +11,7 @@ from anndata import AnnData
 
 from sclab import SCLabDashboard
 from sclab.dataset import ensure_x_and_counts
+from sclab.dataset._dataset import DatasetCore
 from sclab.dataset.processor.step._step import NEEDS_COUNTS
 from sclab.session import Session
 
@@ -173,7 +174,7 @@ def test_integer_x_with_layers(layers, counts):
     adata = make_adata("raw", **layers)
     with warnings.catch_warnings(record=True) as record:
         warnings.simplefilter("always")
-        found = ensure_x_and_counts(adata, "counts")
+        found = ensure_x_and_counts(adata, "counts", trust=False)  # the default's
     messages = [str(w.message) for w in record]
     if counts is None:
         assert found != "counts" or "counts" not in adata.layers
@@ -204,6 +205,47 @@ def test_float_counts_layer_is_not_counts():
     assert session.dataset.counts_layer is None  # the layer is kept, not used
     np.testing.assert_array_equal(session.adata.layers["counts"], session.adata.X)
     assert_counts_steps_refused(session)
+
+
+def test_explicit_float_counts_layer_is_trusted(monkeypatch):
+    """A counts layer passed explicitly is used as is (e.g. CellBender or
+    SoupX floats), not scanned; the default one is checked."""
+    adata = make_adata(counts="log")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        assert ensure_x_and_counts(adata.copy(), "counts") == "counts"
+        session = Session(adata.copy(), counts_layer="counts")
+        assert DatasetCore(adata.copy(), counts_layer="counts").counts_layer == "counts"
+        dash = SCLabDashboard(adata.copy(), counts_layer="counts")
+    assert session.dataset.counts_layer == "counts"
+    assert reason(session, "QC") is None
+    assert dash.dataset.counts_layer == "counts"
+
+    with pytest.warns(UserWarning, match=NO_COUNTS_LAYER):  # the default: checked
+        assert ensure_x_and_counts(adata.copy(), "counts", trust=False) is None
+    with pytest.warns(UserWarning, match=NO_COUNTS_LAYER):
+        assert DatasetCore(adata.copy()).counts_layer is None
+    with pytest.warns(UserWarning, match=NO_COUNTS_LAYER):
+        assert SCLabDashboard(adata.copy()).dataset.counts_layer is None
+
+    def scan(X):
+        raise AssertionError("a trusted counts layer is not scanned")
+
+    monkeypatch.setattr("sclab.dataset._dataset.looks_like_raw_counts", scan)
+    assert ensure_x_and_counts(adata.copy(), "counts") == "counts"
+
+
+def test_explicit_float_counts_layer_code_roundtrip():
+    adata = make_adata(counts="log")
+    session = Session(adata.copy(), counts_layer="counts")
+    assert session.run("PCA", {"n_comps": 5})["status"] == "success"
+    code = session.to_code()
+    ensure = "sclab.dataset.ensure_x_and_counts(adata, counts_layer)"
+    assert f'counts_layer = "counts"\n{ensure}' in code
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = exec_code(code, adata.copy())
+    assert_same_adata(session.adata, out)
 
 
 def test_no_x_with_counts_and_logcounts():
