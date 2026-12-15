@@ -95,7 +95,7 @@ class ProcessorStepBase(Step):
         A step of the core pipeline (QC to clustering), which a UI may show as
         a strip, sorted by ``order``. Default is False.
     category : str or None
-        The category it was registered under (``register_sclab_method``),
+        The category it was registered under (``register_step``),
         e.g. "Processing", "Analysis" or a plugin's name.
     hidden : bool
         Not listed as a step of its own: another step's panel shows it (e.g.

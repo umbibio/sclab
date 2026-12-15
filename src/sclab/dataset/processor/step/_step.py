@@ -125,7 +125,7 @@ class Step(EventClient):
     actions: list[schema.Action] = []
     short_label: str | None = None
     pipeline: bool = False
-    category: str | None = None  # set by register_sclab_method
+    category: str | None = None  # set by register_step
     hidden: bool = False
     # distributions whose versions the History entries and the script header
     # record (the distribution defining the class is recorded without listing it)

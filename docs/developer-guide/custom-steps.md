@@ -146,13 +146,13 @@ record no results.
 
 ## Registering a step
 
-Steps registered with `register_sclab_method` are added to every dashboard
+Steps registered with `register_step` are added to every dashboard
 built afterwards:
 
 ```python
-from sclab.methods import register_sclab_method
+from sclab.methods import register_step
 
-register_sclab_method("Processing", order=25)(ScaleCounts)
+register_step("Processing", order=25)(ScaleCounts)
 ```
 
 `order` sorts the steps. sclab's core pipeline uses multiples of 10 (QC 10,
@@ -165,7 +165,7 @@ A step's `name` and `description` must be unique: registering a different class
 with a name or description that is already taken (by sclab or another plugin)
 raises `ValueError` at once, so one clash cannot stop datasets from opening.
 Registering the same class again, also after a module reload, replaces its
-entry. `unregister_sclab_method(step)` (a name, a description or the class)
+entry. `unregister_step(step)` (a name, a description or the class)
 removes a step: dashboards and sessions built afterwards no longer have it.
 
 A step whose constructor raises (any exception, not only `ImportError`) is

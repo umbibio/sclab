@@ -105,7 +105,7 @@ class _UnavailableStep:
 class ProcessorCore(EventClient):
     """A dataset's processing steps without widgets: history, codegen, replay.
 
-    Builds the registered steps (see :func:`sclab.methods.register_sclab_method`)
+    Builds the registered steps (see :func:`sclab.methods.register_step`)
     and the built-in ``filter_rows`` and ``apply_label`` steps (Keep/Drop and
     Label of a selection) and column edits (``drop_columns``, ``add_column``,
     ``set_categories``). Steps run synchronously. A step that declares no

@@ -1,6 +1,6 @@
 # Plugin helpers
 
-Public helpers for packages that register steps with `register_sclab_method`.
+Public helpers for packages that register steps with `register_step`.
 
 ## Code generation
 

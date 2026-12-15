@@ -1,3 +1,4 @@
+import warnings
 from importlib import import_module
 from typing import Callable, Type
 
@@ -39,7 +40,7 @@ class LazyStep:
             module, _, attr = self.path.partition(":")
             cls = getattr(import_module(module), attr)
             for key in ("order", "short_label", "pipeline", "category"):
-                if key in vars(self):  # set by register_sclab_method
+                if key in vars(self):  # set by register_step
                     setattr(cls, key, vars(self)[key])
             self._cls = cls
         return self._cls
@@ -65,7 +66,7 @@ def _forget(category: str, entry) -> None:
         del methods_registry[category]
 
 
-def register_sclab_method(
+def register_step(
     category: str,
     name: str | None = None,
     description: str | None = None,
@@ -96,7 +97,7 @@ def register_sclab_method(
             a different class (nothing is changed). Registering the same class
             again, also after a module reload (same module and qualified name),
             replaces the earlier entry, so it is safe to repeat. See
-            :func:`unregister_sclab_method`.
+            :func:`unregister_step`.
     """
     # sclab's own steps first, as when `import sclab` registered them
     import sclab.methods  # noqa: F401
@@ -115,7 +116,7 @@ def register_sclab_method(
                         f"Cannot register {_path(cls)} as a sclab method: the "
                         f"{what} {value!r} is already registered by {_path(entry)} "
                         f"(category {entry_category!r}); choose another {what}, or "
-                        "call unregister_sclab_method first"
+                        "call unregister_step first"
                     )
         if same is not None:  # a repeat or a module reload: replace the entry
             _forget(*same)
@@ -154,7 +155,17 @@ def register_sclab_method(
     return decorator
 
 
-def unregister_sclab_method(step: "str | type") -> type:
+def register_sclab_method(*args, **kwargs) -> Callable:
+    """Deprecated alias of :func:`register_step`."""
+    warnings.warn(
+        "register_sclab_method is deprecated; use sclab.methods.register_step",
+        FutureWarning,
+        stacklevel=2,
+    )
+    return register_step(*args, **kwargs)
+
+
+def unregister_step(step: "str | type") -> type:
     """Remove a registered step, by its name, its description or its class.
 
     Dashboards, sessions and processors built afterwards no longer have it;

@@ -392,7 +392,7 @@ def step_title(step) -> str:
 def step_category(step) -> str:
     """Where a UI lists a step (class or object): "pipeline" (a core pipeline
     step), "processing", "analysis", or the category a plugin registered it
-    under (see ``register_sclab_method``)."""
+    under (see ``register_step``)."""
     if step.pipeline:
         return "pipeline"
     category = getattr(step, "category", None) or "Processing"

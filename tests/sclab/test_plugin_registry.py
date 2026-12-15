@@ -4,11 +4,11 @@ import pytest
 
 from sclab._methods_registry import (
     methods_registry,
-    register_sclab_method,
-    unregister_sclab_method,
+    register_step,
+    unregister_step,
 )
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.methods import unregister_sclab_method as exported
+from sclab.methods import unregister_step as exported
 from sclab.session import Session
 
 from .dataset.test_codegen import make_adata
@@ -37,51 +37,59 @@ def make_step(name, description, cls_name=None, **attrs):
 
 
 def test_duplicate_name_or_description_raises():
-    register_sclab_method("Analysis")(make_step("plug_a", "Plug A"))
+    register_step("Analysis")(make_step("plug_a", "Plug A"))
     with pytest.raises(ValueError, match="name 'plug_a' is already registered"):
-        register_sclab_method("Analysis")(make_step("plug_a", "Other", "Clash1"))
+        register_step("Analysis")(make_step("plug_a", "Other", "Clash1"))
     with pytest.raises(ValueError, match="description 'Plug A' is already"):
-        register_sclab_method("Other category")(make_step("plug_b", "Plug A", "Clash2"))
+        register_step("Other category")(make_step("plug_b", "Plug A", "Clash2"))
     with pytest.raises(ValueError, match="description 'QC'"):  # a built-in step
-        register_sclab_method("Analysis", description="QC")(make_step("plug_c", "C", "Clash3"))
+        register_step("Analysis", description="QC")(make_step("plug_c", "C", "Clash3"))
     assert "Other category" not in methods_registry
     assert len(Session(make_adata()).steps()) > 0  # datasets still open
 
 
 def test_same_class_twice_is_a_noop_and_reload_replaces():
     cls = make_step("plug_a", "Plug A")
-    register_sclab_method("Analysis", order=5)(cls)
-    register_sclab_method("Analysis", order=5)(cls)
+    register_step("Analysis", order=5)(cls)
+    register_step("Analysis", order=5)(cls)
     assert methods_registry["Analysis"].count(cls) == 1
     reloaded = make_step("plug_a", "Plug A")  # same module and qualname
-    register_sclab_method("Analysis")(reloaded)
+    register_step("Analysis")(reloaded)
     assert methods_registry["Analysis"].count(reloaded) == 1
     assert cls not in methods_registry["Analysis"]
-    register_sclab_method("Elsewhere")(reloaded)  # moved to another category
+    register_step("Elsewhere")(reloaded)  # moved to another category
     assert reloaded not in methods_registry["Analysis"]
     assert methods_registry["Elsewhere"] == [reloaded]
 
 
 def test_unregister_then_dataset_opens():
-    cls = register_sclab_method("Plugin")(make_step("plug_a", "Plug A"))
-    assert exported is unregister_sclab_method
+    cls = register_step("Plugin")(make_step("plug_a", "Plug A"))
+    assert exported is unregister_step
     assert "Plug A" in [s["description"] for s in Session(make_adata()).steps()]
-    assert unregister_sclab_method("plug_a") is cls
+    assert unregister_step("plug_a") is cls
     assert "Plugin" not in methods_registry  # the empty category goes
     assert "Plug A" not in [s["description"] for s in Session(make_adata()).steps()]
-    register_sclab_method("Plugin")(cls)  # the name is free again
-    assert unregister_sclab_method(cls) is cls
-    register_sclab_method("Plugin")(cls)
-    assert unregister_sclab_method("Plug A") is cls  # by description
+    register_step("Plugin")(cls)  # the name is free again
+    assert unregister_step(cls) is cls
+    register_step("Plugin")(cls)
+    assert unregister_step("Plug A") is cls  # by description
     with pytest.raises(KeyError):
-        unregister_sclab_method("plug_a")
+        unregister_step("plug_a")
+
+
+def test_old_name_warns_and_registers():
+    from sclab.methods import register_sclab_method
+
+    with pytest.warns(FutureWarning, match="use sclab.methods.register_step"):
+        cls = register_sclab_method("Plugin")(make_step("plug_old", "Plug Old"))
+    assert cls in methods_registry["Plugin"]
 
 
 def test_constructor_error_marks_step_unavailable(caplog):
     def init(self, parent):
         raise RuntimeError("boom")
 
-    register_sclab_method("Plugin")(make_step("plug_a", "Plug A", __init__=init))
+    register_step("Plugin")(make_step("plug_a", "Plug A", __init__=init))
     session = Session(make_adata())  # opens
     entry = {s["description"]: s for s in session.steps()}["Plug A"]
     assert not entry["available"]
@@ -103,11 +111,11 @@ def test_estimate_hook():
     def broken(cls, params, n_obs, n_vars):
         raise ValueError("bad model")
 
-    register_sclab_method("Plugin")(
+    register_step("Plugin")(
         make_step("plug_a", "Plug A", estimate=classmethod(estimate))
     )
-    register_sclab_method("Plugin")(make_step("plug_b", "Plug B"))
-    register_sclab_method("Plugin")(
+    register_step("Plugin")(make_step("plug_b", "Plug B"))
+    register_step("Plugin")(
         make_step("plug_c", "Plug C", estimate=classmethod(broken))
     )
     adata = make_adata()

@@ -1,4 +1,8 @@
-from .._methods_registry import register_sclab_method, unregister_sclab_method
+from .._methods_registry import (  # noqa: F401 - register_sclab_method: deprecated alias
+    register_sclab_method,
+    register_step,
+    unregister_step,
+)
 from ..examples.processor_steps import (
     PCA,
     QC,
@@ -15,8 +19,8 @@ from ..examples.processor_steps import (
 from ..gui.components import AttachMetadata, GuidedPseudotime, TransferMetadata
 
 __all__ = [
-    "register_sclab_method",
-    "unregister_sclab_method",
+    "register_step",
+    "unregister_step",
     "QC",
     "Preprocess",
     "PCA",
@@ -36,19 +40,19 @@ __all__ = [
 # use multiples of 10 (Integration, needed only with batches, sits between PCA
 # and Neighbors), so plugin steps can slot in between; the others keep their
 # place around them. short_label: for labels over 14 characters.
-register_sclab_method("Processing", order=5, short_label="Metadata")(AttachMetadata)
-register_sclab_method("Processing", order=10, pipeline=True)(QC)
-register_sclab_method("Processing", order=20, pipeline=True)(Preprocess)
-register_sclab_method("Processing", order=30, pipeline=True)(PCA)
-register_sclab_method("Processing", order=35, pipeline=True)(Integration)
-register_sclab_method("Processing", order=40, pipeline=True)(Neighbors)
-register_sclab_method("Processing", order=45, short_label="Transfer")(TransferMetadata)
-register_sclab_method("Processing", order=50, pipeline=True)(UMAP)
-register_sclab_method("Processing", order=60, pipeline=True)(Cluster)
+register_step("Processing", order=5, short_label="Metadata")(AttachMetadata)
+register_step("Processing", order=10, pipeline=True)(QC)
+register_step("Processing", order=20, pipeline=True)(Preprocess)
+register_step("Processing", order=30, pipeline=True)(PCA)
+register_step("Processing", order=35, pipeline=True)(Integration)
+register_step("Processing", order=40, pipeline=True)(Neighbors)
+register_step("Processing", order=45, short_label="Transfer")(TransferMetadata)
+register_step("Processing", order=50, pipeline=True)(UMAP)
+register_step("Processing", order=60, pipeline=True)(Cluster)
 # without a backend its panel says what to install (checked when the step is built)
-register_sclab_method("Processing", order=70, short_label="Doublets")(DoubletDetection)
-register_sclab_method("Processing", order=80, short_label="Subsample")(SubsampleCells)
+register_step("Processing", order=70, short_label="Doublets")(DoubletDetection)
+register_step("Processing", order=80, short_label="Subsample")(SubsampleCells)
 
-register_sclab_method("Analysis", short_label="Expression")(GeneExpression)
-register_sclab_method("Analysis", short_label="DE")(DifferentialExpression)
-register_sclab_method("Analysis", short_label="Pseudotime")(GuidedPseudotime)
+register_step("Analysis", short_label="Expression")(GeneExpression)
+register_step("Analysis", short_label="DE")(DifferentialExpression)
+register_step("Analysis", short_label="Pseudotime")(GuidedPseudotime)
