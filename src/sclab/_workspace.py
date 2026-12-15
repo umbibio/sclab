@@ -54,6 +54,7 @@ from ipywidgets.widgets import (
 from . import _compat
 from ._io import peek_shape, read_adata
 from ._sclab import DataLoader, SCLabDashboard, _close_tree, _live_widget_ids
+from .dataset import ensure_x_and_counts
 from .dataset.processor import _history, _results
 from .dataset.processor._codegen import _imports, _load_line, history_to_code, literal
 from .dataset.processor._history import UNS_KEY
@@ -407,8 +408,7 @@ class Workspace(VBox):
         try:
             for e in read:
                 e.adata = self._read(e)
-                if counts_layer not in e.adata.layers:  # as the dashboard does
-                    e.adata.layers[counts_layer] = e.adata.X.copy()
+                ensure_x_and_counts(e.adata, counts_layer)  # as the dashboard does
             yield {e.name: e.adata for e in entries}
         finally:
             for e in read:
@@ -802,10 +802,7 @@ def preview_html(preview: dict) -> str:
     )
 
 
-_ENSURE_COUNTS = (
-    "if counts_layer not in adata.layers:  # as the dashboard does on load\n"
-    "    adata.layers[counts_layer] = adata.X.copy()"
-)
+_ENSURE_COUNTS = "sclab.dataset.ensure_x_and_counts(adata, counts_layer)"
 
 
 def _at_merge(history: list[dict], digest: str) -> list[dict] | None:

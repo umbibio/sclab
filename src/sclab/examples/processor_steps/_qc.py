@@ -1,6 +1,7 @@
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import NEEDS_COUNTS
 from sclab.preprocess import qc
 from sclab.preprocess._scanpy_port import native_backend, resolve_backend
 from sclab.utils import layer_keys
@@ -37,9 +38,10 @@ class QC(ProcessorStepBase):
 
     def validate(self, params: dict) -> str | None:
         dataset = self.parent.dataset
-        if (params.get("layer") or dataset.counts_layer) not in layer_keys(
-            dataset.adata
-        ):
+        layer = params.get("layer") or dataset.counts_layer
+        if layer not in layer_keys(dataset.adata):
+            if layer == dataset.counts_layer:
+                return NEEDS_COUNTS
             return "Choose a 'Layer' with raw counts"
         return None
 

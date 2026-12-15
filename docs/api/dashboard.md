@@ -10,6 +10,8 @@
 
 ::: sclab.dataset.SCLabDataset
 
+::: sclab.dataset.ensure_x_and_counts
+
 ---
 
 ## Processor

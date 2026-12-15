@@ -6,6 +6,7 @@ from sclab._compat import default_option, installable, missing
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import NEEDS_COUNTS
 from sclab.tools.cluster._leiden import scanpy_leiden_in_subprocess
 from sclab.tools.doublet_detection import (
     doubletdetection,
@@ -233,10 +234,8 @@ class DoubletDetection(ProcessorStepBase):
         if params.get("override_layer"):
             if params.get("layer") not in layers:
                 return "Choose a layer with raw counts"
-        elif (counts_layer := self.parent.dataset.counts_layer) not in layers:
-            return (
-                f"No counts layer {counts_layer!r}: tick 'Override layer' to choose one"
-            )
+        elif self.parent.dataset.counts_layer not in layers:
+            return f"{NEEDS_COUNTS}: tick 'Override layer' to choose one"
         return None
 
     def resolved_params(self, params: dict) -> dict:

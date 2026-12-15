@@ -1,0 +1,141 @@
+"""Data without X, or whose X is not raw counts: X is filled from a layer, and
+the counts layer is made only from raw counts (else steps say they need one)."""
+
+import numpy as np
+import pandas as pd
+import pytest
+from anndata import AnnData
+
+from sclab import SCLabDashboard
+from sclab.dataset.processor.step._step import NEEDS_COUNTS
+from sclab.session import Session
+
+NO_COUNTS = "X does not look like raw counts, so there is no counts layer"
+
+
+def make_adata(X="log", **layers) -> AnnData:
+    """60 cells x 30 genes; X "log" (log1p of counts), "raw" (counts) or None."""
+    rng = np.random.default_rng(0)
+    counts = rng.poisson(2.0, size=(60, 30)).astype(np.float32)
+    obs = pd.DataFrame(
+        {
+            "grp": pd.Categorical(["a", "b"] * 30),
+            "sample": pd.Categorical(["s1", "s2", "s3", "s4"] * 15),
+            "batch": pd.Categorical(["b1", "b2"] * 30),
+        },
+        index=[f"c{i}" for i in range(60)],
+    )
+    var = pd.DataFrame(
+        {"highly_variable": [True, False] * 15}, index=[f"g{i}" for i in range(30)]
+    )
+    values = {"log": np.log1p(counts), "raw": counts, None: None}
+    layers = {k: values[v].copy() for k, v in layers.items()}
+    return AnnData(X=values[X], obs=obs, var=var, layers=layers)
+
+
+def reason(session: Session, step: str, params: dict | None = None) -> str | None:
+    return session.panel_state(step, params)["reason"]
+
+
+def assert_counts_steps_refused(session: Session):
+    assert reason(session, "QC") == NEEDS_COUNTS
+    assert reason(session, "Preprocess") == NEEDS_COUNTS
+    with pytest.raises(ValueError, match=NEEDS_COUNTS):
+        session.run("QC")
+    if "Doublet Detection" in session.processor.steps:
+        assert reason(session, "Doublet Detection").startswith(NEEDS_COUNTS)
+    de = {"method": "pseudobulk_limma", "groupby": "grp", "sample_key": "sample"}
+    state = session.panel_state("Differential Expression", de)
+    if state["unavailable"] is None:  # pylimma installed
+        assert state["reason"].startswith(NEEDS_COUNTS)
+    pca = {"reference_batch": "b1", "mask_var": "highly_variable"}
+    assert reason(session, "PCA", pca).startswith(NEEDS_COUNTS)
+    session.unset("PCA", list(pca))  # panel_state keeps the values it is given
+    assert reason(session, "PCA") is None  # PCA on X runs
+
+
+def test_no_x_with_a_counts_like_layer():
+    adata = make_adata(None, logcounts="log", umi="raw")
+    with pytest.warns(UserWarning, match="has no X: using layer 'umi' as X"):
+        session = Session(adata)
+    X = session.adata.X
+    np.testing.assert_array_equal(X, adata.layers["umi"])
+    assert not np.shares_memory(X, session.adata.layers["umi"])  # steps change X
+    np.testing.assert_array_equal(session.adata.layers["counts"], X)
+    assert not np.shares_memory(X, session.adata.layers["counts"])
+    assert reason(session, "QC") is None
+
+
+def test_no_x_with_only_a_logcounts_layer():
+    adata = make_adata(None, logcounts="log")
+    with pytest.warns(UserWarning) as record:
+        session = Session(adata, batch_key="batch")
+    messages = [str(w.message) for w in record]
+    assert any("has no X: using layer 'logcounts' as X" in m for m in messages)
+    assert any(NO_COUNTS in m for m in messages)
+    np.testing.assert_array_equal(session.adata.X, adata.layers["logcounts"])
+    assert not np.shares_memory(session.adata.X, session.adata.layers["logcounts"])
+    assert "counts" not in session.adata.layers
+    assert_counts_steps_refused(session)
+
+
+def test_no_x_and_no_layers_raises():
+    with pytest.raises(ValueError, match="no X and no layers: nothing to analyse"):
+        Session(make_adata(None))
+
+
+def test_float_x_without_counts_layer_session_and_dashboard():
+    with pytest.warns(UserWarning, match=NO_COUNTS):
+        session = Session(make_adata(), batch_key="batch")
+    assert list(session.adata.layers.keys()) in ([], [None])  # anndata 0.13: X
+    assert_counts_steps_refused(session)
+    assert session.run("PCA", {"n_comps": 5})["status"] == "success"
+
+    with pytest.warns(UserWarning, match=NO_COUNTS):
+        dash = SCLabDashboard(make_adata())
+    assert "counts" not in dash.dataset.adata.layers
+    qc = dash.processor.steps["QC"]
+    assert qc.run_button.disabled and NEEDS_COUNTS in qc.status.value
+    assert not dash.broker.exceptions_log
+
+
+def test_setting_a_counts_layer_makes_the_steps_available():
+    with pytest.warns(UserWarning, match=NO_COUNTS):
+        session = Session(make_adata(raw="raw"))
+    assert reason(session, "QC") == NEEDS_COUNTS
+    session.dataset.set_counts_layer("raw")
+    assert reason(session, "QC") is None
+    assert reason(session, "Preprocess") is None
+    assert session.run("QC", {"min_counts": 1, "min_genes": 1})["status"] == "success"
+
+    with pytest.warns(UserWarning, match=NO_COUNTS):
+        dash = SCLabDashboard(make_adata(raw="raw"))
+    qc = dash.processor.steps["QC"]
+    assert qc.run_button.disabled
+    dash.counts_layer_dropdown.value = "raw"
+    assert dash.dataset.counts_layer == "raw"
+    assert not qc.run_button.disabled and qc.status.value == ""
+
+
+def test_raw_x_still_gets_a_counts_copy():
+    adata = make_adata("raw")
+    session = Session(adata)  # no warning: as before
+    np.testing.assert_array_equal(session.adata.layers["counts"], adata.X)
+    assert session.adata.layers["counts"] is not session.adata.X
+
+
+def test_lazy_data_without_x_follows_the_same_rule(tmp_path):
+    pytest.importorskip("zarr")
+    from sclab.io import read_adata
+
+    path = tmp_path / "no_x.zarr"
+    make_adata(None, logcounts="log").write_zarr(path)
+    session = Session(read_adata(path, lazy=True))
+    assert session.adata.X is None  # nothing made before X is loaded
+    with pytest.warns(UserWarning) as record:
+        session.load_x()
+    messages = [str(w.message) for w in record]
+    assert any("using layer 'logcounts' as X" in m for m in messages)
+    assert any(NO_COUNTS in m for m in messages)
+    assert session.adata.X is not None and "counts" not in session.adata.layers
+    assert reason(session, "QC") == NEEDS_COUNTS

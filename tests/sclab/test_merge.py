@@ -295,6 +295,7 @@ def test_workspace_codegen_roundtrip(files, tmp_path, equalize_depth):
     assert 'adatas["a"] = adata' in code and 'adatas["b"] = adata' in code
     assert code.count("# QC\n") == 1 and "# a changed" not in code
     assert f"equalize_depth={equalize_depth}" in code
+    assert "sclab.dataset.ensure_x_and_counts(adata, counts_layer)" in code
 
     result = exec_script(code)
     adata = ws.dash.ds.adata

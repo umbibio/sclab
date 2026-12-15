@@ -3,9 +3,10 @@ from sclab._compat import Missing, missing, requirement
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import NEEDS_COUNTS
 from sclab.preprocess import pca
 from sclab.preprocess._scanpy_port import native_backend, resolve_backend
-from sclab.utils import looks_like_raw_counts
+from sclab.utils import layer_keys, looks_like_raw_counts
 
 
 class PCA(ProcessorStepBase):
@@ -72,7 +73,13 @@ class PCA(ProcessorStepBase):
     def validate(self, params: dict) -> str | None:
         if reason := self.unavailable(params):
             return reason
-        X = self.parent.dataset.adata.X
+        dataset = self.parent.dataset
+        hvg = params.get("reference_batch") and params.get("mask_var") == (
+            "highly_variable"
+        )
+        if hvg and dataset.counts_layer not in layer_keys(dataset.adata):
+            return f"{NEEDS_COUNTS}: reference batch HVGs are recomputed from it"
+        X = dataset.adata.X
         if self._checked_X is not X:  # checked once per matrix: it reads all values
             self._checked_X, self._X_is_raw = X, looks_like_raw_counts(X)
         if self._X_is_raw:

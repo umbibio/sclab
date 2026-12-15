@@ -1,3 +1,4 @@
+import warnings
 from collections.abc import Sequence
 
 import numpy as np
@@ -8,8 +9,43 @@ from numpy.typing import NDArray
 from .._io import LOAD_FIRST, _lazy_store
 from ..event import EventClient
 from ..event._broker import BrokerCore, EventBroker
-from ..utils import text_columns
+from ..utils import layer_keys, looks_like_raw_counts, text_columns
 from ._exceptions import InvalidRowSubset
+
+
+def ensure_x_and_counts(adata: AnnData, counts_layer: str) -> None:
+    """Prepare a loaded ``adata`` in place, as the dashboard and ``Session`` do:
+    X and, if X looks like raw counts, the ``counts_layer``.
+
+    Without X, X becomes a copy of the first layer that looks like raw counts
+    (else the first layer), with a warning. Without ``counts_layer``, it is a
+    copy of X only if X looks like raw counts; otherwise there is none (a
+    warning says so). Raises ``ValueError`` without X and layers. Generated
+    code calls it after its load line.
+
+    Examples
+    --------
+    >>> adata = sclab.io.read_adata("data.h5ad")
+    >>> sclab.dataset.ensure_x_and_counts(adata, "counts")
+    """
+    if adata.X is None:  # e.g. a file with only a "logcounts" layer
+        names = layer_keys(adata)
+        if not names:
+            raise ValueError("This file has no X and no layers: nothing to analyse")
+        raw = (n for n in names if looks_like_raw_counts(adata.layers[n]))
+        name = next(raw, names[0])
+        warnings.warn(f"This file has no X: using layer {name!r} as X", UserWarning)
+        adata.X = adata.layers[name].copy()  # steps may change X
+
+    if counts_layer not in adata.layers:
+        if looks_like_raw_counts(adata.X):
+            adata.layers[counts_layer] = adata.X.copy()
+        else:
+            warnings.warn(
+                "X does not look like raw counts, so there is no counts layer; "
+                "steps that need raw counts are unavailable until you set one",
+                UserWarning,
+            )
 
 
 class DatasetCore(EventClient):
@@ -31,7 +67,11 @@ class DatasetCore(EventClient):
         ``"SCLabDataset"``.
     counts_layer : str, optional
         Name of the raw counts layer. If the layer does not exist it is
-        created from ``adata.X``. Default is ``"counts"``.
+        created from ``adata.X`` when X looks like raw counts; otherwise
+        there is none (steps that need raw counts say so) until one is set
+        with :meth:`set_counts_layer`. A file without X gets a copy of its
+        first raw-counts-like layer (else its first layer) as X, with a
+        warning. Default is ``"counts"``.
     copy : bool, optional
         If True, work on a copy of ``adata``. Default is True.
     broker : BrokerCore or None, optional
@@ -117,8 +157,7 @@ class DatasetCore(EventClient):
         else:
             self.adata = adata
 
-        if self.counts_layer not in self.adata.layers:
-            self.adata.layers[self.counts_layer] = self.adata.X.copy()
+        ensure_x_and_counts(self.adata, self.counts_layer)
 
     def set_counts_layer(self, layer: str):
         """Use the existing ``layer`` as the counts layer; steps update their defaults."""

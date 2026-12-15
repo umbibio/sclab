@@ -517,6 +517,30 @@ def test_load_line_from_path(tmp_path):
     assert_same_adata(dash.dataset.adata, namespace["adata"])
 
 
+@pytest.mark.parametrize("no_x", [False, True])
+def test_roundtrip_without_raw_counts_in_x(no_x):
+    """Log data in X, or no X and a "logcounts" layer: the script fills X and
+    makes no counts layer, as the dashboard did on load."""
+    adata = make_adata()
+    logcounts = np.log1p(adata.X)
+    if no_x:
+        adata = AnnData(
+            obs=adata.obs, var=adata.var, obsm=adata.obsm, uns=adata.uns,
+            layers={"logcounts": logcounts},
+        )  # fmt: skip
+    else:
+        adata.X = logcounts
+    with pytest.warns(UserWarning, match="no counts layer|has no X"):
+        dash = SCLabDashboard(adata.copy())
+    run_steps(dash, [("PCA", {}), ("Neighbors", {})])
+    code = dash.generate_code()
+    assert "sclab.dataset.ensure_x_and_counts(adata, counts_layer)" in code
+    with pytest.warns(UserWarning, match="no counts layer|has no X"):
+        result = exec_code(code, adata.copy())
+    assert "counts" not in result.layers
+    assert_same_adata(dash.dataset.adata, result)
+
+
 # --------------------------------------------------------------------------
 # assembly
 # --------------------------------------------------------------------------
@@ -542,6 +566,8 @@ def test_header_imports_versions_and_variables():
     assert "import scanpy as sc" not in lines  # no sc.* call
     assert LOAD_PLACEHOLDER in lines
     assert 'counts_layer = "counts"' in lines
+    assert "sclab.dataset.ensure_x_and_counts(adata, counts_layer)" in lines
+    assert "import sclab.dataset" in lines
     assert 'batch_key = "batch"' in lines
     assert "counts_layer=counts_layer," in code
     assert dash.generate_code(header=False).lstrip().startswith("# QC\n")

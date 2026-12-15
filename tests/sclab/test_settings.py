@@ -49,7 +49,7 @@ def test_counts_layer_reaches_the_steps_and_their_validation():
     dash.broker.publish("dset_anndata_layers_change")
     assert dash.counts_layer_dropdown.value == "raw"  # kept: not a new setting
     if "Doublet Detection" in steps:
-        assert "No counts layer 'raw'" in steps["Doublet Detection"].status.value
+        assert "Needs a counts layer" in steps["Doublet Detection"].status.value
     dash.dataset.adata.layers["lognorm"] = np.log1p(dash.dataset.adata.layers["counts"])
     dash.broker.publish("dset_anndata_layers_change")
     dash.counts_layer_dropdown.value = "lognorm"

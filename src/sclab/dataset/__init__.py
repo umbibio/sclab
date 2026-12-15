@@ -6,6 +6,7 @@ __all__ = [
     "processor",
     "SCLabDataset",
     "InvalidRowSubset",
+    "ensure_x_and_counts",
 ]
 
 __getattr__, __dir__ = lazy_attrs(
@@ -14,5 +15,6 @@ __getattr__, __dir__ = lazy_attrs(
         "plotter": ".plotter",
         "processor": ".processor",
         "SCLabDataset": "._dataset:SCLabDataset",
+        "ensure_x_and_counts": "._dataset:ensure_x_and_counts",
     },
 )

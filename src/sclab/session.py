@@ -83,7 +83,8 @@ class Session:
         ``sclab.io.read_adata(..., lazy=True)``, X not loaded yet (not with
         ``copy``): see :meth:`load_x` and :attr:`bytes_to_load`.
     counts_layer : str or None
-        The raw counts layer (created from ``X`` if missing). None: the one
+        The raw counts layer (created from ``X`` if missing and X looks like
+        raw counts; else none until set). None: the one
         stored by sclab in ``adata.uns``, else "counts" (as the dashboard).
     batch_key : str or None
         The obs column of batches. None: the stored one, else "batch" if
@@ -266,7 +267,7 @@ class Session:
         others (e.g. Neighbors, UMAP, Cluster, Gene Expression from the
         store's gene-major copies) run. Afterwards the session is as one
         made from an eagerly read AnnData: the counts layer is made from X if
-        the data has none.
+        the data has none and X looks like raw counts.
 
         Parameters
         ----------

@@ -4,6 +4,7 @@ from sclab._compat import missing
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import NEEDS_COUNTS
 from sclab.event._jobs import capture
 from sclab.preprocess import preprocess
 from sclab.preprocess._hvg import HVG_COMBINE, HVG_METHODS, available_hvg_methods
@@ -119,9 +120,10 @@ class Preprocess(ProcessorStepBase):
         if n_top is not None and n_top < 1:
             return "'N top genes' must be a positive integer or empty"
         dataset = self.parent.dataset
-        if (params.get("layer") or dataset.counts_layer) not in layer_keys(
-            dataset.adata
-        ):
+        layer = params.get("layer") or dataset.counts_layer
+        if layer not in layer_keys(dataset.adata):
+            if layer == dataset.counts_layer:
+                return NEEDS_COUNTS
             return "Choose a 'Layer' with raw counts"
         group_by = params.get("group_by")
         if group_by is not None and group_by not in dataset.adata.obs:

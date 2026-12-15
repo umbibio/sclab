@@ -7,6 +7,7 @@ from sclab._compat import Missing, requirement
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import NEEDS_COUNTS
 from sclab.preprocess._scanpy_port import native_backend, resolve_backend
 from sclab.tools.differential_expression import (
     edgepython_is_available,
@@ -236,7 +237,7 @@ class DifferentialExpression(ProcessorStepBase):
         if layer != "X" and layer not in layer_keys(adata):
             if params.get("override_layer"):
                 return f"No layer {layer!r} in the data"
-            return f"No counts layer {layer!r}: tick 'Override layer' to choose one"
+            return f"{NEEDS_COUNTS}: tick 'Override layer' to choose one"
         what = "adata.X" if layer == "X" else f"Layer {layer!r}"
         if method in SCANPY_METHODS and self._looks_raw(layer):
             return (

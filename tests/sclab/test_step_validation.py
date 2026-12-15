@@ -127,7 +127,7 @@ def test_differential_expression_layer_must_suit_the_method(raw):
     del adata.layers["counts"]  # no counts layer: pseudobulk cannot run
     raw.broker.publish("dset_anndata_layers_change")
     assert step.run_button.disabled
-    assert "No counts layer 'counts': tick 'Override layer'" in step.status.value
+    assert "Needs a counts layer: tick 'Override layer'" in step.status.value
 
 
 def test_differential_expression_pseudobulk_needs_the_de_extra(raw, monkeypatch):

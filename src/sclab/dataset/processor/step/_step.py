@@ -39,6 +39,10 @@ _DATASET_EVENTS = (
 )
 
 
+# why a step that reads raw counts cannot run: the dataset has no counts layer
+NEEDS_COUNTS = "Needs a counts layer"
+
+
 def error_text(error: BaseException | str) -> str:
     """A failure as shown in a step's panel, plain text: its first line."""
     if isinstance(error, BaseException):

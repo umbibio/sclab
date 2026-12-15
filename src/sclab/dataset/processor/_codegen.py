@@ -197,13 +197,13 @@ def history_to_code(
     versions = next((e["versions"] for e in entries[::-1] if e.get("versions")), {})
     if versions:
         lines.append("# " + ", ".join(f"{k} {v}" for k, v in versions.items()))
-    lines += ["", *_imports(load + "\n" + body), "", load]
-    if "counts_layer" in used:
-        lines += [
+    setup = [load]
+    if "counts_layer" in used:  # as the dashboard does on load
+        setup += [
             f"counts_layer = {literal(variables['counts_layer'])}",
-            "if counts_layer not in adata.layers:  # as the dashboard does on load",
-            "    adata.layers[counts_layer] = adata.X.copy()",
+            "sclab.dataset.ensure_x_and_counts(adata, counts_layer)",
         ]
+    lines += ["", *_imports("\n".join(setup) + "\n" + body), "", *setup]
     if "batch_key" in used:
         lines.append(f"batch_key = {literal(variables['batch_key'])}")
     return "\n".join(lines) + "\n\n" + body + "\n"
