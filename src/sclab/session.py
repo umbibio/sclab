@@ -42,6 +42,8 @@ from .utils import layer_keys
 
 logger = logging.getLogger(__name__)
 
+_STORED = object()  # Session's counts_layer default: the stored one, else "counts"
+
 if TYPE_CHECKING:
     from .workflows import Workflow
 
@@ -86,9 +88,12 @@ class Session:
         ``sclab.io.read_adata(..., lazy=True)``, X not loaded yet (not with
         ``copy``): see :meth:`load_x` and :attr:`bytes_to_load`.
     counts_layer : str or None
-        The raw counts layer (created from ``X`` if missing and X looks like
-        raw counts; else none until set). None: the one
-        stored by sclab in ``adata.uns``, else "counts" (as the dashboard).
+        The raw counts layer (if missing, made or found as
+        :func:`sclab.dataset.ensure_x_and_counts` says; else none until set).
+        None: no raw counts, even if X holds integers or a "counts" layer
+        exists (steps that need them say so; ``dataset.set_counts_layer``
+        sets one later). Default: the one stored by sclab in ``adata.uns``,
+        else "counts" (as the dashboard).
     batch_key : str or None
         The obs column of batches. None: the stored one, else "batch" if
         there is such a column; "": none.
@@ -116,7 +121,7 @@ class Session:
         self,
         adata: AnnData,
         *,
-        counts_layer: str | None = None,
+        counts_layer: str | None = _STORED,
         batch_key: str | None = None,
         copy: bool = False,
         source: str | None = None,
@@ -125,14 +130,14 @@ class Session:
     ):
         # as SCLabDashboard: the arguments, else the stored settings, else defaults
         stored = dict(adata.uns.get(_history.UNS_KEY, {}).get("settings", {}))
-        if counts_layer is None:
+        if counts_layer is _STORED:
             counts_layer = stored.get("counts_layer")
             if counts_layer not in layer_keys(adata):
                 counts_layer = "counts"
         stored_key = stored.get("batch_key")
         if batch_key is None and (stored_key == "" or stored_key in adata.obs):
             batch_key = stored_key
-        self.dataset = DatasetCore(adata, counts_layer=str(counts_layer), copy=copy)
+        self.dataset = DatasetCore(adata, counts_layer=counts_layer, copy=copy)
         self.processor = ProcessorCore(
             self.dataset,
             batch_key=batch_key,

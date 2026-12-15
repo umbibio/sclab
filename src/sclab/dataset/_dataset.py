@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData
 from numpy.typing import NDArray
+from scipy.sparse import issparse
 
 from .._io import LOAD_FIRST, _lazy_store
 from ..event import EventClient
@@ -13,39 +14,118 @@ from ..utils import layer_keys, looks_like_raw_counts, text_columns
 from ._exceptions import InvalidRowSubset
 
 
-def ensure_x_and_counts(adata: AnnData, counts_layer: str) -> None:
-    """Prepare a loaded ``adata`` in place, as the dashboard and ``Session`` do:
-    X and, if X looks like raw counts, the ``counts_layer``.
+COUNTS_NAMES = ("raw", "counts", "rawcounts", "raw_counts", "umi", "umis")
+LOGNORM_NAMES = ("logcounts", "log1p", "lognorm", "normalized", "data")
 
-    Without X, X becomes a copy of the first layer that looks like raw counts
-    (else the first layer), with a warning. Without ``counts_layer``, it is a
-    copy of X only if X looks like raw counts; otherwise there is none (a
-    warning says so). Raises ``ValueError`` without X and layers. Generated
-    code calls it after its load line.
+
+def _looks_log_normalized(X) -> bool:
+    """Non-negative, not all integers, and max below 20 (log1p of normalized
+    counts stays well below it; raw or scaled data does not)."""
+    data = X.data if issparse(X) else np.asarray(X)
+    if data.size == 0 or data.min() < 0 or data.max() >= 20:
+        return False
+    return not looks_like_raw_counts(data)
+
+
+def ensure_x_and_counts(
+    adata: AnnData, counts_layer: str | None = "counts"
+) -> str | None:
+    """Prepare a loaded ``adata`` in place, as the dashboard and ``Session`` do:
+    fill a missing X and find the raw counts layer. Returns the counts layer to
+    use: ``counts_layer`` (also if it is missing and nothing was found: steps
+    that need raw counts then say so), another layer found for it, or None
+    (``counts_layer`` is None, or names a layer that does not hold raw counts).
+
+    The matrices are X (if not None) and the layers. With **one matrix** (X
+    alone, or a single layer, which becomes X), X is copied to ``counts_layer``
+    if it looks like raw counts (non-negative integers).
+
+    With **several matrices**, a layer gets a role only when its name and its
+    content agree (names are compared case-insensitively):
+
+    - counts: named raw, counts, rawcounts, raw_counts, umi or umis, holding
+      non-negative integers;
+    - log-normalized: named logcounts, log1p, lognorm, normalized or data,
+      holding non-negative values, not all integers, below 20.
+
+    X has no name, so it never gets a role, whatever it holds (integer X and a
+    "log1p" layer: no counts layer). Other names (e.g. the velocity layers
+    spliced, unspliced and ambiguous) never get one either. A conflict (a
+    "counts" layer holding floats) or two candidates leave the role unset.
+    Then:
+
+    - an existing ``counts_layer`` is used if it holds raw counts (else, as
+      any conflict, it is not a counts layer);
+    - otherwise, a single counts candidate is returned (not copied) for the
+      caller to use as its counts layer;
+    - otherwise there is none, and a warning names the layers and how to set
+      one;
+    - without X, X becomes a copy of the single log-normalized candidate,
+      else of the single counts candidate, with a warning; if there is
+      neither, ``ValueError`` ("Can't tell which matrix to analyze").
+
+    ``counts_layer=None`` means "no raw counts": a missing X is still filled,
+    but no counts layer is made, found or warned about. Raises ``ValueError``
+    without X and layers. Generated code calls it after its load line.
 
     Examples
     --------
     >>> adata = sclab.io.read_adata("data.h5ad")
-    >>> sclab.dataset.ensure_x_and_counts(adata, "counts")
+    >>> counts_layer = sclab.dataset.ensure_x_and_counts(adata, "counts")
     """
+    names = layer_keys(adata)
+    several = len(names) + (adata.X is not None) > 1
+    candidates = {}  # the layers' roles, computed once and only when needed
+
+    def candidate(role: str) -> str | None:
+        if role not in candidates:
+            known, looks = {
+                "counts": (COUNTS_NAMES, looks_like_raw_counts),
+                "lognorm": (LOGNORM_NAMES, _looks_log_normalized),
+            }[role]
+            found = [
+                n for n in names if n.lower() in known and looks(adata.layers[n])
+            ]
+            candidates[role] = found[0] if len(found) == 1 else None
+        return candidates[role]
+
     if adata.X is None:  # e.g. a file with only a "logcounts" layer
-        names = layer_keys(adata)
         if not names:
             raise ValueError("This file has no X and no layers: nothing to analyse")
-        raw = (n for n in names if looks_like_raw_counts(adata.layers[n]))
-        name = next(raw, names[0])
+        name = candidate("lognorm") or candidate("counts") if several else names[0]
+        if name is None:
+            raise ValueError(
+                "Can't tell which matrix to analyze: set adata.X to one of the "
+                f"layers {names}"
+            )
         warnings.warn(f"This file has no X: using layer {name!r} as X", UserWarning)
         adata.X = adata.layers[name].copy()  # steps may change X
 
-    if counts_layer not in adata.layers:
-        if looks_like_raw_counts(adata.X):
-            adata.layers[counts_layer] = adata.X.copy()
-        else:
-            warnings.warn(
-                "X does not look like raw counts, so there is no counts layer; "
-                "steps that need raw counts are unavailable until you set one",
-                UserWarning,
-            )
+    if counts_layer is None:
+        return None
+    if counts_layer in names:
+        if looks_like_raw_counts(adata.layers[counts_layer]):
+            return counts_layer
+    elif not several and looks_like_raw_counts(adata.X):
+        adata.layers[counts_layer] = adata.X.copy()
+        return counts_layer
+    if several and (name := candidate("counts")) is not None:
+        return name
+
+    if not several:
+        message = "X does not look like raw counts, so there is no counts layer"
+    else:
+        message = (
+            f"No layer is clearly raw counts (layers: {names}), so there is no "
+            "counts layer"
+        )
+    warnings.warn(
+        f"{message}; steps that need raw counts are unavailable until you set "
+        "one (the counts layer setting, set_counts_layer, or "
+        "Session(..., counts_layer=...))",
+        UserWarning,
+    )
+    return None if counts_layer in names else counts_layer
 
 
 class DatasetCore(EventClient):
@@ -65,13 +145,15 @@ class DatasetCore(EventClient):
     name : str, optional
         Display name used in exported table filenames. Default is
         ``"SCLabDataset"``.
-    counts_layer : str, optional
+    counts_layer : str or None, optional
         Name of the raw counts layer. If the layer does not exist it is
-        created from ``adata.X`` when X looks like raw counts; otherwise
-        there is none (steps that need raw counts say so) until one is set
-        with :meth:`set_counts_layer`. A file without X gets a copy of its
-        first raw-counts-like layer (else its first layer) as X, with a
-        warning. Default is ``"counts"``.
+        created from ``adata.X`` when X is the only matrix and looks like raw
+        counts, or another layer is used when its name and content say it is
+        raw counts; otherwise there is none (steps that need raw counts say
+        so) until one is set with :meth:`set_counts_layer`. None: no raw
+        counts, even if X holds integers or a "counts" layer exists. A file
+        without X gets a copy of a layer as X, with a warning. See
+        :func:`ensure_x_and_counts` for the rules. Default is ``"counts"``.
     copy : bool, optional
         If True, work on a copy of ``adata``. Default is True.
     broker : BrokerCore or None, optional
@@ -124,7 +206,7 @@ class DatasetCore(EventClient):
         self,
         adata: AnnData,
         name: str = "SCLabDataset",
-        counts_layer: str = "counts",
+        counts_layer: str | None = "counts",
         copy: bool = True,
         broker: EventBroker | None = None,
     ):
@@ -157,10 +239,15 @@ class DatasetCore(EventClient):
         else:
             self.adata = adata
 
-        ensure_x_and_counts(self.adata, self.counts_layer)
+        layer = ensure_x_and_counts(self.adata, self.counts_layer)
+        if getattr(self, "broker", None) is None:  # from __init__: no steps yet
+            self.counts_layer = layer
+        else:  # e.g. after Session.load_x
+            self.set_counts_layer(layer)
 
-    def set_counts_layer(self, layer: str):
-        """Use the existing ``layer`` as the counts layer; steps update their defaults."""
+    def set_counts_layer(self, layer: str | None):
+        """Use the existing ``layer`` as the counts layer; steps update their
+        defaults. None: no raw counts (steps that need them say so)."""
         old, self.counts_layer = self.counts_layer, layer
         if layer != old:
             self.broker.publish("dset_counts_layer_change", old, layer)
@@ -441,7 +528,7 @@ class SCLabDataset(DatasetCore):
         self,
         adata: AnnData,
         name: str = "SCLabDataset",
-        counts_layer: str = "counts",
+        counts_layer: str | None = "counts",
         copy: bool = True,
         broker: EventBroker | None = None,
     ):

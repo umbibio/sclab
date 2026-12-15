@@ -17,6 +17,7 @@ from .test_utils import run_step, simple_loop_adata
 def make_adata(n_obs=200):
     adata = simple_loop_adata(n_obs=n_obs, n_vars=40)
     rng = np.random.default_rng(0)
+    adata.layers["counts"] = adata.X.copy()  # else "raw" is found as the counts
     adata.layers["raw"] = adata.X.copy()
     adata.obs["sample"] = pd.Categorical(rng.choice(["s1", "s2"], adata.n_obs))
     adata.obs["donor"] = pd.Categorical(rng.choice(["d1", "d2", "d3"], adata.n_obs))

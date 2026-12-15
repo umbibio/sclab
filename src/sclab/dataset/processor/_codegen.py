@@ -34,6 +34,7 @@ LOAD_PLACEHOLDER = "adata = ...  # load your data here"
 MAX_LINE = 88
 
 _CODEGEN: dict[str, Callable[[dict], str | None]] = {}
+_NOT_SET = object()  # history_to_code's counts_layer default (None: no raw counts)
 
 # params whose value, if it equals the header variable's, is rendered as the name
 _VARIABLE_KEYS = {
@@ -107,7 +108,10 @@ def _entry_code(entry: dict, steps: dict, variables: dict, used: set) -> str | N
     name, params = entry["step"], dict(entry["params"])
     names = set()
     for key, var in _VARIABLE_KEYS.items():
-        if var in variables and params.get(key) == variables[var]:
+        value = variables.get(var, _NOT_SET)
+        if value is None and key != var:  # counts_layer None: not every None layer
+            continue
+        if key in params and params[key] == value:
             params[key] = Name(var)
             names.add(var)
 
@@ -188,7 +192,7 @@ def history_to_code(
     steps: dict | None = None,
     header: bool = True,
     source: str | None = None,
-    counts_layer: str | None = None,
+    counts_layer: str | None = _NOT_SET,
     batch_key: str | None = None,
     max_barcodes: int | None = None,
 ) -> str:
@@ -208,14 +212,16 @@ def history_to_code(
         Path or URL the data was loaded from; without it the load line is a
         placeholder to fill in.
     counts_layer, batch_key
-        The dashboard's counts layer and batch key.
+        The dashboard's counts layer and batch key. ``counts_layer=None`` (no
+        raw counts) is kept in the script (``counts_layer = None``); not
+        given, params are not replaced by a ``counts_layer`` variable.
     max_barcodes
         The ``max_barcodes`` ``source`` was read with, for the load line (a
         "load" entry's own wins).
     """
     steps = steps or {}
-    variables = {"counts_layer": counts_layer, "batch_key": batch_key}
-    variables = {k: v for k, v in variables.items() if v is not None}
+    variables = {"counts_layer": counts_layer} if counts_layer is not _NOT_SET else {}
+    variables |= {"batch_key": batch_key} if batch_key is not None else {}
     used: set[str] = set()
     entries = _history.succeeded(history)
     blocks = [_entry_code(e, steps, variables, used) for e in entries]

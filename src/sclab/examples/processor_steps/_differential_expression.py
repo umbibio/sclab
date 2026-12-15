@@ -232,9 +232,9 @@ class DifferentialExpression(ProcessorStepBase):
                 return f"No column {column!r} in the data"
 
         layer = self._layer(params)
-        if layer is None:
+        if layer is None and params.get("override_layer"):
             return "Choose a layer"
-        if layer != "X" and layer not in layer_keys(adata):
+        if layer != "X" and layer not in layer_keys(adata):  # None: no counts layer
             if params.get("override_layer"):
                 return f"No layer {layer!r} in the data"
             return f"{NEEDS_COUNTS}: tick 'Override layer' to choose one"

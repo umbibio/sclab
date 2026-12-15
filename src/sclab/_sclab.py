@@ -73,8 +73,8 @@ class SCLabDashboard(GridBox):
     name : str, optional
         Display name for the dashboard. Default is "SCLab Dashboard".
     counts_layer : str or None, optional
-        Name of the layer to use for raw counts (created from X if absent
-        and X looks like raw counts).
+        Name of the layer to use for raw counts (if absent, made or found as
+        :func:`sclab.dataset.ensure_x_and_counts` says).
         None: the stored setting, else "counts".
     batch_key : str or None, optional
         Key in ``adata.obs`` identifying batches/samples for batch-aware
