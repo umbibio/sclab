@@ -156,7 +156,9 @@ class ScType(ProcessorStepBase):
     The expression is the log-normalized unscaled data (``adata.X``, or the
     layer Preprocess kept before scaling it, see
     :func:`sclab.utils.unscaled_layer`); raw counts are refused, scaled
-    data run with a warning. Labels go to ``obs[key_added]`` (NA below
+    data run with a warning. Marker genes match the var_names exactly, or,
+    unless ``match_case``, ignoring case when exactly one var_name does (see
+    ``classify_cells``). Labels go to ``obs[key_added]`` (NA below
     ``threshold``) and ``obs[key_added + "_noNA"]``; with ``save_scores``,
     also ``obs[key_added + "_score"]`` and ``obsm[key_added + "_scores"]``.
 
@@ -230,6 +232,13 @@ class ScType(ProcessorStepBase):
         ),
         schema.Float("threshold", "Threshold", 0.25, min=0.0),
         schema.Bool("penalize_non_specific", "Penalize non-specific", True),
+        schema.Bool(
+            "match_case",
+            "Match gene case exactly",
+            False,
+            help="Off: a marker gene without an exact match matches a gene "
+            "differing only in case (e.g. CD4 and Cd4), if only one does",
+        ),
         schema.Bool("save_scores", "Save scores", False),
         schema.Text("key_added", "Key added", "sctype"),
     ]
@@ -297,7 +306,10 @@ class ScType(ProcessorStepBase):
         adata = self.parent.dataset.adata
         try:
             info = describe_markers(
-                path, var_names=adata.var_names, **self._read_kwargs(params)
+                path,
+                var_names=adata.var_names,
+                match_case=bool(params.get("match_case")),
+                **self._read_kwargs(params),
             )
         except (OSError, ImportError, ValueError) as e:
             return f"Cannot read markers file '{name}': {e}"
@@ -365,6 +377,7 @@ class ScType(ProcessorStepBase):
             penalize_non_specific=params["penalize_non_specific"],
             neighbors_key=params["neighbors_key"],
             save_scores=params["save_scores"],
+            match_case=params["match_case"],
         )
         return f"markers = {read}\n{classify}"
 
@@ -390,6 +403,7 @@ class ScType(ProcessorStepBase):
         penalize_non_specific: bool = True,
         save_scores: bool = False,
         key_added: str = "sctype",
+        match_case: bool = False,
     ):
         markers = read_markers(
             markers_path,
@@ -413,6 +427,7 @@ class ScType(ProcessorStepBase):
                     penalize_non_specific=penalize_non_specific,
                     neighbors_key=None if cluster_key is not None else neighbors_key,
                     save_scores=save_scores,
+                    match_case=match_case,
                 )
 
         yield from self.compute(work)

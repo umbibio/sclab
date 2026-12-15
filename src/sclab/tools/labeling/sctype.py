@@ -24,6 +24,26 @@ def _count_cell_types(markers: pd.DataFrame, marker_class_key: str) -> int:
     return int((markers[marker_class_key].cat.categories != "Unknown").sum())
 
 
+def _match_names(names: pd.Series, var_names, match_case: bool) -> pd.Series:
+    """``names`` with each symbol not in ``var_names`` replaced by the only
+    var_name equal to it ignoring case (``str.casefold``), if there is
+    exactly one; ``names`` itself when ``match_case`` or nothing is replaced.
+    Other symbols are kept, to be dropped as unmatched."""
+    var_names = pd.Index(var_names)
+    miss = ~names.isin(var_names)
+    if match_case or not miss.any():
+        return names
+    folded = var_names.astype(str).str.casefold()
+    unique = ~folded.duplicated(keep=False)  # a collision matches nothing
+    lookup = dict(zip(folded[unique], var_names[unique]))
+    hits = {
+        n: lookup[k] for n in names[miss].unique() if (k := str(n).casefold()) in lookup
+    }
+    if not hits:
+        return names
+    return names.astype(object).map(lambda n: hits.get(n, n))
+
+
 def _count_above_gene_min(X: NDArray | csr_matrix | csc_matrix) -> NDArray:
     """Per gene, the number of cells whose value is above that gene's minimum."""
     if not issparse(X):
@@ -174,6 +194,7 @@ def classify_cells(
     neighbors_key: Optional[str] = None,
     save_scores: bool = False,
     specificity: Literal["sctype", "observed_range"] = "sctype",
+    match_case: bool = False,
 ):
     """
     Classify cells based on a set of marker genes (ScType).
@@ -219,6 +240,13 @@ def classify_cells(
           marker genes expressed in the dataset (weight 1 if all counts are
           equal). It is dataset-dependent and kept to reproduce/compare earlier
           results.
+    match_case
+        If `False` (default), a marker symbol not in `adata.var_names` is
+        matched ignoring case (`str.casefold`) when exactly one var_name
+        equals it that way (e.g. "CD4" matches "Cd4" in mouse data); if
+        several do, it is dropped. If `True`, symbols match exactly only.
+        Symbols that match exactly give the same results either way.
+        Unmatched symbols are dropped.
 
     Notes
     -----
@@ -254,6 +282,14 @@ def classify_cells(
             "markers_df must have exactly one column of type 'category'"
         )
         marker_class_key = markers.loc[:, col_mask].squeeze().name
+
+    listed = markers["names"]
+    names = _match_names(listed, adata.var_names, match_case)
+    if names is not listed:  # case-insensitive hits: the var_names, deduplicated
+        sign = np.sign(markers["logfoldchanges"])
+        markers = markers.assign(names=names)
+        dup = markers[[marker_class_key, "names"]].assign(sign=sign).duplicated()
+        markers = markers[~dup]
 
     classes = markers[marker_class_key].cat.categories
     dtype = markers[marker_class_key].dtype
@@ -582,6 +618,7 @@ def describe_markers(
     gene_col: str | None = None,
     celltype_col: str | None = None,
     weight_col: str | None = None,
+    match_case: bool = False,
 ) -> dict:
     """What :func:`read_markers` finds in a marker file, without failing on
     undecided columns or tissue: for a UI to show, and to ask what it cannot tell.
@@ -589,7 +626,8 @@ def describe_markers(
     The file is parsed once per version (path, modification time and size),
     so calling this again is cheap. The parameters are those of
     :func:`read_markers`; ``var_names``: the dataset's gene names, to count
-    the markers present.
+    the markers present, matched as :func:`classify_cells` does with
+    ``match_case``.
 
     Returns
     -------
@@ -622,7 +660,8 @@ def describe_markers(
     if var_names is not None:
         info["n_found"] = None
         if markers is not None:
-            genes = pd.Index(markers["names"].unique())
+            names = _match_names(markers["names"], var_names, match_case)
+            genes = pd.Index(names.unique())
             info["n_found"] = int(genes.isin(var_names).sum())
     return info
 
@@ -672,7 +711,9 @@ def read_markers(
     -------
     pandas.DataFrame
         One row per (cell type, gene, sign): ``cell_type`` (categorical),
-        ``names`` (the gene) and ``logfoldchanges`` (the weight; its sign
+        ``names`` (the gene symbol as in the file; :func:`classify_cells`
+        matches it to the var_names, ignoring case if there is no exact hit
+        unless ``match_case``) and ``logfoldchanges`` (the weight; its sign
         makes a positive or negative marker). Use with
         ``classify_cells(adata, markers, "cell_type")``. Empty gene names,
         zero weights and duplicate markers are dropped.

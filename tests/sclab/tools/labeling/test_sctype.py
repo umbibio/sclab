@@ -9,6 +9,7 @@ from scipy.sparse import csr_matrix, issparse
 from sclab.tools.labeling.sctype import (
     _count_above_gene_min,
     _get_classification_scores_matrix,
+    _match_names,
     classify_cells,
 )
 
@@ -553,3 +554,75 @@ class TestSpecificity:
 
         weights = {"g0": 1.0, "g1": 1.0, "g2": 1.0, "g3": 1.0}
         np.testing.assert_allclose(Xc, _weighted_scores(adata, markers, weights))
+
+
+class TestMatchCase:
+    """Marker symbols without an exact hit match var_names ignoring case,
+    unless match_case."""
+
+    @staticmethod
+    def _mouse(adata):
+        # title-case var_names (mouse style), uppercase marker symbols
+        adata = adata.copy()
+        adata.var_names = [f"Gene{i}" for i in range(N_GENES)]
+        return adata
+
+    @staticmethod
+    def _upper(markers):
+        return markers.assign(names=markers["names"].str.replace("g", "GENE"))
+
+    def test_uppercase_markers_classify_title_case_genes(self, adata, markers):
+        mouse = self._mouse(adata)
+        classify_cells(mouse, self._upper(markers), "cell_type")
+        assert _accuracy(mouse, "cell_type_noNA") == 1.0
+
+        # the same as markers written as the var_names
+        title = markers.assign(names=markers["names"].str.replace("g", "Gene"))
+        expected = self._mouse(adata)
+        classify_cells(expected, title, "cell_type", save_scores=True)
+        classify_cells(mouse, self._upper(markers), "cell_type", save_scores=True)
+        np.testing.assert_array_equal(
+            mouse.obsm["cell_type_scores"], expected.obsm["cell_type_scores"]
+        )
+
+        # both spellings listed: counted once, as the var_name
+        both = pd.concat([title, self._upper(markers)], ignore_index=True)
+        classify_cells(mouse, both, "cell_type", save_scores=True)
+        np.testing.assert_array_equal(
+            mouse.obsm["cell_type_scores"], expected.obsm["cell_type_scores"]
+        )
+
+    def test_match_case_finds_none(self, adata, markers):
+        mouse = self._mouse(adata)
+        upper = self._upper(markers)
+        names = _match_names(upper["names"], mouse.var_names, match_case=True)
+        assert not names.isin(mouse.var_names).any()
+        classify_cells(mouse, upper, "cell_type", match_case=True, save_scores=True)
+        assert not mouse.obsm["cell_type_scores"].any()  # no marker gene scored
+        assert mouse.obs["cell_type"].isna().all()
+
+    def test_ambiguous_casefold_is_dropped(self):
+        var_names = pd.Index(["Gene0", "GENE0", "Gene1"])
+        names = pd.Series(["gene0", "GENE1", "Gene0", "zz"])
+        out = _match_names(names, var_names, match_case=False)
+        # gene0: two var_names fold to it, dropped (kept as is: unmatched)
+        assert list(out) == ["gene0", "Gene1", "Gene0", "zz"]
+        assert list(out.isin(var_names)) == [False, True, True, False]
+
+    def test_exact_data_is_unchanged(self, adata, markers):
+        # human style: symbols match exactly; one symbol matches nothing
+        markers = pd.concat(
+            [markers, pd.DataFrame([("T", "zz", 1.0)], columns=markers.columns)],
+            ignore_index=True,
+        )
+        names = markers["names"]
+        assert _match_names(names, adata.var_names, False) is names  # no hit
+        exact, default = adata.copy(), adata.copy()
+        classify_cells(
+            exact, markers.copy(), "cell_type", match_case=True, save_scores=True
+        )
+        classify_cells(default, markers.copy(), "cell_type", save_scores=True)
+        pd.testing.assert_frame_equal(default.obs, exact.obs)
+        np.testing.assert_array_equal(
+            default.obsm["cell_type_scores"], exact.obsm["cell_type_scores"]
+        )

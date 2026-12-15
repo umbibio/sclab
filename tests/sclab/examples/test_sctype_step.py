@@ -276,3 +276,28 @@ def test_scaled_layer_warns(tmp_path, adata):
     assert state["reason"] is None
     assert state["warning"].startswith("layer 'log_scale' is scaled")
     assert state["warning"].endswith("Use adata.X (unscaled).")
+
+
+def test_match_case(tmp_path, adata):
+    """Uppercase markers on genes of another case (g0, ..., as mouse genes
+    are title-case): matched ignoring case by default, not with match_case."""
+    path = tmp_path / "sets.gmt"
+    path.write_text("A\tset A\tG0\tG1\tG2\nB\tset B\tG4\tG5\tG6\n")
+    mouse = adata.copy()
+    assert describe_markers(path, var_names=mouse.var_names)["n_found"] == 6
+    info = describe_markers(path, var_names=mouse.var_names, match_case=True)
+    assert info["n_found"] == 0
+
+    session = Session(mouse.copy())
+    params = {"markers_path": str(path), "cluster_key": "clusters"}
+    assert session.panel_state(STEP, params)["reason"] is None
+    entry = session.run(STEP, params)
+    assert entry["params"]["match_case"] is False
+    obs = session.adata.obs
+    assert (obs["sctype"].astype(str) == obs["truth"].astype(str)).all()
+    code = session.to_code()
+    assert "match_case=False" in code
+    assert_same_adata(session.adata, exec_code(code, mouse.copy()))
+
+    state = session.panel_state(STEP, {**params, "match_case": True})
+    assert state["reason"] == "None of the marker genes of 'sets.gmt' are in the data"

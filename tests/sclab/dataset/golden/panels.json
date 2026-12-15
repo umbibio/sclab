@@ -2375,6 +2375,14 @@
      },
      {
       "type": "Checkbox",
+      "description": "Match gene case exactly",
+      "value": false,
+      "tooltip": "Off: a marker gene without an exact match matches a gene differing only in case (e.g. CD4 and Cd4), if only one does",
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
       "description": "Save scores",
       "value": false,
       "disabled": false,
@@ -4874,6 +4882,14 @@
       "type": "Checkbox",
       "description": "Penalize non-specific",
       "value": true,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Match gene case exactly",
+      "value": false,
+      "tooltip": "Off: a marker gene without an exact match matches a gene differing only in case (e.g. CD4 and Cd4), if only one does",
       "disabled": false,
       "width": "98%"
      },
@@ -7434,6 +7450,14 @@
      },
      {
       "type": "Checkbox",
+      "description": "Match gene case exactly",
+      "value": false,
+      "tooltip": "Off: a marker gene without an exact match matches a gene differing only in case (e.g. CD4 and Cd4), if only one does",
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
       "description": "Save scores",
       "value": false,
       "disabled": false,
@@ -9928,6 +9952,14 @@
      },
      {
       "type": "Checkbox",
+      "description": "Match gene case exactly",
+      "value": false,
+      "tooltip": "Off: a marker gene without an exact match matches a gene differing only in case (e.g. CD4 and Cd4), if only one does",
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
       "description": "Save scores",
       "value": false,
       "disabled": false,
@@ -12417,6 +12449,14 @@
       "type": "Checkbox",
       "description": "Penalize non-specific",
       "value": true,
+      "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Match gene case exactly",
+      "value": false,
+      "tooltip": "Off: a marker gene without an exact match matches a gene differing only in case (e.g. CD4 and Cd4), if only one does",
       "disabled": false,
       "width": "98%"
      },
