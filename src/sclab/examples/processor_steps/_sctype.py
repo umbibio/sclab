@@ -108,8 +108,10 @@ def _default_tissue(step, params) -> str | None:
     return tissues[0] if len(tissues) == 1 else None
 
 
-def _file_columns(step, params) -> dict:
-    """The table's columns, after "" (None: detected)."""
+def _file_columns(step, params, off: bool = False) -> dict:
+    """The table's columns, after "" (None: detected) and, if ``off``, "None"
+    (False: no such column)."""
+    first = {"": None, "None": False} if off else {"": None}
     if not _has_columns(step, params):
         return {"": None}
     path, fmt = params["markers_path"], params.get("markers_format") or "auto"
@@ -118,7 +120,7 @@ def _file_columns(step, params) -> dict:
         raw = _parse_file(path, stat.st_mtime_ns, stat.st_size, _is_gmt(path, fmt))
     except (OSError, ImportError, ValueError):
         return {"": None}
-    return {"": None, **{str(c): c for c in raw.columns}}
+    return {**first, **{str(c): c for c in raw.columns}}
 
 
 def _column_label(what: str, sheet_what: str):
@@ -152,6 +154,8 @@ class ScType(ProcessorStepBase):
     For the long table and the sheet, ``gene_col``, ``celltype_col`` and
     ``weight_col`` name the columns (None: detected by name; sheet: the
     positive and negative genes columns are ``gene_col`` and ``weight_col``).
+    ``weight_col=False`` (shown as "None") means no weight column: all
+    markers of a long table are positive, a sheet has no negative markers.
 
     The expression is the log-normalized unscaled data (``adata.X``, or the
     layer Preprocess kept before scaling it, see
@@ -203,7 +207,7 @@ class ScType(ProcessorStepBase):
         schema.Choice(
             "weight_col",
             _column_label("Weight column", "Negative genes column"),
-            _file_columns,
+            lambda step, params: _file_columns(step, params, off=True),
             None,
             visible=_has_columns,
             omit_hidden=True,
@@ -395,7 +399,7 @@ class ScType(ProcessorStepBase):
         tissue: str | None = None,
         gene_col: str | None = None,
         celltype_col: str | None = None,
-        weight_col: str | None = None,
+        weight_col: str | bool | None = None,
         cluster_key: str | None = None,
         neighbors_key: str | None = None,
         layer: str = "X",

@@ -2,6 +2,7 @@
 each format, headless runs, history (sha256), replay and generated code."""
 
 import hashlib
+import json
 
 import numpy as np
 import pandas as pd
@@ -313,3 +314,42 @@ def test_describe_markers_counts_a_shared_gene_once(tmp_path):
     path.write_text("A\tset A\tg0\tg1\nB\tset B\tg1\tg2\n")
     info = describe_markers(path, var_names=["g0", "g1", "x"])
     assert (info["n_markers"], info["n_genes"], info["n_found"]) == (4, 3, 2)
+
+
+def test_weight_col_false_turns_the_weight_off(tmp_path, adata):
+    write_long(tmp_path / "long.csv")  # has a "logfoldchanges" weight, one negative
+    markers = read_markers(tmp_path / "long.csv", weight_col=False)
+    assert (markers["logfoldchanges"] > 0).all() and len(markers) == 7
+    info = describe_markers(tmp_path / "long.csv", weight_col=False)
+    assert info["columns"]["weight"] is False and not info["ambiguous_columns"]
+
+    write_sheet(tmp_path / "sheet.tsv")  # A has the negative gene g5
+    markers = read_markers(tmp_path / "sheet.tsv", weight_col=False)
+    assert (markers["logfoldchanges"] > 0).all() and len(markers) == 6
+    info = describe_markers(tmp_path / "sheet.tsv", weight_col=False)
+    assert info["columns"] == {
+        "gene": "positive genes",
+        "celltype": "cell type",
+        "weight": False,
+    }
+    assert not info["ambiguous_columns"]
+
+    for kwargs in ({"gene_col": False}, {"celltype_col": False}):
+        with pytest.raises(ValueError, match="only weight_col can be off"):
+            read_markers(tmp_path / "long.csv", **kwargs)
+
+    session = Session(adata.copy())  # the step: the choice, history, code, replay
+    params = {"markers_path": str(tmp_path / "long.csv"), "cluster_key": "clusters"}
+    options = session.panel_state(STEP, params)["params"]["weight_col"]["options"]
+    assert options[:2] == [["", None], ["None", False]]  # detect, then off
+    assert json.loads(json.dumps(schema.step_schema(ScType)))["name"] == "sctype"
+    state = session.panel_state(STEP, {**params, "weight_col": False})
+    json.dumps(state)
+    assert state["reason"] is None and state["params"]["weight_col"]["value"] is False
+    entry = session.run(STEP, {**params, "weight_col": False})
+    assert entry["status"] == "success" and entry["params"]["weight_col"] is False
+    assert "weight_col=False" in session.to_code()
+    assert_same_adata(session.adata, exec_code(session.to_code(), adata.copy()))
+    target = Session(adata.copy())
+    target.replay(json.loads(json.dumps(session.history())))
+    pd.testing.assert_frame_equal(target.adata.obs, session.adata.obs)

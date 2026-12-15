@@ -459,11 +459,19 @@ def _detect_format(path, raw: pd.DataFrame) -> str:
 def _columns(raw: pd.DataFrame, fmt: str, gene_col, celltype_col, weight_col):
     """The (gene, cell type, weight) columns given or detected, and whether
     one needed could not be detected. Sheet: gene is the positive genes
-    column, weight the negative one."""
+    column, weight the negative one. ``weight_col=False``: no weight column
+    (the weight comes out False)."""
     given = {"gene": gene_col, "celltype": celltype_col, "weight": weight_col}
     for what, column in given.items():
-        if column is not None and column not in raw.columns:
+        if column is False and what != "weight":
+            raise ValueError(
+                f"{what}_col=False is not allowed: only weight_col can be off"
+            )
+        if column is not None and column is not False and column not in raw.columns:
             raise ValueError(f"No column {column!r} in the markers file ({what})")
+    off = weight_col is False
+    if off:
+        weight_col = None
     ambiguous = False
     celltype = celltype_col
     if celltype is None:
@@ -475,7 +483,7 @@ def _columns(raw: pd.DataFrame, fmt: str, gene_col, celltype_col, weight_col):
         if gene is None:
             gene, unsure = _pick(raw.columns, _GENE_NAMES, taken)
             ambiguous |= unsure
-        weight = weight_col
+        weight = False if off else weight_col
         if weight is None:  # none: all positive markers
             weight, _ = _pick(raw.columns, _WEIGHT_NAMES, (*taken, gene))
         return {"gene": gene, "celltype": celltype, "weight": weight}, ambiguous
@@ -488,12 +496,12 @@ def _columns(raw: pd.DataFrame, fmt: str, gene_col, celltype_col, weight_col):
         ]
         return found[0] if len(found) == 1 else None
 
-    negative = weight_col or named("neg", "genesymbolmore2")
+    negative = False if off else weight_col or named("neg", "genesymbolmore2")
     positive = gene_col or named("pos", "genesymbolmore1")
     if positive is None:  # e.g. "cell type, markers": the comma column
         commas = _comma_columns(raw, (*taken, negative))
         positive = commas[0] if len(commas) == 1 else None
-        ambiguous |= positive is None and negative is None
+        ambiguous |= positive is None and not negative
     return {"gene": positive, "celltype": celltype, "weight": negative}, ambiguous
 
 
@@ -522,7 +530,7 @@ def _finish(markers: pd.DataFrame) -> pd.DataFrame:
 def _gene_lists(raw: pd.DataFrame, celltype, columns_signs) -> pd.DataFrame:
     frames = []
     for column, sign in columns_signs:
-        if column is None:
+        if column is None or column is False:
             continue
         genes = raw[column].fillna("").astype(str).str.split(",")
         frame = pd.DataFrame({MARKER_CLASS_KEY: raw[celltype], "names": genes})
@@ -583,7 +591,7 @@ def _build(
             weight = columns["weight"]
             if fmt == "long":
                 values = 1.0
-                if weight is not None:
+                if weight is not None and weight is not False:
                     values = pd.to_numeric(raw[weight], errors="coerce")
                 markers = pd.DataFrame(
                     {MARKER_CLASS_KEY: raw[celltype], "names": raw[gene]}
@@ -619,7 +627,7 @@ def describe_markers(
     var_names=None,
     gene_col: str | None = None,
     celltype_col: str | None = None,
-    weight_col: str | None = None,
+    weight_col: str | bool | None = None,
     match_case: bool = False,
 ) -> dict:
     """What :func:`read_markers` finds in a marker file, without failing on
@@ -637,7 +645,8 @@ def describe_markers(
         ``format`` (the detected one for ``"auto"``); ``columns``, for the
         ``"long"`` and ``"sheet"`` formats ``{"gene", "celltype", "weight"}``
         (given or detected, None if not found; sheet: ``gene`` is the
-        positive genes column, ``weight`` the negative one), else None;
+        positive genes column, ``weight`` the negative one; ``weight`` is
+        False when ``weight_col=False`` turned it off), else None;
         ``ambiguous_columns``, True when a needed column could not be
         detected (pass it); ``n_markers`` (rows of the marker table),
         ``n_genes`` (distinct marker gene symbols, a gene listed for
@@ -678,7 +687,7 @@ def read_markers(
     tissue: str | None = None,
     gene_col: str | None = None,
     celltype_col: str | None = None,
-    weight_col: str | None = None,
+    weight_col: str | bool | None = None,
 ) -> pd.DataFrame:
     """Read a marker gene file into the table :func:`classify_cells` takes.
 
@@ -711,7 +720,10 @@ def read_markers(
     gene_col, celltype_col, weight_col
         Long table: the gene, cell-type and weight columns (None: detected
         by name). Sheet: ``celltype_col``, and the positive (``gene_col``)
-        and negative (``weight_col``) genes columns.
+        and negative (``weight_col``) genes columns. ``weight_col=False``
+        means no weight column: a long table's markers are all positive, a
+        sheet has no negative markers. ``gene_col`` and ``celltype_col``
+        have no off value: False raises ValueError.
 
     Returns
     -------
@@ -727,8 +739,9 @@ def read_markers(
     Raises
     ------
     ValueError
-        If a column cannot be detected (pass it), the tissue is needed or
-        unknown, or the file has no markers. See also :func:`describe_markers`.
+        If a column cannot be detected (pass it), ``gene_col`` or
+        ``celltype_col`` is False, the tissue is needed or unknown, or the
+        file has no markers. See also :func:`describe_markers`.
     """
     info, markers = _built(path, format, tissue, gene_col, celltype_col, weight_col)
     name = os.path.basename(os.fspath(path))
