@@ -12,6 +12,9 @@ runs included), each a JSON-serializable dict::
         "shape_before": [n_obs, n_vars],
         "shape_after": [n_obs, n_vars],
         "versions": {"sclab": "...", "scanpy": "...", "anndata": "..."},
+        "step_versions": {"mypkg": "1.2"},  # only if the step declares packages
+                                         # or comes from a plugin package, see
+                                         # step_versions()
         "slot": "neighbors_2",           # only if run from a workflow slot that
                                          # is not the step's first (sclab.workflows)
         "slot_label": "Neighbors (BBKNN)",  # only if its starting values came
@@ -43,7 +46,7 @@ import functools
 import json
 from datetime import datetime
 from hashlib import sha256
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import PackageNotFoundError, packages_distributions, version
 
 UNS_KEY = "sclab"
 UNS_LIST_LIMIT = 50  # lists longer than this are summarized in adata.uns
@@ -95,6 +98,39 @@ def _versions() -> dict:
     return versions
 
 
+@functools.cache
+def _package_version(package: str) -> str | None:
+    try:
+        return version(package)
+    except PackageNotFoundError:
+        return None
+
+
+@functools.cache
+def _defining_distributions(module: str) -> tuple[str, ...]:
+    return tuple(packages_distributions().get(module.partition(".")[0], ()))
+
+
+def step_versions(step) -> dict:
+    """Versions of the packages ``step`` declares (``Step.packages``) and of the
+    distribution defining its class, unless that is sclab (installed ones only)."""
+    names = list(getattr(step, "packages", ()))
+    names += [
+        d for d in _defining_distributions(type(step).__module__) if d != "sclab"
+    ]
+    found = {n: _package_version(n) for n in names}
+    return {n: v for n, v in found.items() if v is not None}
+
+
+def header_versions(entries: list[dict]) -> dict:
+    """The versions a generated script's header lists: the last entry's
+    ``versions``, then every entry's ``step_versions`` (later ones win)."""
+    out = dict(next((e["versions"] for e in entries[::-1] if e.get("versions")), {}))
+    for e in entries:
+        out.update(e.get("step_versions") or {})
+    return out
+
+
 def make_entry(
     step: str,
     params: dict,
@@ -102,8 +138,9 @@ def make_entry(
     error: str | None,
     shape_before,
     shape_after,
+    step_versions: dict | None = None,
 ) -> dict:
-    return {
+    entry = {
         "step": step,
         "params": to_json(params),
         "status": status,
@@ -113,6 +150,9 @@ def make_entry(
         "shape_after": list(shape_after),
         "versions": dict(_versions()),
     }
+    if step_versions:
+        entry["step_versions"] = step_versions
+    return entry
 
 
 def normalize_entry(entry: dict) -> dict:

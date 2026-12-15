@@ -438,6 +438,7 @@ class ProcessorCore(EventClient):
             error,
             shape_before,
             self.dataset.adata.shape,
+            _history.step_versions(self.steps.get(step_description)),
         )
         # the workflow slot it ran from, unless the step's first (or only) one
         name = getattr(self.steps.get(step_description), "name", None)

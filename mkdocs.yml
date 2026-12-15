@@ -58,6 +58,7 @@ nav:
       - Preprocessing: api/preprocess.md
       - Tools: api/tools.md
       - IO: api/io.md
+      - Plugin helpers: api/plugins.md
   - Tutorials:
       - Overview: tutorials/index.md
 

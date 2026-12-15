@@ -1,5 +1,5 @@
 from ._citations import active_citations, citation, known_citations
-from ._compat import SLOW_ABOVE_N_CELLS, optional_dependencies
+from ._compat import SLOW_ABOVE_N_CELLS, Missing, optional_dependencies
 from ._lazy import lazy_attrs
 
 __all__ = [
@@ -8,6 +8,7 @@ __all__ = [
     "estimate",
     "io",
     "known_citations",
+    "Missing",
     "methods",
     "optional_dependencies",
     "read_results",

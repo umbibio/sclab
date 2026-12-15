@@ -127,6 +127,9 @@ class Step(EventClient):
     pipeline: bool = False
     category: str | None = None  # set by register_sclab_method
     hidden: bool = False
+    # distributions whose versions the History entries and the script header
+    # record (the distribution defining the class is recorded without listing it)
+    packages: tuple[str, ...] = ()
     lazy_ok: bool = False  # runs before X is loaded (see ProcessorStepBase)
     _widgets = False  # ProcessorStepBase built its widgets
 

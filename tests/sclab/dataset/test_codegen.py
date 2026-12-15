@@ -639,3 +639,104 @@ def test_history_tab_code_widgets_refresh():
         assert "sclab.preprocess.qc" not in processor.code_actions.text
     assert processor.code_actions.text == dash.generate_code()
     assert "sclab.preprocess.preprocess(" in processor.code_view.value
+
+
+# --------------------------------------------------------------------------
+# plugin support: public helpers, step packages in versions, hoisted imports
+# --------------------------------------------------------------------------
+def test_public_codegen_helpers_and_missing():
+    import sclab
+    from sclab import _compat
+    from sclab.dataset.processor import codegen
+
+    for name in ("call", "literal", "Name", "ADATA"):
+        public = getattr(codegen, name)
+        assert public is getattr(_codegen, name)
+        assert name in codegen.__all__
+    assert codegen.call("f", codegen.ADATA, n=codegen.Name("k")) == "f(adata, n=k)"
+    assert sclab.Missing is _compat.Missing
+
+
+def _plugin_step():
+    from sclab.dataset.processor.step import ProcessorStepBase
+
+    class PluginStep(ProcessorStepBase):
+        name = "plugin_step"
+        description = "Plugin step"
+        packages = ("numpy", "not_an_installed_package_xyz")
+
+        def __init__(self, parent):
+            super().__init__(parent, fixed_params={}, variable_controls={})
+
+        def function(self):
+            pass
+
+        def to_code(self, params):
+            return "import math\nfrom os import path\nx = math.pi"
+
+    return PluginStep
+
+
+def test_step_packages_are_in_history_and_header():
+    dash = SCLabDashboard(make_adata())
+    dash.processor.add_steps(_plugin_step())
+    dash.processor.steps["Plugin step"].run()
+    entry = dash.processor.step_history[-1]
+    # (an unrelated installed distribution may ship a top-level "tests" package)
+    assert entry["step_versions"]["numpy"] == np.__version__
+    assert "not_an_installed_package_xyz" not in entry["step_versions"]
+    assert entry["versions"]["sclab"]  # unchanged
+    code = dash.generate_code()
+    assert f"numpy {np.__version__}" in code.splitlines()[1]
+
+
+def test_step_without_packages_has_no_step_versions_and_old_history_loads():
+    dash = SCLabDashboard(make_adata())
+    run_steps(dash, [("QC", {})])
+    assert "step_versions" not in dash.processor.step_history[-1]
+    code = history_to_code(dash.processor.step_history, steps=dash.processor.steps)
+    assert code.splitlines()[1].startswith("# sclab ")
+
+
+def test_defining_distribution_version_is_recorded(monkeypatch):
+    from sclab.dataset.processor import _history
+
+    _history._defining_distributions.cache_clear()
+    monkeypatch.setattr(
+        _history, "packages_distributions", lambda: {"tests": ["numpy", "sclab"]}
+    )
+    try:
+        step = _plugin_step()
+        assert step.__module__.partition(".")[0] == "tests"
+        step.packages = ()
+        assert _history.step_versions(object.__new__(step)) == {"numpy": np.__version__}
+    finally:
+        _history._defining_distributions.cache_clear()
+
+
+class _StubStep:
+    def __init__(self, code):
+        self.code = code
+
+    def to_code(self, params):
+        return self.code
+
+
+def test_block_imports_are_hoisted_once():
+    entry = {"step": "a", "status": "success", "params": {}}
+    code = history_to_code(
+        [entry, {**entry, "step": "b"}],
+        steps={
+            "a": _StubStep("import math\nx = math.pi"),
+            "b": _StubStep(
+                "import math\nfrom os import path\ny = path.sep\nimport json\nz = json"
+            ),
+        },
+    )
+    lines = code.splitlines()
+    assert lines.count("import math") == 1 and lines.count("from os import path") == 1
+    assert max(lines.index("import math"), lines.index("from os import path")) < (
+        lines.index(LOAD_PLACEHOLDER)
+    )
+    assert "# a\nx = math.pi" in code and "# b\ny = path.sep\nimport json" in code
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = None"), {})
