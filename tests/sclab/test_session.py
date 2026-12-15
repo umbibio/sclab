@@ -1830,6 +1830,43 @@ def test_lazy_guided_pseudotime_counts_drop_needs_total_counts(web_zarr):
     assert lazy.adata.X is None
 
 
+def test_lazy_h5ad_session(tmp_path):
+    """As from a .zarr store, without gene-major copies: Gene Expression waits
+    for load_x too; load_x closes the file."""
+    import h5py
+
+    session = Session(make_adata())
+    for name in ("QC", "Preprocess", "PCA", "Neighbors"):
+        session.run(name)
+    path = tmp_path / "x.h5ad"
+    session.adata.write_h5ad(path)
+    lazy, eager = lazy_and_eager(path)
+    store = sclab._io._lazy_store(lazy.adata)
+    assert lazy.adata.X is None and lazy.bytes_to_load > 0 and store
+    assert lazy.dataset.counts_layer == eager.dataset.counts_layer == "counts"
+
+    for name in NEEDS_X:
+        state = lazy.panel_state(name)
+        assert state["reason"] == LOAD_FIRST and state["estimate"] is None, name
+        assert lazy.estimate(name) == eager.estimate(name), name
+    for name, params in WITHOUT_X[:3]:  # Neighbors, UMAP, Cluster
+        assert lazy.panel_state(name, params)["reason"] is None, name
+        assert lazy.run(name, params)["status"] == "success", name
+        eager.run(name, params)
+    for layer in ("X", "counts_normt_log1p"):
+        gene = {"gene_input": "var_0003", "layer": layer}
+        assert lazy.panel_state(GE, gene)["reason"].startswith(LOAD_FIRST)
+        assert eager.panel_state(GE, gene)["reason"] is None  # same panel values
+
+    lazy.load_x()
+    assert not store and lazy.bytes_to_load is None
+    h5py.File(path, "r+").close()  # no handle left open
+    for st in eager.steps():
+        name = st["description"]
+        assert lazy.panel_state(name) == eager.panel_state(name), name
+    assert_same_adata(lazy.adata, eager.adata)
+
+
 def test_lazy_session_after_load_x_equals_eager(web_zarr):
     lazy, eager = lazy_and_eager(web_zarr)
     memory = lazy.bytes_to_load

@@ -247,7 +247,7 @@ headless:
 
 A `Session` also takes an AnnData read with
 `sclab.io.read_adata(path_or_url, lazy=True)`, whose X and layers stay in the
-Zarr store:
+Zarr store (or the local `.h5ad` file, open until `load_x()`):
 
 ```python
 session = Session(sclab.io.read_adata(url, lazy=True))
@@ -261,8 +261,9 @@ Steps that read X or the layers, or change the cells, wait for
 `load_x()`. Neighbors, UMAP, Cluster, Transfer Metadata, Guided
 Pseudotime, Attach Metadata and Combine Doublet Calls run; Gene Expression
 and `sclab.utils.gene_values` read X, or a layer, from the store's
-gene-major copy (written by `sclab.io.write_web_zarr`). Estimates use the
-store's metadata. A custom step that reads neither X nor the layers and
+gene-major copy (written by `sclab.io.write_web_zarr`; an `.h5ad` has
+none, so there they wait for `load_x()` too). Estimates use the store's
+metadata. A custom step that reads neither X nor the layers and
 keeps the cells and genes sets `lazy_ok = True` to run too.
 
 ### Resource estimates

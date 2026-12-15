@@ -634,13 +634,12 @@ def test_lazy_read_then_load_x_equals_eager(tmp_path):
         load_x(lazy)  # loaded already
 
 
-def test_lazy_is_for_zarr_only(tmp_path):
+def test_lazy_is_for_zarr_and_h5ad_only(tmp_path):
     from sclab.io import load_x
 
     adata = make_adata()
-    adata.write_h5ad(tmp_path / "x.h5ad")
     with pytest.raises(ValueError, match="lazy"):
-        read_adata(tmp_path / "x.h5ad", lazy=True)
+        read_adata(tmp_path / "x.h5", lazy=True)
     with pytest.raises(ValueError, match="no X to load"):
         load_x(adata)
 

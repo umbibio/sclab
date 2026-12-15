@@ -98,11 +98,15 @@ def read_adata(
         temporary file is removed). Default None: read X and the layers whole,
         as before.
     lazy : bool, optional
-        ``.zarr`` only: read everything but X and the layers. ``adata.X`` is
-        None and ``adata.layers`` empty until :func:`load_x`; meanwhile
-        :func:`gene_values` (with :func:`open_zarr`) and
-        :func:`sclab.tools.group_summary` read single genes from the store's
-        gene-major copies. Default False.
+        ``.zarr`` and local ``.h5ad`` only: read everything but X and the
+        layers. ``adata.X`` is None and ``adata.layers`` empty until
+        :func:`load_x`; meanwhile :func:`gene_values` (with :func:`open_zarr`)
+        and :func:`sclab.tools.group_summary` read single genes from the
+        store's gene-major copies (:func:`write_web_zarr` writes them; an
+        ``.h5ad`` has none, so those need :func:`load_x` first). An ``.h5ad``
+        stays open, read-only, until :func:`load_x` closes it. An ``.h5ad``
+        URL is not read lazily (its download is temporary): download it and
+        read the file. Default False.
 
     Returns
     -------
@@ -115,8 +119,8 @@ def read_adata(
         If the file extension is not ``.h5``, ``.h5ad``, ``.zarr``, or an
         empty string (directory); if ``max_barcodes`` is not a positive
         integer, or is set for a file other than a 10x ``.h5``; if ``lazy``
-        is set for a file other than a ``.zarr`` store written by anndata
-        >= 0.8.
+        is set for anything but a ``.zarr`` store or a local ``.h5ad`` file
+        written by anndata >= 0.8.
 
     Examples
     --------
@@ -145,8 +149,17 @@ def read_adata(
         raise ValueError(
             f"max_barcodes must be a positive integer, not {max_barcodes!r}"
         )
-    if lazy and Path(urlparse(str(path)).path).suffix != ".zarr":
-        raise ValueError(f"lazy=True is for .zarr stores only, not {str(path)!r}")
+    if lazy:
+        lazy_suffix = Path(urlparse(str(path)).path).suffix
+        if lazy_suffix not in (".zarr", ".h5ad"):
+            raise ValueError(
+                f"lazy=True is for .zarr stores and .h5ad files only, not {str(path)!r}"
+            )
+        if lazy_suffix == ".h5ad" and _is_http(path):  # its download is temporary
+            raise ValueError(
+                "lazy=True for an .h5ad URL needs a local file: download it and "
+                f"read its path, not {path!r}"
+            )
 
     if _is_http(path):
         suffix = Path(urlparse(path).path).suffix
@@ -170,11 +183,17 @@ def read_adata(
     match suffix:
         case ".h5":
             adata = _read_10x_h5(path, max_barcodes)
-        case ".h5ad" if progress is not None:
+        case ".h5ad" if progress is not None or lazy:
             import h5py
 
-            with h5py.File(path, "r") as f:
+            f = h5py.File(path, "r")
+            try:
                 adata = _read_in_parts(f, progress, lazy, lambda: read_h5ad(path))
+            except BaseException:
+                f.close()
+                raise
+            if not lazy:  # lazy: open until load_x closes it
+                f.close()
         case ".h5ad":
             adata = read_h5ad(path)
         case ".zarr" if progress is not None or lazy:
@@ -389,16 +408,16 @@ _PIECE_BYTES = 32_000_000
 # arrays (outside X and the layers) at most this large, decoded, are fetched
 # together before reading (see _prefetched); larger ones take their own requests
 _PREFETCH_BYTES = 1_000_000
-# the store a lazy read_adata left X and the layers in (gone once loaded;
-# copies and views of the AnnData do not carry it)
+# the store (zarr group or open h5py.File) a lazy read_adata left X and the
+# layers in (gone once loaded; copies and views of the AnnData do not carry it)
 _LAZY_ATTR = "_sclab_zarr"
 # why a step cannot run on such an AnnData before load_x (a validate reason)
 LOAD_FIRST = "Load the data into memory first"
 
 
 def _lazy_store(adata: AnnData):
-    """The zarr group X and the layers of ``adata`` are still in (it was read
-    with ``read_adata(lazy=True)`` and not loaded yet), else None."""
+    """The zarr group or h5py file X and the layers of ``adata`` are still in
+    (it was read with ``read_adata(lazy=True)`` and not loaded yet), else None."""
     return getattr(adata, _LAZY_ATTR, None)
 
 
@@ -475,9 +494,10 @@ def _read_in_parts(group, progress, lazy: bool, read_whole) -> AnnData:
 def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -> None:
     """Load X and the layers of an AnnData read with ``read_adata(..., lazy=True)``.
 
-    Reads them from the store the AnnData was read from, in place, in pieces
-    of about 32 MB. Afterwards ``adata`` is what :func:`read_adata` without
-    ``lazy`` returns (with the obs, var and uns changes made meanwhile).
+    Reads them from the ``.zarr`` store or ``.h5ad`` file the AnnData was read
+    from, in place, in pieces of about 32 MB, then closes an ``.h5ad`` file.
+    Afterwards ``adata`` is what :func:`read_adata` without ``lazy`` returns
+    (with the obs, var and uns changes made meanwhile).
 
     Parameters
     ----------
@@ -488,7 +508,8 @@ def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -
         ``progress(bytes_read, bytes_total)``, as in :func:`read_adata`
         (the total is the decoded stored bytes read);
         raise from it to cancel: ``adata`` is then left unchanged (X still
-        None, no layers) and ``load_x`` can be called again.
+        None, no layers, an ``.h5ad`` still open) and ``load_x`` can be
+        called again.
 
     Raises
     ------
@@ -496,6 +517,8 @@ def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -
         If ``adata`` was not read lazily or its X is loaded already, or its
         shape changed since.
     """
+    import h5py
+
     group = getattr(adata, _LAZY_ATTR, None)
     if group is None:
         raise ValueError(
@@ -509,6 +532,8 @@ def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -
     if X is not None:  # after the layers: anndata >= 0.13 lists X as layers[None]
         adata.X = X
     delattr(adata, _LAZY_ATTR)
+    if isinstance(group, h5py.File):  # read_adata of an .h5ad: not needed now
+        group.close()
 
 
 _PARTS = ("data", "indices", "indptr")  # of a csr/csc group; X/csc is not read

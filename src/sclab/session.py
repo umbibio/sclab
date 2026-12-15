@@ -268,9 +268,11 @@ class Session:
         Until then, the steps that read X or the layers (or change the cells
         or genes) have the reason "Load the data into memory first"; the
         others (e.g. Neighbors, UMAP, Cluster, Gene Expression from the
-        store's gene-major copies) run. Afterwards the session is as one
-        made from an eagerly read AnnData: the counts layer is made from X if
-        the data has none and X looks like raw counts.
+        store's gene-major copies, which a ``.zarr`` written by
+        :func:`sclab.io.write_web_zarr` has and an ``.h5ad`` has not) run.
+        Afterwards the session is as one made from an eagerly read AnnData:
+        the counts layer is made from X if the data has none and X looks like
+        raw counts. An ``.h5ad`` file is closed once loaded.
 
         Parameters
         ----------

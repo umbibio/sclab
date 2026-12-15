@@ -124,12 +124,17 @@ def test_raw_x_still_gets_a_counts_copy():
     assert session.adata.layers["counts"] is not session.adata.X
 
 
-def test_lazy_data_without_x_follows_the_same_rule(tmp_path):
-    pytest.importorskip("zarr")
+@pytest.mark.parametrize("suffix", [".zarr", ".h5ad"])
+def test_lazy_data_without_x_follows_the_same_rule(tmp_path, suffix):
     from sclab.io import read_adata
 
-    path = tmp_path / "no_x.zarr"
-    make_adata(None, logcounts="log").write_zarr(path)
+    path = tmp_path / f"no_x{suffix}"
+    adata = make_adata(None, logcounts="log")
+    if suffix == ".zarr":
+        pytest.importorskip("zarr")
+        adata.write_zarr(path)
+    else:
+        adata.write_h5ad(path)
     session = Session(read_adata(path, lazy=True))
     assert session.adata.X is None  # nothing made before X is loaded
     with pytest.warns(UserWarning) as record:
