@@ -12,8 +12,10 @@ from ipywidgets.widgets import (
     Dropdown,
     FileUpload,
     FloatRangeSlider,
+    FloatSlider,
     HBox,
     IntRangeSlider,
+    IntSlider,
     Output,
     SelectMultiple,
     Tab,
@@ -389,18 +391,75 @@ class Processor(ProcessorCore):
         return panels
 
     def _filter_slot_panel(self, sid: str) -> VBox:
-        """The panel of the Keep / Drop slot ``sid``: its count, its Keep (or
-        Drop) button and the run's error, if any."""
+        """The panel of the Keep / Drop slot ``sid``: its count, a control per
+        filtered column, its Keep (or Drop) button and the run's error, if any."""
         if sid not in self._filter_slot_panels:
             button = Button(button_style="primary")
             button.on_click(lambda _: self._run_filter_slot(sid))
-            self._filter_slot_panels[sid] = VBox([HTML(), button, HTML()])
+            panel = VBox([HTML(), VBox(), button, HTML()])
+            panel._sclab_columns = None  # what its column controls were made for
+            self._filter_slot_panels[sid] = panel
         self._show_filter_slot(sid)
         return self._filter_slot_panels[sid]
 
+    def _filter_column_control(self, sid: str, c: dict):
+        """The widget editing the filter ``c`` (see ``_filter_controls``) of the
+        Keep / Drop slot ``sid``; None if the column has no options or range."""
+        op, value = c["op"], c["value"]
+        if op in ("isin", "not_in"):
+            if c["options"] is None:
+                return None
+            options = [(str(o), o) for o in c["options"]]
+            chosen = tuple(v for v in value or () if v in c["options"])
+            control = SelectMultiple(
+                options=options, value=chosen, rows=min(8, len(options))
+            )
+        elif c["min"] is None:
+            return None
+        else:
+            ints = isinstance(c["min"], int) and isinstance(c["max"], int)
+            lo, hi = c["min"], c["max"]
+            if op == "between":
+                kind = IntRangeSlider if ints else FloatRangeSlider
+                control = kind(
+                    min=lo, max=hi, value=[min(max(v, lo), hi) for v in value]
+                )
+            else:
+                kind = IntSlider if ints else FloatSlider
+                control = kind(min=lo, max=hi, value=min(max(value, lo), hi))
+            if not ints:
+                control.step = (hi - lo) / 100 or 0.1
+        words = {"isin": "", "not_in": " (not in)", "ge": " ≥", "le": " ≤"}
+        control.description = c["column"] + words.get(op, "")
+        control.style.description_width = "initial"
+        control.layout.width = "98%"
+
+        def edit(change):
+            new = (
+                list(change["new"])
+                if isinstance(change["new"], tuple)
+                else change["new"]
+            )
+            filters = self.filter_slot_state(sid)["params"]["filters"]["value"]
+            held = self._filter_values.setdefault(sid, {})
+            held["filters"] = {**(filters or {}), c["column"]: {op: new}}
+            self._show_filter_slot(sid)
+
+        control.observe(edit, names="value")
+        return control
+
     def _show_filter_slot(self, sid: str):
-        count, button, _ = self._filter_slot_panels[sid].children
+        panel = self._filter_slot_panels[sid]
+        count, columns, button, _ = panel.children
         state = self.filter_slot_state(sid)
+        # rebuilt when the columns' options or ranges change, not on edits
+        made_for = [
+            {k: v for k, v in c.items() if k != "value"} for c in state["columns"]
+        ]
+        if made_for != panel._sclab_columns:
+            panel._sclab_columns = made_for
+            controls = (self._filter_column_control(sid, c) for c in state["columns"])
+            columns.children = [w for w in controls if w is not None]
         text = html.escape(state["count"])
         if state["reason"]:
             reason = html.escape(state["reason"])
@@ -420,7 +479,7 @@ class Processor(ProcessorCore):
     def _run_filter_slot(self, sid: str):
         from .step._processor_step_base import error_html
 
-        status = self._filter_slot_panels[sid].children[2]
+        status = self._filter_slot_panels[sid].children[3]
         try:
             self.run_filter_slot(sid)
         except Exception as e:  # e.g. a background job runs

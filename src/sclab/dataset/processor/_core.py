@@ -159,6 +159,7 @@ class ProcessorCore(EventClient):
         self.step_history = _history.loads_uns(self.dataset.adata)
         self._build_widgets()
         self.steps = {}
+        self._filter_values: dict[str, dict] = {}  # Keep / Drop slots' edits, by id
         self.add_step_func("filter_rows", self.filter_rows, use_run_button=False)
         self.add_step_func("apply_label", self.apply_label, use_run_button=False)
         for edit in _column_edit.EDITS:
@@ -242,6 +243,7 @@ class ProcessorCore(EventClient):
         from .step import Step
 
         self.workflow = self._checked_workflow(workflow)
+        self._filter_values = {}  # by slot id: another workflow's slot may share it
         self._layout_steps()
         for step in self.steps.values():
             if isinstance(step, Step):
@@ -745,20 +747,23 @@ class ProcessorCore(EventClient):
     ) -> dict:
         """The panel of a workflow's Keep / Drop slot (a ``filter_rows`` slot;
         ``slot``: its id or index, None: the first) as plain data, with
-        ``params`` (``filters``, ``shape``, ``drop``) over the slot's defaults.
+        ``params`` (``filters``, ``shape``, ``drop``) over the values edited
+        (``_filter_values``: the dashboard's controls, ``Session``'s
+        ``panel_state`` and ``run``), over the slot's defaults.
 
         Returns ``Step.panel_state``'s keys (``params``: ``{name: {"value",
         "visible", "enabled"}}``; ``reason``; the others empty) and ``id``,
         ``label`` (the slot's, else "Keep / Drop"), ``run_label`` ("Keep", or
         "Drop" with ``drop``), ``selected`` (the cells the selection picks in
-        the current data), ``kept`` (the cells a run leaves), ``n_obs`` and
-        ``count`` ("1,234 of 5,678 cells": ``selected`` of ``n_obs``).
+        the current data), ``kept`` (the cells a run leaves), ``n_obs``,
+        ``count`` ("1,234 of 5,678 cells": ``selected`` of ``n_obs``) and
+        ``columns``: a control per filtered column (see :meth:`_filter_controls`).
         ``reason``: "Column 'x' not found: run the earlier steps first", else
         as :meth:`selection_count`'s, None if it can run.
         """
         sid, found = self._filter_slot(slot)
         names = [p.name for p in schema.FilterRows.params]
-        given = {**found.defaults, **(params or {})}
+        given = {**found.defaults, **self._filter_values.get(sid, {}), **(params or {})}
         values = {"filters": None, "shape": None, "drop": False}
         values.update({k: v for k, v in given.items() if k in names})
         counted = self.selection_count(**values)
@@ -788,7 +793,58 @@ class ProcessorCore(EventClient):
             "kept": counted["kept"],
             "n_obs": n_obs,
             "count": f"{counted['selected']:,} of {n_obs:,} cells",
+            "columns": self._filter_controls(
+                values["filters"], found.defaults.get("filters") or {}
+            ),
         }
+
+    def _filter_controls(self, filters: dict | None, defaults: dict) -> list[dict]:
+        """A control per column of ``filters`` (in order), to edit its values:
+        ``{"column", "op"`` (isin, not_in, between, ge or le), ``"value"`` (the
+        current one: a list, ``[lo, hi]`` or a bound), ``"default"`` (the
+        slot's, None if it has none)``}`` plus, for isin / not_in,
+        ``"options"``: the column's categories ([True, False] for a bool
+        column; its sorted unique values if at most 100; else None), and for
+        between / ge / le, ``"min"`` and ``"max"``: the column's (None if it
+        is not numeric or has no values). Without the column (yet): options,
+        min and max None. A UI sends the edit back as ``filters``:
+        ``{column: {op: value}}`` with the other columns as they are."""
+        from pandas.api.types import is_bool_dtype, is_numeric_dtype
+
+        obs = self.dataset.adata.obs
+        out = []
+        for column, f in (filters or {}).items():
+            # the one selection_mask applies, if several
+            ops = ("between", "isin", "not_in", "ge", "le")
+            if (op := next((o for o in ops if o in f), None)) is None:
+                continue  # a run says why
+            control = {
+                "column": column,
+                "op": op,
+                "value": f[op],
+                "default": (defaults.get(column) or {}).get(op),
+            }
+            series = obs[column] if column in obs else None
+            if op in ("isin", "not_in"):
+                if series is None:
+                    options = None
+                elif isinstance(series.dtype, pd.CategoricalDtype):
+                    options = series.cat.categories.tolist()
+                elif is_bool_dtype(series):
+                    options = [True, False]
+                else:
+                    unique = series.dropna().unique()
+                    few = len(unique) <= 100
+                    options = sorted(pd.Series(unique).tolist()) if few else None
+                control["options"] = options
+            else:
+                numeric = series is not None and is_numeric_dtype(series)
+                numeric = numeric and not is_bool_dtype(series) and series.notna().any()
+                lo, hi = (series.min(), series.max()) if numeric else (None, None)
+                control["min"] = None if lo is None else np.asarray(lo).item()
+                control["max"] = None if hi is None else np.asarray(hi).item()
+            out.append(control)
+        return out
 
     def run_filter_slot(
         self, slot: str | int | None = None, params: dict | None = None

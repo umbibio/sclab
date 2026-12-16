@@ -338,11 +338,16 @@ class Session:
         ``slot``: the workflow slot (id) whose panel it is.
 
         ``filter_rows`` (Keep / Drop) has a panel only as a workflow slot (None:
-        its first): see ``ProcessorCore.filter_slot_state`` (``params`` are not
-        kept, the slot's defaults are its values)."""
+        its first): see ``ProcessorCore.filter_slot_state``. Its ``params``
+        (``filters``, ``shape``, ``drop``; the slot's defaults until set) are
+        kept as the other steps' are: e.g. ``{"filters": {"rank_bin":
+        {"isin": ["low"]}}}`` (the whole ``filters``, as its ``columns``
+        controls give the values to edit), then ``run("filter_rows",
+        slot=...)`` keeps (or drops) those cells."""
         st = self._step(step)
         if getattr(st, "description", None) == "filter_rows":
-            return {**self.processor.filter_slot_state(slot, params), "estimate": None}
+            self._keep_filter_values(slot, params)
+            return {**self.processor.filter_slot_state(slot), "estimate": None}
         with self._in_slot(st, slot):
             if params is not None:
                 st.values = {**st.values, **params}
@@ -380,11 +385,27 @@ class Session:
         True
         """
         st = self._step(step)
-        unknown = set(names) - {p.name for p in st.params or ()}
+        keep_drop = getattr(st, "description", None) == "filter_rows"
+        params = FilterRows.params if keep_drop else st.params
+        unknown = set(names) - {p.name for p in params or ()}
         if unknown:
             raise KeyError(f"Step {step!r} has no params {sorted(unknown)}")
+        if keep_drop:
+            sid, _ = self.processor._filter_slot(slot)
+            held = self.processor._filter_values.get(sid, {})
+            self.processor._filter_values[sid] = {
+                k: v for k, v in held.items() if k not in names
+            }
+            return
         with self._in_slot(st, slot):
             st.values = {k: v for k, v in st.values.items() if k not in names}
+
+    def _keep_filter_values(self, slot: str | None, params: dict | None):
+        """Keep ``params`` as the values of the Keep / Drop slot ``slot``."""
+        sid, _ = self.processor._filter_slot(slot)
+        if params:
+            held = self.processor._filter_values
+            held[sid] = {**held.get(sid, {}), **params}
 
     def _resolved(self, st) -> dict:
         """The params a run of ``st`` would record (its panel's values)."""
@@ -485,7 +506,8 @@ class Session:
         panel's ``reason``; for the column edits ``drop_columns``,
         ``add_column`` and ``set_categories``, their error), before changing or
         recording anything. ``run("filter_rows", params, slot=<id>)`` runs a
-        workflow's Keep / Drop slot (``params`` over its defaults; see
+        workflow's Keep / Drop slot (``params``, kept, over the values set
+        before and its defaults, see :meth:`panel_state`;
         ``ProcessorCore.run_filter_slot``)."""
         st = self._step(step)
         n = len(self.processor.step_history)
@@ -495,7 +517,8 @@ class Session:
 
     def _run(self, st, params, slot, progress):
         if slot is not None and getattr(st, "description", None) == "filter_rows":
-            self.processor.run_filter_slot(slot, params)
+            self._keep_filter_values(slot, params)
+            self.processor.run_filter_slot(slot)
         elif isinstance(st, BasicProcessorStep):  # filter_rows, apply_label, edits
             if st.function_name in _column_edit.EDITS:  # raised, not recorded
                 self.processor._edit_columns(

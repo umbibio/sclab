@@ -86,6 +86,8 @@ The checks are also available as `sclab.workflows.load(path).validate()`, which 
 
 A step can appear in more than one slot, e.g. Neighbors before and after Integration; give the slots different `label`s. Headless, run a slot with `session.run("Neighbors", slot="neighbors_2")`; each slot keeps its own values, and the history records the slot id (except for the step's first slot). Each history entry of a run that started from a slot also records that slot's label (`slot_label`; the step's label if the slot has none). Both are a record of where the starting values came from: a replay uses the recorded parameters, whatever workflow is active. The dashboard shows each step once, at its first slot whose condition holds.
 
+A slot of the built-in `filter_rows` step is a Keep / Drop panel: its `defaults` are the selection, e.g. `defaults = { filters = { rank_bin = { isin = [] } }, drop = true }` (`filters`: obs column = `{ isin = [...] }`, `{ not_in = [...] }`, `{ between = [lo, hi] }`, `{ ge = lo }` or `{ le = hi }`). The panel shows a control per column, starting at the defaults: a multi-select of its categories for `isin` / `not_in`, a slider over its range for `between`, `ge`, `le`; the count of selected cells follows your choice, and Keep (or Drop) records the values chosen.
+
 ## Editing workflows from code
 
 `sclab.workflows.Workflow` is plain data:

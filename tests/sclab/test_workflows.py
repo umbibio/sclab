@@ -569,9 +569,11 @@ def test_session_keep_drop_slot(flag_step):
     assert state["params"]["drop"]["value"] is False
     drop = session.panel_state("filter_rows", slot="drop_batch")
     assert drop["run_label"] == "Drop" and drop["label"] == "Keep / Drop"
-    # params over the slot's defaults, not kept
+    # params over the slot's defaults, kept until unset
     other = session.panel_state("filter_rows", {"drop": True}, slot="filter_rows")
     assert other["run_label"] == "Drop" and other["kept"] == n_obs - n
+    session.unset("filter_rows", ["drop"], slot="filter_rows")
+    assert session.panel_state("filter_rows", slot="filter_rows")["kept"] == n
     with pytest.raises(ValueError, match="not a slot of 'filter_rows'"):
         session.panel_state("filter_rows", slot="qc")
 
@@ -731,10 +733,11 @@ def test_dashboard_keep_drop_slot(flag_step):
     keep = "Keep barcodes in the BAM QC table"
     assert listed.titles == ("QC", "Flag Cells", keep, "Keep / Drop")
     panel = listed.children[2]
-    count, button, status = panel.children
+    count, columns, button, status = panel.children
+    assert columns.children == ()  # no column yet: nothing to pick from
     assert "not found: run the earlier steps first" in count.value
     assert button.description == "Keep" and button.disabled
-    assert listed.children[3].children[1].description == "Drop"
+    assert listed.children[3].children[2].description == "Drop"
 
     processor.steps["QC"].run()
     processor.steps["Flag Cells"].run()
@@ -750,6 +753,128 @@ def test_dashboard_keep_drop_slot(flag_step):
     )
     assert dash.dataset.adata.n_obs == n and status.value == ""
     assert count.value == f"{n:,} of {n:,} cells"  # recounted on the new data
+    (picker,) = columns.children
+    assert picker.options == (("True", True), ("False", False))
+    assert picker.value == (True,)
+    assert not dash.broker.exceptions_log
+
+
+PICK = """
+name = "Pick"
+[[steps]]
+step = "filter_rows"
+id = "drop_groups"
+label = "Drop groups"
+defaults = { filters = { grp = { isin = [] } }, drop = true }
+[[steps]]
+step = "filter_rows"
+id = "time_range"
+label = "Time range"
+defaults = { filters = { time = { between = [-100, 100] } } }
+"""
+
+
+def test_session_keep_drop_slot_values_are_editable():
+    session = Session(make_adata(), workflow=PICK)
+    obs = session.adata.obs
+    n_obs, n_a = session.adata.n_obs, int((obs["grp"] == "A").sum())
+    state = session.panel_state("filter_rows", slot="drop_groups")
+    assert state["columns"] == [
+        {
+            "column": "grp",
+            "op": "isin",
+            "value": [],
+            "default": [],
+            "options": ["A", "B", "C"],
+        }
+    ]
+    assert state["count"] == f"0 of {n_obs} cells" and state["reason"] is None
+    json.dumps(state)  # plain data
+
+    # edited values are kept (as other steps' params) until unset
+    pick = {"filters": {"grp": {"isin": ["A"]}}}
+    state = session.panel_state("filter_rows", pick, slot="drop_groups")
+    assert (state["selected"], state["kept"]) == (n_a, n_obs - n_a)
+    assert state["count"] == f"{n_a} of {n_obs} cells"
+    again = session.panel_state("filter_rows", slot="drop_groups")
+    (control,) = again["columns"]
+    assert control["value"] == ["A"] and control["default"] == []
+    session.unset("filter_rows", ["filters"], slot="drop_groups")
+    assert session.panel_state("filter_rows", slot="drop_groups")["selected"] == 0
+    session.panel_state("filter_rows", pick, slot="drop_groups")
+    other = session.panel_state("filter_rows", slot="time_range")  # its own values
+    assert other["columns"][0]["value"] == [-100, 100] and other["selected"] == n_obs
+
+    entry = session.run("filter_rows", slot="drop_groups")
+    assert entry["params"] == {"filters": pick["filters"], "n": n_a, "drop": True}
+    assert entry["slot"] == "drop_groups" and entry["slot_label"] == "Drop groups"
+    assert session.history()[-1]["params"] == entry["params"]
+    assert session.adata.n_obs == n_obs - n_a
+    assert "A" not in set(session.adata.obs["grp"])
+
+    # a range: the column's min and max, the cells within the edited bounds
+    time = session.adata.obs["time"]
+    state = session.panel_state("filter_rows", slot="time_range")
+    (control,) = state["columns"]
+    assert (control["op"], control["min"], control["max"]) == (
+        "between",
+        float(time.min()),
+        float(time.max()),
+    )
+    bounds = [float(time.quantile(0.25)), float(time.quantile(0.75))]
+    inside = int(time.between(*bounds).sum())
+    edit = {"filters": {"time": {"between": bounds}}}
+    state = session.panel_state("filter_rows", edit, slot="time_range")
+    assert state["selected"] == inside and state["columns"][0]["value"] == bounds
+    entry = session.run("filter_rows", slot="time_range")
+    assert entry["params"] == {"filters": edit["filters"], "n": inside}
+    assert session.adata.n_obs == inside
+
+    # another workflow's slots start from their defaults
+    session.set_workflow(PICK)
+    state = session.panel_state("filter_rows", slot="time_range")
+    assert state["columns"][0]["value"] == [-100, 100]
+
+
+def test_dashboard_keep_drop_slot_values_are_editable():
+    from sclab import SCLabDashboard
+
+    dash = SCLabDashboard(make_adata(), workflow=PICK)
+    processor = dash.processor
+    n_obs = dash.dataset.adata.n_obs
+    listed = processor.main_accordion.children[1]
+    assert listed.titles == ("Drop groups", "Time range")
+    count, columns, button, status = listed.children[0].children
+    (picker,) = columns.children
+    assert picker.options == (("A", "A"), ("B", "B"), ("C", "C"))
+    assert picker.value == () and count.value == f"0 of {n_obs} cells"
+    assert button.description == "Drop" and not button.disabled  # drops nothing
+
+    picker.value = ("A", "C")
+    n = int(dash.dataset.adata.obs["grp"].isin(["A", "C"]).sum())
+    assert count.value == f"{n} of {n_obs} cells"
+    assert picker in columns.children  # not rebuilt by its own edit
+    button.click()
+    entry = processor.step_history[-1]
+    assert entry["params"] == {
+        "filters": {"grp": {"isin": ["A", "C"]}},
+        "n": n,
+        "drop": True,
+    }
+    assert dash.dataset.adata.n_obs == n_obs - n and status.value == ""
+
+    count, columns, button, _ = listed.children[1].children
+    (slider,) = columns.children
+    time = dash.dataset.adata.obs["time"]
+    assert (slider.min, slider.max) == (time.min(), time.max())  # on the new data
+    slider.value = (time.min(), time.median())
+    kept = int(time.between(time.min(), slider.value[1]).sum())
+    assert count.value == f"{kept} of {n_obs - n} cells"
+    button.click()
+    assert dash.dataset.adata.n_obs == kept
+    assert processor.step_history[-1]["params"]["filters"] == {
+        "time": {"between": list(slider.value)}
+    }
     assert not dash.broker.exceptions_log
 
 
