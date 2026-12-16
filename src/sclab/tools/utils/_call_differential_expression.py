@@ -1,9 +1,10 @@
 import numpy as np
 from pandas import DataFrame, Series
-from scipy.stats import median_abs_deviation
 
 
 def _robust_z(x: Series):
+    from scipy.stats import median_abs_deviation
+
     # DOI: 10.1080/01621459.1993.10476408
     mad: float = median_abs_deviation(x)
     Sr = 1.4826 * mad

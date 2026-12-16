@@ -3,7 +3,6 @@ from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.integrate import trapezoid
 from scipy.interpolate import BSpline
 
 from .interpolate import fit_smoothing_spline
@@ -90,6 +89,8 @@ def density_nd(
         d *= 3**ndims  # the KDE was fit on 3**ndims copies of the data
 
     if normalize and ndims == 1:
+        from scipy.integrate import trapezoid
+
         scale = trapezoid(d, grid.reshape(-1))
     elif normalize:
         # perform simple Riemmann sum for higher dimensions

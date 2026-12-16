@@ -15,7 +15,6 @@ et al. (2025) NAR 53:gkaf018, https://doi.org/10.1093/nar/gkaf018.
 """
 
 import numpy as np
-from scipy.stats import rankdata
 
 from ._edgepython_kernels import _hat_values
 
@@ -55,6 +54,8 @@ def filter_by_expr(
 
 def _tmm_factor(obs, ref, n_obs, n_ref, logratio_trim=0.3, sum_trim=0.05):
     """TMM factor of library ``obs`` against ``ref`` (edgeR's .calcFactorTMM)."""
+    from scipy.stats import rankdata
+
     with np.errstate(divide="ignore", invalid="ignore"):
         # one quotient, as edgeR: log2(a) - log2(b) ranks ties differently
         log_r = np.log2((obs / n_obs) / (ref / n_ref))

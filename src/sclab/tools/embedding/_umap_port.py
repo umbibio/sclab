@@ -46,7 +46,6 @@ import scipy.sparse
 import scipy.sparse.csgraph
 import scipy.sparse.linalg
 from anndata import AnnData
-from scipy.optimize import curve_fit
 
 _N_PCS = 50  # scanpy settings.N_PCS
 
@@ -122,6 +121,8 @@ def _choose_representation(adata: AnnData, use_rep, n_pcs):
 def find_ab_params(spread: float, min_dist: float) -> tuple[float, float]:
     """umap-learn's ``find_ab_params``: fit ``1 / (1 + a * x ** (2 * b))`` to
     an exponential decay offset by ``min_dist``."""
+
+    from scipy.optimize import curve_fit
 
     def curve(x, a, b):
         return 1.0 / (1.0 + a * x ** (2 * b))

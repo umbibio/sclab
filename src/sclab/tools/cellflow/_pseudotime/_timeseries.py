@@ -6,8 +6,6 @@ import pandas as pd
 from anndata import AnnData
 from numpy.lib.stride_tricks import sliding_window_view
 from numpy.typing import NDArray
-from scipy.optimize import minimize_scalar
-from scipy.signal import find_peaks
 from scipy.sparse import csr_matrix, issparse
 from tqdm.auto import tqdm
 
@@ -173,6 +171,8 @@ def find_single_peaks(
     score_threshold: float = 2.5,
     progress: bool = True,
 ) -> tuple[NDArray, NDArray]:
+    from scipy.signal import find_peaks
+
     X = X / np.percentile(X + 1, 99, axis=0, keepdims=True)
     x, Y = fit_trends(
         X,
@@ -376,6 +376,8 @@ def find_category_transitions(
     -------
     Array of transition points.
     """
+    from scipy.optimize import minimize_scalar
+
     if periodic and tmax is None:
         raise ValueError("tmax must be specified for periodic trajectories.")
 

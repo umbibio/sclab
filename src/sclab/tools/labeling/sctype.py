@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData
 from numpy.typing import NDArray
-from scipy import stats
 from scipy.sparse import csc_matrix, csr_matrix, issparse
 
 from ..._citations import cites
@@ -154,6 +153,8 @@ def _get_classification_scores_matrix(
     if not nonconstant.all():
         markers = markers.loc[~markers["names"].isin(S.index[~nonconstant])]
         X, S = X[:, nonconstant], S[nonconstant]
+
+    from scipy import stats
 
     Z: NDArray
     Z = stats.zscore(X, axis=0)

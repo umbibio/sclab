@@ -1,6 +1,5 @@
 import numpy as np
 from anndata import AnnData
-from scipy.stats import rankdata
 
 
 def filter_obs(
@@ -62,6 +61,8 @@ def filter_obs(
             remove_mask[rowsums > max_counts] = True
 
         if max_cells is not None:
+            from scipy.stats import rankdata
+
             ranks = rankdata(-rowsums, method="min")
             remove_mask[ranks > max_cells] = True
 

@@ -39,7 +39,7 @@ Ntranos et al. (2019) (logreg), Benjamini & Hochberg (1995) (FDR); see
 import numpy as np
 import pandas as pd
 from anndata import AnnData
-from scipy import sparse, stats
+from scipy import sparse
 
 METHODS = ("logreg", "t-test", "wilcoxon", "t-test_overestim_var")
 _NNZ_BLOCK = 1_000_000  # stored values ranked at a time: bounds the sort buffers
@@ -176,6 +176,8 @@ def rank_genes_groups(
 def _tests(X, masks, iref, method, tie_correct, labels, groups_order, kwds):
     """Yield ``(group index, scores, pvals or None, (means, means_ref) or None)``
     per tested group, as ``_RankGenes.t_test`` / ``wilcoxon`` / ``logreg``."""
+    from scipy import stats
+
     n_cells = X.shape[0]
     if method == "logreg":
         from sklearn.linear_model import LogisticRegression

@@ -45,14 +45,15 @@ assert not loaded, loaded
 
 
 def test_import_methods_stays_light():
-    """Plugins import sclab.methods; plotting and ML libraries load on first use."""
+    """Plugins import sclab.methods; heavy libraries load on first use."""
     src = Path(__file__).resolve().parents[2] / "src"
     # -I ignores PYTHONPATH, so put src on sys.path inside the child
     code = (
         f"import sys; sys.path.insert(0, {str(src)!r}); "
         "import sclab.methods, sclab.workflows; from sclab.session import Session; "
         "heavy = ['matplotlib', 'sklearn', 'scanpy', 'numba', "
-        "'seaborn', 'umap', 'pynndescent']; "
+        "'seaborn', 'umap', 'pynndescent', 'scipy.stats', 'scipy.signal', "
+        "'scipy.integrate']; "
         "loaded = [m for m in heavy if m in sys.modules]; assert not loaded, loaded"
     )
     subprocess.run(

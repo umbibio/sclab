@@ -3,7 +3,6 @@ from typing import Literal, NamedTuple
 import numpy as np
 from numpy import bool_, floating
 from numpy.typing import NDArray
-from scipy.integrate import cumulative_trapezoid
 from tqdm.auto import tqdm
 
 from .._pseudotime._timeseries import periodic_sliding_window
@@ -149,6 +148,8 @@ def _compute_pseudotime(
         ``F``, ``SNR``, ``snr_mask``, ``t_mask``, and ``fp_resolution``.
         See :class:`PseudotimeResult` for details.
     """
+    from scipy.integrate import cumulative_trapezoid
+
     if not periodic:
         assert method == "splines"
 

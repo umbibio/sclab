@@ -3,7 +3,6 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 from anndata import AnnData
-from scipy.signal import get_window, periodogram
 
 from sclab._citations import cites
 from sclab.preprocess._scanpy_port import get_pp
@@ -248,6 +247,8 @@ def power_spectrum_df(
     window: str = "boxcar",
     detrend: str = "constant",
 ):
+    from scipy.signal import get_window, periodogram
+
     # X: rows=timepoints, columns=variables
     Xd = X - X.mean()  # remove DC so percent computations are stable
     dt = infer_dt_from_index(X.index) if X.index.size > 1 else 1.0

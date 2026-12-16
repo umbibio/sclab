@@ -17,7 +17,6 @@ from importlib.metadata import PackageNotFoundError, version
 import numpy as np
 import scipy.sparse as sp
 from scipy.linalg import get_blas_funcs
-from scipy.stats import binom
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +63,8 @@ def cxds_score(x, which_dbls=None, n_top=500, bin_thresh=None):
         mask = np.ones(Bp.shape[1], dtype=bool)
         mask[np.asarray(which_dbls, dtype=int)] = False
         Bp = Bp[:, mask]
+    from scipy.stats import binom
+
     n_eff = Bp.shape[1]
     if n_eff < 2:
         return np.zeros(n_cells, dtype=np.float64)

@@ -5,9 +5,7 @@ import numpy as np
 from anndata import AnnData
 from numpy import floating
 from numpy.typing import NDArray
-from scipy.integrate import cumulative_trapezoid
 from scipy.interpolate import BSpline, interp1d
-from scipy.signal import find_peaks
 
 from ..._citations import cites
 from .utils.density_nd import fit_density_1d
@@ -295,6 +293,8 @@ def density_dynamics(
     t = np.linspace(*t_range, 2**16 + 1)
     y = bspl.derivative(derivative)(t)
 
+    from scipy.signal import find_peaks
+
     find_peaks_kwargs = dict(find_peaks_kwargs or {})
     height = find_peaks_kwargs.pop("height", None)
 
@@ -549,6 +549,8 @@ def _area_under_curve(
         Real-time values corresponding to *pseudotimes*, shape
         ``(len(pseudotimes),)``.
     """
+    from scipy.integrate import cumulative_trapezoid
+
     bspl = BSpline(**tck_dict)
 
     # the normalized flux should be 1 / tmax

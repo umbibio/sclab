@@ -34,7 +34,6 @@ from pandas.api.types import (
     is_numeric_dtype,
 )
 from plotly.colors import get_colorscale, hex_to_rgb, sample_colorscale, unlabel_rgb
-from scipy.stats import rankdata
 
 from ._utils import COLOR_DISCRETE_SEQUENCE, _make_density_heatmap
 
@@ -128,6 +127,8 @@ def value_size_factors(values, min_factor: float = 0.3) -> np.ndarray:
     Missing values and values <= 0 get ``min_factor``; positive values are scaled
     by their rank (percentile among the positive values) from 0.6 to 1.5.
     """
+    from scipy.stats import rankdata
+
     values = pd.Series(values).to_numpy(dtype=float, na_value=np.nan)
     factors = np.full(values.shape, float(min_factor))
     positive = values > 0  # False for NaN
