@@ -60,3 +60,21 @@ def test_import_methods_stays_light():
         [sys.executable, "-I", "-c", code],
         check=True,
     )
+
+
+def test_open_h5ad_and_session_stay_light(tmp_path):
+    """The first dataset open does not import matplotlib or scanpy."""
+    import anndata
+    import numpy as np
+
+    path = tmp_path / "small.h5ad"
+    anndata.AnnData(np.ones((5, 4), dtype=np.float32)).write_h5ad(path)
+    src = Path(__file__).resolve().parents[2] / "src"
+    code = (
+        f"import sys; sys.path.insert(0, {str(src)!r}); "
+        "from sclab._io import read_adata; from sclab.session import Session; "
+        f"a = read_adata({str(path)!r}); Session(a); "
+        "heavy = ['matplotlib', 'scanpy', 'sclab.scanpy']; "
+        "loaded = [m for m in heavy if m in sys.modules]; assert not loaded, loaded"
+    )
+    subprocess.run([sys.executable, "-I", "-c", code], check=True)

@@ -139,8 +139,6 @@ def read_adata(
     """
     from anndata import read_zarr
 
-    from .scanpy.readwrite import read_10x_mtx
-
     if max_barcodes is not None and (
         isinstance(max_barcodes, bool)
         or not isinstance(max_barcodes, (int, np.integer))
@@ -205,6 +203,8 @@ def read_adata(
             assert path.is_dir()
             if sys.platform == "emscripten":
                 _pyodide_serial_mmread()
+            from .scanpy.readwrite import read_10x_mtx  # imports matplotlib
+
             adata = read_10x_mtx(path, prefix=_mtx_names(path)[0])
         case _:
             raise ValueError(
