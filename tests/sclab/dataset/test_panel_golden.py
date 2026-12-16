@@ -183,7 +183,7 @@ def take_snapshots() -> dict:
         "meta.csv", index=False
     )
     am = dash.processor.steps["Attach Metadata"]
-    am._on_file(Path("meta.csv"))
+    am.variable_controls["path"]._on_file(Path("meta.csv"))
     snaps["am_table"] = {"More steps": {"Attach metadata": record(am.controls)}}
     am.variable_controls["key"].value = "grp"
     snaps["am_matched"] = {"More steps": {"Attach metadata": record(am.controls)}}

@@ -574,7 +574,8 @@ class ProcessorCore(EventClient):
         skipped. Before applying any, every step to replay is checked: if one
         cannot run here (not a step of this dashboard, a missing package, see
         ``ProcessorStepBase.unavailable``, summarized params, or a step that
-        would substitute params here, see ``ProcessorStepBase.replay_problem``),
+        would substitute params here, see ``ProcessorStepBase.replay_problem``,
+        or a file it read is missing or changed, see ``schema.File``),
         ``ValueError`` lists them all and nothing is applied.
 
         Each step runs with its recorded params, including the ``backend`` it
@@ -618,8 +619,11 @@ class ProcessorCore(EventClient):
             elif _history.is_summarized(entry["params"]):
                 reason = "summarized params (from adata.uns) cannot be replayed"
             elif hasattr(step, "unavailable"):  # not BasicProcessorStep
-                reason = step.unavailable(entry["params"]) or step.replay_problem(
-                    entry["params"]
+                params = entry["params"]
+                reason = (
+                    step.unavailable(params)
+                    or step.replay_problem(params)
+                    or step.file_problem(params)
                 )
             else:
                 reason = None

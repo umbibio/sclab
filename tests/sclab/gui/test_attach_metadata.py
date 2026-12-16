@@ -32,19 +32,24 @@ def step_of(dash):
     return dash.processor.steps["Attach Metadata"]
 
 
+def picker(step):
+    """The file picker of the 'path' param (a schema.File)."""
+    return step.variable_controls["path"].loader
+
+
 def pick(step, name: str):
     """Pick ``name`` in the file browser of the step, as a user would."""
-    (path,) = [p for label, p in step.picker.files.options if p.name == name]
-    step.picker.files.value = path
-    step.picker.add_button.click()
-    assert step.picker.status.value == ""
+    (path,) = [p for label, p in picker(step).files.options if p.name == name]
+    picker(step).files.value = path
+    picker(step).add_button.click()
+    assert picker(step).status.value == ""
 
 
 def test_per_sample_table_from_the_file_browser(nb):
     dash = SCLabDashboard(make_adata())
     step = step_of(dash)
     assert "Pick a table file" in step.status.value and step.run_button.disabled
-    assert step.picker.tabs.titles == ("Files", "URL", "Upload")
+    assert picker(step).tabs.titles == ("Files", "URL", "Upload")
     pick(step, "meta.csv")
     c = step.variable_controls
     assert c["path"].value == "meta.csv"  # relative: the generated code runs here
@@ -77,7 +82,7 @@ def test_upload_lands_in_uploads_and_name_clash_gets_a_suffix(nb):
     dash = SCLabDashboard(make_adata())
     step = step_of(dash)
     content = b"sample\tdonor\n1\ta\n2\tb\n3\tc\n"
-    step.picker.upload.value = (
+    picker(step).upload.value = (
         {
             "name": "samples.tsv",
             "type": "text/tab-separated-values",
@@ -105,9 +110,9 @@ def test_upload_lands_in_uploads_and_name_clash_gets_a_suffix(nb):
 def test_gzipped_table_upload_and_pick(nb):
     (nb / "m.tsv.gz").write_bytes(gzip.compress(b"id\tx\n1\t2\n"))
     step = step_of(SCLabDashboard(make_adata()))
-    assert ".gz" in step.picker.upload.accept.split(",")
+    assert ".gz" in picker(step).upload.accept.split(",")
     content = gzip.compress(b"id,donor\n1,a\n2,b\n")
-    step.picker.upload.value = (
+    picker(step).upload.value = (
         {
             "name": "samples.csv.gz",
             "type": "application/gzip",
@@ -118,7 +123,7 @@ def test_gzipped_table_upload_and_pick(nb):
     )
     assert (nb / "uploads" / "samples.csv.gz").read_bytes() == content
     assert step.variable_controls["path"].value == "uploads/samples.csv.gz"
-    labels = [label for label, _ in step.picker.files.options]
+    labels = [label for label, _ in picker(step).files.options]
     assert [lb for lb in labels if lb.startswith("m.tsv.gz · tsv.gz · ")]
     pick(step, "m.tsv.gz")
     assert step.variable_controls["path"].value == "m.tsv.gz"
@@ -127,7 +132,7 @@ def test_gzipped_table_upload_and_pick(nb):
 def test_upload_of_another_type_is_refused(nb):
     step = step_of(SCLabDashboard(make_adata()))
     content = b"x"
-    step.picker.upload.value = (
+    picker(step).upload.value = (
         {
             "name": "data.h5ad",
             "type": "application/octet-stream",
@@ -136,8 +141,8 @@ def test_upload_of_another_type_is_refused(nb):
             "content": memoryview(content),
         },
     )
-    assert "upload a .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file" in step.picker.status.value
-    assert step.variable_controls["path"].value == ""
+    assert "upload a .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file" in picker(step).status.value
+    assert step.variable_controls["path"].value is None
 
 
 def test_genes_target(nb):

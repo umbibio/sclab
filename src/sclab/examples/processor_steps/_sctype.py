@@ -1,5 +1,3 @@
-import functools
-import hashlib
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -10,6 +8,7 @@ from sclab._io import suffix_of
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.preprocess._add_metadata import TABLE_SUFFIXES
 from sclab.utils import (
     layer_keys,
     layer_options,
@@ -28,25 +27,6 @@ FORMATS = (
 # the column params, by read_markers' long-table and sheet formats
 COLUMN_PARAMS = ("gene_col", "celltype_col", "weight_col")
 NEEDS_LOG = "Needs log-normalized data (run Preprocess)"
-
-
-@functools.lru_cache(maxsize=16)
-def _sha256(path: str, mtime_ns: int, size: int) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def markers_file_record(path: str) -> dict:
-    """What the history records of the markers file: its name, sha256 and size."""
-    stat = os.stat(path)
-    return {
-        "markers_file": Path(path).name,
-        "markers_sha256": _sha256(os.fspath(path), stat.st_mtime_ns, stat.st_size),
-        "markers_size": stat.st_size,
-    }
 
 
 def neighbors_keys(adata) -> list[str]:
@@ -139,7 +119,8 @@ class ScType(ProcessorStepBase):
     """Cell-type annotation with ScType marker genes.
 
     Reads a marker file with :func:`sclab.tools.labeling.sctype.read_markers`
-    (``markers_path``, a local file path; ``markers_format``: ``"auto"``,
+    (``markers_path``, a local file path, a :class:`schema.File`;
+    ``markers_format``: ``"auto"``,
     ``"long"`` (a table, one marker per row, e.g. a ``rank_genes_groups``
     export), ``"sheet"`` (cell type, comma-separated positive and negative
     genes), ``"sctype_db"`` (the ScTypeDB spreadsheet; choose its
@@ -163,9 +144,10 @@ class ScType(ProcessorStepBase):
     also ``obs[key_added + "_score"]`` and ``obsm[key_added + "_scores"]``.
 
     The history records the markers file's name, sha256 and size
-    (``markers_file``, ``markers_sha256``, ``markers_size``), and the
-    format, tissue and columns used. A replay refuses to run if the file
-    at ``markers_path`` is missing or its sha256 differs. The generated code
+    (``markers_file``, ``markers_sha256``, ``markers_size``, as for any
+    :class:`schema.File`), and the format, tissue and columns used. A
+    replay refuses to run if the file at ``markers_path`` is missing or its
+    sha256 differs. The generated code
     reads the file with ``read_markers`` and calls ``classify_cells``.
     """
 
@@ -174,7 +156,13 @@ class ScType(ProcessorStepBase):
     description: str = "Cell type (scType)"
     background = True
     params = [
-        schema.Text("markers_path", "Markers file", "", placeholder="file path"),
+        schema.File(
+            "markers_path",
+            "Markers file",
+            (*TABLE_SUFFIXES, ".gmt"),
+            kind="markers",
+            what="Markers file",
+        ),
         schema.Choice("markers_format", "Format", FORMATS, "auto"),
         schema.Choice(
             "tissue",
@@ -270,17 +258,6 @@ class ScType(ProcessorStepBase):
             return reason
         return super().unavailable(params)
 
-    def replay_problem(self, params: dict) -> str | None:
-        path = params.get("markers_path") or ""
-        name = params.get("markers_file") or Path(path).name
-        try:
-            sha256 = markers_file_record(path)["markers_sha256"]
-        except OSError:
-            sha256 = None
-        if sha256 is None or sha256 != params.get("markers_sha256"):
-            return f"Markers file '{name}' is missing or changed (sha256 differs)"
-        return None
-
     def warning(self, params: dict) -> str | None:
         adata = self.parent.dataset.adata
         layer = params.get("layer")
@@ -360,7 +337,7 @@ class ScType(ProcessorStepBase):
                 resolved[key] = info["columns"][column]
         if resolved.get("cluster_key") is not None:
             resolved["neighbors_key"] = None
-        return {**resolved, **markers_file_record(path)}
+        return resolved  # with the markers file's record (schema.File)
 
     def to_code(self, params: dict) -> str:
         from sclab.tools.labeling.sctype import MARKER_CLASS_KEY

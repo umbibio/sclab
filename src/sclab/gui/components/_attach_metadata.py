@@ -47,7 +47,9 @@ class AttachMetadata(ProcessorStepBase):
 
     A thin wrapper over :func:`~sclab.preprocess.add_metadata`. The table is
     a .csv, .tsv/.txt (optionally .gz) or .xlsx file: its path (``path``),
-    relative to the working directory, is recorded for the generated code.
+    relative to the working directory, is recorded for the generated code,
+    with the table's name, sha256 and size (``path_file``, ``path_sha256``,
+    ``path_size``: a replay refuses a missing or changed table).
     In the dashboard it is picked in the notebook folder, downloaded (into
     ``downloads/``) or uploaded (into ``uploads/``); without it, write the
     file first (e.g. into Pyodide's file system) and pass its path.
@@ -68,7 +70,7 @@ class AttachMetadata(ProcessorStepBase):
 
     run_button_description = "Attach metadata"
     params = [
-        schema.Text("path", "Table", "", placeholder="pick a file"),
+        schema.File("path", "Table", TABLE_SUFFIXES, kind="table"),
         schema.Choice(
             "target",
             "Target",
@@ -90,33 +92,16 @@ class AttachMetadata(ProcessorStepBase):
     def __init__(self, parent: ProcessorCore) -> None:
         self._preview = ""
         self._cache = (None, None, {})  # (path, size, mtime), table, text keys
-        if getattr(parent, "widgets", True):  # the dashboard's file picker
+        if getattr(parent, "widgets", True):
             from ipywidgets import HTML
 
-            from sclab._sclab import DataLoader  # not at import: imports the steps
-
-            self.picker = DataLoader(
-                None,
-                on_file=self._on_file,
-                dest_dir=Path.cwd(),
-                suffixes=TABLE_SUFFIXES,
-            )
             self.preview = HTML()
         super().__init__(parent=parent)
-        if self._widgets:
-            self.variable_controls["path"].disabled = True  # set by the picker
 
     def make_controls(self):
         at = self.controls_list.index(self.run_button)
         self.controls_list[at:at] = [self.preview]
-        self.controls_list.insert(0, self.picker)
         super().make_controls()
-
-    def _on_file(self, path: Path, url: str | None = None, uploaded=False):
-        """A table picked, downloaded or uploaded: its path, relative if it can be."""
-        path, root = Path(path).resolve(), Path.cwd().resolve()
-        rel = path.relative_to(root) if path.is_relative_to(root) else path
-        self.variable_controls["path"].value = rel.as_posix()
 
     def _table(self, path: str, on: str | None = None):
         """The table at ``path``, parsed once per file version; with ``on``,

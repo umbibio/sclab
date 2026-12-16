@@ -30,7 +30,11 @@ Rules of the resolved state (:func:`resolve`), the same in every UI:
   step's function gets its own default, as if the control did not exist.
 """
 
+import functools
+import hashlib
+import os
 from dataclasses import KW_ONLY, dataclass
+from pathlib import Path
 from typing import Any, Callable
 
 import pandas as pd
@@ -43,6 +47,7 @@ __all__ = [
     "Choice",
     "CountsLayer",
     "Data",
+    "File",
     "Float",
     "Int",
     "IntRange",
@@ -234,6 +239,68 @@ class Text(Param):
     default: str = ""
     placeholder: str = ""
     options: Any = None
+
+
+@dataclass
+class File(Param):
+    """A local file: its path (a string, relative to the working directory or
+    absolute), or None. ``accept``: the suffixes offered, lowercase, as
+    ``sclab._io.suffix_of`` gives them (e.g. ``(".csv", ".csv.gz")``);
+    ``kind``: a free hint for a UI (e.g. "table", "markers", "h5ad").
+
+    The dashboard shows a file picker (the notebook folder, a URL download, an
+    upload). A run records the file's name, sha256 and size as
+    ``<prefix>_file``, ``<prefix>_sha256`` and ``<prefix>_size``; ``prefix``:
+    ``record_as``, else the name without a trailing "_path". A replay refuses
+    if the file is missing or changed: "<what> '<name>' is missing or changed
+    (sha256 differs)"."""
+
+    accept: tuple[str, ...]
+    default: str | None = None
+    kind: str | None = None
+    record_as: str | None = None
+    what: str = "File"
+
+    @property
+    def prefix(self) -> str:
+        return self.record_as or self.name.removesuffix("_path") or self.name
+
+
+@functools.lru_cache(maxsize=32)
+def _sha256(path: str, mtime_ns: int, size: int) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def file_record(p: File, path: str) -> dict:
+    """What the history records of the file at ``path`` (see :class:`File`);
+    the sha256 is computed once per (path, mtime, size)."""
+    stat = os.stat(path)
+    return {
+        f"{p.prefix}_file": Path(path).name,
+        f"{p.prefix}_sha256": _sha256(os.fspath(path), stat.st_mtime_ns, stat.st_size),
+        f"{p.prefix}_size": stat.st_size,
+    }
+
+
+def file_problem(p: File, params: dict) -> str | None:
+    """Why the file a run recorded in ``params`` cannot be replayed: missing or
+    changed. None if it can, or if no sha256 was recorded."""
+    sha256 = params.get(f"{p.prefix}_sha256")
+    if sha256 is None:
+        return None
+    path = params.get(p.name) or ""
+    try:
+        same = file_record(p, path)[f"{p.prefix}_sha256"] == sha256
+    except OSError:
+        same = False
+    if same:
+        return None
+    name = params.get(f"{p.prefix}_file") or Path(path).name
+    return f"{p.what} '{name}' is missing or changed (sha256 differs)"
 
 
 @dataclass

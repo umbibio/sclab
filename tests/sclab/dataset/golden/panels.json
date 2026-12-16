@@ -838,142 +838,147 @@
     "type": "VBox",
     "children": [
      {
-      "type": "DataLoader",
+      "type": "FilePicker",
       "children": [
        {
-        "type": "Tab",
+        "type": "DataLoader",
         "children": [
          {
-          "type": "VBox",
+          "type": "Tab",
           "children": [
            {
-            "type": "HTML",
-            "description": "",
-            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "Select",
-            "description": "",
-            "rows": 10,
-            "disabled": false,
-            "options": [],
-            "width": "100%"
-           },
-           {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Button",
-              "description": "Load",
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
               "disabled": false,
-              "button_style": "success",
-              "width": "120px"
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
              }
             ]
            },
            {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "or type a path (relative to this folder)",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
              },
              {
-              "type": "Button",
-              "description": "Go",
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
               "disabled": false,
               "button_style": "",
-              "width": "60px"
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
              }
             ]
            }
           ]
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "https://.../data.h5ad",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Download",
-              "disabled": false,
-              "button_style": "",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "FileUpload",
-            "description": "Upload",
-            "value": [],
-            "disabled": false,
-            "button_style": "",
-            "width": "200px"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "Output",
+          "width": "95%"
          }
         ]
        },
        {
-        "type": "HTML",
-        "description": "",
+        "type": "Text",
+        "description": "Table",
         "value": "",
-        "placeholder": "\u200b"
-       },
-       {
-        "type": "Output",
-        "width": "95%"
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
        }
       ]
-     },
-     {
-      "type": "Text",
-      "description": "Table",
-      "value": "",
-      "placeholder": "pick a file",
-      "disabled": true,
-      "continuous_update": false,
-      "width": "98%"
      },
      {
       "type": "Dropdown",
@@ -2266,13 +2271,147 @@
     "type": "VBox",
     "children": [
      {
-      "type": "Text",
-      "description": "Markers file",
-      "value": "",
-      "placeholder": "file path",
-      "disabled": false,
-      "continuous_update": false,
-      "width": "98%"
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz, .gmt files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz, .gmt file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Markers file",
+        "value": "",
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
      },
      {
       "type": "Dropdown",
@@ -3304,142 +3443,147 @@
     "type": "VBox",
     "children": [
      {
-      "type": "DataLoader",
+      "type": "FilePicker",
       "children": [
        {
-        "type": "Tab",
+        "type": "DataLoader",
         "children": [
          {
-          "type": "VBox",
+          "type": "Tab",
           "children": [
            {
-            "type": "HTML",
-            "description": "",
-            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "Select",
-            "description": "",
-            "rows": 10,
-            "disabled": false,
-            "options": [],
-            "width": "100%"
-           },
-           {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Button",
-              "description": "Load",
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
               "disabled": false,
-              "button_style": "success",
-              "width": "120px"
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
              }
             ]
            },
            {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "or type a path (relative to this folder)",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
              },
              {
-              "type": "Button",
-              "description": "Go",
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
               "disabled": false,
               "button_style": "",
-              "width": "60px"
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
              }
             ]
            }
           ]
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "https://.../data.h5ad",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Download",
-              "disabled": false,
-              "button_style": "",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "FileUpload",
-            "description": "Upload",
-            "value": [],
-            "disabled": false,
-            "button_style": "",
-            "width": "200px"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "Output",
+          "width": "95%"
          }
         ]
        },
        {
-        "type": "HTML",
-        "description": "",
+        "type": "Text",
+        "description": "Table",
         "value": "",
-        "placeholder": "\u200b"
-       },
-       {
-        "type": "Output",
-        "width": "95%"
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
        }
       ]
-     },
-     {
-      "type": "Text",
-      "description": "Table",
-      "value": "",
-      "placeholder": "pick a file",
-      "disabled": true,
-      "continuous_update": false,
-      "width": "98%"
      },
      {
       "type": "Dropdown",
@@ -4769,13 +4913,147 @@
     "type": "VBox",
     "children": [
      {
-      "type": "Text",
-      "description": "Markers file",
-      "value": "",
-      "placeholder": "file path",
-      "disabled": false,
-      "continuous_update": false,
-      "width": "98%"
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz, .gmt files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz, .gmt file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Markers file",
+        "value": "",
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
      },
      {
       "type": "Dropdown",
@@ -5832,142 +6110,147 @@
     "type": "VBox",
     "children": [
      {
-      "type": "DataLoader",
+      "type": "FilePicker",
       "children": [
        {
-        "type": "Tab",
+        "type": "DataLoader",
         "children": [
          {
-          "type": "VBox",
+          "type": "Tab",
           "children": [
            {
-            "type": "HTML",
-            "description": "",
-            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "Select",
-            "description": "",
-            "rows": 10,
-            "disabled": false,
-            "options": [],
-            "width": "100%"
-           },
-           {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Button",
-              "description": "Load",
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
               "disabled": false,
-              "button_style": "success",
-              "width": "120px"
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
              }
             ]
            },
            {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "or type a path (relative to this folder)",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
              },
              {
-              "type": "Button",
-              "description": "Go",
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
               "disabled": false,
               "button_style": "",
-              "width": "60px"
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
              }
             ]
            }
           ]
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "https://.../data.h5ad",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Download",
-              "disabled": false,
-              "button_style": "",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "FileUpload",
-            "description": "Upload",
-            "value": [],
-            "disabled": false,
-            "button_style": "",
-            "width": "200px"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "Output",
+          "width": "95%"
          }
         ]
        },
        {
-        "type": "HTML",
-        "description": "",
+        "type": "Text",
+        "description": "Table",
         "value": "",
-        "placeholder": "\u200b"
-       },
-       {
-        "type": "Output",
-        "width": "95%"
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
        }
       ]
-     },
-     {
-      "type": "Text",
-      "description": "Table",
-      "value": "",
-      "placeholder": "pick a file",
-      "disabled": true,
-      "continuous_update": false,
-      "width": "98%"
      },
      {
       "type": "Dropdown",
@@ -7328,13 +7611,147 @@
     "type": "VBox",
     "children": [
      {
-      "type": "Text",
-      "description": "Markers file",
-      "value": "",
-      "placeholder": "file path",
-      "disabled": false,
-      "continuous_update": false,
-      "width": "98%"
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz, .gmt files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz, .gmt file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Markers file",
+        "value": "",
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
      },
      {
       "type": "Dropdown",
@@ -8039,142 +8456,147 @@
     "type": "VBox",
     "children": [
      {
-      "type": "DataLoader",
+      "type": "FilePicker",
       "children": [
        {
-        "type": "Tab",
+        "type": "DataLoader",
         "children": [
          {
-          "type": "VBox",
+          "type": "Tab",
           "children": [
            {
-            "type": "HTML",
-            "description": "",
-            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "Select",
-            "description": "",
-            "rows": 10,
-            "disabled": false,
-            "options": [],
-            "width": "100%"
-           },
-           {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Button",
-              "description": "Load",
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
               "disabled": false,
-              "button_style": "success",
-              "width": "120px"
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
              }
             ]
            },
            {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "or type a path (relative to this folder)",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
              },
              {
-              "type": "Button",
-              "description": "Go",
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
               "disabled": false,
               "button_style": "",
-              "width": "60px"
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
              }
             ]
            }
           ]
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "https://.../data.h5ad",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Download",
-              "disabled": false,
-              "button_style": "",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "FileUpload",
-            "description": "Upload",
-            "value": [],
-            "disabled": false,
-            "button_style": "",
-            "width": "200px"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "Output",
+          "width": "95%"
          }
         ]
        },
        {
-        "type": "HTML",
-        "description": "",
+        "type": "Text",
+        "description": "Table",
         "value": "",
-        "placeholder": "\u200b"
-       },
-       {
-        "type": "Output",
-        "width": "95%"
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
        }
       ]
-     },
-     {
-      "type": "Text",
-      "description": "Table",
-      "value": "",
-      "placeholder": "pick a file",
-      "disabled": true,
-      "continuous_update": false,
-      "width": "98%"
      },
      {
       "type": "Dropdown",
@@ -9830,13 +10252,147 @@
     "type": "VBox",
     "children": [
      {
-      "type": "Text",
-      "description": "Markers file",
-      "value": "",
-      "placeholder": "file path",
-      "disabled": false,
-      "continuous_update": false,
-      "width": "98%"
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz, .gmt files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz, .gmt file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Markers file",
+        "value": "",
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
      },
      {
       "type": "Dropdown",
@@ -10541,142 +11097,147 @@
     "type": "VBox",
     "children": [
      {
-      "type": "DataLoader",
+      "type": "FilePicker",
       "children": [
        {
-        "type": "Tab",
+        "type": "DataLoader",
         "children": [
          {
-          "type": "VBox",
+          "type": "Tab",
           "children": [
            {
-            "type": "HTML",
-            "description": "",
-            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "Select",
-            "description": "",
-            "rows": 10,
-            "disabled": false,
-            "options": [],
-            "width": "100%"
-           },
-           {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Button",
-              "description": "Load",
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
               "disabled": false,
-              "button_style": "success",
-              "width": "120px"
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
              }
             ]
            },
            {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "or type a path (relative to this folder)",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
              },
              {
-              "type": "Button",
-              "description": "Go",
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
               "disabled": false,
               "button_style": "",
-              "width": "60px"
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
              }
             ]
            }
           ]
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "https://.../data.h5ad",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Download",
-              "disabled": false,
-              "button_style": "",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "FileUpload",
-            "description": "Upload",
-            "value": [],
-            "disabled": false,
-            "button_style": "",
-            "width": "200px"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "Output",
+          "width": "95%"
          }
         ]
        },
        {
-        "type": "HTML",
-        "description": "",
+        "type": "Text",
+        "description": "Table",
         "value": "",
-        "placeholder": "\u200b"
-       },
-       {
-        "type": "Output",
-        "width": "95%"
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
        }
       ]
-     },
-     {
-      "type": "Text",
-      "description": "Table",
-      "value": "",
-      "placeholder": "pick a file",
-      "disabled": true,
-      "continuous_update": false,
-      "width": "98%"
      },
      {
       "type": "Dropdown",
@@ -12332,13 +12893,147 @@
     "type": "VBox",
     "children": [
      {
-      "type": "Text",
-      "description": "Markers file",
-      "value": "",
-      "placeholder": "file path",
-      "disabled": false,
-      "continuous_update": false,
-      "width": "98%"
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz, .gmt files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz, .gmt file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Markers file",
+        "value": "",
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
      },
      {
       "type": "Dropdown",
@@ -14692,142 +15387,147 @@
     "type": "VBox",
     "children": [
      {
-      "type": "DataLoader",
+      "type": "FilePicker",
       "children": [
        {
-        "type": "Tab",
+        "type": "DataLoader",
         "children": [
          {
-          "type": "VBox",
+          "type": "Tab",
           "children": [
            {
-            "type": "HTML",
-            "description": "",
-            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "Select",
-            "description": "",
-            "rows": 10,
-            "disabled": false,
-            "options": [],
-            "width": "100%"
-           },
-           {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Button",
-              "description": "Load",
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
               "disabled": false,
-              "button_style": "success",
-              "width": "120px"
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
              }
             ]
            },
            {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "or type a path (relative to this folder)",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
              },
              {
-              "type": "Button",
-              "description": "Go",
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
               "disabled": false,
               "button_style": "",
-              "width": "60px"
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
              }
             ]
            }
           ]
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "https://.../data.h5ad",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Download",
-              "disabled": false,
-              "button_style": "",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "FileUpload",
-            "description": "Upload",
-            "value": [],
-            "disabled": false,
-            "button_style": "",
-            "width": "200px"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "Output",
+          "width": "95%"
          }
         ]
        },
        {
-        "type": "HTML",
-        "description": "",
-        "value": "",
-        "placeholder": "\u200b"
-       },
-       {
-        "type": "Output",
-        "width": "95%"
+        "type": "Text",
+        "description": "Table",
+        "value": "meta.csv",
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
        }
       ]
-     },
-     {
-      "type": "Text",
-      "description": "Table",
-      "value": "meta.csv",
-      "placeholder": "pick a file",
-      "disabled": true,
-      "continuous_update": false,
-      "width": "98%"
      },
      {
       "type": "Dropdown",
@@ -14977,142 +15677,147 @@
     "type": "VBox",
     "children": [
      {
-      "type": "DataLoader",
+      "type": "FilePicker",
       "children": [
        {
-        "type": "Tab",
+        "type": "DataLoader",
         "children": [
          {
-          "type": "VBox",
+          "type": "Tab",
           "children": [
            {
-            "type": "HTML",
-            "description": "",
-            "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "Select",
-            "description": "",
-            "rows": 10,
-            "disabled": false,
-            "options": [],
-            "width": "100%"
-           },
-           {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Button",
-              "description": "Load",
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
               "disabled": false,
-              "button_style": "success",
-              "width": "120px"
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
              }
             ]
            },
            {
-            "type": "HBox",
+            "type": "VBox",
             "children": [
              {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "or type a path (relative to this folder)",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
              },
              {
-              "type": "Button",
-              "description": "Go",
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
               "disabled": false,
               "button_style": "",
-              "width": "60px"
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
              }
             ]
            }
           ]
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "HBox",
-            "children": [
-             {
-              "type": "Text",
-              "description": "",
-              "value": "",
-              "placeholder": "https://.../data.h5ad",
-              "disabled": false,
-              "continuous_update": true,
-              "width": "100%"
-             },
-             {
-              "type": "Button",
-              "description": "Download",
-              "disabled": false,
-              "button_style": "",
-              "width": "120px"
-             }
-            ]
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>A .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
-            "placeholder": "\u200b"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
          },
          {
-          "type": "VBox",
-          "children": [
-           {
-            "type": "FileUpload",
-            "description": "Upload",
-            "value": [],
-            "disabled": false,
-            "button_style": "",
-            "width": "200px"
-           },
-           {
-            "type": "HTML",
-            "description": "",
-            "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
-            "placeholder": "\u200b"
-           }
-          ]
+          "type": "Output",
+          "width": "95%"
          }
         ]
        },
        {
-        "type": "HTML",
-        "description": "",
-        "value": "",
-        "placeholder": "\u200b"
-       },
-       {
-        "type": "Output",
-        "width": "95%"
+        "type": "Text",
+        "description": "Table",
+        "value": "meta.csv",
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
        }
       ]
-     },
-     {
-      "type": "Text",
-      "description": "Table",
-      "value": "meta.csv",
-      "placeholder": "pick a file",
-      "disabled": true,
-      "continuous_update": false,
-      "width": "98%"
      },
      {
       "type": "Dropdown",

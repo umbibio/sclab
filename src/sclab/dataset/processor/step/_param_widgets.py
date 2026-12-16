@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 from math import log10
+from pathlib import Path
 
 from ipywidgets import (
     BoundedIntText,
@@ -15,6 +16,7 @@ from ipywidgets import (
     IntText,
     SelectMultiple,
     Text,
+    VBox,
     Widget,
 )
 from traitlets import Any, HasTraits
@@ -67,6 +69,47 @@ class DataValue(HasTraits):
         return nullcontext()
 
 
+class FilePicker(VBox):
+    """The control of a :class:`schema.File` param: the data loader's Files,
+    URL (into ``downloads/``) and Upload (into ``uploads/``) tabs, for the
+    param's ``accept`` suffixes, and the path picked (``value``), relative to
+    the working directory if it is in it."""
+
+    value = Any(None)
+
+    def __init__(self, p: schema.File, value, description: str, **kw):
+        from sclab._sclab import DataLoader  # not at import: imports the steps
+
+        self.loader = DataLoader(
+            None, on_file=self._on_file, dest_dir=Path.cwd(), suffixes=tuple(p.accept)
+        )
+        self.path = Text(
+            value=value or "",
+            description=description,
+            placeholder="pick a file",
+            disabled=True,  # set by the picker
+            continuous_update=False,
+            layout={"width": "100%"},
+            **kw,
+        )
+        set_label_width(self.path)
+        super().__init__([self.loader, self.path], value=value)
+        self.observe(lambda c: setattr(self.path, "value", c["new"] or ""), "value")
+
+    def _on_file(self, path, url: str | None = None, uploaded=False):
+        path, root = Path(path).resolve(), Path.cwd().resolve()
+        rel = path.relative_to(root) if path.is_relative_to(root) else path
+        self.value = rel.as_posix()
+
+    @property
+    def description(self) -> str:
+        return self.path.description
+
+    @description.setter
+    def description(self, text: str):
+        self.path.description = text
+
+
 def make_widget(p: schema.Param, state: dict) -> Widget:
     """The control of ``p``, in its resolved ``state`` (see :func:`schema.resolve`)."""
     kw = dict(value=state["value"], description=state.get("label", p.label))
@@ -100,6 +143,9 @@ def make_widget(p: schema.Param, state: dict) -> Widget:
                 widget = Text(**kw, continuous_update=False)
             else:  # only the options' values reach the kernel
                 widget = Combobox(options=state["options"], ensure_option=True, **kw)
+        case schema.File():
+            kw.pop("disabled", None)  # the picker sets the path
+            widget = FilePicker(p, **kw)
         case schema.Choice(multiple=True):
             options = state["options"]
             rows = p.rows or len(options)

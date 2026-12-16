@@ -443,7 +443,7 @@ def _check_value(param: dict, value) -> str | None:
             return f"Must be at most {hi}"
     if kind == "Bool" and not isinstance(value, bool):
         return "Must be true or false"
-    if kind == "Text" and not isinstance(value, str):
+    if kind in ("Text", "File") and not isinstance(value, str):
         return "Must be text"
     if kind == "IntRange" and not (
         isinstance(value, list)

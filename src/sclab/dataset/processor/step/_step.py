@@ -10,6 +10,7 @@ dashboard's :class:`~.._processor.Processor` provide.
 
 import functools
 import inspect
+import os
 import traceback
 from typing import Any
 
@@ -423,8 +424,10 @@ class Step(EventClient):
 
         ``params`` are the merged fixed, widget and extra params passed to
         :meth:`function`. The default fills in :meth:`function`'s defaults for
-        params not given. Override (calling ``super()``) to add implicit
-        inputs the step reads at run time, e.g. ``self.parent.batch_key``, or
+        params not given, and adds the record of each :class:`schema.File`
+        param's file (``<prefix>_file``, ``_sha256``, ``_size``). Override
+        (calling ``super()``) to add implicit inputs the step reads at run
+        time, e.g. ``self.parent.batch_key``, or
         to resolve placeholders such as ``layer=None`` -> the counts layer.
         """
         defaults = {
@@ -432,7 +435,24 @@ class Step(EventClient):
             for name, p in inspect.signature(self.function).parameters.items()
             if p.default is not p.empty and name not in params
         }
-        return {**params, **defaults}
+        resolved = {**params, **defaults}
+        for p in self._file_params():
+            path = resolved.get(p.name)
+            if path and os.path.isfile(path):  # else the run reports it
+                resolved.update(schema.file_record(p, path))
+        return resolved
+
+    def _file_params(self) -> list[schema.File]:
+        return [p for p in self.params or () if isinstance(p, schema.File)]
+
+    def file_problem(self, params: dict) -> str | None:
+        """Why the files the recorded ``params`` name (its :class:`schema.File`
+        params) cannot be replayed: one is missing or its sha256 differs.
+        Checked by a replay after :meth:`replay_problem`. None if they can."""
+        return next(
+            (r for p in self._file_params() if (r := schema.file_problem(p, params))),
+            None,
+        )
 
     def to_code(self, params: dict) -> str | None:
         """Python code reproducing a run of this step with ``params``.

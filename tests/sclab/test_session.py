@@ -162,7 +162,7 @@ def test_headless_attach_metadata_equals_dashboard_runs(tmp_path, monkeypatch):
     table.to_csv("meta.csv", index=False)
     adata = make_adata()
     dash = SCLabDashboard(adata.copy())
-    dash.processor.steps[AM]._on_file(tmp_path / "meta.csv")  # as the file picker
+    dash.processor.steps[AM].variable_controls["path"]._on_file(tmp_path / "meta.csv")
     with pytest.warns(UserWarning, match="of 300 cells"):  # grp C has no row
         run_steps(dash, [(AM, {"key": "grp"})])
 

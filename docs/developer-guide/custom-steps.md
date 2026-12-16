@@ -51,9 +51,26 @@ default, and optionally `help` (a short tooltip).
 | `Choice(name, label, options, default, multiple=False)` | a dropdown, or a list to select several values |
 | `IntRange(name, label, default, min, max)` | a range slider |
 | `Data(name, label, default=None)` | no control: a JSON value the step sets from an interaction (e.g. a path drawn on the plot); another UI passes it |
+| `File(name, label, accept, default=None, kind=None, record_as=None, what="File")` | a file picker (the notebook folder, a URL download, an upload) for the suffixes in `accept`, e.g. `(".csv", ".csv.gz")`; the value is the path, relative to the working directory, or None. `kind` is a free hint for other UIs (e.g. `"table"`, `"markers"`, `"h5ad"`) |
 
 `options` is a list of values, a list of `(label, value)` pairs, or a
 `{label: value}` dict.
+
+### File inputs
+
+A run of a step with a `File` parameter records, next to the path, the file's
+name, sha256 and size: `<prefix>_file`, `<prefix>_sha256` and `<prefix>_size`.
+The prefix is the parameter's name without a trailing `_path`
+(`markers_path` gives `markers_file`, `path` gives `path_file`), or
+`record_as`. Replaying the history refuses up front, nothing applied, if the
+file is missing or its sha256 differs: "File 'meta.csv' is missing or changed
+(sha256 differs)" (`what` replaces "File"). This needs no code in the step,
+also if it overrides `resolved_params` (calling `super()`) or
+`replay_problem`. Headless, pass the path; write the file first.
+
+```python
+schema.File("path", "Table", (".csv", ".tsv", ".csv.gz"), kind="table"),
+```
 
 ## Options and defaults from the data
 
@@ -234,8 +251,8 @@ headless:
   `session.run("Attach Metadata", {"path": "uploads/meta.csv", "key": "sample"})`.
   `on` (the table's key column) defaults to its first column, `columns` to
   the others.
-- Cell type (scType): `markers_path`, a marker file's path (a text field in
-  the dashboard too); write the file first, as for Attach Metadata.
+- Cell type (scType): `markers_path`, a marker file's path (a `File`
+  parameter); write the file first, as for Attach Metadata.
   `sclab.tools.labeling.sctype.describe_markers(path, var_names=...)` gives
   its format, columns (`ambiguous_columns`: ask for them), tissues and the
   number of marker genes found. The history records the file's sha256; a
