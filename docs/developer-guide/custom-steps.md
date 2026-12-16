@@ -189,6 +189,35 @@ A step whose constructor raises (any exception, not only `ImportError`) is
 listed as unavailable, with "Type: message" as the reason and its traceback
 logged as a warning; the other steps and the dataset are unaffected.
 
+## Registering a workflow
+
+A plugin can ship workflows (TOML files, see the user guide's Workflows page)
+and register them on import, so that `sclab.workflows.builtin()`,
+`load(name)`, the dashboard's Workflow picker and `Session.workflows()` list
+them after sclab's own:
+
+```python
+from importlib.resources import files
+
+from sclab.methods import register_workflow  # = sclab.workflows.register
+
+register_workflow(files("my_plugin.workflows") / "droplet_qc.toml")
+```
+
+`register_workflow(source, name=None, *, plugin=None)` takes a `Workflow`, a
+path or a package resource. `name` is its key (default: the file's name
+without `.toml`, or the workflow's `name`); `load` finds it by its key or its
+name, in any case. `plugin` is the label shown after its name, e.g. "Droplet QC
+(my_plugin)" (default: the calling module's top-level package);
+`Session.workflows()` gives it as `"plugin"` (None for sclab's own).
+
+It is checked as `load` checks a file, and its own fields as
+`Workflow.validate` does, at once: errors raise `ValueError`. A key or name
+already taken (by sclab or another plugin) raises `ValueError` too;
+registering the same file, or the same workflow, again replaces its entry.
+Its steps are checked only when the workflow is set (a step not installed is
+a warning), since a plugin may register its steps after its workflows.
+
 ### Estimates for your step
 
 `sclab.estimate` has models for sclab's own steps only. For your own, define

@@ -281,7 +281,13 @@ class Processor(ProcessorCore):
         if wf is not None and key is None:
             self._imported_workflow = wf
         builtins = self._builtin_workflows.items()
-        options = [("(none)", ""), *((b.name, k) for k, b in builtins)]
+        options = [
+            ("(none)", ""),
+            *(
+                (f"{b.name} ({b.plugin})" if b.plugin else b.name, k)
+                for k, b in builtins
+            ),
+        ]
         if self._imported_workflow is not None:
             options.append((f"{self._imported_workflow.name} (imported)", "imported"))
         self._picking = True

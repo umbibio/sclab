@@ -764,3 +764,124 @@ loaded = [m for m in UI if m in sys.modules]
 assert not loaded, loaded
 """
     )
+
+
+# ---- plugin workflows (workflows.register) ------------------------------------
+PLUGIN_WF = """
+name = "Droplet QC"
+description = "A plugin's workflow"
+
+[[steps]]
+step = "qc"
+defaults = { min_genes = 10 }
+
+[[steps]]
+step = "bam_qc"  # a step the plugin registers later
+"""
+
+
+@pytest.fixture
+def fake_plugin(tmp_path, monkeypatch):
+    """A package ``fake_plugin`` with ``workflows/droplet_qc.toml``; the
+    registrations are undone afterwards."""
+    monkeypatch.setattr(workflows, "_registered", {})
+    package = tmp_path / "fake_plugin"
+    (package / "workflows").mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    (package / "workflows" / "__init__.py").write_text("")
+    (package / "workflows" / "droplet_qc.toml").write_text(PLUGIN_WF)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    return package / "workflows" / "droplet_qc.toml"
+
+
+def test_register_from_a_package_resource_on_import(fake_plugin):
+    import importlib
+
+    # as a plugin's module does it on import: the label is its package
+    code = (
+        "from importlib.resources import files\n"
+        "from sclab import workflows\n"
+        'workflows.register(files("fake_plugin.workflows") / "droplet_qc.toml")\n'
+    )
+    (fake_plugin.parent.parent / "register_them.py").write_text(code)
+    importlib.import_module("fake_plugin.register_them")
+
+    found = workflows.builtin()
+    assert list(found)[:2] == ["standard", "transfer_metadata"]  # built-ins first
+    assert list(found)[-1] == "droplet_qc"
+    assert found["droplet_qc"].plugin == "fake_plugin"
+    assert found["standard"].plugin is None
+    for name in ("droplet_qc", "Droplet QC", "DROPLET_QC"):
+        assert load(name).name == "Droplet QC" and load(name).plugin == "fake_plugin"
+    # the missing step is a warning when the workflow is checked, not an error
+    problems = load("droplet_qc").validate()
+    assert [(p["field"], p["level"]) for p in problems] == [("step", "warning")]
+
+
+def test_register_a_path_and_a_workflow(fake_plugin):
+    wf = workflows.register(fake_plugin, plugin="mine")  # a Path
+    assert wf.plugin == "mine" and wf == load(fake_plugin)
+    workflows.register(str(fake_plugin), plugin="mine")  # the same file again
+    own = Workflow("Other one", steps=[workflows.Slot("qc")])
+    assert workflows.register(own, plugin="mine").plugin == "mine"
+    assert list(workflows.builtin())[-2:] == ["droplet_qc", "Other one"]
+    assert load("other one") == own
+    # the default label from __main__ (e.g. a notebook) is None
+    x = Workflow("X", steps=[workflows.Slot("qc")])
+    exec("workflows.register(x, 'x')", {**globals(), "__name__": "__main__", "x": x})
+    assert workflows.builtin()["x"].plugin is None
+
+
+def test_register_refuses_clashes_and_errors(fake_plugin, tmp_path):
+    workflows.register(fake_plugin, plugin="mine")
+    # idempotent: the same file, or the same content, again
+    workflows.register(fake_plugin, plugin="mine")
+    workflows.register(load(fake_plugin), name="droplet_qc", plugin="mine")
+    assert list(workflows.builtin()).count("droplet_qc") == 1
+
+    other = tmp_path / "droplet_qc.toml"  # another file, same key
+    other.write_text(PLUGIN_WF.replace("Droplet QC", "Other"))
+    with pytest.raises(ValueError, match="'droplet_qc'.*by plugin 'mine'"):
+        workflows.register(other, plugin="theirs")
+    with pytest.raises(ValueError, match="'standard'.*by sclab"):
+        workflows.register(fake_plugin, name="standard")
+    with pytest.raises(ValueError, match="'transfer_metadata'.*by sclab"):
+        workflows.register(Workflow("Transfer Metadata"), name="tm")
+    with pytest.raises(ValueError, match="has errors"):
+        workflows.register(Workflow("Bad", steps=[workflows.Slot("qc", when="x")]))
+    with pytest.raises(ValueError, match="Not a valid TOML"):
+        other.write_text("name = ")
+        workflows.register(other, name="bad")
+    assert list(workflows.builtin()) == ["standard", "transfer_metadata", "droplet_qc"]
+
+
+def test_session_and_dashboard_list_plugin_workflows(fake_plugin):
+    workflows.register(fake_plugin, plugin="fake_plugin")
+    listed = Session(make_adata()).workflows()
+    assert [(w["key"], w["plugin"]) for w in listed] == [
+        ("standard", None),
+        ("transfer_metadata", None),
+        ("droplet_qc", "fake_plugin"),
+    ]
+    assert listed[-1]["name"] == "Droplet QC"
+    assert listed[-1]["steps"][0] == {"step": "qc", "defaults": {"min_genes": 10}}
+    json.dumps(listed)
+
+    session = Session(make_adata(), workflow="droplet_qc")
+    assert session.workflow.name == "Droplet QC"
+    assert [s["name"] for s in session.steps()][:1] == ["qc"]
+
+    from sclab import SCLabDashboard
+
+    dash = SCLabDashboard(make_adata(), workflow="")
+    picker = dash.processor.workflow_dropdown
+    assert ("Droplet QC (fake_plugin)", "droplet_qc") in picker.options
+    picker.value = "droplet_qc"
+    assert dash.processor.workflow.name == "Droplet QC"
+    assert not dash.broker.exceptions_log
+
+
+def test_register_is_exported_for_plugins():
+    from sclab.methods import register_workflow
+
+    assert register_workflow is workflows.register

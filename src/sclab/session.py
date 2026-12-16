@@ -168,6 +168,18 @@ class Session:
         ``ValueError`` if it has errors (see ``Workflow.validate``)."""
         self.processor.set_workflow(workflow)
 
+    def workflows(self) -> list[dict]:
+        """The workflows a picker lists (``sclab.workflows.builtin()``:
+        sclab's, then the plugins' registered ones), each its
+        ``Workflow.to_dict()`` plus ``key`` (for :meth:`set_workflow`) and
+        ``plugin`` (the registering package; None for sclab's own)."""
+        from .workflows import builtin
+
+        return [
+            {"key": key, "plugin": wf.plugin, **wf.to_dict()}
+            for key, wf in builtin().items()
+        ]
+
     @contextmanager
     def _in_slot(self, st, slot: str | int | None):
         """``st`` as the workflow's ``slot``: its defaults, and its own values

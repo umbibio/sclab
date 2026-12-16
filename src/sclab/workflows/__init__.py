@@ -42,16 +42,33 @@ user's choice. Defaults are literal values only.
 >>> wf.validate()                               # [] if fine
 >>> wf.add_slot("doublet_detection", index=1)
 >>> print(wf.to_toml())
+
+A plugin package lists its own workflows by registering them on import (see
+:func:`register`); :func:`builtin` and :func:`load` then find them::
+
+    from importlib.resources import files
+    from sclab import workflows
+
+    workflows.register(files("my_plugin.workflows") / "droplet_qc.toml")
 """
 
 import json
 import re
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from importlib.resources import files
 from pathlib import Path
 
-__all__ = ["CONDITIONS", "PLOT_KEYS", "Slot", "Workflow", "builtin", "load"]
+__all__ = [
+    "CONDITIONS",
+    "PLOT_KEYS",
+    "Slot",
+    "Workflow",
+    "builtin",
+    "load",
+    "register",
+]
 
 FORMAT = 1
 CONDITIONS = ("has_batches", "has_counts")
@@ -115,13 +132,16 @@ class Workflow:
     """A workflow as plain, editable data: ``name``, ``description``,
     ``plot`` (the initial plot state) and ``steps``, a list of :class:`Slot`.
 
-    Slots are addressed by index or by id (see :meth:`ids`).
+    Slots are addressed by index or by id (see :meth:`ids`). ``plugin``: the
+    package that registered it (see :func:`register`); None for sclab's own
+    and for loaded files. Not part of the file, nor of equality.
     """
 
     name: str = ""
     description: str = ""
     steps: list[Slot] = field(default_factory=list)
     plot: dict = field(default_factory=dict)
+    plugin: str | None = field(default=None, compare=False)
 
     # ---- plain data ---------------------------------------------------------
     @classmethod
@@ -330,9 +350,10 @@ class Workflow:
 
 # ---- loading ----------------------------------------------------------------
 def builtin(name: str | None = None) -> "dict[str, Workflow] | Workflow":
-    """sclab's workflows, shipped as TOML files in this package: by key (the
-    file's name, e.g. ``"standard"``, ``"transfer_metadata"``), or the one
-    named ``name`` (its key or its name, any case)."""
+    """sclab's workflows, shipped as TOML files in this package, then those
+    plugins registered (see :func:`register`; their ``plugin`` set): by key
+    (the file's name, e.g. ``"standard"``, ``"transfer_metadata"``), or the
+    one named ``name`` (its key or its name, any case). New copies each call."""
     found = {
         p.name.removesuffix(".toml"): Workflow.from_dict(
             tomllib.loads(p.read_text(encoding="utf-8"))
@@ -340,10 +361,13 @@ def builtin(name: str | None = None) -> "dict[str, Workflow] | Workflow":
         for p in sorted(files(__name__).iterdir(), key=lambda p: p.name)
         if p.name.endswith(".toml")
     }
+    for key, (toml, plugin, _) in _registered.items():
+        found[key] = _parse(toml)
+        found[key].plugin = plugin
     if name is None:
         return found
     for key, wf in found.items():
-        if name.lower() in (key, wf.name.lower()):
+        if name.lower() in (key.lower(), wf.name.lower()):
             return wf
     raise KeyError(f"No built-in workflow {name!r}; built-ins: {', '.join(found)}")
 
@@ -376,7 +400,66 @@ def load(source: "str | Path | Workflow") -> Workflow:
 
 
 def _builtin_names() -> list[str]:
-    return [n for key, wf in builtin().items() for n in (key, wf.name.lower())]
+    return [
+        n for key, wf in builtin().items() for n in (key.lower(), wf.name.lower())
+    ]
+
+
+# key: (TOML text, plugin, origin: the file's path, None for a Workflow)
+_registered: dict[str, tuple[str, str | None, str | None]] = {}
+
+
+def register(
+    source, name: str | None = None, *, plugin: str | None = None
+) -> Workflow:
+    """List a plugin's workflow with sclab's own: :func:`builtin`, :func:`load`
+    and the workflow pickers then have it, after the built-ins.
+
+    Parameters
+    ----------
+    source : Workflow, str, Path or Traversable
+        A workflow, or a ``.toml`` file: a path or a package resource, e.g.
+        ``importlib.resources.files("my_plugin.workflows") / "qc.toml"``.
+    name : str, optional
+        Its key (``load(name)``, the pickers' value). Default: the file's
+        name without ``.toml``, or the workflow's ``name``.
+    plugin : str, optional
+        The label the pickers show after its name. Default: the calling
+        module's top-level package (None from ``__main__``).
+
+    Returns the registered workflow. Raises ``ValueError`` if it is not a
+    workflow (as :func:`load`), has errors other than its steps' (a step
+    not installed, and its ``defaults``, are checked when it is set: steps
+    may register after their workflows), or if its key or name is a
+    built-in's or another registration's. Registering the same file, or the
+    same workflow, again (e.g. a module reload) replaces the entry.
+    """
+    if plugin is None:
+        caller = sys._getframe(1).f_globals.get("__name__", "__main__")
+        plugin = None if caller == "__main__" else caller.partition(".")[0]
+    if isinstance(source, Workflow):
+        wf, origin, key = source, None, name or source.name
+    else:  # a path or a Traversable: both have read_text and name
+        source = Path(source) if isinstance(source, str) else source
+        wf, origin = _parse(source.read_text(encoding="utf-8")), str(source)
+        key = name or source.name.removesuffix(".toml")
+    if errors := wf.errors(steps=[]):  # no steps: those are checked on set
+        lines = [f"slot {e['slot']}, {e['field']}: {e['message']}" for e in errors]
+        raise ValueError(f"Workflow {wf.name!r} has errors:\n" + "\n".join(lines))
+    toml = wf.to_toml()
+    old = _registered.get(key)
+    same = old is not None and (old[0] == toml or (origin and old[2] == origin))
+    for k, other in builtin().items():
+        if k == key and same:
+            continue
+        if {key.lower(), wf.name.lower()} & {k.lower(), other.name.lower()}:
+            by = f"plugin {other.plugin!r}" if other.plugin else "sclab"
+            raise ValueError(
+                f"Cannot register workflow {key!r} ({wf.name!r}): {k!r} "
+                f"({other.name!r}, by {by}) has that key or name; pass another name"
+            )
+    _registered[key] = toml, plugin, origin
+    return builtin(key)
 
 
 def _parse(text: str) -> Workflow:
