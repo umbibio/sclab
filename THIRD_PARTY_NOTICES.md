@@ -22,6 +22,8 @@ below. All of their licenses are compatible with GPL-3.0.
 | `src/sclab/tools/differential_expression/_edger_preprocessing.py` | edgePython, `edgepython/filtering.py` (`filter_by_expr`) and `normalization.py` (TMM `calc_norm_factors`), reduced | 0.5.1 | GPL-3.0-or-later |
 | `src/sclab/tools/differential_expression/_pylimma_lm_series.py` | [pylimma](https://github.com/john-mulvey/pylimma), `pylimma/lmfit.py` (`_lm_series_slow`, a port of R limma's `lm.series`), vectorized over genes with NumPy | 0.2.0, 0.3.0 | GPL-3.0-or-later |
 | `src/sclab/tools/doublet_detection/_fastcluster.py` | [scDblFinder](https://github.com/plger/scDblFinder) (R/Bioconductor), `R/clustering.R` (`fastcluster`, `.prepSCE`, `.getDR`), ported to Python | 1.20.2 | GPL-3 |
+| `src/sclab/tools/doublet_detection/_cxds.py` | [pyscdblfinder](https://github.com/omicverse/py-scDblFinder) (omicverse), `pyscdblfinder/cxds.py` (`cxds_score`, a port of R scDblFinder's `cxds2`, `R/cxds2.R`), matrix products through scipy's BLAS | 0.3.2 | GPL-3 |
+| `src/sclab/tools/imputation/_alra.py` (`_fix_alra_scale`) | [ALRA](https://github.com/KlugerLab/ALRA), `R/alra.R` (`alra`: its scaling step, `toscale` and the moment matching of nonzeros), ported to numpy | commit 19deb28 (unchanged through master f34d465) | MIT |
 
 ## scanpy
 
@@ -216,6 +218,39 @@ Stuart T, et al. Dictionary learning for integrative, multimodal and scalable
 single-cell analysis. Nat Biotechnol 42, 293-304 (2024).
 https://doi.org/10.1038/s41587-023-01767-y
 
+## ALRA
+
+`_fix_alra_scale` in `src/sclab/tools/imputation/_alra.py` is distributed
+under the following license:
+
+```
+MIT License
+
+Copyright (c) 2019 George C. Linderman
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Linderman GC, Zhao J, Roulis M, Bielecki P, Flavell RA, Nadler B, Kluger Y.
+Zero-preserving imputation of single-cell RNA-seq data. Nat Commun 13, 192
+(2022). https://doi.org/10.1038/s41467-021-27729-z
+
 ## harmonypy
 
 Copyright (C) 2018 Ilya Korsunsky, 2019 Kamil Slowikowski. GPL-3.0-or-later;
@@ -232,6 +267,18 @@ Copyright the scDblFinder authors (Pierre-Luc Germain et al.). GPL-3.
 Germain P-L, Lun A, Garcia Meixide C, Macnair W, Robinson MD. Doublet
 identification in single-cell sequencing data using scDblFinder.
 F1000Research 2021, 10:979. https://doi.org/10.12688/f1000research.73600.2
+
+## pyscdblfinder
+
+By Zehua Zeng (omicverse). GPL-3 (its LICENSE: released under the same GPL-3
+license as the upstream R scDblFinder package; full text at
+https://www.gnu.org/licenses/gpl-3.0.en.html). A Python port of the
+Bioconductor package scDblFinder (above; GPL-3), here its `cxds2`
+(`R/cxds2.R`), itself an adaptation of `cxds` from scds.
+
+Bais AS, Kostka D. scds: computational annotation of doublets in single-cell
+RNA sequencing data. Bioinformatics 36, 1150-1158 (2020).
+https://doi.org/10.1093/bioinformatics/btz698
 
 ## edgePython
 

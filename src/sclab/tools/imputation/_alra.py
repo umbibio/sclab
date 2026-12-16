@@ -1,3 +1,12 @@
+# `_fix_alra_scale` is ported from ALRA, R/alra.R (`alra`, its scaling step:
+# the `toscale` test, matching each gene's nonzero mean and sd to the input's,
+# then zeroing, clipping and restoring observed values),
+# https://github.com/KlugerLab/ALRA, commit 19deb28 (file unchanged through
+# master f34d465), MIT, Copyright (c) 2019 George C. Linderman (see
+# THIRD_PARTY_NOTICES.md). `_alra_on_ndarray` calls the ALRA R package itself.
+# Linderman GC, Zhao J, Roulis M, Bielecki P, Flavell RA, Nadler B, Kluger Y.
+# Zero-preserving imputation of single-cell RNA-seq data. Nat Commun 13, 192
+# (2022). https://doi.org/10.1038/s41467-021-27729-z
 import gc
 import warnings
 
@@ -95,6 +104,17 @@ def _fix_alra_scale(
     thrs_data: NDArray,
     target_data: NDArray,
 ) -> NDArray:
+    """ALRA's scaling of ``target_data``, with moments from ``input_data`` and
+    ``thrs_data``.
+
+    References
+    ----------
+    Ported from ``alra`` in ALRA's ``R/alra.R``
+    (https://github.com/KlugerLab/ALRA, commit 19deb28; MIT).
+    Linderman et al. (2022). Zero-preserving imputation of single-cell
+    RNA-seq data. *Nature Communications*, 13, 192.
+    https://doi.org/10.1038/s41467-021-27729-z
+    """
     # Convert sparse -> dense
     if issparse(input_data):
         input_data = input_data.toarray("C")

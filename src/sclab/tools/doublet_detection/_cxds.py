@@ -3,7 +3,8 @@
 # computation, with its two matrix products (`Bp @ notBp.T` and `S @ B`)
 # through scipy's BLAS `gemm`: numpy may have no BLAS (Pyodide), where they
 # dominate the run.
-# It ports `cxds2` of R scDblFinder (R/cxds2.R), itself an adaptation of
+# It ports `cxds2` of R scDblFinder (Bioconductor,
+# https://github.com/plger/scDblFinder, R/cxds2.R, GPL-3), itself an adaptation of
 # `cxds` of scds: Bais AS, Kostka D. scds: computational annotation of
 # doublets in single-cell RNA sequencing data. Bioinformatics 2020, 36(4):
 # 1150-1158. https://doi.org/10.1093/bioinformatics/btz698

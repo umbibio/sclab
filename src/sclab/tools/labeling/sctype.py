@@ -1,3 +1,11 @@
+# Independent implementation from the paper (Ianevski A, Giri AK, Aittokallio T.
+# Nat Commun 13, 1246 (2022). https://doi.org/10.1038/s41467-022-28803-w); no
+# code copied from sc-type (https://github.com/IanevskiAleksandr/sc-type,
+# GPL-3.0). Evidence: none of its functions (`sctype_score`,
+# `gene_sets_prepare`, `auto_detect_tissue_type`), steps or comments are
+# mirrored (AnnData input, per-gene z-scores with ddof=0 where R's `scale` uses
+# 1, neighbor pooling, expressed-gene filter); the ScTypeDB reader shares only
+# the spreadsheet's column names.
 import functools
 import logging
 import os
