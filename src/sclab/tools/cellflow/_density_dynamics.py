@@ -1,7 +1,6 @@
 import logging
 from typing import Literal
 
-import matplotlib.pyplot as plt
 import numpy as np
 from anndata import AnnData
 from numpy import floating
@@ -376,6 +375,8 @@ def density_dynamics(
         )
         for t in peak_times:
             ax.axvline(t, color="k", linestyle="--")
+        import matplotlib.pyplot as plt
+
         plt.show()
 
 

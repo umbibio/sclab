@@ -5,7 +5,6 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 from anndata import AnnData
-from matplotlib.path import Path
 
 
 def _coordinates(adata: AnnData, basis: str | None, dims: Sequence) -> np.ndarray:
@@ -102,5 +101,7 @@ def select_polygon(
     if len(dims) != 2:
         raise ValueError("a polygon needs two dims")
     coords = _coordinates(adata, basis, dims)
+    from matplotlib.path import Path
+
     inside = Path(polygon).contains_points(np.nan_to_num(coords))
     return inside & ~np.isnan(coords).any(axis=1)

@@ -1,18 +1,20 @@
 from itertools import product
-from typing import Literal, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
-import matplotlib.pyplot as plt
 import numpy as np
 from numpy.typing import NDArray
 from scipy.integrate import trapezoid
 from scipy.interpolate import BSpline
-from sklearn.neighbors import KernelDensity
 
 from .interpolate import fit_smoothing_spline
 
+if TYPE_CHECKING:
+    import matplotlib.pyplot as plt
+    from sklearn.neighbors import KernelDensity
+
 
 class DensityResult(NamedTuple):
-    kde: KernelDensity
+    kde: "KernelDensity"
     grid_size: int
     bounds: tuple[tuple[float, float], ...]
     grid: NDArray
@@ -63,6 +65,8 @@ def density_nd(
 
     if bandwidth is None:
         bandwidth = np.diff(bounds).max() / 64
+
+    from sklearn.neighbors import KernelDensity
 
     kde = KernelDensity(
         bandwidth=bandwidth,
@@ -155,9 +159,11 @@ def density_result_1d(
     plot_density_fit_derivative: bool = False,
     plot_histogram: bool = False,
     histogram_nbins: int = 50,
-    ax: plt.Axes | None = None,
+    ax: "plt.Axes | None" = None,
     show: bool = True,
 ):
+    import matplotlib.pyplot as plt
+
     if plot_density | plot_density_fit | plot_density_fit_derivative | plot_histogram:
         pass
     else:

@@ -3,7 +3,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from anndata import AnnData
@@ -547,6 +546,8 @@ def estimate_periodic_pseudotime_start(
     max_peak_x = roots[nth_root - 1]
 
     if show_plot:
+        import matplotlib.pyplot as plt
+
         plt.hist(
             pseudotime, bins=100, density=True, fill=False, linewidth=0.5, alpha=0.5
         )

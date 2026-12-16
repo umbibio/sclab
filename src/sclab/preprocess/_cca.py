@@ -10,8 +10,6 @@ from scipy.linalg import get_blas_funcs, lu, qr, svd
 from scipy.sparse import csc_matrix, csr_matrix, issparse
 from scipy.sparse import vstack as sparse_vstack
 from scipy.sparse.linalg import LinearOperator, svds
-from sklearn.utils import check_random_state
-from sklearn.utils.extmath import svd_flip
 
 logger = logging.getLogger(__name__)
 
@@ -139,6 +137,8 @@ def _svd_decomposition(
     svd_solver: Literal["full", "partial", "randomized"],
     random_state: int | None,
 ) -> tuple[NDArray, NDArray, NDArray]:
+    from sklearn.utils.extmath import svd_flip
+
     if svd_solver == "full":
         logger.info("SVD decomposition with full SVD...")
         Uc, s, Vct = svd(C, full_matrices=False)
@@ -179,6 +179,9 @@ def _randomized_svd(
     sign flip, so it matches ``randomized_svd(C, k, random_state=...)`` on the
     explicit matrix up to rounding.
     """
+    from sklearn.utils import check_random_state
+    from sklearn.utils.extmath import svd_flip
+
     rng = check_random_state(random_state)
     transpose = C.shape[0] < C.shape[1]
     M = C.T if transpose else C

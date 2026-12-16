@@ -18,7 +18,6 @@
 from functools import partial
 import pandas as pd
 import numpy as np
-from sklearn.cluster import KMeans
 import logging
 
 # create logger
@@ -219,6 +218,8 @@ class Harmony(object):
 
     @staticmethod
     def _cluster_kmeans(data, K, random_state):
+        from sklearn.cluster import KMeans
+
         # Start with cluster centroids
         logger.info("Computing initial centroids with sklearn.KMeans...")
         model = KMeans(

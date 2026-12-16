@@ -47,7 +47,6 @@ from anndata import AnnData
 from scipy.linalg import eigh, get_blas_funcs
 from scipy.sparse import csr_matrix, issparse
 from scipy.sparse.linalg import LinearOperator, eigsh
-from sklearn.neighbors import NearestNeighbors
 
 from .._citations import record_citations
 from ..utils import unscaled_layer, x_scaled
@@ -596,6 +595,8 @@ def _l2_rows(E):
 def _knn(data, query, k):
     """Exact Euclidean k nearest neighbors of ``query`` rows among ``data``
     rows (a point is its own first neighbor), as ``(distances, indices)``."""
+    from sklearn.neighbors import NearestNeighbors
+
     return NearestNeighbors(n_neighbors=k).fit(data).kneighbors(query)
 
 

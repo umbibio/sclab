@@ -1,5 +1,6 @@
 import subprocess
 import sys
+from pathlib import Path
 
 # a meta path finder refusing the widget and plotting libraries, as if missing
 BLOCK_UI = """
@@ -40,4 +41,21 @@ assert sclab.io.read_adata and sclab.utils.layer_keys
 loaded = [m for m in UI if m in sys.modules]
 assert not loaded, loaded
 """
+    )
+
+
+def test_import_methods_stays_light():
+    """Plugins import sclab.methods; plotting and ML libraries load on first use."""
+    src = Path(__file__).resolve().parents[2] / "src"
+    # -I ignores PYTHONPATH, so put src on sys.path inside the child
+    code = (
+        f"import sys; sys.path.insert(0, {str(src)!r}); "
+        "import sclab.methods, sclab.workflows; from sclab.session import Session; "
+        "heavy = ['matplotlib', 'sklearn', 'scanpy', 'numba', "
+        "'seaborn', 'umap', 'pynndescent']; "
+        "loaded = [m for m in heavy if m in sys.modules]; assert not loaded, loaded"
+    )
+    subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        check=True,
     )

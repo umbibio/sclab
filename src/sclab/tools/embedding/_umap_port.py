@@ -47,7 +47,6 @@ import scipy.sparse.csgraph
 import scipy.sparse.linalg
 from anndata import AnnData
 from scipy.optimize import curve_fit
-from sklearn.utils import check_random_state
 
 _N_PCS = 50  # scanpy settings.N_PCS
 
@@ -80,6 +79,8 @@ def umap(
     adata.uns["umap"] = dict(params=dict(a=a, b=b))
     if random_state != 0:
         adata.uns["umap"]["params"]["random_state"] = random_state
+    from sklearn.utils import check_random_state
+
     random_state = check_random_state(random_state)
 
     params = adata.uns["neighbors"].get("params", {})
