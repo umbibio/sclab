@@ -8,6 +8,7 @@ import pytest
 
 import sclab
 from sclab import SCLabDashboard, _compat
+from sclab.dataset.processor import schema
 from sclab.dataset.processor._codegen import LOAD_PLACEHOLDER
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.session import Session
@@ -694,7 +695,7 @@ def test_guided_pseudotime_cells_selection_mask_replays_from_the_history():
         {**GP_ORDER, "cells_selection": {"mask": mask_id, "n": int(big.sum())}},
     ):
         assert session.panel_state(GP, params)["reason"] is None
-        assert session.run_action(GP, "preview_order", params) is None
+        assert session.run_action(GP, "preview_order", params) == {"plot": None}
         assert session.adata.obs["drawn_path"][~big].isna().all()
         assert session.history() == []
     assert session.run(GP, params)["status"] == "success"
@@ -1222,7 +1223,7 @@ def test_guided_pseudotime_previews(monkeypatch):
     inner = drawn_path_module._drawn_path
     wrapped = lambda *a, **k: calls.append(1) or inner(*a, **k)
     monkeypatch.setattr(drawn_path_module, "_drawn_path", wrapped)
-    assert session.run_action(GP, "preview_order", params) is None
+    assert session.run_action(GP, "preview_order", params) == {"plot": None}
     assert session.history() == [] and "pseudotime" not in session.adata.obs
     preview = session.adata.obs["drawn_path"].copy()
     polar = session.panel_state(GP)["polar_fit"]
@@ -1235,7 +1236,7 @@ def test_guided_pseudotime_previews(monkeypatch):
 
     state = session.panel_state(GP)
     assert state["actions"]["preview_fits"]["enabled"]
-    assert session.run_action(GP, "preview_fits") is None
+    assert session.run_action(GP, "preview_fits") == {"plot": None}
     assert session.history() == [] and "pseudotime" not in session.adata.obs
     pd.testing.assert_series_equal(session.adata.obs["drawn_path"], preview)
     fit = session.panel_state(GP)["fit_preview"]
@@ -1279,7 +1280,8 @@ def test_guided_pseudotime_preview_order_open_with_its_start():
     calls = []
     session = Session(adata.copy())
     progress = lambda i, n: calls.append((i, n))
-    assert session.run_action(GP, "preview_order", params, progress=progress) is None
+    result = session.run_action(GP, "preview_order", params, progress=progress)
+    assert result == {"plot": None}
     assert calls == [(1, 3), (2, 3), (3, 3)]
     assert session._step(GP)._progress is None and session.history() == []
     scratch = Session(adata.copy())
@@ -1448,6 +1450,85 @@ def test_run_returns_the_steps_own_entry_not_a_follow_up(fake_scrublet):  # noqa
     steps = [e["step"] for e in session.history()]
     assert steps == ["Doublet Detection", "Combine Doublet Calls"]  # two appended
     assert entry["step"] == "Doublet Detection"
+
+
+class PlotStep(ProcessorStepBase):
+    """A plugin's plot-only step: its run and actions ask for a plot."""
+
+    name = "plot_step"
+    description = "Plot Step"
+    category = "Analysis"
+    plot_only = True
+    background = True
+    params = []
+    actions = [
+        schema.Action("show_bins", "Show bins"),
+        schema.Action("nothing", "Nothing"),
+    ]
+
+    def function(self):
+        def work(adata):  # in a job's worker thread on the dashboard
+            self.broker.publish("ctrl_value_change_request", data_key="metadata")
+
+        yield from self.compute(work)
+        self.broker.publish("ctrl_value_change_request", selected_axes_1="total_counts")
+
+    def show_bins(self):
+        request = "ctrl_value_change_request"
+        self.broker.publish(request, data_key="metadata", selected_axes_1="x")
+        self.broker.publish(request, selected_axes_1="rank_bin", not_a_control=1)
+        self.broker.publish(request, selected_axes_2="mean_clip_frac")
+
+    def nothing(self):
+        pass
+
+
+@pytest.fixture
+def plot_step(monkeypatch):
+    from sclab._methods_registry import methods_registry
+
+    steps = [*methods_registry["Analysis"], PlotStep]
+    monkeypatch.setitem(methods_registry, "Analysis", steps)
+
+
+def test_runs_report_the_plot_the_step_requested(plot_step):
+    session = Session(make_adata())
+    shown = session.run_action("Plot Step", "show_bins")
+    assert shown == {  # merged in order, PLOT_KEYS only; no entry recorded
+        "plot": {
+            "data_key": "metadata",
+            "selected_axes_1": "rank_bin",
+            "selected_axes_2": "mean_clip_frac",
+        }
+    }
+    assert session.run_action("Plot Step", "nothing") == {"plot": None}
+    entry = session.run("Plot Step")  # also from the work of a background step
+    assert entry["status"] == "success"
+    assert entry["plot"] == {"data_key": "metadata", "selected_axes_1": "total_counts"}
+    assert "plot" not in session.history()[-1]  # not recorded
+    assert session.run("Preprocess")["plot"] == {
+        "data_key": "metadata",
+        "selected_axes_1": "n_genes_by_counts",
+        "selected_axes_2": "total_counts",
+    }
+    assert session.run("PCA")["plot"] is None
+
+
+def test_a_slots_plot_wins_over_the_steps_request():
+    workflow = """
+    name = "plots"
+    [[steps]]
+    step = "qc"
+    plot = { selected_axes_2 = "n_genes_by_counts", aspect_equal = true }
+    """
+    session = Session(make_adata(), workflow=workflow)
+    assert session.run("QC")["plot"] == {
+        "data_key": "metadata",
+        "selected_axes_1": "barcode_rank",
+        "selected_axes_2": "n_genes_by_counts",  # the slot's, applied after the run
+        "log_axes_2": True,
+        "aspect_equal": True,
+    }
 
 
 def test_read_step_history():

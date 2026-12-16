@@ -421,10 +421,39 @@ class Session:
         finally:
             st.values, st._schema_memory = values, memory
 
-    def _new_entry(self, n: int) -> dict | None:
+    def _new_entry(self, n: int, plot: dict) -> dict:
         history = self.processor.step_history
         # the first new entry is the step's own; later ones are follow-ups (e.g. the combine after a detection)
-        return dict(history[n]) if len(history) > n else None
+        entry = dict(history[n]) if len(history) > n else {}
+        return {**entry, "plot": plot or None}
+
+    @contextmanager
+    def _requested_plot(self):
+        """Collects the plot controls (``PLOT_KEYS``) requested while it runs,
+        merged in order, into the dict it yields. Steps publish them on the
+        broker (``ctrl_value_change_request``, the dashboard's plotter serves
+        it); a job's worker-thread publishes are replayed on this thread."""
+        from .workflows import PLOT_KEYS
+
+        plot = {}
+
+        def record(**controls):
+            plot.update((k, v) for k, v in controls.items() if k in PLOT_KEYS)
+
+        def record_data_key(value):
+            plot["data_key"] = value
+
+        events = {
+            "ctrl_value_change_request": record,
+            "ctrl_data_key_value_change_request": record_data_key,
+        }
+        for event, callback in events.items():
+            self.broker.subscribe(event, callback)
+        try:
+            yield plot
+        finally:
+            for event, callback in events.items():
+                self.broker.unsubscribe(event, callback)
 
     def run(
         self,
@@ -433,11 +462,18 @@ class Session:
         *,
         slot: str | None = None,
         progress: Callable[[int, int], None] | None = None,
-    ) -> dict | None:
+    ) -> dict:
         """Run the step with ``params`` (by name; the others keep their values),
         as its Run button does. Returns the step's own new history entry (the
         first one it appended, not a follow-up such as Doublet Detection's
-        Combine Doublet Calls; None if the step records none); its ``status`` is "failed" if the step raised.
+        Combine Doublet Calls; its ``status`` is "failed" if the step raised),
+        plus ``"plot"``: the plot the run asked for, None if none (only that
+        key if the step records no entry). ``plot`` has a workflow's
+        ``plot`` keys (``sclab.workflows.PLOT_KEYS``): those the step
+        requested (``ctrl_value_change_request``, e.g. QC's ``{"data_key":
+        "metadata", "selected_axes_1": "barcode_rank", ...}``), merged in
+        order, then its slot's ``plot``, applied after a successful run (so
+        the slot's wins on a key both set), as the dashboard shows them.
         ``slot``: the workflow slot (id) it runs from (see the class doc).
         ``progress(i, n)``: called by the steps that report it, here Guided
         Pseudotime's Principal curve Open, after each of its ``n``
@@ -453,6 +489,11 @@ class Session:
         ``ProcessorCore.run_filter_slot``)."""
         st = self._step(step)
         n = len(self.processor.step_history)
+        with self._requested_plot() as plot:
+            self._run(st, params, slot, progress)
+        return self._new_entry(n, plot)
+
+    def _run(self, st, params, slot, progress):
         if slot is not None and getattr(st, "description", None) == "filter_rows":
             self.processor.run_filter_slot(slot, params)
         elif isinstance(st, BasicProcessorStep):  # filter_rows, apply_label, edits
@@ -477,7 +518,6 @@ class Session:
                     st.run()
                 finally:
                     st._progress = None
-        return self._new_entry(n)
 
     def store_selection(self, mask) -> str:
         """Store a boolean mask of cells; returns the id to pass as
@@ -527,11 +567,12 @@ class Session:
         params: dict | None = None,
         *,
         progress: Callable[[int, int], None] | None = None,
-    ) -> dict | None:
+    ) -> dict:
         """Call one of the step's ``actions`` (see the schema), as its button
         does, e.g. ``run_action("Combine Doublet Calls", "drop_doublets")``.
-        ``params`` as in :meth:`run`. Returns the new history entry, if any
-        (None for a preview, e.g. Guided Pseudotime's ``preview_order``).
+        ``params`` as in :meth:`run`. Returns as :meth:`run`: the new history
+        entry, if any, plus ``"plot"`` (``{"plot": None}`` for a preview
+        that requests no plot, e.g. Guided Pseudotime's ``preview_order``).
         ``progress(i, n)`` as in :meth:`run`: here Guided Pseudotime's
         ``preview_order`` with Principal curve Open.
         Raises ``ValueError`` if the action is disabled."""
@@ -544,10 +585,11 @@ class Session:
         n = len(self.processor.step_history)
         st._progress = progress
         try:
-            getattr(st, action)()
+            with self._requested_plot() as plot:
+                getattr(st, action)()
         finally:
             st._progress = None
-        return self._new_entry(n)
+        return self._new_entry(n, plot)
 
     def replay(
         self,

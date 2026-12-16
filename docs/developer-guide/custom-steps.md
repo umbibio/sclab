@@ -255,14 +255,19 @@ from sclab.session import Session
 session = Session(adata)  # counts_layer=, batch_key= as in SCLabDashboard
 session.steps()  # each step's schema, with "available", "unavailable", "needs"
 session.panel_state("QC", {"min_genes": 10})  # options, "reason", "needs", ...
-session.run("QC", {"min_genes": 10})  # the new history entry
+session.run("QC", {"min_genes": 10})  # the new history entry, plus "plot"
 session.run_action("Combine Doublet Calls", "drop_doublets")
 session.history()
 print(session.to_code())
 ```
 
 Steps are named by their `description`. They run synchronously, background
-steps included. A step that builds its own widgets is listed as unavailable.
+steps included. `run()` and `run_action()` return the new history entry
+(none for an action that records nothing) plus `"plot"`: the plot controls the
+step asked the plotter for with `ctrl_value_change_request` (e.g.
+`{"data_key": "metadata", "selected_axes_1": "rank_bin"}`, a workflow's `plot`
+keys only, merged in order, then the slot's `plot`), or None. A plot-only step
+needs nothing more for a web app to show its plot. A step that builds its own widgets is listed as unavailable.
 `needs` lists the pip/micropip distributions to install when a missing
 optional package is the reason: in `steps()` for a step that could not be
 built, in `panel_state()` for the chosen method, flavor or backend (e.g.
