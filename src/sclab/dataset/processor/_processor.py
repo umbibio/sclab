@@ -46,7 +46,7 @@ from . import _column_edit, _history
 from ._citations_panel import CitationsPanel
 from ._core import ProcessorCore, _accepted_params, _UnavailableStep  # noqa: F401
 from ._results_panel import ResultsPanel
-from .schema import step_title
+from .schema import FilterRows, step_title
 from ._selection_code import selection_mask, store_selection
 
 logger = logging.getLogger(__name__)
@@ -227,6 +227,8 @@ class Processor(ProcessorCore):
         self._group_accordions: dict[str, Accordion] = {}  # by group name
         self._workflow_accordions: tuple[Accordion, Accordion] | None = None
         self._missing_step_panels: dict[str, HTML] = {}
+        self._filter_slot_panels: dict[str, VBox] = {}  # Keep / Drop slots, by id
+        self._refresh_filter_slots = self.broker.coalesce(self._show_filter_slots)
         self._build_workflow_picker()
         self.plotter.data_hash = self.data_hash  # for pinned views
 
@@ -238,6 +240,9 @@ class Processor(ProcessorCore):
         for event in ("dspr_batch_key_change", "dset_counts_layer_change"):
             # a slot's "when" may change: has_batches, has_counts
             self.broker.subscribe(event, self._relayout_for_workflow)
+        for event in ("dset_state_change", "dset_metadata_change"):
+            # a Keep / Drop slot's count: a step ran, a column appeared
+            self.broker.subscribe(event, self._refresh_filter_slots)
 
     # ---- workflow (see sclab.workflows) -------------------------------------
     def _build_workflow_picker(self):
@@ -353,7 +358,12 @@ class Processor(ProcessorCore):
         """The panels the active workflow lists, by title, in its order."""
         by_name = {getattr(st, "name", None): st for st in self.steps.values()}
         panels, seen = {}, set()
-        for slot in self.workflow.steps:
+        for sid, slot in zip(self.workflow.ids(), self.workflow.steps):
+            if slot.step == "filter_rows":  # each slot its own panel
+                if self.condition(slot.when):
+                    title = slot.label or step_title(FilterRows)
+                    panels[title] = self._filter_slot_panel(sid)
+                continue
             step = by_name.get(slot.step)
             if step is None:  # kept, shown greyed out
                 text = f"Step {slot.step!r} not installed"
@@ -371,6 +381,46 @@ class Processor(ProcessorCore):
             seen.add(id(step))
             panels[slot.label or step_title(step)] = step.controls
         return panels
+
+    def _filter_slot_panel(self, sid: str) -> VBox:
+        """The panel of the Keep / Drop slot ``sid``: its count, its Keep (or
+        Drop) button and the run's error, if any."""
+        if sid not in self._filter_slot_panels:
+            button = Button(button_style="primary")
+            button.on_click(lambda _: self._run_filter_slot(sid))
+            self._filter_slot_panels[sid] = VBox([HTML(), button, HTML()])
+        self._show_filter_slot(sid)
+        return self._filter_slot_panels[sid]
+
+    def _show_filter_slot(self, sid: str):
+        count, button, _ = self._filter_slot_panels[sid].children
+        state = self.filter_slot_state(sid)
+        text = html.escape(state["count"])
+        if state["reason"]:
+            reason = html.escape(state["reason"])
+            text += f"<br><span style='color:#b26a00'>{reason}</span>"
+        count.value = text
+        button.description = state["run_label"]
+        button.disabled = state["reason"] is not None
+        button.tooltip = state["reason"] or ""
+
+    def _show_filter_slots(self, *_, **__):
+        if self.workflow is None:
+            return
+        for sid, _slot in self._slots_of("filter_rows"):
+            if sid in self._filter_slot_panels:
+                self._show_filter_slot(sid)
+
+    def _run_filter_slot(self, sid: str):
+        from .step._processor_step_base import error_html
+
+        status = self._filter_slot_panels[sid].children[2]
+        try:
+            self.run_filter_slot(sid)
+        except Exception as e:  # e.g. a background job runs
+            status.value = error_html(e)
+        else:
+            status.value = self.selection_status.value  # filter_rows's own error
 
     def _update_batch_dropdowns(self, options: dict):
         for dropdown in self._batch_dropdowns:

@@ -218,7 +218,9 @@ class ProcessorCore(EventClient):
             for st in self.steps.values()
             if getattr(st, "name", None)  # not filter_rows, apply_label
         ]
-        steps = [schema.step_schema(s) for s in built] or None  # None: registered
+        steps = [schema.step_schema(s) for s in built]
+        # None: the registered ones (no steps built yet); Keep / Drop is built-in
+        steps = [*steps, schema.step_schema(schema.FilterRows)] if steps else None
         if errors := workflow.errors(steps):
             lines = [f"slot {e['slot']}, {e['field']}: {e['message']}" for e in errors]
             raise ValueError(
@@ -270,6 +272,8 @@ class ProcessorCore(EventClient):
         for sid, slot in slots:
             if sid == self._slot:
                 return slot
+        if name == "filter_rows":  # Keep / Drop of the selection controls
+            return None
         return next((s for _, s in slots if self.condition(s.when)), None)
 
     def workflow_defaults(self, step) -> dict:
@@ -440,9 +444,13 @@ class ProcessorCore(EventClient):
             self.dataset.adata.shape,
             _history.step_versions(self.steps.get(step_description)),
         )
-        # the workflow slot it ran from, unless the step's first (or only) one
-        name = getattr(self.steps.get(step_description), "name", None)
-        first = next((sid for sid, _ in self._slots_of(name)), None)
+        # the workflow slot it ran from, unless the step's first (or only) one;
+        # a Keep / Drop slot always (Keep / Drop also runs from the selection)
+        step = self.steps.get(step_description)
+        keep_drop = step_description == "filter_rows"
+        name = "filter_rows" if keep_drop else getattr(step, "name", None)
+        slots = [] if keep_drop else self._slots_of(name)
+        first = next((sid for sid, _ in slots), None)
         if self._slot is not None and self._slot != first:
             entry["slot"] = self._slot
         # the label of the slot its starting values came from (provenance only)
@@ -450,7 +458,8 @@ class ProcessorCore(EventClient):
         if self._replaying is not None:  # the recorded one, if any
             label = self._slot_label
         elif slot is not None:
-            label = slot.label or schema.step_title(self.steps[step_description])
+            titled = schema.FilterRows if keep_drop else step
+            label = slot.label or schema.step_title(titled)
         else:
             label = None
         if label is not None:
@@ -693,6 +702,111 @@ class ProcessorCore(EventClient):
     def step_history_hash(self):
         """Hash of the successful steps (step and params) of ``step_history``."""
         return self._get_step_history_hash(self.step_history)
+
+    def selection_count(
+        self,
+        filters: dict | None = None,
+        shape: dict | None = None,
+        mask: str | dict | None = None,
+        drop: bool = False,
+    ) -> dict:
+        """See :meth:`sclab.session.Session.selection_count`."""
+        from ..._io import LOAD_FIRST, _lazy_store
+        from ._selection_code import MaskLengthError
+
+        adata = self.dataset.adata
+        try:
+            selected = int(selection_mask(adata, filters, shape, mask).sum())
+        except (KeyError, MaskLengthError) as e:
+            return {"selected": 0, "kept": adata.n_obs, "reason": str(e.args[0])}
+        kept = adata.n_obs - selected if drop else selected
+        reason = LOAD_FIRST if _lazy_store(adata) is not None else None
+        reason = reason or ("No cells left" if kept == 0 else None)
+        return {"selected": selected, "kept": kept, "reason": reason}
+
+    def _filter_slot(self, slot: str | int | None):
+        """``(id, slot)`` of the active workflow's Keep / Drop slot ``slot`` (an
+        id or index; None: the first); ``ValueError`` if it is not one."""
+        slots = dict(self._slots_of("filter_rows"))
+        if not slots:
+            raise ValueError("No workflow slot of 'filter_rows' (Keep / Drop)")
+        wf = self.workflow
+        sid = next(iter(slots)) if slot is None else wf.ids()[wf.index(slot)]
+        if sid not in slots:
+            raise ValueError(f"Slot {sid!r} is not a slot of 'filter_rows'")
+        return sid, slots[sid]
+
+    def filter_slot_state(
+        self, slot: str | int | None = None, params: dict | None = None
+    ) -> dict:
+        """The panel of a workflow's Keep / Drop slot (a ``filter_rows`` slot;
+        ``slot``: its id or index, None: the first) as plain data, with
+        ``params`` (``filters``, ``shape``, ``drop``) over the slot's defaults.
+
+        Returns ``Step.panel_state``'s keys (``params``: ``{name: {"value",
+        "visible", "enabled"}}``; ``reason``; the others empty) and ``id``,
+        ``label`` (the slot's, else "Keep / Drop"), ``run_label`` ("Keep", or
+        "Drop" with ``drop``), ``selected`` (the cells the selection picks in
+        the current data), ``kept`` (the cells a run leaves), ``n_obs`` and
+        ``count`` ("1,234 of 5,678 cells": ``selected`` of ``n_obs``).
+        ``reason``: "Column 'x' not found: run the earlier steps first", else
+        as :meth:`selection_count`'s, None if it can run.
+        """
+        sid, found = self._filter_slot(slot)
+        names = [p.name for p in schema.FilterRows.params]
+        given = {**found.defaults, **(params or {})}
+        values = {"filters": None, "shape": None, "drop": False}
+        values.update({k: v for k, v in given.items() if k in names})
+        counted = self.selection_count(**values)
+        obs = self.dataset.adata.obs
+        if missing := [c for c in values["filters"] or () if c not in obs]:
+            counted["reason"] = (
+                f"Column {missing[0]!r} not found: run the earlier steps first"
+            )
+        n_obs = self.dataset.adata.n_obs
+        return {
+            "params": {
+                k: {"value": values[k], "visible": True, "enabled": True}
+                for k in names
+            },
+            "unavailable": None,
+            "needs": [],
+            "reason": counted["reason"],
+            "warning": None,
+            "error": None,
+            "tool": None,
+            "running": False,
+            "actions": {},
+            "id": sid,
+            "label": found.label or schema.step_title(schema.FilterRows),
+            "run_label": "Drop" if values["drop"] else "Keep",
+            "selected": counted["selected"],
+            "kept": counted["kept"],
+            "n_obs": n_obs,
+            "count": f"{counted['selected']:,} of {n_obs:,} cells",
+        }
+
+    def run_filter_slot(
+        self, slot: str | int | None = None, params: dict | None = None
+    ) -> None:
+        """Keep (or Drop) from a workflow's Keep / Drop slot (see
+        :meth:`filter_slot_state`). Its ``filter_rows`` entry records the
+        params the selection controls' Keep / Drop does (``filters``,
+        ``shape`` if any, ``n``, ``drop`` if true), with the slot's id and
+        label. ``ValueError(reason)`` before changing or recording anything."""
+        state = self.filter_slot_state(slot, params)
+        if state["reason"]:
+            raise ValueError(state["reason"])
+        values = {k: s["value"] for k, s in state["params"].items()}
+        params = {k: values[k] for k in ("filters", "shape") if values[k]}
+        params["n"] = state["selected"]
+        if values["drop"]:
+            params["drop"] = True
+        self._slot = state["id"]
+        try:
+            self.steps["filter_rows"].run(**params)
+        finally:
+            self._slot = None
 
     def _recorded_selection(self, filters, shape, mask, n) -> pd.Index:
         selected = self._recorded_selection_mask(filters, shape, mask, n)

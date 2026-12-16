@@ -19,6 +19,20 @@ The file is data only, nothing in it is executed::
     defaults = { flavor = "cca" }       # optional: starting values of the step's params
     plot = { color = "leiden" }         # optional: plot state applied after it runs
 
+A Keep / Drop slot: the built-in ``filter_rows`` step (``Session.steps()``
+lists it only as a slot), its ``defaults`` the selection, as Keep / Drop
+records it: ``filters`` (obs column = ``{ isin = [...] }`` or
+``{ between = [lo, hi] }``, also ``not_in``, ``ge``, ``le``; ANDed), an
+optional ``shape`` (a box or lasso) and ``drop`` (true: Drop the selected
+cells; default Keep). Its panel shows how many cells the filters select on
+the current data; a column that earlier steps add is a reason until they
+ran, not an error of the file::
+
+    [[steps]]
+    step = "filter_rows"
+    label = "Keep barcodes in the BAM QC table"
+    defaults = { filters = { in_bam_qc = { isin = [true] } } }
+
 Defaults apply in this order: the step's own default (which may follow the
 dataset, e.g. the batch key), then the workflow's ``defaults``, then the
 user's choice. Defaults are literal values only.
@@ -303,6 +317,10 @@ class Workflow:
                     )
                 elif message := _check_value(params[name], value):
                     report(where, message)
+                elif slot.step == "filter_rows" and (
+                    message := _check_selection(name, value)
+                ):
+                    report(where, message)
         return out
 
     def errors(self, steps: list[dict] | None = None) -> list[dict]:
@@ -371,10 +389,11 @@ def _parse(text: str) -> Workflow:
 
 def _registered_schemas() -> list[dict]:
     from .._methods_registry import get_sclab_methods
-    from ..dataset.processor.schema import step_schema
+    from ..dataset.processor.schema import FilterRows, step_schema
 
     methods = get_sclab_methods(load=False)
-    return [step_schema(cls) for group in methods.values() for cls in group]
+    steps = [step_schema(cls) for group in methods.values() for cls in group]
+    return [*steps, step_schema(FilterRows)]
 
 
 # ---- checks -------------------------------------------------------------------
@@ -442,6 +461,40 @@ def _check_value(param: dict, value) -> str | None:
         if offered is not None and (bad := [v for v in values if v not in offered]):
             options = ", ".join(repr(o) for o in offered if o is not None)
             return f"{bad[0]!r} is not one of {options}"
+    return None
+
+
+FILTER_OPS = ("isin", "not_in", "between", "ge", "le")  # see _selection_code
+
+
+def _check_selection(name: str, value) -> str | None:
+    """Why ``value`` is not a valid default of filter_rows's param ``name``, or
+    None. Loosely: the shape of the values only; a column not in the data is
+    a reason at run time (earlier steps may add it)."""
+    if name == "shape" and not isinstance(value, dict):
+        return "Must be a table"
+    if name != "filters":
+        return None
+    if not isinstance(value, dict):
+        return "Must be a table: column = { isin = [...] } or { between = [lo, hi] }"
+    ops = ", ".join(FILTER_OPS)
+    for column, f in value.items():
+        if not (isinstance(f, dict) and len(f) == 1 and next(iter(f)) in FILTER_OPS):
+            return f"Filter on {column!r}: a table with one of {ops}"
+        ((op, arg),) = f.items()
+        number = isinstance(arg, int | float) and not isinstance(arg, bool)
+        if op in ("isin", "not_in") and not (
+            isinstance(arg, list) and all(_scalar(v) for v in arg)
+        ):
+            return f"Filter on {column!r}: {op} must be a list of values"
+        if op == "between" and not (
+            isinstance(arg, list)
+            and len(arg) == 2
+            and all(isinstance(v, int | float) and not isinstance(v, bool) for v in arg)
+        ):
+            return f"Filter on {column!r}: between must be [low, high]"
+        if op in ("ge", "le") and not number:
+            return f"Filter on {column!r}: {op} must be a number"
     return None
 
 

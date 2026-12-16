@@ -493,7 +493,7 @@ def test_selection_count():
 
 def test_selection_count_of_lazy_data_says_to_load_first(monkeypatch):
     session = Session(original())
-    monkeypatch.setattr("sclab.session._lazy_store", lambda adata: object())
+    monkeypatch.setattr("sclab._io._lazy_store", lambda adata: object())
     count = session.selection_count({"cat": {"isin": ["a"]}})
     assert count == {"selected": 10, "kept": 10, "reason": LOAD_FIRST}
     with pytest.raises(ValueError, match=LOAD_FIRST):

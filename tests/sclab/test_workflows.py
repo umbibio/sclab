@@ -8,6 +8,7 @@ import pytest
 
 from sclab import workflows
 from sclab.dataset.processor import schema
+from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.session import Session
 from sclab.workflows import Workflow, load
 
@@ -456,6 +457,149 @@ def test_repeated_slots_keep_their_values_and_the_history_records_them():
     assert [(e.get("slot"), e.get("slot_label")) for e in new] == [(None, None)] * 3
 
 
+# ---- Keep / Drop slots (filter_rows) ----------------------------------------------
+class FlagStep(ProcessorStepBase):
+    """A plugin's step adding a bool obs column."""
+
+    name = "flag_cells"
+    description = "Flag Cells"
+    params = []
+
+    def function(self):
+        obs = self.parent.dataset.adata.obs
+        obs["in_bam_qc"] = obs["total_counts"] > obs["total_counts"].median()
+
+    def to_code(self, params):
+        return (
+            'adata.obs["in_bam_qc"] = adata.obs["total_counts"] > '
+            'adata.obs["total_counts"].median()'
+        )
+
+
+@pytest.fixture
+def flag_step(monkeypatch):
+    from sclab._methods_registry import methods_registry
+
+    steps = [*methods_registry["Processing"], FlagStep]
+    monkeypatch.setitem(methods_registry, "Processing", steps)
+
+
+KEEP_DROP = """
+name = "Droplet QC"
+[[steps]]
+step = "qc"
+[[steps]]
+step = "flag_cells"
+[[steps]]
+step = "filter_rows"
+label = "Keep barcodes in the BAM QC table"
+defaults = { filters = { in_bam_qc = { isin = [true] } } }
+[[steps]]
+step = "filter_rows"
+id = "drop_batch"
+defaults = { filters = { batch = { isin = ["b2"] } }, drop = true }
+"""
+
+
+def test_keep_drop_slots_validate():
+    wf = load(KEEP_DROP)
+    found = {p["field"]: p for p in wf.validate()}
+    assert found.keys() == {"step"}  # only flag_cells, not registered here
+    assert found["step"]["slot"] == 1 and found["step"]["level"] == "warning"
+    schemas = workflows._registered_schemas()
+    schema = next(s for s in schemas if s["name"] == "filter_rows")
+    assert schema["label"] == "Keep / Drop" and schema["run_label"] == "Keep"
+    assert [(p["name"], p["type"]) for p in schema["params"]] == [
+        ("filters", "Data"),
+        ("shape", "Data"),
+        ("drop", "Bool"),
+    ]
+    bad = Workflow(name="bad")
+    for defaults in (
+        {"filters": {"a": {"bad": 1}}},
+        {"filters": {"a": {"isin": "x"}}},
+        {"filters": {"a": {"between": [1]}}},
+        {"filters": {"a": {"ge": "1"}}},
+        {"filters": ["a"]},
+        {"shape": 3},
+        {"drop": "yes"},
+    ):
+        bad.add_slot("filter_rows", defaults=defaults)
+    assert [p["slot"] for p in bad.errors()] == list(range(7))
+    ok = {"a": {"not_in": ["x"]}, "b": {"ge": 1}, "c": {"le": 2.5}}
+    good = Workflow(name="ok")
+    good.add_slot("filter_rows", defaults={"filters": ok, "drop": False})
+    assert good.validate() == []
+
+
+def test_session_keep_drop_slot(flag_step):
+    from .dataset.test_codegen import assert_same_adata, exec_code
+
+    session = Session(make_adata(), workflow=KEEP_DROP)
+    n_obs = session.adata.n_obs
+    steps = session.steps()
+    assert [s["name"] for s in steps[:3]] == ["qc", "flag_cells", "filter_rows"]
+    keep_drop = steps[2]
+    assert keep_drop["label"] == "Keep / Drop" and keep_drop["available"]
+    assert [(s["id"], s["index"], s["label"]) for s in keep_drop["slots"]] == [
+        ("filter_rows", 2, "Keep barcodes in the BAM QC table"),
+        ("drop_batch", 3, "Keep / Drop"),
+    ]
+    assert "apply_label" not in {s["name"] for s in steps}
+
+    # the column is not there yet: a reason, and a run changes nothing
+    state = session.panel_state("filter_rows", slot="filter_rows")
+    reason = "Column 'in_bam_qc' not found: run the earlier steps first"
+    assert state["reason"] == reason and state["selected"] == 0
+    assert state["count"] == f"0 of {n_obs} cells"
+    assert state["label"] == "Keep barcodes in the BAM QC table"
+    assert session.panel_state("filter_rows")["id"] == "filter_rows"  # the first
+    with pytest.raises(ValueError, match="not found: run the earlier steps"):
+        session.run("filter_rows", slot="filter_rows")
+    assert session.history() == [] and session.adata.n_obs == n_obs
+
+    session.run("QC")
+    session.run("Flag Cells")
+    n = int(session.adata.obs["in_bam_qc"].sum())
+    state = session.panel_state("filter_rows", slot="filter_rows")
+    assert state["reason"] is None and state["run_label"] == "Keep"
+    assert (state["selected"], state["kept"], state["n_obs"]) == (n, n, n_obs)
+    assert state["count"] == f"{n:,} of {n_obs:,} cells"
+    assert state["params"]["filters"]["value"] == {"in_bam_qc": {"isin": [True]}}
+    assert state["params"]["drop"]["value"] is False
+    drop = session.panel_state("filter_rows", slot="drop_batch")
+    assert drop["run_label"] == "Drop" and drop["label"] == "Keep / Drop"
+    # params over the slot's defaults, not kept
+    other = session.panel_state("filter_rows", {"drop": True}, slot="filter_rows")
+    assert other["run_label"] == "Drop" and other["kept"] == n_obs - n
+    with pytest.raises(ValueError, match="not a slot of 'filter_rows'"):
+        session.panel_state("filter_rows", slot="qc")
+
+    entry = session.run("filter_rows", slot="filter_rows")
+    assert entry["status"] == "success" and session.adata.n_obs == n
+    assert entry["params"] == {"filters": {"in_bam_qc": {"isin": [True]}}, "n": n}
+    assert entry["slot"] == "filter_rows"  # always: Keep / Drop also runs unslotted
+    assert entry["slot_label"] == "Keep barcodes in the BAM QC table"
+    b2 = int((session.adata.obs["batch"] == "b2").sum())
+    entry = session.run("filter_rows", slot="drop_batch")
+    assert entry["params"]["drop"] is True and entry["params"]["n"] == b2
+    assert (entry["slot"], entry["slot_label"]) == ("drop_batch", "Keep / Drop")
+    assert session.adata.n_obs == n - b2
+    # Keep / Drop without a slot: no slot recorded
+    plain = session.run("filter_rows", {"filters": {"batch": {"isin": ["b1"]}}})
+    assert "slot" not in plain and "slot_label" not in plain
+
+    # replay and the generated code, as any Keep / Drop
+    keys = ("step", "params", "status", "slot", "slot_label")
+    replayed = Session(make_adata(), workflow="")
+    replayed.replay(session.history())
+    assert [{k: e.get(k) for k in keys} for e in replayed.history()] == [
+        {k: e.get(k) for k in keys} for e in session.history()
+    ]
+    assert replayed.to_code() == session.to_code()
+    assert_same_adata(exec_code(session.to_code(), make_adata()), session.adata)
+
+
 # ---- dashboard ----------------------------------------------------------------
 def panels(dash) -> dict:
     from .dataset.test_panel_golden import snapshot
@@ -575,6 +719,37 @@ def test_dashboard_applies_the_plot_tables():
     assert not controls["aspect_equal"].value
     dash.processor.steps["QC"].run()
     assert controls["aspect_equal"].value
+    assert not dash.broker.exceptions_log
+
+
+def test_dashboard_keep_drop_slot(flag_step):
+    from sclab import SCLabDashboard
+
+    dash = SCLabDashboard(make_adata(), workflow=KEEP_DROP)
+    processor = dash.processor
+    listed = processor.main_accordion.children[1]
+    keep = "Keep barcodes in the BAM QC table"
+    assert listed.titles == ("QC", "Flag Cells", keep, "Keep / Drop")
+    panel = listed.children[2]
+    count, button, status = panel.children
+    assert "not found: run the earlier steps first" in count.value
+    assert button.description == "Keep" and button.disabled
+    assert listed.children[3].children[1].description == "Drop"
+
+    processor.steps["QC"].run()
+    processor.steps["Flag Cells"].run()
+    n = int(dash.dataset.adata.obs["in_bam_qc"].sum())
+    n_obs = dash.dataset.adata.n_obs
+    assert count.value == f"{n:,} of {n_obs:,} cells" and not button.disabled
+    button.click()
+    entry = processor.step_history[-1]
+    assert (entry["step"], entry["status"], entry["slot"]) == (
+        "filter_rows",
+        "success",
+        "filter_rows",
+    )
+    assert dash.dataset.adata.n_obs == n and status.value == ""
+    assert count.value == f"{n:,} of {n:,} cells"  # recounted on the new data
     assert not dash.broker.exceptions_log
 
 

@@ -27,16 +27,11 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData
 
-from ._io import LOAD_FIRST, _lazy_store
 from .dataset._dataset import DatasetCore
 from .dataset.processor import _column_edit, _history, _results
 from .dataset.processor._core import ProcessorCore, _UnavailableStep
-from .dataset.processor._selection_code import (
-    MaskLengthError,
-    selection_mask,
-    store_selection,
-)
-from .dataset.processor.schema import step_schema
+from .dataset.processor._selection_code import store_selection
+from .dataset.processor.schema import FilterRows, step_schema
 from .dataset.processor.step import BasicProcessorStep
 from .utils import layer_keys
 
@@ -226,10 +221,15 @@ class Session:
         ids = self.workflow.ids() if self.workflow else []
         out = []
         for st in self.processor.steps.values():
-            if isinstance(st, BasicProcessorStep):  # filter_rows, apply_label, edits
-                continue
             missing = isinstance(st, _UnavailableStep)
-            schema = step_schema(st.step if missing else type(st))
+            if isinstance(st, BasicProcessorStep):  # filter_rows, apply_label, edits
+                if st.description != "filter_rows" or not self.processor._slots_of(
+                    "filter_rows"
+                ):
+                    continue  # Keep / Drop: listed only as a workflow's slot
+                schema = step_schema(FilterRows)
+            else:
+                schema = step_schema(st.step if missing else type(st))
             if schema["hidden"]:
                 continue
             reason = (str(st.error) or repr(st.error)) if missing else None
@@ -323,8 +323,14 @@ class Session:
     ) -> dict:
         """The step's panel as plain data (see ``Step.panel_state``), with
         ``params`` (by name; the others keep their values) set as its values.
-        ``slot``: the workflow slot (id) whose panel it is."""
+        ``slot``: the workflow slot (id) whose panel it is.
+
+        ``filter_rows`` (Keep / Drop) has a panel only as a workflow slot (None:
+        its first): see ``ProcessorCore.filter_slot_state`` (``params`` are not
+        kept, the slot's defaults are its values)."""
         st = self._step(step)
+        if getattr(st, "description", None) == "filter_rows":
+            return {**self.processor.filter_slot_state(slot, params), "estimate": None}
         with self._in_slot(st, slot):
             if params is not None:
                 st.values = {**st.values, **params}
@@ -430,10 +436,14 @@ class Session:
         Raises ``ValueError`` if the step cannot run with these params (the
         panel's ``reason``; for the column edits ``drop_columns``,
         ``add_column`` and ``set_categories``, their error), before changing or
-        recording anything."""
+        recording anything. ``run("filter_rows", params, slot=<id>)`` runs a
+        workflow's Keep / Drop slot (``params`` over its defaults; see
+        ``ProcessorCore.run_filter_slot``)."""
         st = self._step(step)
         n = len(self.processor.step_history)
-        if isinstance(st, BasicProcessorStep):  # filter_rows, apply_label, edits
+        if slot is not None and getattr(st, "description", None) == "filter_rows":
+            self.processor.run_filter_slot(slot, params)
+        elif isinstance(st, BasicProcessorStep):  # filter_rows, apply_label, edits
             if st.function_name in _column_edit.EDITS:  # raised, not recorded
                 self.processor._edit_columns(
                     st.function_name, check=True, **(params or {})
@@ -496,15 +506,7 @@ class Session:
         it cannot run}``. Reasons: "No cells left", "Load the data into memory
         first", a missing column or selection (``selected`` is then 0). Changes
         nothing."""
-        adata = self.adata
-        try:
-            selected = int(selection_mask(adata, filters, shape, mask).sum())
-        except (KeyError, MaskLengthError) as e:
-            return {"selected": 0, "kept": adata.n_obs, "reason": str(e.args[0])}
-        kept = adata.n_obs - selected if drop else selected
-        reason = LOAD_FIRST if _lazy_store(adata) is not None else None
-        reason = reason or ("No cells left" if kept == 0 else None)
-        return {"selected": selected, "kept": kept, "reason": reason}
+        return self.processor.selection_count(filters, shape, mask, drop)
 
     def run_action(
         self,

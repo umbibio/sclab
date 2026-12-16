@@ -433,3 +433,30 @@ def step_schema(step_cls) -> dict:
         "params": [describe(p) for p in step_cls.params or ()],
         "actions": [describe(a) for a in step_cls.actions],
     }
+
+
+class FilterRows:
+    """The schema of the built-in ``filter_rows`` step (Keep / Drop of a
+    selection, see ``_selection_code``), so that a workflow may list it as a
+    slot whose ``defaults`` are the selection. Not a step class: Keep / Drop
+    runs from the selection controls, or from such a slot (see
+    ``ProcessorCore.filter_slot_state``)."""
+
+    name = description = "filter_rows"
+    title = "Keep / Drop"
+    short_label = None
+    category = "Processing"
+    hidden = pipeline = background = False
+    order = 1000
+    run_button_description = "Keep"  # "Drop" with drop
+    params = (
+        Data(
+            "filters",
+            "Filters",
+            help="obs column = {isin = [...]} or {between = [lo, hi]} (also "
+            "not_in, ge, le), ANDed",
+        ),
+        Data("shape", "Shape", help="A box or lasso, as Keep / Drop records it"),
+        Bool("drop", "Drop the selected cells instead of keeping them"),
+    )
+    actions = ()
