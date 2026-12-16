@@ -376,7 +376,7 @@ def fake_get(monkeypatch):
         calls.append((url, stream))
         return store[url]
 
-    monkeypatch.setattr(_io.requests, "get", get)
+    monkeypatch.setattr(requests, "get", get)
     get.calls = calls
     get.store = store
     return get

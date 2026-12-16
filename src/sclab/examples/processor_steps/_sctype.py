@@ -10,14 +10,6 @@ from sclab._io import suffix_of
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.tools.labeling.sctype import (
-    MARKER_CLASS_KEY,
-    _is_gmt,
-    _parse_file,
-    classify_cells,
-    describe_markers,
-    read_markers,
-)
 from sclab.utils import (
     layer_keys,
     layer_options,
@@ -78,6 +70,8 @@ def neighbors_keys(adata) -> list[str]:
 def _file_info(step, params) -> dict | None:
     """The markers file as :func:`describe_markers` sees it (format only), or
     None if there is none or it cannot be read (validate says why)."""
+    from sclab.tools.labeling.sctype import describe_markers
+
     path = params.get("markers_path")
     try:
         return describe_markers(path, params.get("markers_format") or "auto")
@@ -114,6 +108,8 @@ def _file_columns(step, params, off: bool = False) -> dict:
     first = {"": None, "None": False} if off else {"": None}
     if not _has_columns(step, params):
         return {"": None}
+    from sclab.tools.labeling.sctype import _is_gmt, _parse_file
+
     path, fmt = params["markers_path"], params.get("markers_format") or "auto"
     try:  # parsed already (cached), by _has_columns
         stat = os.stat(path)
@@ -299,6 +295,8 @@ class ScType(ProcessorStepBase):
         return f"{text} Rerun Preprocess to keep the unscaled data."
 
     def validate(self, params: dict) -> str | None:
+        from sclab.tools.labeling.sctype import describe_markers
+
         path = params.get("markers_path")
         if not path:
             return "Choose a markers file"
@@ -343,6 +341,8 @@ class ScType(ProcessorStepBase):
         return "Python · sclab.tools.labeling.sctype (ScType)"
 
     def resolved_params(self, params: dict) -> dict:
+        from sclab.tools.labeling.sctype import describe_markers
+
         resolved = super().resolved_params(params)
         path = resolved["markers_path"]
         info = describe_markers(path, **self._read_kwargs(resolved))
@@ -363,6 +363,8 @@ class ScType(ProcessorStepBase):
         return {**resolved, **markers_file_record(path)}
 
     def to_code(self, params: dict) -> str:
+        from sclab.tools.labeling.sctype import MARKER_CLASS_KEY
+
         layer = params["layer"]
         read = call(
             "sclab.tools.labeling.sctype.read_markers",
@@ -409,6 +411,12 @@ class ScType(ProcessorStepBase):
         key_added: str = "sctype",
         match_case: bool = False,
     ):
+        from sclab.tools.labeling.sctype import (
+            MARKER_CLASS_KEY,
+            classify_cells,
+            read_markers,
+        )
+
         markers = read_markers(
             markers_path,
             markers_format,

@@ -4,7 +4,6 @@ from typing import Literal
 import numpy as np
 from anndata import AnnData
 from scipy import sparse
-from tqdm.auto import tqdm
 
 from .._citations import record_citations
 from ..utils import set_x_name
@@ -160,6 +159,8 @@ def preprocess(
                 f"({', '.join(clash)}): their highly_variable_<name> columns "
                 "would clash; rename the groups"
             )
+
+    from tqdm.auto import tqdm
 
     from ._normalize_weighted import apply_by_rows, normalize_weighted
 

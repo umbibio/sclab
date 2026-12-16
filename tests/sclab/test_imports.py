@@ -63,7 +63,9 @@ def test_import_methods_stays_light():
 
 
 def test_open_h5ad_and_session_stay_light(tmp_path):
-    """The first dataset open does not import matplotlib or scanpy."""
+    """The first dataset open does not import matplotlib, scanpy or the tools
+    the steps run (sclab.tools.differential_expression loads: the DE step's
+    method options come from it)."""
     import anndata
     import numpy as np
 
@@ -73,8 +75,24 @@ def test_open_h5ad_and_session_stay_light(tmp_path):
     code = (
         f"import sys; sys.path.insert(0, {str(src)!r}); "
         "from sclab._io import read_adata; from sclab.session import Session; "
-        f"a = read_adata({str(path)!r}); Session(a); "
-        "heavy = ['matplotlib', 'scanpy', 'sclab.scanpy']; "
+        f"a = read_adata({str(path)!r}); Session(a).steps(); "
+        "heavy = ['matplotlib', 'scanpy', 'sclab.scanpy', 'sclab.tools.cellflow', "
+        "'sclab.tools.labeling', 'joblib']; "
         "loaded = [m for m in heavy if m in sys.modules]; assert not loaded, loaded"
     )
     subprocess.run([sys.executable, "-I", "-c", code], check=True)
+
+
+def test_tools_names_import_on_access():
+    """sclab.tools loads its parts on first access, by either spelling."""
+    code = (
+        "from sclab.tools import differential_expression, expression_by_group, "
+        "select_box, de; import sclab.tools; "
+        "DE = 'sclab.tools.differential_expression'; "
+        "assert differential_expression.__name__ == DE; "
+        "assert de is differential_expression.differential_expression; "
+        "assert callable(expression_by_group) and callable(select_box); "
+        "assert sclab.tools.cellflow.__name__ == 'sclab.tools.cellflow'; "
+        "assert set(sclab.tools.__all__) <= set(dir(sclab.tools))"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)

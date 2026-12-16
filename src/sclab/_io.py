@@ -12,9 +12,7 @@ from urllib.parse import unquote, urlparse
 
 import numpy as np
 import pandas as pd
-import requests
 from anndata import AnnData, read_h5ad
-from tqdm.auto import tqdm
 
 if TYPE_CHECKING:
     from zarr.abc.store import Store
@@ -791,6 +789,8 @@ def download(
     dest_dir.mkdir(parents=True, exist_ok=True)
     path = unique_path(dest_dir / name)
     tmp = path.with_name(f".{path.name}.part")
+    import requests
+
     with requests.get(url, stream=True, timeout=60) as response:
         response.raise_for_status()
         total = int(response.headers.get("content-length", 0)) or None
@@ -915,6 +915,9 @@ def fetch_file(url: str, progress: bool = True) -> BytesIO:
     requests.HTTPError
         If the HTTP request returns an error status code.
     """
+    import requests
+    from tqdm.auto import tqdm
+
     response = requests.get(url, stream=True)
     response.raise_for_status()
 

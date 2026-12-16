@@ -3,7 +3,6 @@ import os
 from typing import Literal
 
 import numpy as np
-from joblib import Parallel, delayed
 from numpy import matrix
 from numpy.typing import NDArray
 from scipy.linalg import get_blas_funcs, lu, qr, svd
@@ -306,6 +305,8 @@ def _spmm_chunk(A_csr, X, start, stop):
 
 
 def _spmm_parallel(A_csr: csr_matrix, X_csc: csc_matrix, n_jobs=N_CPUS):
+    from joblib import Parallel, delayed
+
     n = A_csr.shape[0]
 
     bounds = np.linspace(0, n, n_jobs + 1, dtype=int)

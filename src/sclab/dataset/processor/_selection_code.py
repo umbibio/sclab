@@ -64,7 +64,6 @@ import json
 import numpy as np
 from anndata import AnnData
 
-from ...tools._select import select_box, select_polygon
 from ._history import UNS_KEY
 
 SELECTIONS_KEY = "selections"
@@ -132,6 +131,8 @@ def unpack_mask(mask: dict) -> np.ndarray:
 
 
 def shape_mask(adata: AnnData, shape: dict) -> np.ndarray:
+    from ...tools._select import select_box, select_polygon
+
     basis, dims = shape.get("basis"), list(shape["dims"])
     if shape["type"] == "box":
         return select_box(adata, basis, x=shape.get("x"), y=shape.get("y"), dims=dims)

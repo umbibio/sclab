@@ -1,24 +1,4 @@
-from ._add_metadata import add_metadata
-from ._cca_integrate import (
-    cca_integrate,
-    cca_integrate_pair,
-    mcca_integrate,
-    procrustes_integrate,
-)
-from ._filter_obs import filter_obs
-from ._harmony_integrate import harmony_integrate
-from ._hvg import highly_variable_genes
-from ._merge import downsample_counts, merge_datasets, merge_preview
-from ._neighbors import neighbors
-from ._normalize_weighted import normalize_weighted
-from ._pca import pca
-from ._preprocess import preprocess
-from ._qc import qc
-from ._seurat_anchors import seurat_integrate
-from ._subsample import subsample_obs
-from ._subset import subset_obs, subset_var
-from ._transfer_metadata import propagate_metadata, transfer_metadata
-from ._transform import pool_neighbors
+from .._lazy import lazy_attrs
 
 __all__ = [
     "add_metadata",
@@ -45,3 +25,33 @@ __all__ = [
     "subset_var",
     "transfer_metadata",
 ]
+
+# imported on first access: a step that needs pca does not load integration
+__getattr__, __dir__ = lazy_attrs(
+    __name__,
+    {
+        "add_metadata": "._add_metadata:add_metadata",
+        "cca_integrate": "._cca_integrate:cca_integrate",
+        "cca_integrate_pair": "._cca_integrate:cca_integrate_pair",
+        "downsample_counts": "._merge:downsample_counts",
+        "filter_obs": "._filter_obs:filter_obs",
+        "harmony_integrate": "._harmony_integrate:harmony_integrate",
+        "highly_variable_genes": "._hvg:highly_variable_genes",
+        "mcca_integrate": "._cca_integrate:mcca_integrate",
+        "merge_datasets": "._merge:merge_datasets",
+        "merge_preview": "._merge:merge_preview",
+        "neighbors": "._neighbors:neighbors",
+        "normalize_weighted": "._normalize_weighted:normalize_weighted",
+        "pca": "._pca:pca",
+        "pool_neighbors": "._transform:pool_neighbors",
+        "preprocess": "._preprocess:preprocess",
+        "procrustes_integrate": "._cca_integrate:procrustes_integrate",
+        "propagate_metadata": "._transfer_metadata:propagate_metadata",
+        "qc": "._qc:qc",
+        "seurat_integrate": "._seurat_anchors:seurat_integrate",
+        "subsample_obs": "._subsample:subsample_obs",
+        "subset_obs": "._subset:subset_obs",
+        "subset_var": "._subset:subset_var",
+        "transfer_metadata": "._transfer_metadata:transfer_metadata",
+    },
+)
