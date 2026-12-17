@@ -96,7 +96,7 @@ def test_ensembl_gtf(tmp_path):
     ]  # fmt: skip
     assert "description" not in df.columns  # none in the file
     assert df.loc["ENSG00000186092", "symbol"] == "OR4F5"
-    assert df.loc["ENSG00000238009", "symbol"] is None  # no gene_name
+    assert pd.isna(df.loc["ENSG00000238009", "symbol"])  # no gene_name
     assert df.loc["ENSG00000223972", "gene_version"] == "5"
     assert df["absent"].isna().all()
     assert df["start"].dtype == np.int64 and df.loc["ENSG00000186092", "end"] == 71585
@@ -162,7 +162,7 @@ def test_ncbi(tmp_path):
 def test_veupathdb_gff3(tmp_path):
     df = read_gene_annotation(write(tmp_path, "t.gff", TOXODB_GFF3))
     assert list(df.index) == ["TGME49_200010", "TGME49_200020"]
-    assert df.loc["TGME49_200010", "symbol"] is None  # no Name
+    assert pd.isna(df.loc["TGME49_200010", "symbol"])  # no Name
     assert df.loc["TGME49_200020", "symbol"] == "SRS29B"
     description = df.loc["TGME49_200020", "description"]
     assert description == "SAG-related sequence SRS29B, putative"
@@ -220,7 +220,9 @@ def test_attach_on_gene_id_with_versions(table, tmp_path):
         "strip_version": True,
         "columns": ["symbol", "biotype", "description"],
     }
-    assert adata.var["symbol"].tolist() == ["DDX11L1", "OR4F5", None]
+    # pandas 3 string dtype stores missing as NaN, pandas 2 object keeps None
+    symbols = adata.var["symbol"]
+    assert symbols.tolist()[:2] == ["DDX11L1", "OR4F5"] and pd.isna(symbols.iloc[2])
     assert adata.var_names[0] == "ENSG00000223972.5"  # unchanged
     adata.write_h5ad(tmp_path / "out.h5ad")  # None values write
 
@@ -233,9 +235,11 @@ def test_attach_on_symbols_and_key(table):
     summary = attach_gene_info(adata, table, key="name", columns=("biotype",))
     assert summary["on"] == "symbol" and summary["var_key"] == "name"
     assert summary["matched"] == 2
-    assert adata.var["biotype"].tolist() == [
-        "protein_coding", None, "transcribed_unprocessed_pseudogene"
+    biotype = adata.var["biotype"]
+    assert biotype.iloc[[0, 2]].tolist() == [
+        "protein_coding", "transcribed_unprocessed_pseudogene"
     ]  # fmt: skip
+    assert pd.isna(biotype.iloc[1])
 
 
 def test_attach_use_symbols_dedup(table):
