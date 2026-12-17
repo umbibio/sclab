@@ -1,10 +1,12 @@
 """ipywidgets for the params of a step's schema (see :mod:`..schema`)."""
 
 from contextlib import nullcontext
+from html import escape
 from math import log10
 from pathlib import Path
 
 from ipywidgets import (
+    HTML,
     BoundedIntText,
     Checkbox,
     Combobox,
@@ -21,6 +23,7 @@ from ipywidgets import (
 )
 from traitlets import Any, HasTraits
 
+from .... import resources
 from .. import schema
 
 # the label column of the step controls: the longest labels ("Normalization",
@@ -73,7 +76,9 @@ class FilePicker(VBox):
     """The control of a :class:`schema.File` param: the data loader's Files,
     URL (into ``downloads/``) and Upload (into ``uploads/``) tabs, for the
     param's ``accept`` suffixes, and the path picked (``value``), relative to
-    the working directory if it is in it."""
+    the working directory if it is in it. With :mod:`sclab.resources` of the
+    param's ``kind``, a dropdown of those above: picking one downloads it
+    (once, into the cache) and its cached path is the value."""
 
     value = Any(None)
 
@@ -93,13 +98,38 @@ class FilePicker(VBox):
             **kw,
         )
         set_label_width(self.path)
-        super().__init__([self.loader, self.path], value=value)
+        children = [self.loader, self.path]
+        if offered := resources.choices(p.kind):
+            self.resources = Dropdown(
+                options=[("—", None)] + [(r["name"], r["name"]) for r in offered],
+                description="Registered",
+                tooltip="Files plugins offer; downloaded once, into the cache",
+                layout={"width": "100%"},
+            )
+            set_label_width(self.resources)
+            self.resource_status = HTML()
+            self.resources.observe(self._on_resource, "value")
+            children = [self.resources, self.resource_status, *children]
+        super().__init__(children, value=value)
         self.observe(lambda c: setattr(self.path, "value", c["new"] or ""), "value")
+
+    def _on_resource(self, change):
+        self.resource_status.value = ""
+        if change["new"] is None:
+            return
+        try:
+            self.value = str(resources.get(change["new"]))
+        except Exception as e:  # noqa: BLE001 - a widget callback: show it
+            self.resource_status.value = (
+                f"<span style='color:#d32f2f'>{escape(str(e))}</span>"
+            )
 
     def _on_file(self, path, url: str | None = None, uploaded=False):
         path, root = Path(path).resolve(), Path.cwd().resolve()
         rel = path.relative_to(root) if path.is_relative_to(root) else path
         self.value = rel.as_posix()
+        if hasattr(self, "resources"):  # a file of one's own, not the registered
+            self.resources.value = None
 
     @property
     def description(self) -> str:

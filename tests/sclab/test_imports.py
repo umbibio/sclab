@@ -123,3 +123,15 @@ def test_r_off_never_imports_rpy2(tmp_path):
     )
     env = {k: v for k, v in os.environ.items() if k != "SCLAB_USE_R"}
     subprocess.run([sys.executable, "-I", "-c", code], check=True, env=env)
+
+
+def test_plugin_registries_stay_light():
+    """Plugins register on import: no anndata, scanpy or matplotlib then."""
+    src = Path(__file__).resolve().parents[2] / "src"
+    code = (
+        f"import sys; sys.path.insert(0, {str(src)!r}); "
+        "import sclab.resources; "
+        "heavy = ['anndata', 'pandas', 'scanpy', 'matplotlib']; "
+        "loaded = [m for m in heavy if m in sys.modules]; assert not loaded, loaded"
+    )
+    subprocess.run([sys.executable, "-I", "-c", code], check=True)

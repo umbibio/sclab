@@ -253,7 +253,12 @@ class File(Param):
     ``<prefix>_file``, ``<prefix>_sha256`` and ``<prefix>_size``; ``prefix``:
     ``record_as``, else the name without a trailing "_path". A replay refuses
     if the file is missing or changed: "<what> '<name>' is missing or changed
-    (sha256 differs)"."""
+    (sha256 differs)".
+
+    The files a plugin registered with ``kind`` (:mod:`sclab.resources`) are
+    offered too: listed by the picker, and as ``resources`` in
+    :func:`step_schema` and the panel state. A run on one records its name as
+    ``<prefix>_resource`` and cites its citation key."""
 
     accept: tuple[str, ...]
     default: str | None = None
@@ -478,15 +483,23 @@ def step_schema(step_cls) -> dict:
     :func:`step_category`; ``hidden``: shown inside another step's panel, not
     listed. Sources appear as ``{"source": name}``, other callables (a step's
     own, ``visible``, ``enabled``) as ``{"source": "dynamic"}``: their values
-    come with the panel state (``ProcessorStepBase.panel_state``).
+    come with the panel state (``ProcessorStepBase.panel_state``). A
+    :class:`File` param has ``resources``: the registered files of its
+    ``kind`` (:func:`sclab.resources.choices`), ``[{name, description, size,
+    license, citation}]``; one is fetched with ``sclab.resources.get(name)``,
+    and its path is the param's value.
     """
     from dataclasses import fields
+
+    from ... import resources
 
     def describe(item) -> dict:
         out = {"type": type(item).__name__}
         for f in fields(item):
             if f.name != "_":
                 out[f.name] = _describe(getattr(item, f.name))
+        if isinstance(item, File):
+            out["resources"] = resources.choices(item.kind)
         return out
 
     return {

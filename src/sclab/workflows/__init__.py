@@ -54,11 +54,12 @@ A plugin package lists its own workflows by registering them on import (see
 
 import json
 import re
-import sys
 import tomllib
 from dataclasses import dataclass, field
 from importlib.resources import files
 from pathlib import Path
+
+from .._plugins import caller_package
 
 __all__ = [
     "CONDITIONS",
@@ -435,8 +436,7 @@ def register(
     same workflow, again (e.g. a module reload) replaces the entry.
     """
     if plugin is None:
-        caller = sys._getframe(1).f_globals.get("__name__", "__main__")
-        plugin = None if caller == "__main__" else caller.partition(".")[0]
+        plugin = caller_package()
     if isinstance(source, Workflow):
         wf, origin, key = source, None, name or source.name
     else:  # a path or a Traversable: both have read_text and name

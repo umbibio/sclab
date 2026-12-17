@@ -2,6 +2,36 @@
 
 Public helpers for packages that register steps with `register_step`.
 
+## What a plugin can register
+
+A plugin registers on import. Every `register` takes `plugin=` (default: the
+calling module's top-level package). Registering the same thing again is a
+no-op. A different entry under a name that is already taken raises
+`ValueError`. Registration imports no anndata, scanpy or matplotlib, so it
+also works in Pyodide.
+
+- **Steps:** `sclab.methods.register_step(category, ...)(cls)`, and
+  `unregister_step`. See the developer guide's Custom Processor Steps.
+- **Workflows:** `sclab.workflows.register(source, name=None)`, a `Workflow`,
+  a `.toml` path or a package resource.
+- **File params:** `schema.File(name, label, accept, kind=...)` in a step's
+  `params`. A run records the file's name, sha256 and size.
+- **Resources:** files offered for download by URL and sha256, such as
+  references or marker lists:
+  `sclab.resources.register(name, url, sha256, *, filename=None, kind=None,
+  license=None, citation=None, description="", size=None)`.
+  `sclab.resources.get(name, progress=None)` downloads the file once into the
+  cache and checks its sha256 (a mismatch raises `ValueError`); it returns the
+  path. `available(kind=None)` lists the resources and `unregister(name)`
+  removes one. The cache is `$SCLAB_CACHE_DIR`, else
+  `$XDG_CACHE_HOME/sclab`, else `~/.cache/sclab`. A `File` param with the
+  same `kind` offers the resources of that kind: the dashboard's picker lists
+  them, and `step_schema` and `panel_state` give them as the param's
+  `resources` (`[{name, description, size, license, citation}]`). A run on a
+  resource's file records `<prefix>_resource` next to `<prefix>_sha256`. If
+  `citation` is a citation key, the run cites it.
+- **Results viewers:** (to come).
+
 ## Code generation
 
 Import them from `sclab.dataset.processor.codegen`. A step's `to_code` may start

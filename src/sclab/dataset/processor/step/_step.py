@@ -17,6 +17,7 @@ from typing import Any
 from anndata import AnnData
 
 from ...._compat import Missing, missing
+from .... import resources
 from ...._io import LOAD_FIRST, _lazy_store
 from ....event import EventClient, StepCancelled
 from ....event._broker import NullOutput
@@ -196,7 +197,8 @@ class Step(EventClient):
         Returns ``{"params": {name: {"value", "visible", "enabled", "label"
         (if it varies), and "options" ([label, value] pairs) or "min"/"max"}},
         "unavailable", "needs", "reason", "warning", "error", "tool", "running",
-        "actions": {name: {"enabled", "tooltip"}}}``. The texts are plain text
+        "actions": {name: {"enabled", "tooltip"}}}``; a File param also has
+        ``resources``, as in ``step_schema``. The texts are plain text
         (not HTML), None when there is none: ``unavailable``, why it cannot run
         here for lack of a package (:meth:`unavailable`); ``reason``, why it
         cannot run with these inputs (:meth:`validate`, unless it gave the
@@ -233,6 +235,8 @@ class Step(EventClient):
             s = state[p.name]
             if "options" in s:
                 s["options"] = [list(o) for o in schema.option_pairs(s["options"])]
+            if isinstance(p, schema.File):
+                s["resources"] = resources.choices(p.kind)
             if getattr(p, "unavailable", None) is not None:
                 s["option_needs"] = {
                     v: list(getattr(p.unavailable(self, run, v), "needs", []))
@@ -435,7 +439,8 @@ class Step(EventClient):
         ``params`` are the merged fixed, widget and extra params passed to
         :meth:`function`. The default fills in :meth:`function`'s defaults for
         params not given, and adds the record of each :class:`schema.File`
-        param's file (``<prefix>_file``, ``_sha256``, ``_size``). Override
+        param's file (``<prefix>_file``, ``_sha256``, ``_size``, and
+        ``_resource`` for a file of :mod:`sclab.resources`). Override
         (calling ``super()``) to add implicit inputs the step reads at run
         time, e.g. ``self.parent.batch_key``, or
         to resolve placeholders such as ``layer=None`` -> the counts layer.
@@ -450,6 +455,8 @@ class Step(EventClient):
             path = resolved.get(p.name)
             if path and os.path.isfile(path):  # else the run reports it
                 resolved.update(schema.file_record(p, path))
+                if name := resources.name_of(path):
+                    resolved[f"{p.prefix}_resource"] = name
         return resolved
 
     def _file_params(self) -> list[schema.File]:
@@ -536,6 +543,9 @@ class Step(EventClient):
             result = self.function(**params)
             if inspect.isgenerator(result):
                 yield from result
+            for p in self._file_params():
+                if name := recorded.get(f"{p.prefix}_resource"):
+                    resources.cite(name, self.parent.dataset.adata)
 
             self.parent.append_to_step_history(
                 self.description, recorded, shape_before=shape_before
