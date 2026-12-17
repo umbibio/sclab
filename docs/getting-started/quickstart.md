@@ -72,7 +72,7 @@ Once the dashboard is displayed, run each step from the left-hand panel in order
 | Step | What it does |
 |------|-------------|
 | **QC** | Filter low-quality cells and genes, compute QC metrics |
-| **Preprocess** | Normalize, log-transform, and scale |
+| **Preprocess** | Normalize, log-transform, and optionally scale (off by default) |
 | **PCA** | Reduce dimensions; inspect the variance ratio plot |
 | **Neighbors** | Build the k-NN graph used for UMAP and clustering |
 | **UMAP** | Compute a 2D embedding for visualization |

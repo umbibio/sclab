@@ -121,7 +121,7 @@ GE_RUNS = [  # a view: recorded, no data changed, no code
 def test_headless_gene_expression_equals_dashboard_runs():
     adata = make_adata()
     dash = SCLabDashboard(adata.copy())
-    steps = [("QC", {}), ("Preprocess", {}), *GE_RUNS]
+    steps = [("QC", {}), ("Preprocess", {"scale": True}), *GE_RUNS]
     run_steps(dash, steps)
 
     session = Session(adata.copy())
@@ -1838,7 +1838,7 @@ def web_zarr(tmp_path_factory):
     pytest.importorskip("zarr")  # not a dependency of old anndata
     session = Session(make_adata())
     for name in ("QC", "Preprocess", "PCA", "Neighbors"):
-        session.run(name)
+        session.run(name, {"scale": True} if name == "Preprocess" else None)
     path = tmp_path_factory.mktemp("lazy") / "web.zarr"
     sclab.io.write_web_zarr(session.adata, path)
     return path
@@ -1921,7 +1921,7 @@ def test_lazy_h5ad_session(tmp_path):
 
     session = Session(make_adata())
     for name in ("QC", "Preprocess", "PCA", "Neighbors"):
-        session.run(name)
+        session.run(name, {"scale": True} if name == "Preprocess" else None)
     path = tmp_path / "x.h5ad"
     session.adata.write_h5ad(path)
     lazy, eager = lazy_and_eager(path)

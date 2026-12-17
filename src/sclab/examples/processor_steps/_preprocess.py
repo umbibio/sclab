@@ -36,9 +36,9 @@ class Preprocess(ProcessorStepBase):
     selection by one or several methods combined by union or intersection
     (optionally per group; none selected skips HVGs), normalization (library size,
     entropy-weighted, or none), log1p transformation, optional covariate
-    regression, and (per-group) scaling. The processed matrix is stored in a
-    new named layer and the plotter is updated to show ``n_genes_by_counts``
-    vs ``total_counts``. "Keep only HVGs" (``subset_hvg``) drops the other
+    regression, and optional (per-group) scaling, off by default. The
+    processed matrix is stored in a new named layer and the plotter is
+    updated to show ``n_genes_by_counts`` vs ``total_counts``. "Keep only HVGs" (``subset_hvg``) drops the other
     genes from the data, to save memory.
 
     Runs sclab's native port of the scanpy functions (``backend="auto"``;
@@ -90,7 +90,7 @@ class Preprocess(ProcessorStepBase):
             "Library size",
         ),
         schema.Bool("log1p", "Log1p", True),
-        schema.Bool("scale", "Scale", True),
+        schema.Bool("scale", "Scale", False),
     ]
 
     @staticmethod
@@ -165,7 +165,8 @@ class Preprocess(ProcessorStepBase):
         return {**resolved, "backend": resolve_backend(params.get("backend", "auto"))}
 
     def replay_params(self, params: dict) -> dict:
-        return replay_backend(params)
+        # entries without "scale" predate its False default (0.5.0.dev78)
+        return {"scale": True, **replay_backend(params)}
 
     def to_code(self, params: dict) -> str:
         method = NORMALIZATION_METHODS[params["normalization_method"]]
@@ -185,7 +186,7 @@ class Preprocess(ProcessorStepBase):
             regress_n_genes=params["regress_n_genes"],
             normalization_method=method,
             log1p=params["log1p"],
-            scale=params["scale"],
+            scale=params.get("scale", True),
             **recorded_backend(params),
         )
 
@@ -201,7 +202,7 @@ class Preprocess(ProcessorStepBase):
         regress_n_genes: bool = False,
         normalization_method: str = "No normalization",
         log1p: bool = True,
-        scale: bool = True,
+        scale: bool = False,
         backend: str = "auto",
     ):
         dataset = self.parent.dataset

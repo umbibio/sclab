@@ -23,9 +23,10 @@ def adata():
 def test_default_effects(adata: AnnData):
     sclab.preprocess.preprocess(adata)
 
-    # no copy of X nor log1p(counts): only the counts and the data before scaling
-    assert layer_keys(adata) == ["counts", "counts_normt_log1p"]
-    assert x_name(adata) == "counts_normt_log1p_scale"
+    # not scaled by default (since 0.5.0.dev78): no layer but the counts
+    assert layer_keys(adata) == ["counts"]
+    assert x_name(adata) == "counts_normt_log1p"
+    assert x_scaled(adata) is False
 
     assert "highly_variable" in adata.var
     assert "total_counts" in adata.obs
@@ -44,7 +45,7 @@ def test_groupby(adata: AnnData):
 
 
 def test_mormw(adata: AnnData):
-    sclab.preprocess.preprocess(adata, normalization_method="weighted")
+    sclab.preprocess.preprocess(adata, normalization_method="weighted", scale=True)
 
     assert layer_keys(adata) == ["counts", "counts_normw_log1p"]
     assert x_name(adata) == "counts_normw_log1p_scale"
@@ -111,12 +112,12 @@ def test_old_style_layers_kept_and_results_unchanged(adata: AnnData, group_by):
     """A dataset preprocessed by older sclab has ``counts_log1p`` and a copy of
     X; preprocessing it again keeps them and gives the same results."""
     new = adata.copy()
-    sclab.preprocess.preprocess(new, group_by=group_by)
+    sclab.preprocess.preprocess(new, group_by=group_by, scale=True)
 
     old = adata.copy()
     old.layers["counts_log1p"] = np.log1p(old.layers.get("counts", old.X))
     old.layers["counts_normt_log1p_scale"] = old.X.copy()
-    sclab.preprocess.preprocess(old, group_by=group_by)
+    sclab.preprocess.preprocess(old, group_by=group_by, scale=True)
 
     assert layer_keys(old) == [
         "counts_log1p",
@@ -132,7 +133,7 @@ def test_old_style_layers_kept_and_results_unchanged(adata: AnnData, group_by):
 
 
 def test_x_name_survives_h5ad_round_trip(adata: AnnData, tmp_path):
-    sclab.preprocess.preprocess(adata)
+    sclab.preprocess.preprocess(adata, scale=True)
     path = tmp_path / "a.h5ad"
     adata.write_h5ad(path)
     read = anndata.read_h5ad(path)
@@ -143,9 +144,9 @@ def test_x_name_survives_h5ad_round_trip(adata: AnnData, tmp_path):
 @pytest.mark.parametrize(
     "kwargs, scaled, unscaled",
     [
-        ({}, True, "counts_normt_log1p"),
-        ({"group_by": "quadrant"}, "quadrant", "counts_normt_log1p"),
-        ({"scale": False}, False, "X"),
+        ({"scale": True}, True, "counts_normt_log1p"),
+        ({"group_by": "quadrant", "scale": True}, "quadrant", "counts_normt_log1p"),
+        ({}, False, "X"),
     ],
 )
 def test_scaling_recorded_and_survives_h5ad_round_trip(
@@ -196,7 +197,7 @@ def _old_style(adata: AnnData, history: list | None) -> AnnData:
     ],
 )
 def test_scaling_inferred_from_history_of_older_datasets(adata, history, scaled):
-    sclab.preprocess.preprocess(adata)
+    sclab.preprocess.preprocess(adata, scale=True)
     old = _old_style(adata, history)
     assert x_scaled(old) == scaled
     assert unscaled_layer(old) == "X"  # no unscaled layer to use

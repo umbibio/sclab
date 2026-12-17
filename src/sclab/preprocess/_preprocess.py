@@ -26,7 +26,7 @@ def preprocess(
     normalization_method: Literal["library", "weighted", "none"] = "library",
     target_scale: float = 1e4,
     log1p: bool = True,
-    scale: bool = True,
+    scale: bool = False,
     backend: str = "auto",
     n_top_genes: int | None = None,
     subset_hvg: bool = False,
@@ -35,7 +35,7 @@ def preprocess(
 
     Applies a configurable preprocessing pipeline: optional filtering,
     highly-variable gene selection, normalization, log1p transformation,
-    optional covariate regression, and per-group scaling. The result
+    optional covariate regression, and optional (per-group) scaling. The result
     replaces ``adata.X`` (float32), and its name, the counts layer plus a
     suffix per applied step (e.g. ``counts_normt_log1p_scale``), is recorded
     in ``adata.uns["sclab"]["X"]``, and how it was scaled in
@@ -111,7 +111,7 @@ def preprocess(
         If True, scale each gene to unit variance (zero-center disabled).
         Applied per group when ``group_by`` is set. The data before scaling
         is kept in the layer named like it (e.g. ``counts_normt_log1p``,
-        float32). Default is True.
+        float32). Default is False (before 0.5.0.dev78: True).
     backend : {"auto", "native", "scanpy"}, optional
         ``"scanpy"`` runs the scanpy functions (``calculate_qc_metrics``,
         ``filter_cells``, ``filter_genes``, ``highly_variable_genes``,

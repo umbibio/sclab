@@ -81,7 +81,8 @@ def dash() -> SCLabDashboard:
     d = SCLabDashboard(make_adata(), workflow="")  # the steps' own defaults
     for name in ["QC", "Preprocess", "PCA"]:
         # Preprocess selects no HVGs by default; PCA masks and Integration need them
-        params = {"hvg_methods": HVG} if name == "Preprocess" else {}
+        # (and does not scale; the DE tests test on a scaled X)
+        params = {"hvg_methods": HVG, "scale": True} if name == "Preprocess" else {}
         _, ok = run_step(d, name, **params)
         assert ok, name
     return d
@@ -114,7 +115,7 @@ def test_x_is_labeled_with_what_it_holds():
     assert gene_layer.options == {"X": "X", "counts": "counts"}  # raw data: unknown
 
     strict_run_step(d, "QC")
-    strict_run_step(d, "Preprocess")
+    strict_run_step(d, "Preprocess", scale=True)
     assert x_name(d.dataset.adata) == "counts_normt_log1p_scale"
     for control in (gene_layer, de["layer"]):
         assert control.options == {
@@ -220,7 +221,7 @@ class TestQCPreprocessMatchLibrary:
         assert not step.run_button.disabled
         assert "highly_variable_genes" not in step.tool(step._control_params())
 
-        strict_run_step(d, "Preprocess", hvg_methods=())
+        strict_run_step(d, "Preprocess", hvg_methods=(), scale=True)
         adata = d.dataset.adata
         assert not [c for c in adata.var.columns if c.startswith("highly_variable")]
         assert "counts_normt_log1p" in layer_keys(adata)
@@ -1250,7 +1251,7 @@ class TestGeneExpression:
 
     @pytest.mark.parametrize(
         "preprocess, default",
-        [({}, "counts_normt_log1p"), ({"scale": False}, "X")],
+        [({"scale": True}, "counts_normt_log1p"), ({}, "X")],
     )
     def test_default_layer_is_the_unscaled_data(self, preprocess, default):
         d = SCLabDashboard(make_adata(120, 60))
@@ -1271,13 +1272,13 @@ class TestGeneExpression:
     def test_chosen_layer_kept_when_preprocess_reruns(self):
         d = SCLabDashboard(make_adata(120, 60))
         strict_run_step(d, "QC")
-        strict_run_step(d, "Preprocess", scale=False)
+        strict_run_step(d, "Preprocess")
         layer = d.processor.steps["Gene Expression"].variable_controls["layer"]
         assert layer.value == "X"
-        strict_run_step(d, "Preprocess")  # X scaled: the default follows
+        strict_run_step(d, "Preprocess", scale=True)  # X scaled: the default follows
         assert layer.value == "counts_normt_log1p"
         layer.value = "X"  # chosen
-        strict_run_step(d, "Preprocess", group_by="batch")
+        strict_run_step(d, "Preprocess", group_by="batch", scale=True)
         assert layer.value == "X"
 
     def test_nothing_published_until_gene_chosen(self, gene_dash):
@@ -1656,6 +1657,45 @@ class TestUMAPStep:
         assert "connectivities" in adata.obsp  # nothing written or removed
 
 
+class TestPreprocessScaleDefault:
+    def test_scale_defaults_to_false(self):
+        from sclab.utils import x_scaled
+
+        d = SCLabDashboard(make_adata(150, 80))
+        strict_run_step(d, "QC")
+        strict_run_step(d, "Preprocess")
+        assert d.processor.step_history[-1]["params"]["scale"] is False
+        assert x_scaled(d.dataset.adata) is False
+
+    @pytest.mark.parametrize("recorded", [True, False])
+    def test_old_scaled_entries_replay_scaled(self, tmp_path, recorded):
+        """Entries of the old default record scale=True; one without the key
+        (not written by sclab, but loadable) replays with True too."""
+        import json
+
+        from sclab.utils import x_scaled
+
+        d1 = SCLabDashboard(make_adata(150, 80))
+        strict_run_step(d1, "QC")
+        strict_run_step(d1, "Preprocess", scale=True)
+        d1.processor.save_step_history(tmp_path / "h.json")
+        history = json.loads((tmp_path / "h.json").read_text())
+        if not recorded:
+            del history[-1]["params"]["scale"]
+            (tmp_path / "h.json").write_text(json.dumps(history))
+
+        d2 = SCLabDashboard(make_adata(150, 80))
+        d2.processor.load_step_history(tmp_path / "h.json")
+        d2.processor.apply_step_history()
+        assert x_scaled(d2.dataset.adata) is True
+        assert d2.processor.step_history[-1]["params"]["scale"] is True
+        np.testing.assert_array_equal(
+            d2.dataset.adata.X.toarray(), d1.dataset.adata.X.toarray()
+        )
+        step = d2.processor.steps["Preprocess"]
+        assert "scale=True" in step.to_code(history[-1]["params"])
+
+
 class TestDifferentialExpressionStep:
     def test_tool_caption_follows_method(self):
         d = SCLabDashboard(make_adata(120, 60))
@@ -1862,7 +1902,7 @@ class TestDifferentialExpressionStep:
 def _preprocessed(**preprocess) -> SCLabDashboard:
     d = SCLabDashboard(make_adata(240, 120))
     strict_run_step(d, "QC")
-    strict_run_step(d, "Preprocess", **preprocess)
+    strict_run_step(d, "Preprocess", **{"scale": True, **preprocess})
     return d
 
 

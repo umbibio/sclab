@@ -318,6 +318,7 @@ def _preprocessed(adata: AnnData, **kwargs) -> AnnData:
     import sclab.preprocess
 
     adata.X = adata.layers["counts"].copy()
+    kwargs = {"scale": True, **kwargs}  # these tests are about scaled data
     sclab.preprocess.preprocess(adata, compute_hvg=False, backend="native", **kwargs)
     return adata
 

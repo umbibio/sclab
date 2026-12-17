@@ -29,7 +29,7 @@ display(dashboard)
 Then run the built-in steps in sequence from the sidebar panel:
 
 1. **QC** — filter cells and genes, inspect barcode rank plot
-2. **Preprocess** — normalize, log-transform, scale
+2. **Preprocess** — normalize, log-transform, optionally scale
 3. **PCA** — dimensionality reduction
 4. **Neighbors** — build the k-NN graph
 5. **UMAP** — 2D/3D embedding
