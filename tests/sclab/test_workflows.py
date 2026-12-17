@@ -1010,3 +1010,40 @@ def test_register_is_exported_for_plugins():
     from sclab.methods import register_workflow
 
     assert register_workflow is workflows.register
+
+
+def test_keep_drop_slot_on_an_embedding_dim():
+    import numpy as np
+
+    flow = """
+name = "Box"
+[[steps]]
+step = "filter_rows"
+id = "box"
+defaults = { filters = { "obsm:X_umap:0" = { between = [-1.0, 1.0] } } }
+"""
+    adata = make_adata()
+    state = Session(adata.copy(), workflow=flow).panel_state("filter_rows")
+    assert state["reason"] == (
+        "Embedding 'X_umap' not found: run the earlier steps first"
+    )
+    assert state["columns"][0]["min"] is None
+
+    adata.obsm["X_umap"] = np.random.default_rng(0).normal(size=(adata.n_obs, 2))
+    session = Session(adata, workflow=flow)
+    x = adata.obsm["X_umap"][:, 0]
+    (control,) = session.panel_state("filter_rows")["columns"]
+    assert control == {
+        "column": "obsm:X_umap:0",
+        "op": "between",
+        "value": [-1.0, 1.0],
+        "default": [-1.0, 1.0],
+        "min": float(x.min()),
+        "max": float(x.max()),
+    }
+    inside = int(((x >= -1) & (x <= 1)).sum())
+    entry = session.run("filter_rows", slot="box")
+    assert entry["params"]["n"] == inside and session.adata.n_obs == inside
+    assert workflows._check_selection(
+        "filters", {"obsm:X_umap:0": {"isin": [1]}}
+    ) == "Filter on 'obsm:X_umap:0': an embedding takes between, ge or le"

@@ -592,3 +592,92 @@ def test_selection_count_of_a_stale_length_mask_gives_a_reason():
     }
     with pytest.raises(ValueError, match="mask was made on 30 cells"):
         session.run("filter_rows", {"mask": sid})
+
+
+UMAP0, UMAP1 = "obsm:X_umap:0", "obsm:X_umap:1"
+
+
+def test_obsm_range_filters_count_and_one_axis():
+    session = Session(original())
+    umap = session.adata.obsm["X_umap"]
+    box = {UMAP0: {"between": [-1.0, 1.0]}, UMAP1: {"ge": 0.0}}
+    inside = (umap[:, 0] >= -1) & (umap[:, 0] <= 1) & (umap[:, 1] >= 0)
+    assert 0 < inside.sum() < session.adata.n_obs
+    n = int(inside.sum())
+    assert session.selection_count(box) == {"selected": n, "kept": n, "reason": None}
+    # one axis only
+    one = session.selection_count({UMAP1: {"le": 0.5}})
+    assert one["selected"] == int((umap[:, 1] <= 0.5).sum())
+    # with an obs column filter, ANDed
+    both = {**box, "cat": {"isin": ["a", "b"]}}
+    cats = session.adata.obs["cat"].isin(["a", "b"]).to_numpy()
+    assert session.selection_count(both)["selected"] == int((inside & cats).sum())
+
+
+def test_obsm_filter_reasons():
+    session = Session(original())
+    n = session.adata.n_obs
+    missing = session.selection_count({"obsm:X_pca:0": {"ge": 0}})
+    assert missing == {
+        "selected": 0,
+        "kept": n,
+        "reason": "Embedding 'X_pca' not found: run the earlier steps first",
+    }
+    reason = session.selection_count({"obsm:X_umap:2": {"ge": 0}})["reason"]
+    assert reason == (
+        "filter 'obsm:X_umap:2': dim 2 out of range, 'X_umap' has 2 dimensions "
+        "(0 to 1)"
+    )
+    assert "use between, ge or le" in session.selection_count(
+        {UMAP0: {"isin": [0.0]}}
+    )["reason"]
+    assert "expected 'obsm:<key>:<dim>'" in session.selection_count(
+        {"obsm:X_umap": {"ge": 0}}
+    )["reason"]
+    with pytest.raises(ValueError, match="dim 2 out of range"):
+        session.run("filter_rows", {"filters": {"obsm:X_umap:2": {"ge": 0}}})
+    assert session.history() == [] and session.adata.n_obs == n
+
+
+def test_obsm_filters_record_replay_and_code(tmp_path):
+    session = Session(original())
+    umap, cats = session.adata.obsm["X_umap"], session.adata.obs["cat"]
+    filters = {
+        "cat": {"not_in": ["d"]},
+        UMAP0: {"between": [-1.0, 1.5]},
+        UMAP1: {"le": 0.5},
+    }
+    x, y = umap[:, 0], umap[:, 1]
+    want = ~cats.isin(["d"]).to_numpy() & (x >= -1.0) & (x <= 1.5) & (y <= 0.5)
+    params = {"filters": filters, "n": int(want.sum())}
+    entry = session.run("filter_rows", params)
+    assert entry["status"] == "success" and entry["params"] == params
+    assert session.history()[-1]["params"] == params
+    expected = original().obs_names[want].tolist()
+    assert session.adata.obs_names.tolist() == expected
+
+    code = filter_rows_code(params)
+    assert code.splitlines()[1] == (
+        'mask &= pd.Series(np.asarray(adata.obsm["X_umap"])[:, 0], '
+        "index=adata.obs_names).between(-1.0, 1.5)"
+    )
+    assert run_code(code, {}).obs_names.tolist() == expected
+    # an obsm filter first: the code's mask starts as a Series too
+    first = {"filters": {UMAP1: {"le": 0.5}, "cat": {"not_in": ["d"]}}}
+    assert run_code(filter_rows_code(first), {}).obs_names.tolist() == (
+        original().obs_names[(umap[:, 1] <= 0.5) & ~cats.isin(["d"])].tolist()
+    )
+
+    replayed = Session(original())
+    replayed.processor.load_step_history(save(session, tmp_path))
+    replayed.processor.apply_step_history()
+    assert replayed.adata.obs_names.tolist() == expected
+
+    # a replay on data without the embedding is refused, the data unchanged
+    bare = original()
+    del bare.obsm["X_umap"]
+    refused = Session(bare)
+    refused.processor.load_step_history(save(session, tmp_path))
+    with pytest.raises(RuntimeError, match="Embedding 'X_umap' not found"):
+        refused.processor.apply_step_history()
+    assert refused.adata.n_obs == bare.n_obs

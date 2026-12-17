@@ -566,6 +566,8 @@ def _check_selection(name: str, value) -> str | None:
             return f"Filter on {column!r}: a table with one of {ops}"
         ((op, arg),) = f.items()
         number = isinstance(arg, int | float) and not isinstance(arg, bool)
+        if op in ("isin", "not_in") and column.startswith("obsm:"):
+            return f"Filter on {column!r}: an embedding takes between, ge or le"
         if op in ("isin", "not_in") and not (
             isinstance(arg, list) and all(_scalar(v) for v in arg)
         ):

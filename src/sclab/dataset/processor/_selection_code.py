@@ -11,6 +11,7 @@ is the intersection of the active filter controls and the plot selection::
             "cluster": {"not_in": ["3", "7"]},   # the complement of isin
             "n_genes": {"ge": 200},              # one inclusive bound: >= 200
             "pct_mito": {"le": 10},              # one inclusive bound: <= 10
+            "obsm:X_umap:0": {"between": [-2, 3]},  # obsm["X_umap"][:, 0]
         },                                       # one op per column
         "shape": {                            # box or lasso drawn on the plot
             "id": "sel1",                     # key in adata.uns["sclab"]["selections"]
@@ -24,6 +25,11 @@ is the intersection of the active filter controls and the plot selection::
         "n": 123,                             # selected cells, checked on replay
         "drop": True,                         # filter_rows only: Drop instead of Keep
     }
+
+A filter key ``"obsm:<key>:<dim>"`` names column ``dim`` (from 0) of
+``adata.obsm[key]`` instead of an obs column (``obsm_filter_key``); it takes
+``between``, ``ge`` and ``le`` only. A box on an embedding is then two such
+filters (x and y), a range on one axis one filter.
 
 Absent keys mean "not used". ``not_in``, ``ge`` and ``le`` are for other UIs
 (the dashboard records ``isin`` and ``between``); a missing value never passes
@@ -62,6 +68,7 @@ import base64
 import json
 
 import numpy as np
+import pandas as pd
 from anndata import AnnData
 
 from ._history import UNS_KEY
@@ -139,6 +146,40 @@ def shape_mask(adata: AnnData, shape: dict) -> np.ndarray:
     return select_polygon(adata, basis, shape["polygon"], dims=dims)
 
 
+OBSM_PREFIX = "obsm:"
+
+
+def obsm_filter_key(key: str) -> tuple[str, int] | None:
+    """``(obsm key, dim)`` of a filter key ``"obsm:<key>:<dim>"``, None for an
+    obs column. ``KeyError`` for an ``"obsm:"`` key of another form."""
+    if not key.startswith(OBSM_PREFIX):
+        return None
+    basis, _, dim = key[len(OBSM_PREFIX) :].rpartition(":")
+    if not basis or not dim.isdigit():
+        raise KeyError(f"filter {key!r}: expected 'obsm:<key>:<dim>'")
+    return basis, int(dim)
+
+
+def filter_values(adata: AnnData, key: str):
+    """The values a filter ``key`` compares: the obs column, or the obsm
+    column as a Series on ``obs_names``. ``KeyError`` if it is not there."""
+    if (found := obsm_filter_key(key)) is None:
+        if key not in adata.obs:
+            raise KeyError(f"column {key!r} not in adata.obs")
+        return adata.obs[key]
+    basis, dim = found
+    if basis not in adata.obsm:
+        raise KeyError(f"Embedding {basis!r} not found: run the earlier steps first")
+    X = adata.obsm[basis]
+    X = X.to_numpy() if hasattr(X, "to_numpy") else np.asarray(X)
+    if dim >= X.shape[1]:
+        raise KeyError(
+            f"filter {key!r}: dim {dim} out of range, {basis!r} has "
+            f"{X.shape[1]} dimensions (0 to {X.shape[1] - 1})"
+        )
+    return pd.Series(X[:, dim], index=adata.obs_names)
+
+
 def selection_mask(
     adata: AnnData,
     filters: dict | None = None,
@@ -150,9 +191,9 @@ def selection_mask(
     ``mask``: a stored id, or the recorded ``{"id", "n_obs", "bits"}``."""
     selected = np.ones(adata.n_obs, dtype=bool)
     for column, f in (filters or {}).items():
-        if column not in adata.obs:
-            raise KeyError(f"column {column!r} not in adata.obs")
-        series = adata.obs[column]
+        series = filter_values(adata, column)
+        if obsm_filter_key(column) and ("isin" in f or "not_in" in f):
+            raise ValueError(f"filter on {column!r}: use between, ge or le")
         if "between" in f:
             series = series.between(*f["between"])
         elif "isin" in f:
@@ -221,6 +262,16 @@ def _shape_lines(shape: dict) -> tuple[list[str], str]:
     return lines, term
 
 
+def _values_term(column: str) -> str:
+    """The expression of ``filter_values``: ``adata.obs[column]``, or an obsm
+    column as a Series on ``obs_names``."""
+    if (found := obsm_filter_key(column)) is None:
+        return f"adata.obs[{_lit(column)}]"
+    basis, dim = found
+    values = f"np.asarray(adata.obsm[{_lit(basis)}])[:, {dim}]"
+    return f"pd.Series({values}, index=adata.obs_names)"
+
+
 def _isin_term(column: str, values: list, negate: bool = False) -> str:
     """``adata.obs[column].isin([...])``, one value per line if it is long."""
     sign = "~" if negate else ""
@@ -234,17 +285,18 @@ def _isin_term(column: str, values: list, negate: bool = False) -> str:
 def _mask_lines(params: dict) -> list[str]:
     setup, terms = [], []
     for column, f in (params.get("filters") or {}).items():
+        values = _values_term(column)
         if "between" in f:
             lo, hi = f["between"]
-            terms.append(f"adata.obs[{_lit(column)}].between({_lit(lo)}, {_lit(hi)})")
+            terms.append(f"{values}.between({_lit(lo)}, {_lit(hi)})")
         elif "isin" in f:
             terms.append(_isin_term(column, list(f["isin"])))
         elif "not_in" in f:
             terms.append(_isin_term(column, list(f["not_in"]), negate=True))
         elif "ge" in f:
-            terms.append(f"adata.obs[{_lit(column)}] >= {_lit(f['ge'])}")
+            terms.append(f"{values} >= {_lit(f['ge'])}")
         elif "le" in f:
-            terms.append(f"adata.obs[{_lit(column)}] <= {_lit(f['le'])}")
+            terms.append(f"{values} <= {_lit(f['le'])}")
         else:
             raise ValueError(f"filter on {column!r}: no op in {sorted(f)}")
     if params.get("shape"):

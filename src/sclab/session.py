@@ -592,8 +592,9 @@ class Session:
         """Dry run of ``run("filter_rows", ...)``: ``{"selected": n, "kept":
         the cells left after Keep (or Drop if ``drop``), "reason": None or why
         it cannot run}``. Reasons: "No cells left", "Load the data into memory
-        first", a missing column or selection (``selected`` is then 0). Changes
-        nothing."""
+        first", a missing column, embedding or selection (``selected`` is then 0).
+        ``filters`` may name an embedding's dim, ``{"obsm:X_umap:0": {"between":
+        [lo, hi]}}`` (see ``_selection_code``). Changes nothing."""
         return self.processor.selection_count(filters, shape, mask, drop)
 
     def run_action(

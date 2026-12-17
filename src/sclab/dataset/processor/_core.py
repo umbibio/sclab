@@ -27,6 +27,7 @@ from ...utils import layer_keys
 from .._dataset import DatasetCore
 from . import _codegen, _column_edit, _history, _results, schema
 from ._selection_code import (
+    filter_values,
     selection_mask,
     store_selection,
     stored_selections,
@@ -723,12 +724,11 @@ class ProcessorCore(EventClient):
     ) -> dict:
         """See :meth:`sclab.session.Session.selection_count`."""
         from ..._io import LOAD_FIRST, _lazy_store
-        from ._selection_code import MaskLengthError
 
         adata = self.dataset.adata
         try:
             selected = int(selection_mask(adata, filters, shape, mask).sum())
-        except (KeyError, MaskLengthError) as e:
+        except (KeyError, ValueError) as e:  # ValueError: MaskLengthError, a bad op
             return {"selected": 0, "kept": adata.n_obs, "reason": str(e.args[0])}
         kept = adata.n_obs - selected if drop else selected
         reason = LOAD_FIRST if _lazy_store(adata) is not None else None
@@ -763,7 +763,8 @@ class ProcessorCore(EventClient):
         the current data), ``kept`` (the cells a run leaves), ``n_obs``,
         ``count`` ("1,234 of 5,678 cells": ``selected`` of ``n_obs``) and
         ``columns``: a control per filtered column (see :meth:`_filter_controls`).
-        ``reason``: "Column 'x' not found: run the earlier steps first", else
+        ``reason``: "Column 'x' not found: run the earlier steps first" (for an
+        obsm filter key: "Embedding 'X_umap' not found: ..."), else
         as :meth:`selection_count`'s, None if it can run.
         """
         sid, found = self._filter_slot(slot)
@@ -773,7 +774,10 @@ class ProcessorCore(EventClient):
         values.update({k: v for k, v in given.items() if k in names})
         counted = self.selection_count(**values)
         obs = self.dataset.adata.obs
-        if missing := [c for c in values["filters"] or () if c not in obs]:
+        filters = values["filters"] or ()
+        if missing := [
+            c for c in filters if not c.startswith("obsm:") and c not in obs
+        ]:  # an obsm key's reason is selection_count's
             counted["reason"] = (
                 f"Column {missing[0]!r} not found: run the earlier steps first"
             )
@@ -811,12 +815,14 @@ class ProcessorCore(EventClient):
         ``"options"``: the column's categories ([True, False] for a bool
         column; its sorted unique values if at most 100; else None), and for
         between / ge / le, ``"min"`` and ``"max"``: the column's (None if it
-        is not numeric or has no values). Without the column (yet): options,
+        is not numeric or has no values). An obsm filter key
+        (``"obsm:X_umap:0"``) is a column too: its min and max are the
+        embedding's on that dim. Without the column (yet): options,
         min and max None. A UI sends the edit back as ``filters``:
         ``{column: {op: value}}`` with the other columns as they are."""
         from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
-        obs = self.dataset.adata.obs
+        adata = self.dataset.adata
         out = []
         for column, f in (filters or {}).items():
             # the one selection_mask applies, if several
@@ -829,7 +835,12 @@ class ProcessorCore(EventClient):
                 "value": f[op],
                 "default": (defaults.get(column) or {}).get(op),
             }
-            series = obs[column] if column in obs else None
+            try:
+                series = filter_values(adata, column)
+            except KeyError:
+                series = None
+            if op in ("isin", "not_in") and column.startswith("obsm:"):
+                series = None  # not for an embedding: a run says why
             if op in ("isin", "not_in"):
                 if series is None:
                     options = None
