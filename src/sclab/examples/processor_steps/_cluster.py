@@ -21,9 +21,9 @@ class Cluster(ProcessorStepBase):
     Uses scanpy if it is installed, else sclab's native port of
     :func:`scanpy.tl.leiden` (``backend="auto"``; the same igraph call and
     seeding, so the same labels); the history records which ran. The
-    clustering runs in a subprocess (see
-    :func:`sclab.tools.cluster._leiden.leiden_in_subprocess`): leiden holds
-    the GIL, which would stall the dashboard.
+    clustering runs in the job's thread, or for large graphs in a subprocess
+    (see :func:`sclab.tools.cluster._leiden.leiden_in_subprocess`): leiden
+    holds the GIL, which would stall the dashboard.
     """
 
     parent: ProcessorCore

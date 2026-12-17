@@ -423,6 +423,7 @@ class TestDoubletDetection:
                 executor.shutdown(**kwargs)
 
         monkeypatch.setattr(leiden_mod, "_spawn_executor", Spy)
+        monkeypatch.setattr(leiden_mod, "SUBPROCESS_ABOVE_N_CELLS", 0)
         sub = doublet_data[0].copy()
         with leiden_mod.scanpy_leiden_in_subprocess():
             doubletdetection(sub, **kw)

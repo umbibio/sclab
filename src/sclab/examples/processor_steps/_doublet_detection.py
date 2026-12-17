@@ -95,8 +95,8 @@ class DoubletDetection(ProcessorStepBase):
     packages to install) instead of running.
 
     doubletdetection: an Iterations control (``n_iters``, default 10, as in
-    the library); its leiden clusterings run in a subprocess (see
-    :func:`sclab.tools.cluster._leiden.scanpy_leiden_in_subprocess`), as
+    the library); its leiden clusterings of large graphs run in a subprocess
+    (see :func:`sclab.tools.cluster._leiden.scanpy_leiden_in_subprocess`), as
     leiden holds the GIL, which would stall the dashboard.
 
     scDblFinder uses the ``obs["leiden"]`` clusters when present (after the

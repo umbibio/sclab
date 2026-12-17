@@ -174,23 +174,35 @@ def _igraph_random_state(random_state: int):
         igraph.set_random_number_generator(random)
 
 
+# Above this many cells, leiden_in_subprocess spawns a subprocess. Below, the
+# inline run (0.08 s at 3k cells, 1.3 s at 20k, 4.6 s at 50k) costs less than
+# the spawn (~2 s, with the import of scanpy or igraph there) and its GIL stall
+# of the dashboard is short. 0: always spawn; None: never.
+SUBPROCESS_ABOVE_N_CELLS: int | None = 50_000
+
+
 def leiden_in_subprocess(fn, adata: AnnData, /, executor=None, **kwargs) -> None:
-    """``fn(adata, **kwargs)``, a leiden function, run in a spawned subprocess.
+    """``fn(adata, **kwargs)``, a leiden function, run in a spawned subprocess
+    for graphs of more than :data:`SUBPROCESS_ABOVE_N_CELLS` cells.
 
     Leiden (igraph and leidenalg) holds the GIL for the whole clustering, which
     stalls the dashboard's main thread while a step runs it in a worker thread.
     Here only the neighbor graph goes to the subprocess, ``fn`` runs there on
     it, and what ``fn`` adds comes back: ``obs[key_added]``,
     ``uns[key_added]`` and its citations. Same arguments, same labels. Runs
-    ``fn`` inline under Pyodide, without a neighbor graph (so ``fn`` raises its
-    own error), or when the subprocess fails. ``executor``: one from
-    :func:`_spawn_executor` to reuse (default: a new one for this call).
+    ``fn`` inline for smaller graphs, under Pyodide, without a neighbor graph
+    (so ``fn`` raises its own error), or when the subprocess fails. A cancel
+    during an inline run takes effect when it returns: the job discards its
+    result. ``executor``: one from :func:`_spawn_executor` to reuse (default:
+    a new one for this call).
     """
     neighbors = adata.uns.get("neighbors")
-    own = executor is None and neighbors is not None
+    limit = SUBPROCESS_ABOVE_N_CELLS
+    spawn = neighbors is not None and limit is not None and adata.n_obs > limit
+    own = executor is None and spawn
     if own:
         executor = _spawn_executor()
-    if executor is not None and neighbors is not None:
+    if executor is not None and spawn:
         key = neighbors.get("connectivities_key", "connectivities")
         try:
             labels, uns, citations = executor.submit(
@@ -240,7 +252,8 @@ def _leiden_child(fn, adjacency, kwargs: dict):
 @contextmanager
 def scanpy_leiden_in_subprocess():
     """Within: ``scanpy.tl.leiden`` runs via :func:`leiden_in_subprocess`, all
-    calls in one subprocess (spawned once: importing scanpy there is slow).
+    spawning calls in one subprocess (spawned once, at the first: importing
+    scanpy there is slow).
     For packages that call it, e.g. doubletdetection."""
     try:
         import scanpy as sc

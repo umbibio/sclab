@@ -102,8 +102,8 @@ def leiden(monkeypatch):
 
     fake = Fake()
     monkeypatch.setattr(scanpy.tl, "leiden", fake)
-    # the fake lives in this process: keep the Cluster step from spawning one
-    monkeypatch.setattr(_leiden_mod, "_spawn_executor", lambda: None)
+    # a small graph: the Cluster step runs it inline, in the job's thread
+    assert _leiden_mod.SUBPROCESS_ABOVE_N_CELLS > 300
     return fake
 
 

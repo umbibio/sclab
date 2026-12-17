@@ -101,6 +101,7 @@ def test_in_subprocess_matches_inline(backend, monkeypatch):
     leiden(a, **kwargs)
     spy = SpyExecutor()
     monkeypatch.setattr(leiden_mod, "_spawn_executor", lambda: spy)
+    monkeypatch.setattr(leiden_mod, "SUBPROCESS_ABOVE_N_CELLS", 0)
     leiden_mod.leiden_in_subprocess(leiden, b, **kwargs)
     assert spy.ran()
     pd.testing.assert_series_equal(a.obs["cl"], b.obs["cl"])
@@ -108,10 +109,28 @@ def test_in_subprocess_matches_inline(backend, monkeypatch):
     assert a.uns[UNS_KEY] == b.uns[UNS_KEY]  # citations
 
 
+def test_small_graphs_run_inline(monkeypatch):
+    a = make_graph()
+    b = a.copy()
+    leiden(a, backend="native")
+    spy = SpyExecutor()
+    monkeypatch.setattr(leiden_mod, "_spawn_executor", lambda: spy)
+    monkeypatch.setattr(leiden_mod, "SUBPROCESS_ABOVE_N_CELLS", a.n_obs)
+    leiden_mod.leiden_in_subprocess(leiden, b, backend="native")
+    monkeypatch.setattr(leiden_mod, "SUBPROCESS_ABOVE_N_CELLS", None)  # never
+    c = a.copy()
+    leiden_mod.leiden_in_subprocess(leiden, c, backend="native")
+    spy.shutdown()
+    assert not spy.futures
+    pd.testing.assert_series_equal(a.obs["leiden"], b.obs["leiden"])
+    pd.testing.assert_series_equal(a.obs["leiden"], c.obs["leiden"])
+
+
 def test_in_subprocess_falls_back_inline(monkeypatch):
     a = make_graph()
     b = a.copy()
     leiden(a, backend="native")
+    monkeypatch.setattr(leiden_mod, "SUBPROCESS_ABOVE_N_CELLS", 0)
     monkeypatch.setattr(_compat, "IS_WASM", True)
     leiden_mod.leiden_in_subprocess(leiden, b, backend="native")
     pd.testing.assert_series_equal(a.obs["leiden"], b.obs["leiden"])
@@ -129,6 +148,7 @@ def test_scanpy_leiden_in_subprocess(monkeypatch):
     inline = sc.tl.leiden
     spy = SpyExecutor()
     monkeypatch.setattr(leiden_mod, "_spawn_executor", lambda: spy)
+    monkeypatch.setattr(leiden_mod, "SUBPROCESS_ABOVE_N_CELLS", 0)
     with leiden_mod.scanpy_leiden_in_subprocess():
         sc.tl.leiden(b, **kwargs)
     assert sc.tl.leiden is inline and spy.ran()
