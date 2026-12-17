@@ -617,6 +617,8 @@ def _describe(path: Path) -> str:
     parts.append(_fmt_size(size))
     if shape := peek_shape(path):
         parts.append("×".join(map(str, shape)))
+        if len(genomes := getattr(shape, "genomes", None) or []) > 1:
+            parts.append(f"{len(genomes)} genomes · {', '.join(genomes)}")
     return " · ".join(parts)
 
 

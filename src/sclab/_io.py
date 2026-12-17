@@ -41,6 +41,7 @@ def read_adata(
     *,
     progress: Callable[[int, int], None] | None = None,
     lazy: bool = False,
+    genome: str | None = None,
 ) -> AnnData:
     """Read an AnnData object from a local file or an http(s) URL.
 
@@ -109,6 +110,15 @@ def read_adata(
         stays open, read-only, until :func:`load_x` closes it. An ``.h5ad``
         URL is not read lazily (its download is temporary): download it and
         read the file. Default False.
+    genome : str, optional
+        10x ``.h5`` only: read only this genome's features. Default None: all
+        of them. A legacy (Cell Ranger < 3) file with several genomes, e.g.
+        10x's barnyard ``hgmm`` (hg19 and mm10), then has their features side
+        by side and ``var["genome"]`` naming each one's genome, as Cell Ranger
+        >= 3 files have (a legacy file with one genome reads as before). With
+        ``max_barcodes`` the barcodes are ranked by their counts summed over
+        all the file's genomes, also with ``genome``. :func:`peek_shape`'s
+        ``genomes`` lists the file's genomes.
 
     Returns
     -------
@@ -120,7 +130,8 @@ def read_adata(
     ValueError
         If the file extension is not ``.h5``, ``.h5ad``, ``.zarr``, or an
         empty string (directory); if ``max_barcodes`` is not a positive
-        integer, or is set for a file other than a 10x ``.h5``; if ``lazy``
+        integer, or it or ``genome`` is set for a file other than a 10x
+        ``.h5``; if ``genome`` is not in the file; if ``lazy``
         is set for anything but a ``.zarr`` store or a local ``.h5ad`` file
         written by anndata >= 0.8.
 
@@ -167,7 +178,9 @@ def read_adata(
         if suffix in _URL_SUFFIXES or reader_for(urlparse(path).path, "adata"):
             with tempfile.TemporaryDirectory() as tmpdir:
                 path = _download_url(path, tmpdir)
-                return read_adata(path, var_names, max_barcodes, progress=progress)
+                return read_adata(
+                    path, var_names, max_barcodes, progress=progress, genome=genome
+                )
         if suffix != ".zarr":
             supported = ", ".join((*_URL_SUFFIXES, ".zarr", *_readers["adata"]))
             raise ValueError(
@@ -180,10 +193,12 @@ def read_adata(
 
     if max_barcodes is not None and suffix != ".h5":
         raise ValueError(f"max_barcodes is for 10x .h5 files only, not {str(path)!r}")
+    if genome is not None and suffix != ".h5":
+        raise ValueError(f"genome is for 10x .h5 files only, not {str(path)!r}")
 
     match suffix:
         case ".h5":
-            adata = _read_10x_h5(path, max_barcodes)
+            adata = _read_10x_h5(path, max_barcodes, genome)
         case ".h5ad" if progress is not None or lazy:
             import h5py
 
@@ -257,28 +272,114 @@ def _upcast_adata_indices(adata: AnnData) -> None:
         _upcast_indices(m)
 
 
-def _read_10x_h5(path: Path, max_barcodes: int | None) -> AnnData:
-    """:func:`read_adata` of a 10x .h5: the top ``max_barcodes`` (see there)."""
-    from .scanpy.readwrite import barcode_totals, read_10x_h5
-
-    shape = None if max_barcodes is None else peek_shape(path)
-    if shape is None or shape[0] <= max_barcodes:  # unreadable: read_10x_h5 says why
-        return read_10x_h5(path)
-    totals = barcode_totals(path)
+def _top_barcodes(totals: np.ndarray, max_barcodes: int) -> tuple[np.ndarray, dict]:
+    """Mask of the ``max_barcodes`` barcodes with the most ``totals`` and the
+    ``top_barcodes`` record of :func:`read_adata`."""
     n = len(totals)
     cutoff = np.partition(totals, n - max_barcodes)[n - max_barcodes]
     keep = totals > cutoff
     tied = np.flatnonzero(totals == cutoff)  # in file order: the earliest win
     keep[tied[: max_barcodes - keep.sum()]] = True
-    adata = read_10x_h5(path, barcodes=keep)
-    adata.uns[UNS_KEY] = {
-        TOP_BARCODES_KEY: {
-            "n_barcodes_in_file": n,
-            "max_barcodes": int(max_barcodes),
-            "min_total_kept": float(cutoff),
-            "totals": np.sort(totals)[::-1].astype(np.float32),
-        }
+    return keep, {
+        "n_barcodes_in_file": n,
+        "max_barcodes": int(max_barcodes),
+        "min_total_kept": float(cutoff),
+        "totals": np.sort(totals)[::-1].astype(np.float32),
     }
+
+
+def _read_10x_h5(path: Path, max_barcodes: int | None, genome: str | None) -> AnnData:
+    """:func:`read_adata` of a 10x .h5: the top ``max_barcodes`` (see there)."""
+    from .scanpy.readwrite import barcode_totals, read_10x_h5
+
+    if (genomes := _legacy_genomes(path)) is not None and len(genomes) > 1:
+        return _read_legacy_genomes(path, genomes, max_barcodes, genome)
+    shape = None if max_barcodes is None else peek_shape(path)
+    if shape is None or shape[0] <= max_barcodes:  # unreadable: read_10x_h5 says why
+        return read_10x_h5(path, genome=genome)
+    keep, top = _top_barcodes(barcode_totals(path), max_barcodes)
+    adata = read_10x_h5(path, genome=genome, barcodes=keep)
+    adata.uns[UNS_KEY] = {TOP_BARCODES_KEY: top}
+    return adata
+
+
+def _legacy_genomes(path: Path) -> list[str] | None:
+    """The genomes (a group each) of a legacy (Cell Ranger < 3) 10x .h5; None
+    for a newer or unreadable file."""
+    import h5py
+
+    try:
+        with h5py.File(path, "r") as f:
+            return None if "matrix" in f else list(f)
+    except OSError:  # read_10x_h5 says why
+        return None
+
+
+def _legacy_barcodes(f, genomes: list[str]) -> tuple[np.ndarray, list | None]:
+    """``(barcodes, None)`` if the legacy ``genomes`` of the open file ``f``
+    all have the same barcodes (Cell Ranger repeats them), else ``(union,
+    positions)``: their union in order of appearance and each genome's
+    positions in it. Barcodes as bytes, as stored."""
+    names = [f[g]["barcodes"][()] for g in genomes]
+    if all(np.array_equal(names[0], other) for other in names[1:]):
+        return names[0], None
+    union = pd.Index(np.concatenate(names)).unique()
+    return union.to_numpy().astype("S"), [union.get_indexer(n) for n in names]
+
+
+def _column_totals(group) -> np.ndarray:
+    """The sum of each column (barcode) of a 10x h5 matrix group, read in chunks."""
+    from .scanpy.readwrite import _column_chunks
+
+    indptr = group["indptr"][()].astype(np.int64)
+    totals = np.zeros(len(indptr) - 1)
+    for a, b in _column_chunks(indptr):
+        lo, hi = int(indptr[a]), int(indptr[b])
+        sums = np.concatenate(([0.0], np.cumsum(group["data"][lo:hi], dtype=float)))
+        totals[a:b] = np.diff(sums[(indptr[a : b + 1] - lo).astype(np.intp)])
+    return totals
+
+
+def _read_legacy_genomes(
+    path: Path, genomes: list[str], max_barcodes: int | None, genome: str | None
+) -> AnnData:
+    """:func:`_read_10x_h5` of a legacy .h5 with several ``genomes``: the
+    features of each (or of ``genome`` only) side by side, ``var["genome"]``
+    naming theirs. Every genome gets the same barcodes, ranked by their counts
+    summed over all genomes; a barcode a genome lacks has zeros there."""
+    import h5py
+    from anndata import concat
+
+    from .scanpy.readwrite import read_10x_h5
+
+    if genome is not None and genome not in genomes:
+        raise ValueError(
+            f"Could not find genome {genome!r} in {str(path)!r}. "
+            f"Available genomes are: {genomes}"
+        )
+    with h5py.File(path, "r") as f:
+        barcodes, aligned = _legacy_barcodes(f, genomes)
+        positions = aligned or [slice(None)] * len(genomes)
+        keep = top = None
+        if max_barcodes is not None and len(barcodes) > max_barcodes:
+            totals = np.zeros(len(barcodes))
+            for g, pos in zip(genomes, positions):
+                np.add.at(totals, pos, _column_totals(f[g]))
+            keep, top = _top_barcodes(totals, max_barcodes)
+    parts = []
+    for g, pos in zip(genomes, positions):
+        if genome in (None, g):
+            mask = None if keep is None else keep[pos]
+            part = read_10x_h5(path, genome=g, barcodes=mask)
+            part.var["genome"] = g
+            parts.append(part)
+    adata = concat(parts, axis=1, join="outer") if len(parts) > 1 else parts[0]
+    if aligned is not None:  # outer join: the union of the barcodes, in file order
+        kept = barcodes if keep is None else barcodes[keep]
+        order = pd.Index(kept.astype(str)).intersection(adata.obs_names, sort=False)
+        adata = adata[order].copy()
+    if top is not None:
+        adata.uns[UNS_KEY] = {TOP_BARCODES_KEY: top}
     return adata
 
 
@@ -694,11 +795,24 @@ def is_mtx_dir(path: str | Path) -> bool:
         return False
 
 
+class _Shape(tuple):
+    """``(n_obs, n_vars)`` from :func:`peek_shape`, with ``genomes``."""
+
+    def __new__(cls, shape, genomes: list[str] | None = None):
+        self = super().__new__(cls, shape)
+        self.genomes = genomes
+        return self
+
+
 def peek_shape(path: str | Path) -> tuple[int, int] | None:
     """``read_adata(path).shape`` from the file's metadata, without reading X.
 
     For 10x files only the "Gene Expression" features are counted, as
     :func:`read_adata` keeps only those. None if unknown or unreadable.
+
+    For a 10x ``.h5`` the tuple also has ``genomes``: the file's genomes in
+    file order, e.g. ``["hg19", "mm10"]`` (None if a Cell Ranger >= 3 file
+    names none); ``getattr(shape, "genomes", None)`` for any file.
     """
     import h5py
 
@@ -728,11 +842,20 @@ def peek_shape(path: str | Path) -> tuple[int, int] | None:
             with h5py.File(path, "r") as f:
                 if "matrix" in f:  # Cell Ranger >= 3
                     types = f["matrix/features/feature_type"][:].astype(str)
+                    gex = types == "Gene Expression"
                     n_obs = int(f["matrix/shape"][1])
-                    return n_obs, int((types == "Gene Expression").sum())
-                (genome,) = f.values()  # legacy: one genome, else read_adata fails too
-                n_vars, n_obs = genome["shape"][:]
-                return int(n_obs), int(n_vars)
+                    genomes = f["matrix/features"].get("genome")
+                    if genomes is not None:
+                        genomes = pd.unique(genomes[:][gex].astype(str)).tolist()
+                    return _Shape((n_obs, int(gex.sum())), genomes)
+                # legacy: a group per genome, read side by side
+                genomes = list(f)
+                n_vars = sum(int(f[g]["shape"][0]) for g in genomes)
+                if len(genomes) > 1:  # their barcodes compared, as read_adata does
+                    n_obs = len(_legacy_barcodes(f, genomes)[0])
+                else:  # one genome (none: ValueError)
+                    (n_obs,) = (int(f[g]["shape"][1]) for g in genomes)
+                return _Shape((n_obs, n_vars), genomes)
     except (OSError, KeyError, ValueError, IndexError, StopIteration, TypeError):
         return None
     return None

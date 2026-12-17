@@ -277,6 +277,138 @@ class TestMaxBarcodes:
 
 
 # --------------------------------------------------------------------------
+# legacy (Cell Ranger 2) 10x h5 with several genomes, as 10x's barnyard hgmm
+# --------------------------------------------------------------------------
+GENOME_COUNTS = {  # genes x barcodes; per barcode, hg19 4 2 4 0 1, all 4 7 5 0 5
+    "hg19": np.array([[1, 0, 4, 0, 0], [0, 2, 0, 0, 1], [3, 0, 0, 0, 0]]),
+    "mm10": np.array([[0, 5, 0, 0, 2], [0, 0, 1, 0, 2]]),
+}
+GENOME_BARCODES = [f"AC{i}-1" for i in range(5)]
+
+
+def write_legacy_genomes(path, counts=GENOME_COUNTS, barcodes=None):
+    """Cell Ranger 2's layout: a group per genome with its matrix (CSC, genes x
+    barcodes), barcodes, gene ids and names."""
+    import h5py
+    from scipy.sparse import csc_matrix
+
+    with h5py.File(path, "w") as f:
+        for genome, gxc in counts.items():
+            m = csc_matrix(gxc)
+            g = f.create_group(genome)
+            g.create_dataset("data", data=m.data.astype(np.int32))
+            g.create_dataset("indices", data=m.indices.astype(np.int64))
+            g.create_dataset("indptr", data=m.indptr.astype(np.int64))
+            g.create_dataset("shape", data=np.array(m.shape, dtype=np.int32))
+            bcs = (barcodes or {}).get(genome, GENOME_BARCODES)
+            g.create_dataset("barcodes", data=np.array(bcs, dtype="S"))
+            ids = [f"{genome}_ID{i}" for i in range(len(gxc))]
+            g.create_dataset("genes", data=np.array(ids, dtype="S"))
+            names = [f"{genome}_G{i}" for i in range(len(gxc))]
+            g.create_dataset("gene_names", data=np.array(names, dtype="S"))
+    return path
+
+
+def _genome_ids(genome):
+    return [f"{genome}_ID{i}" for i in range(len(GENOME_COUNTS[genome]))]
+
+
+class TestLegacyGenomes:
+    def test_reads_every_genome_side_by_side(self, tmp_path):
+        p = write_legacy_genomes(tmp_path / "hgmm.h5")
+        adata = read_adata(p)
+        assert adata.obs_names.tolist() == GENOME_BARCODES
+        assert adata.var_names.tolist() == _genome_ids("hg19") + _genome_ids("mm10")
+        assert adata.var["genome"].tolist() == ["hg19"] * 3 + ["mm10"] * 2
+        assert adata.X.format == "csr" and adata.X.dtype == np.float32
+        expected = np.vstack(list(GENOME_COUNTS.values())).T
+        np.testing.assert_array_equal(_dense(adata), expected)
+        shape = _io.peek_shape(p)
+        assert shape == adata.shape
+        assert shape.genomes == ["hg19", "mm10"]
+
+    def test_genome_keeps_one(self, tmp_path):
+        p = write_legacy_genomes(tmp_path / "hgmm.h5")
+        adata = read_adata(p, genome="mm10")
+        assert adata.var_names.tolist() == _genome_ids("mm10")
+        assert adata.var["genome"].tolist() == ["mm10"] * 2
+        np.testing.assert_array_equal(_dense(adata), GENOME_COUNTS["mm10"].T)
+        available = r"Available genomes are: \['hg19', 'mm10'\]"
+        with pytest.raises(ValueError, match=available):
+            read_adata(p, genome="GRCh38")
+        AnnData(np.ones((2, 2), dtype=np.float32)).write_h5ad(tmp_path / "a.h5ad")
+        with pytest.raises(ValueError, match="10x .h5 files only"):
+            read_adata(tmp_path / "a.h5ad", genome="mm10")
+
+    @pytest.mark.parametrize("chunk", [1 << 20, 1, 2])
+    @pytest.mark.parametrize("genome", [None, "hg19"])
+    def test_max_barcodes_ranks_the_summed_counts(
+        self, tmp_path, monkeypatch, chunk, genome
+    ):
+        from sclab.scanpy import readwrite
+
+        monkeypatch.setattr(readwrite, "_CHUNK", chunk)
+        p = write_legacy_genomes(tmp_path / "raw.h5")
+        # summed 4 7 5 0 5: 7, then 5 5 tied, the earliest (hg19 alone: 0 and 2)
+        adata = read_adata(p, max_barcodes=2, genome=genome)
+        assert adata.obs_names.tolist() == GENOME_BARCODES[1:3]
+        full = read_adata(p, genome=genome)
+        assert adata.var_names.tolist() == full.var_names.tolist()
+        np.testing.assert_array_equal(_dense(adata), _dense(full)[1:3])
+        top = adata.uns["sclab"]["top_barcodes"]
+        assert top["n_barcodes_in_file"] == 5
+        assert top["min_total_kept"] == 5.0
+        np.testing.assert_array_equal(top["totals"], [7, 5, 5, 4, 0])
+
+    @pytest.mark.parametrize("max_barcodes", [None, 3])
+    def test_different_barcodes_are_aligned(self, tmp_path, max_barcodes):
+        counts = {
+            "hg19": np.array([[1, 2, 0], [0, 0, 9]]),
+            "mm10": np.array([[5, 3, 1]]),
+        }
+        # hg19 A B C, mm10 C A D: totals by barcode A 4, B 2, C 14, D 1
+        barcodes = {"hg19": ["A-1", "B-1", "C-1"], "mm10": ["C-1", "A-1", "D-1"]}
+        p = write_legacy_genomes(tmp_path / "x.h5", counts, barcodes)
+        assert _io.peek_shape(p) == (4, 3)
+        adata = read_adata(p, max_barcodes=max_barcodes)
+        expected = {
+            "A-1": [1, 0, 3],
+            "B-1": [2, 0, 0],
+            "C-1": [0, 9, 5],
+            "D-1": [0, 0, 1],
+        }
+        if max_barcodes:
+            del expected["D-1"]
+        assert adata.obs_names.tolist() == list(expected)
+        np.testing.assert_array_equal(_dense(adata), list(expected.values()))
+
+    def test_one_genome_reads_as_before(self, tmp_path):
+        p = tx.write_10x_h5_legacy(tmp_path / "legacy.h5")
+        adata = read_adata(p)
+        assert adata.var.columns.tolist() == []
+        assert adata.var_names.tolist() == tx.GENE_IDS
+        np.testing.assert_array_equal(_dense(adata), tx.counts_cxg())
+        assert _io.peek_shape(p).genomes == ["hg19"]
+        assert read_adata(p, genome="hg19").shape == adata.shape
+
+    def test_peek_shape_of_cell_ranger_3_genomes(self, tmp_path):
+        p = tx.write_10x_h5_v3(
+            tmp_path / "v3.h5",
+            feature_types=("Gene Expression",) * 3,
+            genomes=("GRCh38", "mm10", "mm10"),
+        )
+        assert _io.peek_shape(p).genomes == ["GRCh38", "mm10"]
+        assert read_adata(p, genome="mm10").var_names.tolist() == tx.GENE_IDS[1:]
+
+    def test_data_loader_lists_the_genomes(self, tmp_path):
+        from sclab._sclab import _describe
+
+        p = write_legacy_genomes(tmp_path / "hgmm.h5")
+        assert _describe(p).endswith("5×5 · 2 genomes · hg19, mm10")
+        assert "genomes" not in _describe(tx.write_10x_h5_legacy(tmp_path / "1.h5"))
+
+
+# --------------------------------------------------------------------------
 # vendored scanpy readers used by sclab
 # --------------------------------------------------------------------------
 class TestVendoredReaders:
