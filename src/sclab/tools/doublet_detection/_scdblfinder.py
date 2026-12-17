@@ -9,6 +9,7 @@ from anndata import AnnData
 from sclab._citations import cites
 from sclab._compat import IS_WASM, require, requirement
 from sclab._r import r_output
+from sclab._settings import settings
 from sclab.utils import check_raw_counts, layer_keys
 
 PYTHON_DEPENDENCIES = ["rpy2", "anndata2ri"]
@@ -16,8 +17,8 @@ R_DEPENDENCIES = ["scater", "scDblFinder", "BiocParallel", "SingleCellExperiment
 
 
 def scdblfinder_is_available() -> bool:
-    """True if either backend (R or pure Python) can run."""
-    return _r_available() or _pyscdblfinder_available()
+    """True if ``backend="auto"`` can run: Python, or R with ``sclab.settings.use_r``."""
+    return _pyscdblfinder_available() or (settings.use_r and _r_available())
 
 
 def _r_available() -> bool:
@@ -107,7 +108,8 @@ def scdblfinder(
         ``NotImplementedError`` for ``samples_col``, ``known_doublets_col``
         and the other options it does not port. ``"auto"`` (default) uses
         Python when pyscdblfinder is installed (also when R and scDblFinder
-        are), and R otherwise.
+        are), and R otherwise, only with ``sclab.settings.use_r`` (see
+        :mod:`sclab._settings`; ``backend="r"`` runs R regardless).
     nthreads : int, optional
         xgboost threads of the Python backend. Default 1, as pyscdblfinder and
         R: more threads can be much slower on a loaded machine (86 s against
@@ -142,9 +144,10 @@ def scdblfinder(
             assert col in adata.obs.columns, f"Column {col} not found in adata.obs"
 
     if backend == "auto":
-        # Python first (no R to start); with neither, its ImportError says what to install
-        python = _pyscdblfinder_available() or not _r_available()
-        backend = "python" if python else "r"
+        # Python first (no R to start), R only if enabled; else the Python
+        # backend's ImportError says what to install
+        r = settings.use_r and not _pyscdblfinder_available() and _r_available()
+        backend = "r" if r else "python"
 
     if backend == "python":
         return _scdblfinder_python(

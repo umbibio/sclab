@@ -3,6 +3,7 @@ import inspect
 from contextlib import nullcontext
 
 from sclab._compat import default_option, installable, missing
+from sclab._settings import R_OFF, settings
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
@@ -42,13 +43,12 @@ FLAVORS = {
 
 # the Flavor dropdown, installed or not (default: _compat.default_option)
 METHODS = ("doubletdetection", "scDblFinder", "scrublet")
-# scDblFinder's backends, Python first: the default (as the library's "auto")
+# scDblFinder's backends, Python first: the default (as the library's "auto");
+# R listed only with sclab.settings.use_r
 BACKENDS = (("Python", "python"), ("R", "r"))
-# the packages (_compat.FEATURES) of each, for the default where none is installed
-BACKEND_FEATURES = {"python": "scDblFinder-py", "r": "scDblFinder"}
 METHOD_FEATURES = {
     "doubletdetection": ("doubletdetection",),
-    "scDblFinder": tuple(BACKEND_FEATURES.values()),
+    "scDblFinder": ("scDblFinder-py", "scDblFinder"),
     "scrublet": ("scrublet",),
 }
 
@@ -82,10 +82,13 @@ class DoubletDetection(ProcessorStepBase):
     All flavors require raw counts. By default the dataset's counts layer
     is used; tick "Override layer" to pick a different layer.
 
-    scDblFinder runs in R (``backend="r"``) or in Python (pyscdblfinder,
-    ``backend="python"``), chosen in its Backend dropdown; it defaults to the
-    first installed, Python first (as the library's ``backend="auto"``; the
-    generated code names the backend).
+    scDblFinder runs in Python (pyscdblfinder, ``backend="python"``) or, with
+    ``sclab.settings.use_r``, in R (``backend="r"``), chosen in its Backend
+    dropdown; it defaults to Python, and to R only where pyscdblfinder is not
+    installed and rpy2 is. R is off by default: the R backend is not listed,
+    an entry recorded with it does not replay ("Uses R: ..."), and nothing
+    starts R. With it on, R is checked when first needed (the R backend
+    chosen), not when the step is built.
 
     The dropdowns list every flavor and backend, installed or not, defaulting
     to the first installed: one not installed gives the reason (and the
@@ -126,21 +129,17 @@ class DoubletDetection(ProcessorStepBase):
                 lambda m: any(installable(f) for f in METHOD_FEATURES[m]),
             ),
             unavailable=lambda step, params, flavor: step.unavailable(
-                {**params, "flavor": flavor}
+                {**params, "flavor": flavor}, probe=False
             ),
         ),
         schema.Choice(
             "backend",
             "Backend",
-            BACKENDS,
-            lambda step, params: default_option(
-                BACKEND_FEATURES,
-                step.scdblfinder_backends.__contains__,
-                lambda b: installable(BACKEND_FEATURES[b]),
-            ),
+            lambda step, params: BACKENDS if settings.use_r else BACKENDS[:1],
+            lambda step, params: step._default_backend(),
             visible=lambda step, params: params["flavor"] == "scDblFinder",
             unavailable=lambda step, params, backend: step.unavailable(
-                {**params, "flavor": "scDblFinder", "backend": backend}
+                {**params, "flavor": "scDblFinder", "backend": backend}, probe=False
             ),
         ),
         schema.Int(
@@ -163,12 +162,18 @@ class DoubletDetection(ProcessorStepBase):
     ]
 
     def refresh_availability(self) -> None:
-        """Re-check the packages, e.g. after installing some."""
+        """Re-check the packages (and ``sclab.settings.use_r``), e.g. after
+        installing some."""
         self._check_methods()
 
     def _check_methods(self) -> None:
-        # checked once per dashboard: checking for R starts R, which is slow
-        backends = {"python": _pyscdblfinder_available(), "r": _r_available()}
+        # R is not started here: with use_r, rpy2 installed lists it, and R
+        # itself is checked when the R backend is first chosen (_r_problem)
+        self._r_checked = None
+        backends = {
+            "python": _pyscdblfinder_available(),
+            "r": settings.use_r and missing("scDblFinder") is None,
+        }
         self.scdblfinder_backends = [value for value, ok in backends.items() if ok]
         available = {
             "doubletdetection": doubletdetection_is_available(),
@@ -197,9 +202,22 @@ class DoubletDetection(ProcessorStepBase):
         if status == "success" and self.parent._replaying is None:
             self.combine.run_after_detection()
 
-    def _default_backend(self) -> str | None:
-        """The default Backend: Python if installed, else R."""
-        return next(iter(self.scdblfinder_backends), None)
+    def _default_backend(self) -> str:
+        """The default Backend: Python if installed, else R if listed, else Python."""
+        return next(iter(self.scdblfinder_backends), "python")
+
+    def _r_problem(self, probe: bool = True) -> str | None:
+        """Why the R backend cannot run: R off, rpy2 missing, or (``probe``:
+        checked once, it starts R) R or its packages missing."""
+        if not settings.use_r:
+            return R_OFF
+        if reason := missing("scDblFinder"):
+            return reason
+        if probe and self._r_checked is None:
+            self._r_checked = _r_available()
+        if probe and not self._r_checked:
+            return "Needs R with scDblFinder and scater"
+        return None
 
     def clusters(self, clusters: str | bool | None = None) -> str | bool:
         """scDblFinder's ``clusters_col``: as given, else leiden if there, else True."""
@@ -207,15 +225,16 @@ class DoubletDetection(ProcessorStepBase):
             return clusters
         return "leiden" if "leiden" in self.parent.dataset.adata.obs else True
 
-    def unavailable(self, params: dict) -> str | None:
+    def unavailable(self, params: dict, probe: bool = True) -> str | None:
+        """``probe=False`` (the options' needs): R is not started to check it."""
         flavor, backend = params.get("flavor"), params.get("backend")
         if flavor == "scDblFinder":
-            backends = self.scdblfinder_backends
-            if backend in backends or (backend is None and backends):
-                return None
-            if backend == "python":
-                return missing("scDblFinder-py")
-            return missing("scDblFinder") or "Needs R with scDblFinder and scater"
+            backend = backend or self._default_backend()
+            if backend == "r":
+                return self._r_problem(probe)
+            if "python" not in self.scdblfinder_backends:
+                return missing("scDblFinder-py") or "Needs pyscdblfinder"
+            return None
         if flavor in ("scrublet", "doubletdetection"):
             return missing(flavor)
         return super().unavailable(params)

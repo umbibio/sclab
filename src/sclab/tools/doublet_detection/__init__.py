@@ -8,7 +8,7 @@ def any_doublet_detection_available() -> bool:
     checks = (
         doubletdetection_is_available,
         scrublet_is_available,
-        scdblfinder_is_available,  # last: it starts R
+        scdblfinder_is_available,  # last: it may start R (sclab.settings.use_r)
     )
     return any(check() for check in checks)
 

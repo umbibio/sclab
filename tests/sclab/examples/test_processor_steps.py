@@ -927,6 +927,7 @@ class TestDoubletDetection:
         import sclab._compat as compat
         import sclab.examples.processor_steps._doublet_detection as mod
 
+        monkeypatch.setattr(mod.settings, "use_r", True)  # the R backend listed
         for name in [
             "doubletdetection_is_available",
             "scrublet_is_available",
@@ -963,6 +964,7 @@ class TestDoubletDetection:
     def _scdblfinder_dash(monkeypatch, r: bool, python: bool) -> SCLabDashboard:
         import sclab.examples.processor_steps._doublet_detection as mod
 
+        monkeypatch.setattr(mod.settings, "use_r", True)
         monkeypatch.setattr(mod, "_r_available", lambda: r)
         monkeypatch.setattr(mod, "_pyscdblfinder_available", lambda: python)
         return SCLabDashboard(make_adata(300, 300))

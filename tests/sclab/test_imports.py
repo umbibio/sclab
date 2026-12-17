@@ -96,3 +96,30 @@ def test_tools_names_import_on_access():
         "assert set(sclab.tools.__all__) <= set(dir(sclab.tools))"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_r_off_never_imports_rpy2(tmp_path):
+    """With ``sclab.settings.use_r`` off (the default), opening a dataset, a
+    Session, its steps, every panel and a dashboard import no rpy2 (R does
+    not start), also with scDblFinder chosen."""
+    import os
+
+    import anndata
+    import numpy as np
+
+    path = tmp_path / "counts.h5ad"
+    counts = np.random.default_rng(0).poisson(1, (60, 40)).astype(np.float32)
+    anndata.AnnData(counts).write_h5ad(path)
+    src = Path(__file__).resolve().parents[2] / "src"
+    code = (
+        f"import sys; sys.path.insert(0, {str(src)!r}); "
+        "from sclab._io import read_adata; from sclab.session import Session; "
+        "import sclab; assert not sclab.settings.use_r; "
+        f"s = Session(read_adata({str(path)!r})); "
+        "[s.panel_state(st['description']) for st in s.steps() if st['available']]; "
+        "s.panel_state('Doublet Detection', {'flavor': 'scDblFinder'}); "
+        f"sclab.SCLabDashboard(read_adata({str(path)!r})); "
+        "assert 'rpy2' not in sys.modules, 'rpy2 imported'"
+    )
+    env = {k: v for k, v in os.environ.items() if k != "SCLAB_USE_R"}
+    subprocess.run([sys.executable, "-I", "-c", code], check=True, env=env)

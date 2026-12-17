@@ -1711,10 +1711,8 @@ def test_panel_state_lists_options_not_installed(monkeypatch):
         "scrublet": ["scrublet"],
     }
     assert backend["value"] == "python" and not backend["visible"]
-    assert backend["option_needs"] == {
-        "r": ["rpy2", "anndata2ri"],
-        "python": ["pyscdblfinder", "igraph"],
-    }
+    # R is off (sclab.settings.use_r): not listed
+    assert backend["option_needs"] == {"python": ["pyscdblfinder", "igraph"]}
     assert state["needs"] == ["doubletdetection"]
     assert "doubletdetection" in state["unavailable"] and state["reason"] is None
 

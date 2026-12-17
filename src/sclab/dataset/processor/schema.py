@@ -435,7 +435,10 @@ def resolve(step, values: dict, explicit=()) -> dict[str, dict]:
         if callable(p.label):
             s["label"] = p.label(step, values)
         if unknown is not _MISSING:
-            s["reason"] = f"{s.get('label', p.label)} {unknown!r} not found"
+            # an option not offered here (e.g. an R backend while R is off): its reason
+            unavailable = getattr(p, "unavailable", None)
+            why = unavailable and unavailable(step, values, unknown)
+            s["reason"] = why or f"{s.get('label', p.label)} {unknown!r} not found"
         state[p.name] = s
     return state
 

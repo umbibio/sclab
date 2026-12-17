@@ -106,6 +106,7 @@ class TestAvailability:
         assert scdbl_mod.scdblfinder_is_available() is False
 
     def test_scdblfinder_needs_both_python_and_r(self, monkeypatch):
+        monkeypatch.setattr(scdbl_mod.settings, "use_r", True)
         monkeypatch.setattr(scdbl_mod, "_pyscdblfinder_available", lambda: False)
         monkeypatch.setattr(scdbl_mod, "_python_deps_available", lambda: False)
         monkeypatch.setattr(scdbl_mod, "_r_deps_available", lambda: True)
@@ -113,6 +114,10 @@ class TestAvailability:
 
         monkeypatch.setattr(scdbl_mod, "_python_deps_available", lambda: True)
         assert scdbl_mod.scdblfinder_is_available() is True
+        # R off: backend="auto" cannot pick it, R is not started to check
+        monkeypatch.setattr(scdbl_mod.settings, "use_r", False)
+        monkeypatch.setattr(scdbl_mod, "_r_deps_available", lambda: 1 / 0)
+        assert scdbl_mod.scdblfinder_is_available() is False
 
     def test_scdblfinder_available_with_python_port_only(self, monkeypatch):
         monkeypatch.setattr(scdbl_mod, "_r_available", lambda: False)
@@ -486,18 +491,23 @@ class TestScDblFinderBackend:
         return seen
 
     @pytest.mark.parametrize(
-        "r_available, python_available, expected",
+        "use_r, r_available, python_available, expected",
         [
-            (True, True, "python"),
-            (False, True, "python"),
-            (True, False, "r"),
-            (False, False, "python"),  # its ImportError says what to install
+            (True, True, True, "python"),
+            (True, False, True, "python"),
+            (True, True, False, "r"),
+            (True, False, False, "python"),  # its ImportError says what to install
+            # R off (sclab.settings.use_r): never R, and R is not checked
+            (False, None, True, "python"),
+            (False, None, False, "python"),
         ],
     )
     def test_auto_prefers_python(
-        self, adata, calls, monkeypatch, r_available, python_available, expected
+        self, adata, calls, monkeypatch, use_r, r_available, python_available, expected
     ):
-        monkeypatch.setattr(scdbl_mod, "_r_available", lambda: r_available)
+        monkeypatch.setattr(scdbl_mod.settings, "use_r", use_r)
+        r = (lambda: 1 / 0) if r_available is None else (lambda: r_available)
+        monkeypatch.setattr(scdbl_mod, "_r_available", r)
         monkeypatch.setattr(
             scdbl_mod, "_pyscdblfinder_available", lambda: python_available
         )
@@ -507,6 +517,8 @@ class TestScDblFinderBackend:
 
     @pytest.mark.parametrize("backend", ["r", "python"])
     def test_explicit_backend(self, adata, calls, monkeypatch, backend):
+        # a direct call is an explicit choice: R runs even with R off
+        monkeypatch.setattr(scdbl_mod.settings, "use_r", False)
         monkeypatch.setattr(scdbl_mod, "_r_available", lambda: backend != "r")
         with pytest.raises(_Stop):
             scdblfinder(adata, backend=backend)

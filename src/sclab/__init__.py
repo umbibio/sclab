@@ -1,6 +1,7 @@
 from ._citations import active_citations, citation, known_citations
 from ._compat import SLOW_ABOVE_N_CELLS, Missing, optional_dependencies
 from ._lazy import lazy_attrs
+from ._settings import settings
 
 __all__ = [
     "active_citations",
@@ -15,6 +16,7 @@ __all__ = [
     "read_step_history",
     "SCLabDashboard",
     "session",
+    "settings",
     "SLOW_ABOVE_N_CELLS",
     "Workspace",
     "workflows",
