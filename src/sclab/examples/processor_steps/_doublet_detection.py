@@ -41,8 +41,9 @@ FLAVORS = {
     "scrublet": ("scrublet", {}),
 }
 
-# the Flavor dropdown, installed or not (default: _compat.default_option)
-METHODS = ("doubletdetection", "scDblFinder", "scrublet")
+# the Flavor dropdown, installed or not (default: _compat.default_option, the
+# first installed): scrublet first, the fastest (doubletdetection: 10x slower)
+METHODS = ("scrublet", "scDblFinder", "doubletdetection")
 # scDblFinder's backends, Python first: the default (as the library's "auto");
 # R listed only with sclab.settings.use_r
 BACKENDS = (("Python", "python"), ("R", "r"))

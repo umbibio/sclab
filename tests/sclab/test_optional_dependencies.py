@@ -77,14 +77,15 @@ def test_dashboard_builds_without_optional_packages(without_optional):
     # every flavor listed, none installed: the reason, what to install, no run
     dd = steps["Doublet Detection"]
     flavor = dd.variable_controls["flavor"]
-    assert flavor.options == ("doubletdetection", "scDblFinder", "scrublet")
-    assert flavor.value == "doubletdetection"  # the first listed
+    assert flavor.options == ("scrublet", "scDblFinder", "doubletdetection")
+    assert flavor.value == "scrublet"  # the first listed
     assert dd.run_button.disabled and "sclab[doublets]" in dd.status.value
     processing = d.processor.step_groups["Processing"]
     assert "Doublet detection" in processing.titles
-    flavor.value = "scrublet"
-    assert dd._reason == _compat.missing("scrublet")
-    with pytest.raises(ValueError, match="sclab\\[doublets\\]"):
+    flavor.value = "doubletdetection"  # its own extra
+    assert dd._reason == _compat.missing("doubletdetection")
+    assert "sclab[doubletdetection]" in dd.status.value
+    with pytest.raises(ValueError, match="sclab\\[doubletdetection\\]"):
         dd.run()
     assert d.processor.step_history == []
 
@@ -452,6 +453,23 @@ def test_optional_dependencies_table(capsys, monkeypatch):
     assert capsys.readouterr().out == ""
 
 
+def test_feature_extras_match_pyproject():
+    import tomllib
+    from pathlib import Path
+
+    from packaging.requirements import Requirement
+
+    pyproject = Path(__file__).parents[2] / "pyproject.toml"
+    extras = tomllib.loads(pyproject.read_text())["project"]["optional-dependencies"]
+    for feature, f in _compat.FEATURES.items():
+        if f.extra is not None:
+            names = {Requirement(r).name for r in extras[f.extra]}
+            assert set(f.pip) <= names, (feature, f.extra)
+    assert _compat.FEATURES["scrublet"].extra == "doublets"
+    assert _compat.FEATURES["doubletdetection"].extra == "doubletdetection"
+    assert {Requirement(r).name for r in extras["doublets"]} == {"scrublet"}
+
+
 def test_feature_steps_are_registered_step_names():
     names = {s["name"] for s in Session(simple_loop_adata()).steps()}
     for feature, f in _compat.FEATURES.items():
@@ -495,7 +513,7 @@ def test_library_functions_name_the_missing_package(monkeypatch):
     for m in ("doubletdetection", "rpy2", "pyscdblfinder"):
         monkeypatch.setitem(sys.modules, m, None)
     adata = make_adata()
-    reason = "Needs doubletdetection: pip install 'sclab[doublets]'"
+    reason = "Needs doubletdetection: pip install 'sclab[doubletdetection]'"
     with pytest.raises(ImportError) as error:
         doubletdetection(adata, layer="counts")
     assert str(error.value) == reason

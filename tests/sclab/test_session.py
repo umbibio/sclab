@@ -1699,11 +1699,11 @@ def test_panel_state_lists_options_not_installed(monkeypatch):
 
     state = session.panel_state("Doublet Detection")
     flavor, backend = state["params"]["flavor"], state["params"]["backend"]
-    assert flavor["value"] == "doubletdetection"  # none installed: the first listed
+    assert flavor["value"] == "scrublet"  # none installed: the first listed
     assert [v for _, v in flavor["options"]] == [
-        "doubletdetection",
-        "scDblFinder",
         "scrublet",
+        "scDblFinder",
+        "doubletdetection",
     ]
     assert flavor["option_needs"] == {
         "doubletdetection": ["doubletdetection"],
@@ -1713,8 +1713,8 @@ def test_panel_state_lists_options_not_installed(monkeypatch):
     assert backend["value"] == "python" and not backend["visible"]
     # R is off (sclab.settings.use_r): not listed
     assert backend["option_needs"] == {"python": ["pyscdblfinder", "igraph"]}
-    assert state["needs"] == ["doubletdetection"]
-    assert "doubletdetection" in state["unavailable"] and state["reason"] is None
+    assert state["needs"] == ["scrublet"]
+    assert "sclab[doublets]" in state["unavailable"] and state["reason"] is None
 
     # an option not installed chosen: its reason and needs, flavor fields follow
     state = session.panel_state(
@@ -1751,28 +1751,33 @@ def test_panel_state_lists_options_not_installed(monkeypatch):
 
 
 def test_defaults_where_nothing_is_installed_follow_the_platform(monkeypatch):
-    # native: the first listed (doubletdetection, Python); the browser: the first
+    # native: the first listed (scrublet, Python); the browser: the first
     # that micropip can install, from _compat.FEATURES (no R, not NOT_IN_PYODIDE)
     nothing_installed(monkeypatch)
     native = Session(make_adata()).panel_state("Doublet Detection")["params"]
-    assert native["flavor"]["value"] == "doubletdetection"
+    assert native["flavor"]["value"] == "scrublet"
     assert native["backend"]["value"] == "python"  # Python before R everywhere
 
     monkeypatch.setattr(_compat, "IS_WASM", True)
     session = Session(make_adata())
     state = session.panel_state("Doublet Detection")
     flavor, backend = state["params"]["flavor"], state["params"]["backend"]
-    assert flavor["value"] == "scDblFinder"  # doubletdetection: NOT_IN_PYODIDE
+    assert flavor["value"] == "scrublet"  # micropip installs it
     assert backend["value"] == "python"  # both backends: Python first
     assert backend["option_needs"] == native["backend"]["option_needs"]
     assert flavor["option_needs"].keys() == native["flavor"]["option_needs"].keys()
     assert flavor["option_needs"]["scrublet"] == ["scrublet"]
+    assert state["needs"] == ["scrublet"]
+    # scrublet not installable: the next one that is (not doubletdetection,
+    # NOT_IN_PYODIDE)
+    monkeypatch.setitem(_compat.NOT_IN_PYODIDE, "scrublet", "test")
+    state = Session(make_adata()).panel_state("Doublet Detection")
+    assert state["params"]["flavor"]["value"] == "scDblFinder"
     assert state["needs"] == ["pyscdblfinder", "igraph"]
     # nothing installable either: the first listed
     monkeypatch.setitem(_compat.NOT_IN_PYODIDE, "scDblFinder-py", "test")
-    monkeypatch.setitem(_compat.NOT_IN_PYODIDE, "scrublet", "test")
     state = Session(make_adata()).panel_state("Doublet Detection")
-    assert state["params"]["flavor"]["value"] == "doubletdetection"
+    assert state["params"]["flavor"]["value"] == "scrublet"
 
 
 def test_refresh_relists_methods_of_an_available_step(monkeypatch):
@@ -1789,7 +1794,7 @@ def test_refresh_relists_methods_of_an_available_step(monkeypatch):
     assert step.methods_available == ["doubletdetection"]
     installed["scrublet"] = True
     session.refresh()
-    assert step.methods_available == ["doubletdetection", "scrublet"]
+    assert step.methods_available == ["scrublet", "doubletdetection"]
 
 
 def test_require_names_the_missing_distributions(monkeypatch):

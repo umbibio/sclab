@@ -1093,33 +1093,22 @@
      {
       "type": "Dropdown",
       "description": "Flavor",
-      "value": "doubletdetection",
+      "value": "scrublet",
       "disabled": false,
       "options": [
        [
-        "doubletdetection",
-        "doubletdetection"
+        "scrublet",
+        "scrublet"
        ],
        [
         "scDblFinder",
         "scDblFinder"
        ],
        [
-        "scrublet",
-        "scrublet"
+        "doubletdetection",
+        "doubletdetection"
        ]
       ],
-      "width": "98%"
-     },
-     {
-      "type": "BoundedIntText",
-      "description": "Iterations",
-      "value": 10,
-      "min": 1,
-      "max": 1000,
-      "step": 1,
-      "disabled": false,
-      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -1152,7 +1141,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 doubletdetection.BoostClassifier</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scrublet.Scrublet</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -3706,33 +3695,22 @@
      {
       "type": "Dropdown",
       "description": "Flavor",
-      "value": "doubletdetection",
+      "value": "scrublet",
       "disabled": false,
       "options": [
        [
-        "doubletdetection",
-        "doubletdetection"
+        "scrublet",
+        "scrublet"
        ],
        [
         "scDblFinder",
         "scDblFinder"
        ],
        [
-        "scrublet",
-        "scrublet"
+        "doubletdetection",
+        "doubletdetection"
        ]
       ],
-      "width": "98%"
-     },
-     {
-      "type": "BoundedIntText",
-      "description": "Iterations",
-      "value": 10,
-      "min": 1,
-      "max": 1000,
-      "step": 1,
-      "disabled": false,
-      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -3769,7 +3747,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 doubletdetection.BoostClassifier</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scrublet.Scrublet</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -6377,33 +6355,22 @@
      {
       "type": "Dropdown",
       "description": "Flavor",
-      "value": "doubletdetection",
+      "value": "scrublet",
       "disabled": false,
       "options": [
        [
-        "doubletdetection",
-        "doubletdetection"
+        "scrublet",
+        "scrublet"
        ],
        [
         "scDblFinder",
         "scDblFinder"
        ],
        [
-        "scrublet",
-        "scrublet"
+        "doubletdetection",
+        "doubletdetection"
        ]
       ],
-      "width": "98%"
-     },
-     {
-      "type": "BoundedIntText",
-      "description": "Iterations",
-      "value": 10,
-      "min": 1,
-      "max": 1000,
-      "step": 1,
-      "disabled": false,
-      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -6440,7 +6407,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 doubletdetection.BoostClassifier</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scrublet.Scrublet</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -9030,33 +8997,22 @@
      {
       "type": "Dropdown",
       "description": "Flavor",
-      "value": "doubletdetection",
+      "value": "scrublet",
       "disabled": false,
       "options": [
        [
-        "doubletdetection",
-        "doubletdetection"
+        "scrublet",
+        "scrublet"
        ],
        [
         "scDblFinder",
         "scDblFinder"
        ],
        [
-        "scrublet",
-        "scrublet"
+        "doubletdetection",
+        "doubletdetection"
        ]
       ],
-      "width": "98%"
-     },
-     {
-      "type": "BoundedIntText",
-      "description": "Iterations",
-      "value": 10,
-      "min": 1,
-      "max": 1000,
-      "step": 1,
-      "disabled": false,
-      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -9097,7 +9053,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 doubletdetection.BoostClassifier</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scrublet.Scrublet</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -11671,33 +11627,22 @@
      {
       "type": "Dropdown",
       "description": "Flavor",
-      "value": "doubletdetection",
+      "value": "scrublet",
       "disabled": false,
       "options": [
        [
-        "doubletdetection",
-        "doubletdetection"
+        "scrublet",
+        "scrublet"
        ],
        [
         "scDblFinder",
         "scDblFinder"
        ],
        [
-        "scrublet",
-        "scrublet"
+        "doubletdetection",
+        "doubletdetection"
        ]
       ],
-      "width": "98%"
-     },
-     {
-      "type": "BoundedIntText",
-      "description": "Iterations",
-      "value": 10,
-      "min": 1,
-      "max": 1000,
-      "step": 1,
-      "disabled": false,
-      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -11738,7 +11683,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 doubletdetection.BoostClassifier</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scrublet.Scrublet</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },

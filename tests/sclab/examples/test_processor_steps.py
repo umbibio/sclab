@@ -921,7 +921,7 @@ class TestDoubletDetection:
 
     def test_flavor_lists_every_flavor(self, dash):
         opts = dash.processor.steps["Doublet Detection"].variable_controls["flavor"]
-        assert opts.options == ("doubletdetection", "scDblFinder", "scrublet")
+        assert opts.options == ("scrublet", "scDblFinder", "doubletdetection")
 
     def test_none_installed_lists_all_and_blocks_with_the_reason(self, monkeypatch):
         import sclab._compat as compat
@@ -944,10 +944,10 @@ class TestDoubletDetection:
         d = SCLabDashboard(make_adata(300, 300))
         step = d.processor.steps["Doublet Detection"]
         c = step.variable_controls
-        assert c["flavor"].options == ("doubletdetection", "scDblFinder", "scrublet")
-        assert c["flavor"].value == "doubletdetection"  # the first listed
+        assert c["flavor"].options == ("scrublet", "scDblFinder", "doubletdetection")
+        assert c["flavor"].value == "scrublet"  # the first listed
         assert step.run_button.disabled
-        assert step._reason == compat.missing("doubletdetection")
+        assert step._reason == compat.missing("scrublet")
 
         c["flavor"].value = "scDblFinder"  # its Backend shown: the first listed
         assert c["backend"].layout.display is None and c["backend"].value == "python"

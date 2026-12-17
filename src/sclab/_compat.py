@@ -69,7 +69,7 @@ FEATURES: dict[str, Feature] = {
     "doubletdetection": Feature(
         "Doublet detection: doubletdetection",
         ("doubletdetection",),
-        "doublets",
+        "doubletdetection",
         ("doubletdetection",),
         steps=("doublet_detection",),
     ),
