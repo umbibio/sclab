@@ -15,7 +15,8 @@ Ported from
   (``optimize_layout_euclidean``);
 
 see THIRD_PARTY_NOTICES.md. Only the options sclab uses are ported: the
-Euclidean output metric, ``init_pos`` ``"spectral"`` or ``"random"``, no densMAP.
+Euclidean output metric, ``init_pos`` ``"spectral"``, ``"random"`` or ``"pca"``,
+no densMAP.
 
 Deviation from umap-learn: its numba kernel runs the SGD edge by edge
 ("Hogwild"), each update seeing the positions moved by the previous ones, with
@@ -48,6 +49,7 @@ import scipy.sparse.linalg
 from anndata import AnnData
 
 _N_PCS = 50  # scanpy settings.N_PCS
+INITS = ("spectral", "random", "pca")
 
 
 def umap(
@@ -71,8 +73,8 @@ def umap(
     ``uns["umap"]["params"]`` as scanpy does."""
     if "neighbors" not in adata.uns:
         raise ValueError("Did not find .uns['neighbors']. Run neighbors first.")
-    if init_pos not in ("spectral", "random"):
-        raise NotImplementedError("only init_pos='spectral' or 'random' is ported")
+    if init_pos not in INITS:
+        raise NotImplementedError(f"only init_pos in {INITS} is ported")
     if a is None or b is None:
         a, b = find_ab_params(spread, min_dist)
     adata.uns["umap"] = dict(params=dict(a=a, b=b))
@@ -184,6 +186,13 @@ def simplicial_set_embedding(
         embedding = random_state.uniform(
             low=-10.0, high=10.0, size=(graph.shape[0], n_components)
         ).astype(np.float32)
+    elif init == "pca":  # umap-learn's, with its legacy (compatibility) rescale
+        from sklearn.decomposition import PCA, TruncatedSVD
+
+        pca = TruncatedSVD if scipy.sparse.issparse(data) else PCA
+        pca = pca(n_components=n_components, random_state=random_state)
+        embedding = pca.fit_transform(data).astype(np.float32)
+        embedding = _noisy_scale_coords(embedding, random_state)
     else:  # spectral, with a little noise to avoid local minima
         embedding = spectral_layout(
             data, graph, n_components, random_state, metric, metric_kwds or {}
@@ -254,6 +263,11 @@ def _component_layout(data, n_comps, labels, dim, random_state, metric, metric_k
     from sklearn.manifold import SpectralEmbedding
     from sklearn.metrics import pairwise_distances
 
+    if data is None:
+        raise ValueError(
+            f"the graph has {n_comps} connected components: placing them needs "
+            "the data the graph was built on"
+        )
     centroids = np.empty((n_comps, data.shape[1]), dtype=np.float64)
     for label in range(n_comps):
         centroids[label] = np.asarray(data[labels == label].mean(axis=0)).ravel()

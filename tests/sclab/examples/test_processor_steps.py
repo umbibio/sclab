@@ -1547,6 +1547,115 @@ class TestReplayUsesRecordedBackend:
             assert "backend" not in step._control_params()
 
 
+UMAP_SET = dict(min_dist=0.2, spread=1.5, init="pca", n_epochs=100, random_state=3)
+
+
+def umap_ready() -> SCLabDashboard:
+    d = SCLabDashboard(make_adata(150, 80))
+    for name, params in REPLAYED.items():
+        if name == "UMAP":
+            break
+        _, ok = run_step(d, name, backend="native", **params)
+        assert ok, name
+    return d
+
+
+class TestUMAPStep:
+    def test_default_layout_is_the_ports_default(self):
+        # the params added in 0.5.0.dev78 default to what the step ran before
+        from sclab.tools.embedding import _umap_port as port
+
+        d = umap_ready()
+        expected = d.dataset.adata.copy()
+        port.umap(expected)
+        _, ok = run_step(d, "UMAP", backend="native")
+        assert ok
+        np.testing.assert_array_equal(
+            d.dataset.adata.obsm["X_2Dumap"], expected.obsm["X_umap"]
+        )
+        assert d.processor.step_history[-1]["params"] == {
+            "n_components": 2,
+            "min_dist": 0.5,
+            "spread": 1.0,
+            "init": "spectral",
+            "n_epochs": None,
+            "random_state": 0,
+            "zero_center": False,
+            "backend": "native",
+        }
+
+    def test_params_are_recorded_replayed_and_in_the_code(self, tmp_path):
+        import json
+
+        d1 = umap_ready()
+        _, ok = run_step(d1, "UMAP", backend="native", **UMAP_SET)
+        assert ok
+        recorded = d1.processor.step_history[-1]["params"]
+        assert {k: recorded[k] for k in UMAP_SET} == UMAP_SET
+        code = d1.processor.generate_code()
+        for k, v in UMAP_SET.items():
+            assert f"{k}={json.dumps(v)}" in code
+        d1.processor.save_step_history(tmp_path / "h.json")
+
+        d2 = SCLabDashboard(make_adata(150, 80))
+        d2.processor.load_step_history(tmp_path / "h.json")
+        d2.processor.apply_step_history()
+        assert d2.processor.step_history[-1]["params"] == recorded
+        np.testing.assert_array_equal(
+            d2.dataset.adata.obsm["X_2Dumap"], d1.dataset.adata.obsm["X_2Dumap"]
+        )
+
+    def test_old_entries_replay_with_the_old_values(self, tmp_path):
+        import json
+
+        d1 = umap_ready()
+        _, ok = run_step(d1, "UMAP", backend="native")
+        assert ok
+        d1.processor.save_step_history(tmp_path / "h.json")
+        history = json.loads((tmp_path / "h.json").read_text())
+        for k in ("min_dist", "spread", "init", "n_epochs"):  # as before dev78
+            del history[-1]["params"][k]
+        (tmp_path / "h.json").write_text(json.dumps(history))
+
+        d2 = SCLabDashboard(make_adata(150, 80))
+        panel = d2.processor.steps["UMAP"].variable_controls
+        panel["min_dist"].value, panel["init"].value = 0.1, "random"
+        d2.processor.load_step_history(tmp_path / "h.json")
+        d2.processor.apply_step_history()  # not the panel's values
+        np.testing.assert_array_equal(
+            d2.dataset.adata.obsm["X_2Dumap"], d1.dataset.adata.obsm["X_2Dumap"]
+        )
+        assert 'init="spectral"' in d2.processor.steps["UMAP"].to_code(
+            history[-1]["params"]
+        )
+
+    def test_zero_center_is_hidden_but_accepted(self):
+        d = umap_ready()
+        step = d.processor.steps["UMAP"]
+        state = step.panel_state()["params"]["zero_center"]
+        assert state == {**state, "visible": False, "value": False}
+        _, ok = run_step(d, "UMAP", backend="native", zero_center=True)
+        assert ok
+        assert d.processor.step_history[-1]["params"]["zero_center"] is True
+        np.testing.assert_allclose(
+            d.dataset.adata.obsm["X_2Dumap"].mean(0), 0, atol=1e-4
+        )
+
+    @pytest.mark.parametrize("init", ["spectral", "pca"])
+    def test_umap_layout_is_the_steps_layout(self, init):
+        from sclab.tools.embedding import umap_layout
+
+        d = umap_ready()
+        adata = d.dataset.adata
+        params = dict(min_dist=0.3, spread=1.2, init=init, n_epochs=50, random_state=7)
+        _, ok = run_step(d, "UMAP", backend="native", **params)
+        assert ok
+        data = adata.obsm["X_pca"][:, :10]  # the Neighbors step's dims
+        layout = umap_layout(adata.obsp["connectivities"], data=data, **params)
+        np.testing.assert_array_equal(layout, adata.obsm["X_2Dumap"])
+        assert "connectivities" in adata.obsp  # nothing written or removed
+
+
 class TestDifferentialExpressionStep:
     def test_tool_caption_follows_method(self):
         d = SCLabDashboard(make_adata(120, 60))

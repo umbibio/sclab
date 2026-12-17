@@ -164,3 +164,26 @@ def test_native_without_scanpy(monkeypatch):
 def test_needs_a_graph():
     with pytest.raises(ValueError, match="neighbors"):
         umap(AnnData(np.zeros((5, 2))), backend="native")
+
+
+@pytest.mark.parametrize("backend", ["native", "scanpy"])
+def test_umap_passes_its_params_to_the_backend(backend):
+    if backend == "scanpy":
+        pytest.importorskip("umap")
+    adata = blobs_adata(n=200)
+    umap(adata, min_dist=0.1, spread=1.5, init="random", n_epochs=5, backend=backend)
+    params = adata.uns["umap"]["params"]
+    assert (params["a"], params["b"]) == port.find_ab_params(1.5, 0.1)
+
+
+def test_umap_layout_pca_init_needs_data():
+    from sclab.tools.embedding import umap_layout
+
+    adata = blobs_adata(n=200)
+    with pytest.raises(ValueError, match="needs data"):
+        umap_layout(adata.obsp["connectivities"], init="pca")
+    layout = umap_layout(
+        adata.obsp["connectivities"], data=adata.obsm["X_pca"], init="pca", n_epochs=5
+    )
+    port.umap(adata, init_pos="pca", maxiter=5)
+    np.testing.assert_array_equal(layout, adata.obsm["X_umap"])

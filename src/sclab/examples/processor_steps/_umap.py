@@ -11,14 +11,20 @@ from sclab.tools.embedding import umap
 
 from ._neighbors import missing_neighbors
 
+# what runs recorded before these params were (0.5.0.dev77 and earlier) ran with
+UNRECORDED = {"min_dist": 0.5, "spread": 1.0, "init": "spectral", "n_epochs": None}
+INITS = [("Spectral", "spectral"), ("Random", "random"), ("PCA", "pca")]
+# all (label, value) pairs: a Dropdown takes no mix of pairs and plain values
+EPOCHS = [("Auto", None), *((str(n), n) for n in (100, 200, 500, 1000))]
+
 
 class UMAP(ProcessorStepBase):
     """UMAP dimensionality reduction step.
 
     Runs :func:`sclab.tools.embedding.umap`: computes a 2D or 3D UMAP
     embedding using the precomputed neighbor graph and stores it in ``adata.obsm`` under the key ``X_{n_components}Dumap``
-    (e.g. ``"X_2Dumap"``). Optionally zero-centers the embedding. The
-    plotter is updated to display the new embedding.
+    (e.g. ``"X_2Dumap"``). The plotter is updated to display the new
+    embedding. ``zero_center`` is accepted (and recorded) but not shown.
 
     Runs sclab's native port of :func:`scanpy.tl.umap` (``backend="auto"``;
     a numpy port of umap-learn's layout; a replay of a run recorded with
@@ -32,7 +38,31 @@ class UMAP(ProcessorStepBase):
     lazy_ok = True  # reads the neighbor graph only
     params = [
         schema.Int("n_components", "N components", 2),
-        schema.Bool("zero_center", "Zero center", False),
+        schema.Float(
+            "min_dist",
+            "Min. distance",
+            0.5,
+            min=0.0,
+            help="How tightly points pack: smaller, tighter clusters",
+        ),
+        schema.Float(
+            "spread",
+            "Spread",
+            1.0,
+            min=0.0,
+            help="Scale of the embedded points, with Min. distance",
+        ),
+        schema.Choice("init", "Initialization", INITS, "spectral"),
+        schema.Choice(
+            "n_epochs",
+            "Epochs",
+            EPOCHS,
+            None,
+            help="Auto: 500 up to 10,000 cells, else 200",
+        ),
+        schema.Int("random_state", "Random seed", 0),
+        # hidden, still accepted and recorded: old histories replay the same
+        schema.Bool("zero_center", "Zero center", False, visible=lambda *_: False),
     ]
 
     def validate(self, params: dict) -> str | None:
@@ -43,6 +73,8 @@ class UMAP(ProcessorStepBase):
         use_rep = adata.uns["neighbors"].get("params", {}).get("use_rep")
         if _lazy_store(adata) is not None and use_rep not in adata.obsm:
             return LOAD_FIRST
+        if params.get("spread", 1.0) <= 0:
+            return "Spread must be positive"
         return None
 
     def tool(self, params: dict) -> str:
@@ -54,13 +86,18 @@ class UMAP(ProcessorStepBase):
         return {**super().resolved_params(params), "backend": resolve_backend(params.get("backend", "auto"))}
 
     def replay_params(self, params: dict) -> dict:
-        return replay_backend(params)
+        return {**UNRECORDED, **replay_backend(params)}
 
     def to_code(self, params: dict) -> str:
+        params = {**UNRECORDED, **params}
         return call(
             "sclab.tools.embedding.umap",
             ADATA,
             n_components=params["n_components"],
+            min_dist=params["min_dist"],
+            spread=params["spread"],
+            init=params["init"],
+            n_epochs=params["n_epochs"],
             zero_center=params["zero_center"],
             random_state=params["random_state"],
             **recorded_backend(params),
@@ -75,6 +112,10 @@ class UMAP(ProcessorStepBase):
     def function(
         self,
         n_components: int = 2,
+        min_dist: float = 0.5,
+        spread: float = 1.0,
+        init: str = "spectral",
+        n_epochs: int | None = None,
         zero_center: bool = True,
         random_state: int = 0,
         backend: str = "auto",
@@ -83,6 +124,10 @@ class UMAP(ProcessorStepBase):
         key = yield from self.compute(
             umap,
             n_components=n_components,
+            min_dist=min_dist,
+            spread=spread,
+            init=init,
+            n_epochs=n_epochs,
             zero_center=zero_center,
             random_state=random_state,
             backend=backend,

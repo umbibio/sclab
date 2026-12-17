@@ -624,10 +624,80 @@
       "width": "98%"
      },
      {
-      "type": "Checkbox",
-      "description": "Zero center",
-      "value": false,
+      "type": "FloatText",
+      "description": "Min. distance",
+      "value": 0.5,
+      "tooltip": "How tightly points pack: smaller, tighter clusters",
       "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Spread",
+      "value": 1.0,
+      "tooltip": "Scale of the embedded points, with Min. distance",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Initialization",
+      "value": "spectral",
+      "disabled": false,
+      "options": [
+       [
+        "Spectral",
+        "spectral"
+       ],
+       [
+        "Random",
+        "random"
+       ],
+       [
+        "PCA",
+        "pca"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Epochs",
+      "tooltip": "Auto: 500 up to 10,000 cells, else 200",
+      "disabled": false,
+      "options": [
+       [
+        "Auto",
+        null
+       ],
+       [
+        "100",
+        100
+       ],
+       [
+        "200",
+        200
+       ],
+       [
+        "500",
+        500
+       ],
+       [
+        "1000",
+        1000
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "IntText",
+      "description": "Random seed",
+      "value": 0,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -3202,10 +3272,80 @@
       "width": "98%"
      },
      {
-      "type": "Checkbox",
-      "description": "Zero center",
-      "value": false,
+      "type": "FloatText",
+      "description": "Min. distance",
+      "value": 0.5,
+      "tooltip": "How tightly points pack: smaller, tighter clusters",
       "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Spread",
+      "value": 1.0,
+      "tooltip": "Scale of the embedded points, with Min. distance",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Initialization",
+      "value": "spectral",
+      "disabled": false,
+      "options": [
+       [
+        "Spectral",
+        "spectral"
+       ],
+       [
+        "Random",
+        "random"
+       ],
+       [
+        "PCA",
+        "pca"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Epochs",
+      "tooltip": "Auto: 500 up to 10,000 cells, else 200",
+      "disabled": false,
+      "options": [
+       [
+        "Auto",
+        null
+       ],
+       [
+        "100",
+        100
+       ],
+       [
+        "200",
+        200
+       ],
+       [
+        "500",
+        500
+       ],
+       [
+        "1000",
+        1000
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "IntText",
+      "description": "Random seed",
+      "value": 0,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -5850,10 +5990,80 @@
       "width": "98%"
      },
      {
-      "type": "Checkbox",
-      "description": "Zero center",
-      "value": false,
+      "type": "FloatText",
+      "description": "Min. distance",
+      "value": 0.5,
+      "tooltip": "How tightly points pack: smaller, tighter clusters",
       "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Spread",
+      "value": 1.0,
+      "tooltip": "Scale of the embedded points, with Min. distance",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Initialization",
+      "value": "spectral",
+      "disabled": false,
+      "options": [
+       [
+        "Spectral",
+        "spectral"
+       ],
+       [
+        "Random",
+        "random"
+       ],
+       [
+        "PCA",
+        "pca"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Epochs",
+      "tooltip": "Auto: 500 up to 10,000 cells, else 200",
+      "disabled": false,
+      "options": [
+       [
+        "Auto",
+        null
+       ],
+       [
+        "100",
+        100
+       ],
+       [
+        "200",
+        200
+       ],
+       [
+        "500",
+        500
+       ],
+       [
+        "1000",
+        1000
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "IntText",
+      "description": "Random seed",
+      "value": 0,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -8343,10 +8553,80 @@
       "width": "98%"
      },
      {
-      "type": "Checkbox",
-      "description": "Zero center",
-      "value": false,
+      "type": "FloatText",
+      "description": "Min. distance",
+      "value": 0.5,
+      "tooltip": "How tightly points pack: smaller, tighter clusters",
       "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Spread",
+      "value": 1.0,
+      "tooltip": "Scale of the embedded points, with Min. distance",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Initialization",
+      "value": "spectral",
+      "disabled": false,
+      "options": [
+       [
+        "Spectral",
+        "spectral"
+       ],
+       [
+        "Random",
+        "random"
+       ],
+       [
+        "PCA",
+        "pca"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Epochs",
+      "tooltip": "Auto: 500 up to 10,000 cells, else 200",
+      "disabled": false,
+      "options": [
+       [
+        "Auto",
+        null
+       ],
+       [
+        "100",
+        100
+       ],
+       [
+        "200",
+        200
+       ],
+       [
+        "500",
+        500
+       ],
+       [
+        "1000",
+        1000
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "IntText",
+      "description": "Random seed",
+      "value": 0,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
       "width": "98%"
      },
      {
@@ -10973,10 +11253,80 @@
       "width": "98%"
      },
      {
-      "type": "Checkbox",
-      "description": "Zero center",
-      "value": false,
+      "type": "FloatText",
+      "description": "Min. distance",
+      "value": 0.5,
+      "tooltip": "How tightly points pack: smaller, tighter clusters",
       "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Spread",
+      "value": 1.0,
+      "tooltip": "Scale of the embedded points, with Min. distance",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Initialization",
+      "value": "spectral",
+      "disabled": false,
+      "options": [
+       [
+        "Spectral",
+        "spectral"
+       ],
+       [
+        "Random",
+        "random"
+       ],
+       [
+        "PCA",
+        "pca"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Epochs",
+      "tooltip": "Auto: 500 up to 10,000 cells, else 200",
+      "disabled": false,
+      "options": [
+       [
+        "Auto",
+        null
+       ],
+       [
+        "100",
+        100
+       ],
+       [
+        "200",
+        200
+       ],
+       [
+        "500",
+        500
+       ],
+       [
+        "1000",
+        1000
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "IntText",
+      "description": "Random seed",
+      "value": 0,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
       "width": "98%"
      },
      {

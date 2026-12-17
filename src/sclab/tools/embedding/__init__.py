@@ -1,3 +1,3 @@
-from ._umap import umap
+from ._umap import umap, umap_layout
 
-__all__ = ["umap"]
+__all__ = ["umap", "umap_layout"]
