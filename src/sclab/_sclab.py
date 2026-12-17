@@ -74,9 +74,11 @@ class SCLabDashboard(GridBox):
         Display name for the dashboard. Default is "SCLab Dashboard".
     counts_layer : str or None, optional
         Name of the layer to use for raw counts (if present, used as is,
-        also a float layer; if absent, made or found as
+        also a float layer, with a warning if it does not look like raw
+        counts; if absent, made or found as
         :func:`sclab.dataset.ensure_x_and_counts` says). None: the stored
-        setting, else "counts", used only if it holds raw counts.
+        setting (used as is too), else "counts", used only if it holds raw
+        counts.
     batch_key : str or None, optional
         Key in ``adata.obs`` identifying batches/samples for batch-aware
         steps such as Integration and Neighbors; "" for none. None: the
@@ -252,7 +254,8 @@ class SCLabDashboard(GridBox):
         # the arguments, else the stored settings (if still valid), else defaults
         stored = dict(adata.uns.get(UNS_KEY, {}).get("settings", {}))
         counts_layer, batch_key, backend = (stored.get(k) for k in BUILD_SETTINGS)
-        if self.counts_layer is not None or counts_layer not in layer_keys(adata):
+        stored_layer = counts_layer in layer_keys(adata)
+        if self.counts_layer is not None or not stored_layer:
             counts_layer = self.counts_layer or "counts"
         stored_key = batch_key == "" or batch_key in adata.obs  # "": none
         if self.batch_key is not None or not stored_key:
@@ -266,7 +269,8 @@ class SCLabDashboard(GridBox):
             counts_layer=str(counts_layer),
             copy=copy,
             broker=self.broker,
-            trust_counts_layer=self.counts_layer is not None,  # given: as is
+            # given or stored: as is (warns if not raw counts); else the guess
+            trust_counts_layer=self.counts_layer is not None or stored_layer,
         )
         self.plotter = Plotter(self.dataset, backend=str(backend))
         self.processor = Processor(

@@ -19,6 +19,7 @@ from .test_codegen import assert_same_adata, exec_code
 
 NO_COUNTS = "X does not look like raw counts, so there is no counts layer"
 NO_COUNTS_LAYER = "No layer is clearly raw counts"
+NOT_RAW = "Counts layer 'counts' does not look like raw counts"
 
 
 def make_adata(X="log", **layers) -> AnnData:
@@ -209,13 +210,17 @@ def test_float_counts_layer_is_not_counts():
 
 def test_explicit_float_counts_layer_is_trusted(monkeypatch):
     """A counts layer passed explicitly is used as is (e.g. CellBender or
-    SoupX floats), not scanned; the default one is checked."""
+    SoupX floats), not scanned in full, with a warning; the default one is
+    checked."""
     adata = make_adata(counts="log")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", UserWarning)
+    expected = rf"{NOT_RAW} \(non-integer values, max [\d.]+\): steps that need"
+    with pytest.warns(UserWarning, match=expected):
         assert ensure_x_and_counts(adata.copy(), "counts") == "counts"
+    with pytest.warns(UserWarning, match=NOT_RAW):
         session = Session(adata.copy(), counts_layer="counts")
+    with pytest.warns(UserWarning, match=NOT_RAW):
         assert DatasetCore(adata.copy(), counts_layer="counts").counts_layer == "counts"
+    with pytest.warns(UserWarning, match=NOT_RAW):
         dash = SCLabDashboard(adata.copy(), counts_layer="counts")
     assert session.dataset.counts_layer == "counts"
     assert reason(session, "QC") is None
@@ -232,18 +237,21 @@ def test_explicit_float_counts_layer_is_trusted(monkeypatch):
         raise AssertionError("a trusted counts layer is not scanned")
 
     monkeypatch.setattr("sclab.dataset._dataset.looks_like_raw_counts", scan)
-    assert ensure_x_and_counts(adata.copy(), "counts") == "counts"
+    with pytest.warns(UserWarning, match=NOT_RAW):  # from a sample
+        assert ensure_x_and_counts(adata.copy(), "counts") == "counts"
 
 
 def test_explicit_float_counts_layer_code_roundtrip():
     adata = make_adata(counts="log")
-    session = Session(adata.copy(), counts_layer="counts")
+    with pytest.warns(UserWarning, match=NOT_RAW):
+        session = Session(adata.copy(), counts_layer="counts")
     assert session.run("PCA", {"n_comps": 5})["status"] == "success"
     code = session.to_code()
     ensure = "sclab.dataset.ensure_x_and_counts(adata, counts_layer)"
     assert f'counts_layer = "counts"\n{ensure}' in code
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", NOT_RAW, UserWarning)  # as the session
         out = exec_code(code, adata.copy())
     assert_same_adata(session.adata, out)
 
@@ -344,3 +352,88 @@ def test_lazy_data_takes_the_found_counts_layer_on_load(tmp_path):
         session.load_x()
     assert session.dataset.counts_layer == "umi"
     assert reason(session, "QC") is None
+
+
+def stored(adata: AnnData, counts_layer: str) -> AnnData:
+    adata.uns["sclab"] = {"settings": {"counts_layer": counts_layer}}
+    return adata
+
+
+def test_stored_float_counts_layer_is_used_and_warns():
+    """A counts layer from the saved settings is used as is, as a given one,
+    with the warning, also on the panels of the steps that read it."""
+    adata = stored(make_adata(counts="log"), "counts")
+    with pytest.warns(UserWarning, match=NOT_RAW):
+        session = Session(adata.copy())
+    with pytest.warns(UserWarning, match=NOT_RAW):
+        dash = SCLabDashboard(adata.copy())
+    assert session.dataset.counts_layer == dash.dataset.counts_layer == "counts"
+    warning = session.dataset.counts_warning
+    assert warning.startswith(f"{NOT_RAW} (non-integer values")
+    for step in ("QC", "Preprocess"):
+        state = session.panel_state(step)
+        assert state["reason"] is None and warning in state["warning"]
+        dash_step = dash.processor.steps[step]
+        dash_step._refresh()
+        assert warning in dash_step._warning
+    assert session.panel_state("QC", {"layer": "log"})["warning"] is None
+    session.dataset.set_counts_layer(None)
+    assert session.dataset.counts_warning is None
+
+
+def test_counts_warning_is_checked_once_per_matrix(monkeypatch):
+    adata = make_adata(counts="log")
+    with pytest.warns(UserWarning, match=NOT_RAW):
+        session = Session(adata, counts_layer="counts")
+    calls = []
+    monkeypatch.setattr(
+        "sclab.dataset._dataset.raw_counts_problem", lambda X: calls.append(X) or "x"
+    )
+    for _ in range(3):
+        session.panel_state("QC")
+    assert len(calls) == 1
+    session.adata.layers["counts"] = session.adata.layers["counts"].copy()
+    session.panel_state("QC")
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_integer_counts_layers_do_not_warn(explicit):
+    """Raw counts, also as floats (3.0), given or stored: no warning."""
+    adata = make_adata(counts="raw")  # float32 integers
+    int_adata = make_adata(counts="raw")
+    int_adata.layers["counts"] = int_adata.layers["counts"].astype(np.int64)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        for a in (adata, int_adata):
+            if explicit:
+                session = Session(a, counts_layer="counts")
+            else:
+                session = Session(stored(a, "counts"))
+            assert session.dataset.counts_warning is None
+            assert session.panel_state("QC")["warning"] is None
+
+
+def test_default_counts_guess_stays_cautious():
+    """Nothing chosen (nor a valid stored setting): a float "counts" layer is
+    not used, so there is nothing to warn about it."""
+    for adata in (make_adata(counts="log"), stored(make_adata(counts="log"), "gone")):
+        with pytest.warns(UserWarning, match=NO_COUNTS_LAYER) as record:
+            session = Session(adata)
+        assert not any(NOT_RAW in str(w.message) for w in record)
+        assert session.dataset.counts_layer is None
+        assert session.dataset.counts_warning is None
+
+
+def test_lazy_data_warns_on_load(tmp_path):
+    from sclab.io import read_adata
+
+    path = tmp_path / "float_counts.h5ad"
+    make_adata(counts="log").write_h5ad(path)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        session = Session(read_adata(path, lazy=True), counts_layer="counts")
+        assert session.dataset.counts_warning is None  # not loaded: not checked
+    with pytest.warns(UserWarning, match=NOT_RAW):
+        session.load_x()
+    assert session.dataset.counts_warning.startswith(NOT_RAW)

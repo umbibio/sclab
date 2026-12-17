@@ -200,8 +200,10 @@ class Step(EventClient):
         (not HTML), None when there is none: ``unavailable``, why it cannot run
         here for lack of a package (:meth:`unavailable`); ``reason``, why it
         cannot run with these inputs (:meth:`validate`, unless it gave the
-        ``unavailable`` text); ``warning`` (only when neither) and ``error``
-        (of the last run). ``needs``: the pip/micropip distributions to
+        ``unavailable`` text); ``warning`` (only when neither: :meth:`warning`,
+        and "Counts layer 'x' does not look like raw counts (...)" when the
+        ``layer`` param is a counts layer that does not, joined by "; ") and
+        ``error`` (of the last run). ``needs``: the pip/micropip distributions to
         install for ``unavailable`` (``[]`` if none, or not pip-installable).
         A choice whose options need optional packages (all listed, installed
         or not; see ``schema.Choice.unavailable``) also has ``option_needs``:
@@ -242,7 +244,7 @@ class Step(EventClient):
             "unavailable": None if unavailable is None else str(unavailable),
             "needs": list(getattr(unavailable, "needs", [])),
             "reason": reason,
-            "warning": None if blocked else self.warning(run),
+            "warning": None if blocked else self._warnings(run),
             "error": None if self._error is None else self._error[0],
             "tool": self.tool(run),
             "running": self._running,
@@ -299,6 +301,14 @@ class Step(EventClient):
         is None.
         """
         return None
+
+    def _warnings(self, params: dict) -> str | None:
+        """:meth:`warning`, and the dataset's ``counts_warning`` when the
+        ``layer`` param is the counts layer (e.g. QC, Preprocess)."""
+        dataset = self.parent.dataset
+        layer = params.get("layer")
+        counts = dataset.counts_warning if layer == dataset.counts_layer else None
+        return "; ".join(w for w in (self.warning(params), counts) if w) or None
 
     def unavailable(self, params: dict) -> str | None:
         """Why a run with ``params`` cannot happen here for lack of a package.

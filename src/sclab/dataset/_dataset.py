@@ -11,6 +11,7 @@ from .._io import LOAD_FIRST, _lazy_store
 from ..event import EventClient
 from ..event._broker import BrokerCore, EventBroker
 from ..utils import layer_keys, looks_like_raw_counts, text_columns
+from ..utils._checks import raw_counts_problem
 from ._exceptions import InvalidRowSubset
 
 
@@ -26,6 +27,17 @@ def _looks_log_normalized(X) -> bool:
     if data.size == 0 or data.min() < 0 or data.max() >= 20:
         return False
     return not looks_like_raw_counts(data)
+
+
+def _counts_warning(layer: str, X) -> str | None:
+    """The caveat for a counts layer used as is whose values (a sample, see
+    :func:`sclab.utils._checks.raw_counts_problem`) are not raw counts."""
+    if (problem := raw_counts_problem(X)) is None:
+        return None
+    return (
+        f"Counts layer {layer!r} does not look like raw counts ({problem}): "
+        "steps that need raw counts may give wrong results"
+    )
 
 
 def ensure_x_and_counts(
@@ -56,9 +68,12 @@ def ensure_x_and_counts(
     Then:
 
     - an existing ``counts_layer`` is used as is with ``trust`` (default: the
-      caller named it, e.g. a float layer from CellBender or SoupX), else
-      only if it holds raw counts (else, as any conflict, it is not a counts
-      layer); ``trust=False`` is for a default or stored setting;
+      caller or a stored setting named it, e.g. a float layer from CellBender
+      or SoupX), with a warning if a sample of its values does not look like
+      raw counts ("Counts layer 'x' does not look like raw counts
+      (non-integer values, max 8.3): ..."); else only if it holds raw counts
+      (else, as any conflict, it is not a counts layer); ``trust=False`` is
+      for the default guess ("counts" when nothing was chosen);
     - otherwise, a single counts candidate is returned (not copied) for the
       caller to use as its counts layer;
     - otherwise there is none, and a warning names the layers and how to set
@@ -107,7 +122,11 @@ def ensure_x_and_counts(
     if counts_layer is None:
         return None
     if counts_layer in names:
-        if trust or looks_like_raw_counts(adata.layers[counts_layer]):
+        if trust:
+            if text := _counts_warning(counts_layer, adata.layers[counts_layer]):
+                warnings.warn(text, UserWarning)
+            return counts_layer
+        if looks_like_raw_counts(adata.layers[counts_layer]):
             return counts_layer
     elif not several and looks_like_raw_counts(adata.X):
         adata.layers[counts_layer] = adata.X.copy()
@@ -150,9 +169,10 @@ class DatasetCore(EventClient):
         ``"SCLabDataset"``.
     counts_layer : str or None, optional
         Name of the raw counts layer. An existing layer given here is used
-        as is (also float "counts", e.g. from CellBender or SoupX); the
-        default "counts" only if it holds raw counts (see
-        ``trust_counts_layer``). If the layer does not exist it is created
+        as is (also float "counts", e.g. from CellBender or SoupX), with a
+        warning if it does not look like raw counts (see
+        :attr:`counts_warning`); the default "counts" only if it holds raw
+        counts (see ``trust_counts_layer``). If the layer does not exist it is created
         from ``adata.X`` when X is the only matrix and looks like raw
         counts, or another layer is used when its name and content say it is
         raw counts; otherwise there is none (steps that need raw counts say
@@ -168,7 +188,8 @@ class DatasetCore(EventClient):
     trust_counts_layer : bool or None, optional
         Use an existing ``counts_layer`` without checking that it holds raw
         counts. None (default): when ``counts_layer`` is given. ``Session``
-        and the dashboard pass False for a stored or default setting.
+        and the dashboard pass True for a stored setting, False for the
+        default guess.
 
     Attributes
     ----------
@@ -211,6 +232,7 @@ class DatasetCore(EventClient):
         ],
     }
     _selected_rows: pd.Index | None = None
+    _counts_checked: tuple = (None, None)  # ((layer, id(matrix)), warning)
 
     def __init__(
         self,
@@ -271,6 +293,23 @@ class DatasetCore(EventClient):
         self._trust_counts = True  # chosen, or checked by load_adata
         if layer != old:
             self.broker.publish("dset_counts_layer_change", old, layer)
+
+    @property
+    def counts_warning(self) -> str | None:
+        """The text "Counts layer 'x' does not look like raw counts (...):
+        steps that need raw counts may give wrong results" when a sample of
+        the counts layer's values is not non-negative integers (a layer used
+        as is: given, stored or set), else None (also before lazy data is
+        loaded). Checked
+        once per layer and matrix. Steps whose ``layer`` is the counts layer
+        show it as their ``panel_state()["warning"]``."""
+        layer = self.counts_layer
+        if _lazy_store(self.adata) is not None or layer not in layer_keys(self.adata):
+            return None
+        X = self.adata.layers[layer]
+        if self._counts_checked[0] != (key := (layer, id(X))):
+            self._counts_checked = (key, _counts_warning(layer, X))
+        return self._counts_checked[1]
 
     @property
     def data_dict(self) -> dict:

@@ -83,9 +83,11 @@ class Session:
         ``sclab.io.read_adata(..., lazy=True)``, X not loaded yet (not with
         ``copy``): see :meth:`load_x` and :attr:`bytes_to_load`.
     counts_layer : str or None
-        The raw counts layer: if given and present, used as is (also a float
-        layer, e.g. from CellBender or SoupX); the stored or default one only
-        if it holds raw counts (if missing, made or found as
+        The raw counts layer: if given or stored and present, used as is
+        (also a float layer, e.g. from CellBender or SoupX), with a warning
+        if it does not look like raw counts (also the ``warning`` of the
+        panels whose layer it is: ``dataset.counts_warning``); the default
+        one only if it holds raw counts (if missing, made or found as
         :func:`sclab.dataset.ensure_x_and_counts` says; else none until set).
         None: no raw counts, even if X holds integers or a "counts" layer
         exists (steps that need them say so; ``dataset.set_counts_layer``
@@ -127,10 +129,12 @@ class Session:
     ):
         # as SCLabDashboard: the arguments, else the stored settings, else defaults
         stored = dict(adata.uns.get(_history.UNS_KEY, {}).get("settings", {}))
-        trust = counts_layer is not _STORED  # given: used as is (no content check)
+        # given or stored: used as is (warns if not raw counts); else the guess
+        trust = counts_layer is not _STORED
         if not trust:
             counts_layer = stored.get("counts_layer")
-            if counts_layer not in layer_keys(adata):
+            trust = counts_layer in layer_keys(adata)
+            if not trust:
                 counts_layer = "counts"
         stored_key = stored.get("batch_key")
         if batch_key is None and (stored_key == "" or stored_key in adata.obs):
