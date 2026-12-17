@@ -142,6 +142,15 @@ def umap_layout(
     -------
     numpy.ndarray
         The layout, cells x ``n_components``, float32.
+
+    Examples
+    --------
+    Layouts for several ``min_dist`` on the graph the Neighbors step built
+    (on the first 10 PCs), nothing stored in ``adata``:
+
+    >>> from sclab.tools.embedding import umap_layout
+    >>> graph, data = adata.obsp["connectivities"], adata.obsm["X_pca"][:, :10]
+    >>> layouts = [umap_layout(graph, data=data, min_dist=d) for d in (0.1, 0.5)]
     """
     from sklearn.utils import check_random_state
 

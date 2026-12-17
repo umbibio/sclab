@@ -36,6 +36,16 @@ Advanced analysis functions available via `sclab.tools`.
 
 ---
 
+## Embedding
+
+::: sclab.tools.embedding.umap
+
+---
+
+::: sclab.tools.embedding.umap_layout
+
+---
+
 ## Clustering
 
 ::: sclab.tools.cluster.leiden
