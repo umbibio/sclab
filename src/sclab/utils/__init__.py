@@ -12,6 +12,7 @@ from ._layers import (
     x_name,
     x_scaled,
 )
+from ._obs_names import original_obs_names
 from ._write_excel import write_excel
 
 # widgets: imported on first use
@@ -29,6 +30,7 @@ __all__ = [
     "layer_options",
     "layer_scaled",
     "looks_like_raw_counts",
+    "original_obs_names",
     "set_options_keep_value",
     "set_x_name",
     "show_outputs",

@@ -9,7 +9,8 @@ from sclab import Workspace
 from sclab._workspace import MergeDialog, workspace_to_code
 from sclab.dataset.processor._history import loads_uns
 from sclab.preprocess import downsample_counts, merge_datasets, merge_preview
-from sclab.utils import looks_like_raw_counts
+from sclab.preprocess._add_metadata import add_metadata, match_metadata
+from sclab.utils import looks_like_raw_counts, original_obs_names
 
 from .test_utils import run_step, simple_loop_adata
 
@@ -152,6 +153,44 @@ def test_merge(join):
     assert [p["name"] for p in params["parents"]] == ["A", "B"]
     assert params["keys"] == ["A", "B"] and params["join"] == join
     assert params["index_unique"] == "-" and params["equalize_depth"] is False
+
+
+def test_merge_keeps_the_original_barcodes():
+    a, b = make(n_obs=30), make(n_obs=20)
+    b.obs_names = a.obs_names[:20]  # the same barcodes in both datasets
+    merged = merge_datasets({"A": a, "B": b}, label="batch")
+    original = [*a.obs_names, *b.obs_names]
+    assert merged.obs["original_barcode"].tolist() == original
+    assert original_obs_names(merged).tolist() == original
+
+    # merged by an older sclab: no column, the "-<batch>" suffix is stripped
+    del merged.obs["original_barcode"]
+    assert original_obs_names(merged).tolist() == original  # label from history
+    merged.uns.clear()
+    with pytest.raises(ValueError, match="pass the label column"):
+        original_obs_names(merged)
+    assert original_obs_names(merged, label="batch").tolist() == original
+    merged.obs["batch"] = merged.obs["batch"].cat.rename_categories({"B": "C"})
+    with pytest.raises(ValueError, match="20 obs names do not end with"):
+        original_obs_names(merged, label="batch")
+
+    # merged again: the first names are kept
+    ab = merge_datasets({"A": a, "B": b})
+    again = merge_datasets({"AB": ab, "C": make(10)}, label="round")
+    assert again.obs["original_barcode"].tolist()[:50] == original
+
+
+def test_merged_cells_table_reattaches_to_a_parent():
+    a, b = make(n_obs=30), make(n_obs=20)
+    merged = merge_datasets({"A": a, "B": b})
+    merged.obs["cluster"] = [f"k{i % 3}" for i in range(merged.n_obs)]
+    table = merged.obs.reset_index()  # the exported cells table
+    table = table[table["sample"] == "B"]
+    indexed, keys, matched = match_metadata(b, table, on="original_barcode")
+    assert matched.all()
+    add_metadata(b, table[["original_barcode", "cluster"]], on="original_barcode")
+    expected = merged.obs["cluster"][merged.obs["sample"] == "B"].tolist()
+    assert b.obs["cluster"].tolist() == expected
 
 
 def test_merge_refuses_blocking_errors():

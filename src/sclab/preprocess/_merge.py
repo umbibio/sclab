@@ -15,8 +15,7 @@ from scipy.sparse import issparse
 
 from ..dataset.processor import _history
 from ..utils import check_raw_counts, looks_like_raw_counts
-
-INDEX_UNIQUE = "-"
+from ..utils._obs_names import INDEX_UNIQUE, ORIGINAL_BARCODE
 
 
 def _id_kind(var_names: pd.Index) -> str:
@@ -261,7 +260,9 @@ def merge_datasets(
     ``label`` naming the obs column of each cell's dataset, ``index_unique="-"``
     and ``merge="same"``; genes missing from a dataset in an outer join are
     filled with zeros. ``X`` and the counts layer of the result are the
-    parents' counts layers; the parents are not modified.
+    parents' counts layers; the parents are not modified. obs column
+    ``"original_barcode"`` keeps each cell's obs name in its dataset (see
+    :func:`sclab.utils.original_obs_names`).
 
     Parameters
     ----------
@@ -296,7 +297,15 @@ def merge_datasets(
         raise ValueError("Cannot merge: " + " ".join(preview["errors"]))
     names = list(adatas)
     parts = [
-        AnnData(X=a.layers[counts_layer], obs=a.obs, var=a.var) for a in adatas.values()
+        AnnData(
+            X=a.layers[counts_layer],
+            # a parent merged before keeps its cells' first names
+            obs=a.obs.assign(
+                **{ORIGINAL_BARCODE: a.obs.get(ORIGINAL_BARCODE, a.obs_names)}
+            ),
+            var=a.var,
+        )
+        for a in adatas.values()
     ]
     merged = concat(
         parts,
