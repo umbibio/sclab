@@ -30,6 +30,17 @@ also works in Pyodide.
   `resources` (`[{name, description, size, license, citation}]`). A run on a
   resource's file records `<prefix>_resource` next to `<prefix>_sha256`. If
   `citation` is a citation key, the run cites it.
+- **File readers:** `sclab.io.register_reader(suffixes, fn, *, kind="adata",
+  label=None)`, and `unregister_reader(suffixes, kind="adata")`. With
+  `kind="adata"`, `fn(path) -> AnnData` reads the files `read_adata` does not
+  read itself: local files, URLs (downloaded first) and the dashboard's data
+  loader. With `kind="table"`, `fn(path, **kwargs) -> DataFrame` reads an
+  obs/var table wherever sclab reads one (`read_table`: Attach Metadata and
+  scType markers). The kwargs are `read_table`'s, such as `nrows=0` for the
+  header only, and a reader may ignore them. A suffix that sclab reads itself
+  raises `ValueError`. A `File` param whose `accept` holds the token
+  `"table"` offers every table type, sclab's and the plugins'.
+  `step_schema` gives `accept` expanded.
 - **Results viewers:** (to come).
 
 ## Code generation

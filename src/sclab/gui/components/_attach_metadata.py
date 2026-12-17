@@ -9,12 +9,7 @@ from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.event._jobs import capture
-from sclab.preprocess._add_metadata import (
-    TABLE_SUFFIXES,
-    _examples,
-    match_metadata,
-    read_table,
-)
+from sclab.preprocess._add_metadata import _examples, match_metadata, read_table
 
 
 def _columns(step, params) -> list:
@@ -70,7 +65,7 @@ class AttachMetadata(ProcessorStepBase):
 
     run_button_description = "Attach metadata"
     params = [
-        schema.File("path", "Table", TABLE_SUFFIXES, kind="table"),
+        schema.File("path", "Table", ("table",), kind="table"),
         schema.Choice(
             "target",
             "Target",

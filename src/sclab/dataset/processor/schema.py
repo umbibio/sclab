@@ -245,8 +245,11 @@ class Text(Param):
 class File(Param):
     """A local file: its path (a string, relative to the working directory or
     absolute), or None. ``accept``: the suffixes offered, lowercase, as
-    ``sclab._io.suffix_of`` gives them (e.g. ``(".csv", ".csv.gz")``);
-    ``kind``: a free hint for a UI (e.g. "table", "markers", "h5ad").
+    ``sclab._io.suffix_of`` gives them (e.g. ``(".csv", ".csv.gz")``); the
+    token ``"table"`` stands for every table type ``read_table`` reads,
+    sclab's and the plugins' (``sclab.io.register_reader(..., kind="table")``),
+    see :attr:`suffixes`. ``kind``: a free hint for a UI (e.g. "table",
+    "markers", "h5ad").
 
     The dashboard shows a file picker (the notebook folder, a URL download, an
     upload). A run records the file's name, sha256 and size as
@@ -269,6 +272,16 @@ class File(Param):
     @property
     def prefix(self) -> str:
         return self.record_as or self.name.removesuffix("_path") or self.name
+
+    @property
+    def suffixes(self) -> tuple[str, ...]:
+        """``accept``, its ``"table"`` token expanded (at each call: plugins
+        may register readers later)."""
+        from ..._readers import table_suffixes
+
+        return tuple(
+            s for a in self.accept for s in (table_suffixes() if a == "table" else (a,))
+        )
 
 
 @functools.lru_cache(maxsize=32)
@@ -484,7 +497,7 @@ def step_schema(step_cls) -> dict:
     listed. Sources appear as ``{"source": name}``, other callables (a step's
     own, ``visible``, ``enabled``) as ``{"source": "dynamic"}``: their values
     come with the panel state (``ProcessorStepBase.panel_state``). A
-    :class:`File` param has ``resources``: the registered files of its
+    :class:`File` param's ``accept`` is its :attr:`File.suffixes`; it has ``resources``: the registered files of its
     ``kind`` (:func:`sclab.resources.choices`), ``[{name, description, size,
     license, citation}]``; one is fetched with ``sclab.resources.get(name)``,
     and its path is the param's value.
@@ -499,6 +512,7 @@ def step_schema(step_cls) -> dict:
             if f.name != "_":
                 out[f.name] = _describe(getattr(item, f.name))
         if isinstance(item, File):
+            out["accept"] = list(item.suffixes)
             out["resources"] = resources.choices(item.kind)
         return out
 

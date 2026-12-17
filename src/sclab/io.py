@@ -1,16 +1,26 @@
 """Reading and writing data: ``read_adata`` (paths and URLs, h5/h5ad/zarr,
 optionally lazy with ``load_x``), ``write_web_zarr``, ``open_zarr`` and
 ``gene_values`` (a Zarr store served over HTTP); ``mtx_missing`` says what a
-10x mtx folder lacks to be read."""
+10x mtx folder lacks to be read. ``register_reader``: a plugin's reader of
+another file type (``unregister_reader`` forgets it).
 
-from ._io import (
-    gene_values,
-    load_x,
-    mtx_missing,
-    open_zarr,
-    read_adata,
-    write_web_zarr,
-)
+``import sclab.io`` stays light (plugins register readers on import): the
+readers load anndata on first use."""
+
+from typing import TYPE_CHECKING
+
+from ._lazy import lazy_attrs
+from ._readers import register_reader, unregister_reader
+
+if TYPE_CHECKING:  # for type checkers and the API docs; loaded on first access
+    from ._io import (
+        gene_values,
+        load_x,
+        mtx_missing,
+        open_zarr,
+        read_adata,
+        write_web_zarr,
+    )
 
 __all__ = [
     "gene_values",
@@ -18,5 +28,11 @@ __all__ = [
     "mtx_missing",
     "open_zarr",
     "read_adata",
+    "register_reader",
+    "unregister_reader",
     "write_web_zarr",
 ]
+
+__getattr__, __dir__ = lazy_attrs(
+    __name__, {n: f"sclab._io:{n}" for n in __all__ if "register" not in n}
+)

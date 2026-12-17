@@ -38,6 +38,7 @@ from ._io import (
     suffix_of,
     unique_path,
 )
+from ._readers import _readers, reader_for
 from .dataset import SCLabDataset
 from .dataset.plotter import Plotter
 from .dataset.plotter._backends import BACKENDS
@@ -581,6 +582,15 @@ MAX_BARCODES = 500_000  # 10x .h5: default cap; most of a raw matrix is empty dr
 _FILE_SUFFIXES = (".h5ad", ".h5")  # what read_adata reads, besides mtx folders
 
 
+def _file_suffixes() -> tuple[str, ...]:
+    """``_FILE_SUFFIXES`` and the plugins' (``sclab.io.register_reader``)."""
+    return (*_FILE_SUFFIXES, *_readers["adata"])
+
+
+def _readable(name: str) -> bool:
+    return Path(name).suffix in _FILE_SUFFIXES or reader_for(name, "adata") is not None
+
+
 def _fmt_size(n: float) -> str:
     for unit in ("B", "KB", "MB", "GB"):
         if n < 1024:
@@ -591,7 +601,7 @@ def _fmt_size(n: float) -> str:
 
 def _is_dataset(path: Path) -> bool:
     """Whether :func:`read_adata` reads ``path``: listed by the file browser."""
-    return is_mtx_dir(path) or (path.is_file() and path.suffix in _FILE_SUFFIXES)
+    return is_mtx_dir(path) or (path.is_file() and _readable(path.name))
 
 
 def _describe(path: Path) -> str:
@@ -724,7 +734,7 @@ class DataLoader(VBox):
         )
         self.load_button.on_click(self.on_load_url)
 
-        accept = suffixes or _FILE_SUFFIXES
+        accept = suffixes or _file_suffixes()
         if any(s.endswith(".gz") for s in accept):  # a browser may not match ".csv.gz"
             accept = (*accept, ".gz")  # and _accepts then filters by the full name
         self.upload = FileUpload(
@@ -796,7 +806,7 @@ class DataLoader(VBox):
 
     def _accepts(self, name: str) -> bool:
         if self.suffixes is None:
-            return Path(name).suffix in _FILE_SUFFIXES
+            return _readable(name)
         return suffix_of(name).lower() in self.suffixes
 
     def _pickable(self, path: Path) -> bool:
@@ -910,7 +920,10 @@ class DataLoader(VBox):
         self.load_button.disabled = True
         try:
             path = download(
-                url, self._dest("downloads"), progress=progress, suffixes=self.suffixes
+                url,
+                self._dest("downloads"),
+                progress=progress,
+                suffixes=self.suffixes or _file_suffixes(),
             )
         finally:
             self.load_button.disabled = False

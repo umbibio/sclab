@@ -14,6 +14,8 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData, read_h5ad
 
+from ._readers import _readers, reader_for
+
 if TYPE_CHECKING:
     from zarr.abc.store import Store
     from zarr.storage import StoreLike
@@ -43,7 +45,9 @@ def read_adata(
     """Read an AnnData object from a local file or an http(s) URL.
 
     Supports 10x Genomics HDF5 (.h5), AnnData HDF5 (.h5ad, also with gzip
-    compression), AnnData Zarr (.zarr) and 10x MTX folders. If a column named
+    compression), AnnData Zarr (.zarr) and 10x MTX folders, and the file
+    types plugins registered (:func:`sclab.io.register_reader`; also as a
+    URL, downloaded first). If a column named
     ``var_names`` exists in ``adata.var``, it is promoted to the index.
 
     A URL to a ``.h5``/``.h5ad`` file is downloaded to a temporary file, read
@@ -159,12 +163,13 @@ def read_adata(
 
     if _is_http(path):
         suffix = Path(urlparse(path).path).suffix
-        if suffix in _URL_SUFFIXES:  # download to a temporary file and read that
+        # download to a temporary file and read that
+        if suffix in _URL_SUFFIXES or reader_for(urlparse(path).path, "adata"):
             with tempfile.TemporaryDirectory() as tmpdir:
                 path = _download_url(path, tmpdir)
                 return read_adata(path, var_names, max_barcodes, progress=progress)
         if suffix != ".zarr":
-            supported = ", ".join((*_URL_SUFFIXES, ".zarr"))
+            supported = ", ".join((*_URL_SUFFIXES, ".zarr", *_readers["adata"]))
             raise ValueError(
                 f"Unsupported file type {suffix!r} in URL; supported types: {supported}"
             )
@@ -204,9 +209,13 @@ def read_adata(
             from .scanpy.readwrite import read_10x_mtx  # imports matplotlib
 
             adata = read_10x_mtx(path, prefix=_mtx_names(path)[0])
+        case _ if (reader := reader_for(path.name, "adata")) is not None:
+            adata = reader.fn(path)  # a plugin's (sclab.io.register_reader)
         case _:
+            plugins = ", ".join(_readers["adata"])
             raise ValueError(
                 "Input file must be a 10x h5, h5ad, zarr or a folder of 10x mtx files"
+                + (f", or one of {plugins}" if plugins else "")
             )
 
     if var_names in adata.var:

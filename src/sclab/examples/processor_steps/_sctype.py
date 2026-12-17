@@ -8,7 +8,6 @@ from sclab._io import suffix_of
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.preprocess._add_metadata import TABLE_SUFFIXES
 from sclab.utils import (
     layer_keys,
     layer_options,
@@ -159,7 +158,7 @@ class ScType(ProcessorStepBase):
         schema.File(
             "markers_path",
             "Markers file",
-            (*TABLE_SUFFIXES, ".gmt"),
+            ("table", ".gmt"),
             kind="markers",
             what="Markers file",
         ),

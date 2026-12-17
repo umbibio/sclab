@@ -13,8 +13,7 @@ from pandas.api.types import is_bool_dtype, is_object_dtype, is_string_dtype
 from .. import _compat
 from .._citations import cites
 from .._io import suffix_of
-
-TABLE_SUFFIXES = (".csv", ".tsv", ".txt", ".xlsx", ".csv.gz", ".tsv.gz", ".txt.gz")
+from .._readers import reader_for, table_suffixes
 _N_EXAMPLES = 5
 
 
@@ -30,6 +29,8 @@ def read_table(
     """Read a metadata table: ``.csv``, ``.tsv``/``.txt`` (tab-separated) or ``.xlsx``.
 
     The text types may also be gzipped (``.csv.gz``, ``.tsv.gz``, ``.txt.gz``).
+    Other types with a plugin's reader (``sclab.io.register_reader(...,
+    kind="table")``), which gets ``kwargs``.
 
     Parameters
     ----------
@@ -61,8 +62,13 @@ def read_table(
     if suffix == ".xlsx":
         _compat.require("openpyxl")
         return pd.read_excel(path, dtype=dtype, **kwargs)
+    if (reader := reader_for(path.name, "table")) is not None:
+        table = reader.fn(path, **kwargs)
+        if on is not None and on in table:  # text, as dtype gives the others
+            table[on] = table[on].where(table[on].isna(), table[on].astype(str))
+        return table
     raise ValueError(
-        f"Cannot read {path.name}: use a {', '.join(TABLE_SUFFIXES)} file"
+        f"Cannot read {path.name}: use a {', '.join(table_suffixes())} file"
     )
 
 

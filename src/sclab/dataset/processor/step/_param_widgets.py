@@ -86,7 +86,7 @@ class FilePicker(VBox):
         from sclab._sclab import DataLoader  # not at import: imports the steps
 
         self.loader = DataLoader(
-            None, on_file=self._on_file, dest_dir=Path.cwd(), suffixes=tuple(p.accept)
+            None, on_file=self._on_file, dest_dir=Path.cwd(), suffixes=p.suffixes
         )
         self.path = Text(
             value=value or "",
