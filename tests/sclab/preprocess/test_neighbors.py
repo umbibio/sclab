@@ -81,10 +81,10 @@ def test_native_float64_rep():
     assert_same_graph(a, b)
 
 
-def test_auto_is_scanpy():
+def test_auto_is_native():
     a, b = make_rep(), make_rep()
     neighbors(a)
-    neighbors(b, backend="scanpy")
+    neighbors(b, backend="native")
     for key in ("distances", "connectivities"):
         assert (a.obsp[key] != b.obsp[key]).nnz == 0
 

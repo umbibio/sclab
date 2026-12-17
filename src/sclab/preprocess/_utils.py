@@ -49,18 +49,17 @@ def get_neighbors_adjacency_matrix(
 
 def _recompute_neighbors(adata: AnnData, params: dict, key: str):
     """``(distances, connectivities)`` of the graph ``params`` describe:
-    scanpy's ``Neighbors.compute_neighbors`` if scanpy is installed, else
-    sclab's port (method ``"umap"`` only)."""
+    sclab's port (exact kNN) for method ``"umap"``, else (not ported)
+    scanpy's ``Neighbors.compute_neighbors``."""
     from ._scanpy_port import _choose_rep, knn_graph, resolve_backend
 
-    if resolve_backend("auto") == "scanpy":
+    if params.get("method", "umap") != "umap":
+        resolve_backend("scanpy")  # ImportError if scanpy is missing
         from scanpy import Neighbors
 
         neigh = Neighbors(adata, neighbors_key=key)
         neigh.compute_neighbors(**params)
         return neigh.distances, neigh.connectivities
-    if params.get("method", "umap") != "umap":
-        raise NotImplementedError("without scanpy, only method='umap' is ported")
     x = _choose_rep(adata, params["use_rep"], params.get("n_pcs"))
     return knn_graph(x, params["n_neighbors"], params.get("metric", "euclidean"))
 

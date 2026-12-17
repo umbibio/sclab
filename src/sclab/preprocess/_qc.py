@@ -43,7 +43,7 @@ def qc(
     backend : {"auto", "native", "scanpy"}, optional
         ``"scanpy"`` computes the metrics and filters with scanpy,
         ``"native"`` with sclab's port of those scanpy functions (numpy/scipy;
-        same results), ``"auto"`` (default) with scanpy if it is installed.
+        same results), ``"auto"`` (default) native.
 
     Returns
     -------

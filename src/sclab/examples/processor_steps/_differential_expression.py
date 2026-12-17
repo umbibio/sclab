@@ -8,7 +8,11 @@ from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.dataset.processor.step._step import NEEDS_COUNTS
-from sclab.preprocess._scanpy_port import native_backend, resolve_backend
+from sclab.preprocess._scanpy_port import (
+    recorded_backend,
+    replay_backend,
+    resolve_backend,
+)
 from sclab.tools.differential_expression import (
     edgepython_is_available,
     pydeseq2_is_available,
@@ -118,9 +122,10 @@ class DifferentialExpression(ProcessorStepBase):
     ``adata.uns`` and, in the dashboard, shown in a
     :class:`DifferentialExpressionResults` panel.
 
-    The cell-level tests use scanpy if it is installed, else sclab's native
-    port of :func:`scanpy.tl.rank_genes_groups` (``backend="auto"``; the same
-    results); the history records which ran.
+    The cell-level tests run sclab's native port of
+    :func:`scanpy.tl.rank_genes_groups` (``backend="auto"``; the same
+    results; a replay of a run recorded with scanpy uses scanpy); the history
+    records which ran.
     """
 
     parent: ProcessorCore
@@ -280,6 +285,11 @@ class DifferentialExpression(ProcessorStepBase):
             resolved["backend"] = resolve_backend(resolved.get("backend", "auto"))
         return resolved
 
+    def replay_params(self, params: dict) -> dict:
+        if params.get("method") in SCANPY_METHODS:
+            return replay_backend(params)
+        return params
+
     @staticmethod
     def _de_kwargs(params: dict) -> dict:
         """The keyword arguments of :func:`sclab.tools.de` for recorded ``params``."""
@@ -298,7 +308,8 @@ class DifferentialExpression(ProcessorStepBase):
             if "edger_preprocessing" in params:
                 kwargs["edger_preprocessing"] = params["edger_preprocessing"]
         kwargs["random_state"] = params.get("random_state", 0)  # absent: older history
-        kwargs.update(native_backend(params))
+        if params["method"] in SCANPY_METHODS:
+            kwargs.update(recorded_backend(params))
         kwargs["key_added"] = params["key_added"]
         return kwargs
 

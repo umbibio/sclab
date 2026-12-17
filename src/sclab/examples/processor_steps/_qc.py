@@ -3,7 +3,11 @@ from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.dataset.processor.step._step import NEEDS_COUNTS
 from sclab.preprocess import qc
-from sclab.preprocess._scanpy_port import native_backend, resolve_backend
+from sclab.preprocess._scanpy_port import (
+    recorded_backend,
+    replay_backend,
+    resolve_backend,
+)
 from sclab.utils import layer_keys
 
 
@@ -16,8 +20,9 @@ class QC(ProcessorStepBase):
     analysis to the top-ranked cells. After running, the plotter is updated
     to show ``barcode_rank`` vs ``total_counts``.
 
-    Uses scanpy if it is installed, else sclab's native port of the scanpy
-    functions (``backend="auto"``); the history records which ran.
+    Runs sclab's native port of the scanpy functions (``backend="auto"``;
+    a replay of a run recorded with scanpy uses scanpy); the history records
+    which ran.
     """
 
     parent: ProcessorCore
@@ -59,6 +64,9 @@ class QC(ProcessorStepBase):
             resolved["layer"] = self.parent.dataset.counts_layer
         return {**resolved, "backend": resolve_backend(params.get("backend", "auto"))}
 
+    def replay_params(self, params: dict) -> dict:
+        return replay_backend(params)
+
     def to_code(self, params: dict) -> str:
         return call(
             "sclab.preprocess.qc",
@@ -68,7 +76,7 @@ class QC(ProcessorStepBase):
             min_genes=params["min_genes"],
             min_cells=params["min_cells"],
             max_rank=params["max_rank"],
-            **native_backend(params),
+            **recorded_backend(params),
         )
 
     @staticmethod

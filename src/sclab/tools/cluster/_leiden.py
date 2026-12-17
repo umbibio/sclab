@@ -55,7 +55,7 @@ def leiden(
     backend : {"auto", "native", "scanpy"}, optional
         ``"scanpy"`` runs :func:`scanpy.tl.leiden`, ``"native"`` sclab's port
         of it (the same igraph graph, ``community_leiden`` call and seeding,
-        so the same labels), ``"auto"`` (default) scanpy if it is installed.
+        so the same labels), ``"auto"`` (default) native.
 
     Returns
     -------

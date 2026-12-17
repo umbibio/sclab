@@ -340,6 +340,13 @@ class Step(EventClient):
         """
         return None
 
+    def replay_params(self, params: dict) -> dict:
+        """The params a replay runs the recorded ``params`` with, also those
+        :meth:`unavailable` and :meth:`replay_problem` check. Override to fill
+        in what older entries did not record (e.g. the ``backend`` they ran
+        with). The default: ``params``, as recorded."""
+        return params
+
     @staticmethod
     def scanpy_missing(params: dict, *features: str) -> str | None:
         """For a run recorded with ``backend="scanpy"``: the reason if scanpy,

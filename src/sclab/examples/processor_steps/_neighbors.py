@@ -2,7 +2,11 @@ from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.preprocess import neighbors
-from sclab.preprocess._scanpy_port import native_backend, resolve_backend
+from sclab.preprocess._scanpy_port import (
+    recorded_backend,
+    replay_backend,
+    resolve_backend,
+)
 
 
 def missing_neighbors(adata) -> str | None:
@@ -21,10 +25,10 @@ class Neighbors(ProcessorStepBase):
     batch-aware BBKNN graph construction when ``group_by_batch`` is enabled
     and the dashboard has a ``batch_key``.
 
-    The standard k-NN graph uses scanpy if it is installed, else sclab's
-    native port of :func:`scanpy.pp.neighbors` (``backend="auto"``; exact
-    k-NN, umap-learn's connectivities); BBKNN uses bbknn if it and scanpy are
-    installed, else sclab's native port of bbknn (exact k-NN per batch). The
+    The standard k-NN graph runs sclab's native port of
+    :func:`scanpy.pp.neighbors` (``backend="auto"``; exact k-NN, umap-learn's
+    connectivities), BBKNN sclab's native port of bbknn (exact k-NN per
+    batch); a replay of a run recorded with scanpy (and bbknn) uses them. The
     history records which ran.
     """
 
@@ -63,6 +67,11 @@ class Neighbors(ProcessorStepBase):
         if params.get("group_by_batch") and self.parent.batch_key:
             return resolve_backend(backend, "bbknn")
         return resolve_backend(backend)
+
+    def replay_params(self, params: dict) -> dict:
+        batch_key = params.get("batch_key", self.parent.batch_key)  # pre-0.5: none
+        batch = params.get("group_by_batch") and batch_key
+        return replay_backend(params, *["bbknn"] * bool(batch))
 
     def unavailable(self, params: dict) -> str | None:
         batch = params.get("group_by_batch") and params.get("batch_key")
@@ -107,7 +116,7 @@ class Neighbors(ProcessorStepBase):
             metric=params["metric"],
             batch_key=params["batch_key"] if params["group_by_batch"] else None,
             random_state=params["random_state"],
-            **native_backend(params),
+            **recorded_backend(params),
         )
 
     @staticmethod

@@ -7,6 +7,7 @@ distances within ~1e-13 (brute force vs tree, float64), connectivities within
 """
 
 from importlib.metadata import version
+from importlib.util import find_spec
 
 import numpy as np
 import pandas as pd
@@ -102,13 +103,14 @@ def test_neighbors_native_batch_key():
     assert "scanpy" not in cites
 
 
-def test_auto_prefers_bbknn():
-    pytest.importorskip("bbknn")
-    pytest.importorskip("scanpy")
+def test_auto_is_native_scanpy_runs_bbknn():
     a, b = make_batches(), make_batches()
     neighbors(a, batch_key="batch")
-    neighbors(b, batch_key="batch", backend="scanpy")
-    assert a.uns["neighbors"]["params"]["bbknn"]["computation"] == "pynndescent"
+    neighbors(b, batch_key="batch", backend="native")
+    if find_spec("bbknn") and find_spec("scanpy"):
+        c = make_batches()
+        neighbors(c, batch_key="batch", backend="scanpy")
+        assert c.uns["neighbors"]["params"]["bbknn"]["computation"] == "pynndescent"
     for key in ("distances", "connectivities"):
         assert (a.obsp[key] != b.obsp[key]).nnz == 0
 

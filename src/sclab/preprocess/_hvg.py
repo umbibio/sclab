@@ -101,8 +101,7 @@ def highly_variable_genes(
         those flag columns.
     backend : {"auto", "native", "scanpy"}, optional
         ``"scanpy"`` runs :func:`scanpy.pp.highly_variable_genes`,
-        ``"native"`` sclab's port of it, ``"auto"`` (default) scanpy if it is
-        installed.
+        ``"native"`` sclab's port of it, ``"auto"`` (default) native.
 
     Returns
     -------

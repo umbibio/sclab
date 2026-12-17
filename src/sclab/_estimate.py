@@ -21,8 +21,8 @@ from .utils import layer_keys
 __all__ = ["estimate", "PLATFORMS"]
 
 # The quantities each model uses, for memory and for time (see _model).
-# shortcut: fitted on sclab's native ports (what Pyodide runs); with scanpy
-# installed, Neighbors (pynndescent, numba) can take ~0.1-0.3 GB more and
+# shortcut: fitted on sclab's native ports (backend "auto"); with
+# backend="scanpy", Neighbors (pynndescent, numba) can take ~0.1-0.3 GB more and
 # numba's first compile adds seconds. Add "<key>:scanpy" models if it matters.
 # shortcut: fixed group counts in the benchmark, so the per-group terms of DE
 # and pseudobulk are calibrated at one group count; re-measure if that matters.

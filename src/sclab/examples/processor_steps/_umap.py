@@ -2,7 +2,11 @@ from sclab._io import LOAD_FIRST, _lazy_store
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.preprocess._scanpy_port import native_backend, resolve_backend
+from sclab.preprocess._scanpy_port import (
+    recorded_backend,
+    replay_backend,
+    resolve_backend,
+)
 from sclab.tools.embedding import umap
 
 from ._neighbors import missing_neighbors
@@ -16,9 +20,9 @@ class UMAP(ProcessorStepBase):
     (e.g. ``"X_2Dumap"``). Optionally zero-centers the embedding. The
     plotter is updated to display the new embedding.
 
-    Uses scanpy if it is installed, else sclab's native port of
-    :func:`scanpy.tl.umap` (``backend="auto"``; a numpy port of umap-learn's
-    layout); the history records which ran.
+    Runs sclab's native port of :func:`scanpy.tl.umap` (``backend="auto"``;
+    a numpy port of umap-learn's layout; a replay of a run recorded with
+    scanpy uses scanpy); the history records which ran.
     """
 
     parent: ProcessorCore
@@ -49,6 +53,9 @@ class UMAP(ProcessorStepBase):
     def resolved_params(self, params: dict) -> dict:
         return {**super().resolved_params(params), "backend": resolve_backend(params.get("backend", "auto"))}
 
+    def replay_params(self, params: dict) -> dict:
+        return replay_backend(params)
+
     def to_code(self, params: dict) -> str:
         return call(
             "sclab.tools.embedding.umap",
@@ -56,7 +63,7 @@ class UMAP(ProcessorStepBase):
             n_components=params["n_components"],
             zero_center=params["zero_center"],
             random_state=params["random_state"],
-            **native_backend(params),
+            **recorded_backend(params),
         )
 
     @staticmethod

@@ -41,7 +41,7 @@ the zoom. Path drawing, custom figures and extra traces still use plotly. The
 
 | Extra | Installs | For |
 | --- | --- | --- |
-| `bbknn` | bbknn | Neighbors with "Group by batch" (else sclab's native port of bbknn) |
+| `bbknn` | bbknn | Neighbors with "Group by batch" and `backend="scanpy"` (the default runs sclab's native port of bbknn) |
 | `doublets` | scrublet | Doublet Detection (scrublet, the default) |
 | `doubletdetection` | doubletdetection | Doublet Detection with doubletdetection (also installs scanpy, PhenoGraph, leidenalg) |
 | `scdblfinder-py` | pyscdblfinder, igraph | scDblFinder doublet detection without R (see below) |

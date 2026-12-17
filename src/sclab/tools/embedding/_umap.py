@@ -39,7 +39,7 @@ def umap(
         sampling schedule and gradients, but each epoch's SGD updates are
         applied as one vectorized step, so the layout differs from
         umap-learn's in detail; see :mod:`sclab.tools.embedding._umap_port`),
-        ``"auto"`` (default) scanpy if it is installed.
+        ``"auto"`` (default) native.
 
     Returns
     -------

@@ -62,7 +62,7 @@ def pca(
         ``"scanpy"`` runs :func:`scanpy.pp.pca`, ``"native"`` sclab's port of
         it (the same :class:`sklearn.decomposition.PCA` fit, ARPACK solver;
         sparse input is centered implicitly, not densified), ``"auto"``
-        (default) scanpy if it is installed. The results are the same.
+        (default) native. The results are the same.
 
     Returns
     -------

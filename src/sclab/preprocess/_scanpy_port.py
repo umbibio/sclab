@@ -50,23 +50,33 @@ _NNZ_CHUNK = 1 << 20  # stored values per block in sparse column sums
 
 
 def resolve_backend(backend: str, *features: str) -> str:
-    """``"scanpy"`` or ``"native"``; ``"auto"`` is scanpy if it is installed,
-    and the ``features`` it needs with it (e.g. ``"bbknn"``)."""
+    """``"scanpy"`` or ``"native"``; ``"auto"`` is native (sclab's ports
+    need no numba compilation), also where scanpy is installed.
+    ``"scanpy"`` requires scanpy and the ``features`` it needs with it
+    (e.g. ``"bbknn"``)."""
     if backend not in BACKENDS:
         raise ValueError(f"backend must be one of {BACKENDS}, got {backend!r}")
-    features = ("scanpy", *features)
     if backend == "scanpy":
-        for feature in features:
+        for feature in ("scanpy", *features):
             require(feature)
-    if backend == "auto":
-        return "scanpy" if all(missing(f) is None for f in features) else "native"
-    return backend
+    return "native" if backend == "auto" else backend
 
 
-def native_backend(params: dict) -> dict:
-    """A step's codegen kwargs: ``backend="native"`` if its recorded run was
-    native (a scanpy run keeps the default ``"auto"``)."""
-    return {"backend": "native"} if params.get("backend") == "native" else {}
+def recorded_backend(params: dict) -> dict:
+    """A step's codegen kwargs: the ``backend`` its recorded run used.
+    Entries without one predate sclab's ports: they ran scanpy."""
+    return {"backend": params.get("backend", "scanpy")}
+
+
+def replay_backend(params: dict, *features: str) -> dict:
+    """``params`` of a recorded run to replay, with a ``backend``. Entries
+    without one predate sclab's ports (0.5.0.dev13-14) and ran scanpy: they
+    replay as ``"auto"`` resolved then, scanpy if it and the ``features``
+    are installed, else native."""
+    if "backend" in params:
+        return params
+    ok = all(missing(f) is None for f in ("scanpy", *features))
+    return {**params, "backend": "scanpy" if ok else "native"}
 
 
 def get_pp(backend: str):

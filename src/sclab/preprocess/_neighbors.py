@@ -48,15 +48,15 @@ def neighbors(
         (needs bbknn; its pynndescent search, approximate, seed 0),
         ``"native"`` sclab's port of bbknn (:func:`sclab.preprocess._bbknn.bbknn`:
         exact kNN with scikit-learn, umap-learn's connectivities ported),
-        ``"auto"`` (default) bbknn if it and scanpy are installed. The port
+        ``"auto"`` (default) native. The port
         matches bbknn's exact search (``computation="cKDTree"``): the same
         neighbors and distances, connectivities within 1e-5 (umap-learn
         >= 0.5.12, as below); bbknn's approximate search can miss a neighbor.
         Without ``batch_key``: ``"scanpy"`` runs :func:`scanpy.pp.neighbors`
         (method ``"umap"``), ``"native"`` sclab's port of it (exact kNN with
         scikit-learn, connectivities by a numpy port of umap-learn's
-        ``fuzzy_simplicial_set``), ``"auto"`` (default) scanpy if it is
-        installed. Below 4096 cells scanpy's kNN search is exact too: the
+        ``fuzzy_simplicial_set``), ``"auto"`` (default) native. Below 4096
+        cells scanpy's kNN search is exact too: the
         distances are the same and the connectivities equal within 1e-5
         (float32 rounding; umap-learn >= 0.5.12, whose ``smooth_knn_dist``
         the port follows: older versions give some cells an infinite sigma);

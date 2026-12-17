@@ -3,7 +3,11 @@ import functools
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.preprocess._scanpy_port import native_backend, resolve_backend
+from sclab.preprocess._scanpy_port import (
+    recorded_backend,
+    replay_backend,
+    resolve_backend,
+)
 from sclab.tools.cluster import leiden
 from sclab.tools.cluster._leiden import leiden_in_subprocess
 
@@ -18,9 +22,9 @@ class Cluster(ProcessorStepBase):
     The resulting cluster labels are stored in ``adata.obs["leiden"]`` and
     published to the plotter as a metadata change.
 
-    Uses scanpy if it is installed, else sclab's native port of
-    :func:`scanpy.tl.leiden` (``backend="auto"``; the same igraph call and
-    seeding, so the same labels); the history records which ran. The
+    Runs sclab's native port of :func:`scanpy.tl.leiden` (``backend="auto"``;
+    the same igraph call and seeding, so the same labels; a replay of a run
+    recorded with scanpy uses scanpy); the history records which ran. The
     clustering runs in the job's thread, or for large graphs in a subprocess
     (see :func:`sclab.tools.cluster._leiden.leiden_in_subprocess`): leiden
     holds the GIL, which would stall the dashboard.
@@ -46,13 +50,16 @@ class Cluster(ProcessorStepBase):
     def resolved_params(self, params: dict) -> dict:
         return {**super().resolved_params(params), "backend": resolve_backend(params.get("backend", "auto"))}
 
+    def replay_params(self, params: dict) -> dict:
+        return replay_backend(params)
+
     def to_code(self, params: dict) -> str:
         return call(
             "sclab.tools.cluster.leiden",
             ADATA,
             resolution=params["resolution"],
             random_state=params["random_state"],
-            **native_backend(params),
+            **recorded_backend(params),
         )
 
     @staticmethod

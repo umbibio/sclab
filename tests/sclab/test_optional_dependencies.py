@@ -339,7 +339,8 @@ def test_cell_level_de_runs_without_scanpy(without_optional):
 
 def test_wasm_runs_jobs_on_the_main_thread(monkeypatch):
     import IPython
-    import scanpy
+
+    from sclab.tools.cluster import _leiden
 
     class FakeLoop:
         def call_later(self, *args):
@@ -352,11 +353,11 @@ def test_wasm_runs_jobs_on_the_main_thread(monkeypatch):
 
     threads = []
 
-    def leiden(adata, **kwargs):
+    def leiden(adata, *args):
         threads.append(threading.current_thread())
         adata.obs["leiden"] = pd.Categorical(["0"] * adata.n_obs)
 
-    monkeypatch.setattr(scanpy.tl, "leiden", leiden)
+    monkeypatch.setattr(_leiden, "_leiden_igraph", leiden)
     monkeypatch.setattr(_compat, "IS_WASM", True)
     assert _kernel_loop() is None
 

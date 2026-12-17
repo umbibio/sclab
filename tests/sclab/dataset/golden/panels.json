@@ -63,7 +63,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: calculate_qc_metrics, filter_cells, filter_genes</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp): calculate_qc_metrics, filter_cells, filter_genes</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -243,7 +243,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: highly_variable_genes, normalize_total, log1p, scale</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp): highly_variable_genes, normalize_total, log1p, scale</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -321,7 +321,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp.pca</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp.pca, scikit-learn ARPACK)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -594,7 +594,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 bbknn (scanpy.external.pp.bbknn)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of bbknn / umap-learn fuzzy_simplicial_set)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -640,7 +640,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of umap-learn simplicial_set_embedding)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -681,7 +681,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.leiden, igraph)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -2042,7 +2042,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (wilcoxon)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.rank_genes_groups, wilcoxon)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -2618,7 +2618,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: calculate_qc_metrics, filter_cells, filter_genes</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp): calculate_qc_metrics, filter_cells, filter_genes</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -2798,7 +2798,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: highly_variable_genes, normalize_total, log1p, scale</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp): highly_variable_genes, normalize_total, log1p, scale</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -2888,7 +2888,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp.pca</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp.pca, scikit-learn ARPACK)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -3172,7 +3172,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 bbknn (scanpy.external.pp.bbknn)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of bbknn / umap-learn fuzzy_simplicial_set)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -3218,7 +3218,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of umap-learn simplicial_set_embedding)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -3259,7 +3259,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.leiden, igraph)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -4668,7 +4668,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (wilcoxon)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.rank_genes_groups, wilcoxon)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -5258,7 +5258,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: calculate_qc_metrics, filter_cells, filter_genes</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp): calculate_qc_metrics, filter_cells, filter_genes</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -5442,7 +5442,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: highly_variable_genes, normalize_total, log1p, scale</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp): highly_variable_genes, normalize_total, log1p, scale</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -5532,7 +5532,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp.pca</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp.pca, scikit-learn ARPACK)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -5820,7 +5820,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 bbknn (scanpy.external.pp.bbknn)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of bbknn / umap-learn fuzzy_simplicial_set)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -5866,7 +5866,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of umap-learn simplicial_set_embedding)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -5907,7 +5907,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.leiden, igraph)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -7351,7 +7351,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (wilcoxon)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.rank_genes_groups, wilcoxon)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -7953,7 +7953,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: calculate_qc_metrics, filter_cells, filter_genes</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp): calculate_qc_metrics, filter_cells, filter_genes</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -8137,7 +8137,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: highly_variable_genes, normalize_total, log1p, scale</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp): highly_variable_genes, normalize_total, log1p, scale</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -8207,7 +8207,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp.pca</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp.pca, scikit-learn ARPACK)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -8313,7 +8313,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp.neighbors</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp.neighbors / umap-learn fuzzy_simplicial_set)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -8359,7 +8359,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of umap-learn simplicial_set_embedding)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -8400,7 +8400,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.leiden, igraph)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -9985,7 +9985,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (wilcoxon)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.rank_genes_groups, wilcoxon)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -10583,7 +10583,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: calculate_qc_metrics, filter_cells, filter_genes</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp): calculate_qc_metrics, filter_cells, filter_genes</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -10767,7 +10767,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp: highly_variable_genes, normalize_total, log1p, scale</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp): highly_variable_genes, normalize_total, log1p, scale</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -10837,7 +10837,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp.pca</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp.pca, scikit-learn ARPACK)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -10943,7 +10943,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.pp.neighbors</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.pp.neighbors / umap-learn fuzzy_simplicial_set)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -10989,7 +10989,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.umap</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of umap-learn simplicial_set_embedding)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -11030,7 +11030,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.leiden (igraph)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.leiden, igraph)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -12615,7 +12615,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (wilcoxon)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.rank_genes_groups, wilcoxon)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -13305,7 +13305,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (wilcoxon)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.rank_genes_groups, wilcoxon)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -13958,7 +13958,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (t-test)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.rank_genes_groups, t-test)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -14164,7 +14164,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (t-test)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.rank_genes_groups, t-test)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -14335,7 +14335,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (t-test)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.rank_genes_groups, t-test)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -14507,7 +14507,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (t-test)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.rank_genes_groups, t-test)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -14655,7 +14655,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 scanpy.tl.rank_genes_groups (t-test)</span>",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab (port of scanpy.tl.rank_genes_groups, t-test)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },

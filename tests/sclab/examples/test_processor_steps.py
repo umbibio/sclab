@@ -1556,7 +1556,8 @@ class TestDifferentialExpressionStep:
         children = list(step.controls.children)
         assert children.index(label) == children.index(step.run_button) + 1
         assert label.layout.display is None
-        assert "Python · scanpy.tl.rank_genes_groups (wilcoxon)" in label.value
+        caption = "Python · sclab (port of scanpy.tl.rank_genes_groups, wilcoxon)"
+        assert caption in label.value
         assert "color:#888" in label.value  # muted
         method.value = "pseudobulk_limma"
         assert "Python · pylimma (limma-voom)" in label.value

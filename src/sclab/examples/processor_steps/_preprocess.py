@@ -8,7 +8,11 @@ from sclab.dataset.processor.step._step import NEEDS_COUNTS
 from sclab.event._jobs import capture
 from sclab.preprocess import preprocess
 from sclab.preprocess._hvg import HVG_COMBINE, HVG_METHODS, available_hvg_methods
-from sclab.preprocess._scanpy_port import native_backend, resolve_backend
+from sclab.preprocess._scanpy_port import (
+    recorded_backend,
+    replay_backend,
+    resolve_backend,
+)
 from sclab.utils import layer_keys
 
 # dropdown label -> ``sclab.preprocess.preprocess(normalization_method=...)``
@@ -37,8 +41,9 @@ class Preprocess(ProcessorStepBase):
     vs ``total_counts``. "Keep only HVGs" (``subset_hvg``) drops the other
     genes from the data, to save memory.
 
-    Uses scanpy if it is installed, else sclab's native port of the scanpy
-    functions (``backend="auto"``); the history records which ran. The
+    Runs sclab's native port of the scanpy functions (``backend="auto"``;
+    a replay of a run recorded with scanpy uses scanpy); the history records
+    which ran. The
     seurat_v3 HVG methods need ``scikit-misc``: without it they are replaced
     as in :func:`sclab.preprocess.highly_variable_genes` (the status line
     says so), and the history records the methods that ran.
@@ -159,6 +164,9 @@ class Preprocess(ProcessorStepBase):
             resolved["hvg_methods"] = self._hvg_methods(resolved)
         return {**resolved, "backend": resolve_backend(params.get("backend", "auto"))}
 
+    def replay_params(self, params: dict) -> dict:
+        return replay_backend(params)
+
     def to_code(self, params: dict) -> str:
         method = NORMALIZATION_METHODS[params["normalization_method"]]
         return call(
@@ -178,7 +186,7 @@ class Preprocess(ProcessorStepBase):
             normalization_method=method,
             log1p=params["log1p"],
             scale=params["scale"],
-            **native_backend(params),
+            **recorded_backend(params),
         )
 
     def function(

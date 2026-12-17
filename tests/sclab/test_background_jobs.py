@@ -11,7 +11,6 @@ import time
 import numpy as np
 import pandas as pd
 import pytest
-import scanpy
 import scipy.sparse
 
 import sclab.tools.cluster._leiden as _leiden_mod
@@ -83,7 +82,7 @@ def dash(renders):
 
 @pytest.fixture
 def leiden(monkeypatch):
-    """Fake ``sc.tl.leiden``: runs ``leiden.body(adata)`` (in the worker)."""
+    """Fake leiden (the native port's): runs ``leiden.body(adata)`` (in the worker)."""
 
     class Fake:
         started = threading.Event()
@@ -101,7 +100,7 @@ def leiden(monkeypatch):
             adata.uns["leiden"] = {"params": kwargs}
 
     fake = Fake()
-    monkeypatch.setattr(scanpy.tl, "leiden", fake)
+    monkeypatch.setattr(_leiden_mod, "_leiden_igraph", lambda adata, *_: fake(adata))
     # a small graph: the Cluster step runs it inline, in the job's thread
     assert _leiden_mod.SUBPROCESS_ABOVE_N_CELLS > 300
     return fake

@@ -5,7 +5,11 @@ from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.dataset.processor.step._step import NEEDS_COUNTS
 from sclab.preprocess import pca
-from sclab.preprocess._scanpy_port import native_backend, resolve_backend
+from sclab.preprocess._scanpy_port import (
+    recorded_backend,
+    replay_backend,
+    resolve_backend,
+)
 from sclab.utils import layer_keys, looks_like_raw_counts
 
 
@@ -23,9 +27,9 @@ class PCA(ProcessorStepBase):
     Expects preprocessed (normalized) data in ``adata.X``; raises
     ``ValueError`` if ``adata.X`` looks like raw counts.
 
-    Uses scanpy if it is installed, else sclab's native port of
-    :func:`scanpy.pp.pca` (``backend="auto"``; the same scikit-learn ARPACK
-    fit); the history records which ran.
+    Runs sclab's native port of :func:`scanpy.pp.pca` (``backend="auto"``;
+    the same scikit-learn ARPACK fit; a replay of a run recorded with scanpy
+    uses scanpy); the history records which ran.
     """
 
     parent: ProcessorCore
@@ -99,6 +103,9 @@ class PCA(ProcessorStepBase):
             "backend": resolve_backend(params.get("backend", "auto")),
         }
 
+    def replay_params(self, params: dict) -> dict:
+        return replay_backend(params)
+
     def to_code(self, params: dict) -> str:
         return call(
             "sclab.preprocess.pca",
@@ -110,7 +117,7 @@ class PCA(ProcessorStepBase):
             zero_center=params["zero_center"],
             counts_layer=params["counts_layer"],
             random_state=params["random_state"],
-            **native_backend(params),
+            **recorded_backend(params),
         )
 
     @staticmethod

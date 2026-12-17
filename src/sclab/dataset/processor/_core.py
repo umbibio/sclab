@@ -581,7 +581,9 @@ class ProcessorCore(EventClient):
         ``ValueError`` lists them all and nothing is applied.
 
         Each step runs with its recorded params, including the ``backend`` it
-        ran with (``"native"`` is not replaced by scanpy, nor the reverse).
+        ran with (``"native"`` is not replaced by scanpy, nor the reverse;
+        entries from before it was recorded ran scanpy, and replay with it
+        where installed, see ``ProcessorStepBase.replay_params``).
 
         The replay stops at the first step that fails: ``RuntimeError`` naming
         its number, name and error (the exception it raised, or the error it
@@ -621,7 +623,7 @@ class ProcessorCore(EventClient):
             elif _history.is_summarized(entry["params"]):
                 reason = "summarized params (from adata.uns) cannot be replayed"
             elif hasattr(step, "unavailable"):  # not BasicProcessorStep
-                params = entry["params"]
+                params = step.replay_params(entry["params"])
                 reason = (
                     step.unavailable(params)
                     or step.replay_problem(params)
@@ -648,8 +650,11 @@ class ProcessorCore(EventClient):
             self._slot = entry.get("slot")  # recorded again, as slot_label
             self._slot_label = entry.get("slot_label")
             ran = False  # recorded a success: stays applied even if params differ
+            params = entry["params"]
+            if hasattr(step, "replay_params"):  # not BasicProcessorStep
+                params = step.replay_params(params)
             try:
-                step.run(**_accepted_params(step.function, entry["params"]))
+                step.run(**_accepted_params(step.function, params))
             except Exception as e:  # e.g. refused by validate() before running
                 cause, reason = e, f"{type(e).__name__}: {e}"
             else:

@@ -4,7 +4,7 @@ Every step you run in the dashboard (including Keep/Drop selections and labels) 
 
 ## The generated script (recommended)
 
-The History tab can show the analysis as a Python script, with **Copy code** and **Download .py** buttons. The script calls the same library functions as the steps, with every parameter explicit (including `backend="native"` for steps that ran with sclab's own port instead of scanpy). It runs without the dashboard, and you can read, review and edit it. The same script is available as `dashboard.processor.generate_code()`.
+The History tab can show the analysis as a Python script, with **Copy code** and **Download .py** buttons. The script calls the same library functions as the steps, with every parameter explicit (including `backend="native"` or `backend="scanpy"` for the steps with a choice of implementation). It runs without the dashboard, and you can read, review and edit it. The same script is available as `dashboard.processor.generate_code()`.
 
 ## Replaying a saved history
 
@@ -31,7 +31,7 @@ A Keep/Drop or Label selection is replayed by its criteria (ranges, categories, 
 
 ### Which backend runs
 
-Steps with a choice of implementation (QC, Preprocess, PCA, Neighbors, Cluster, UMAP, Differential Expression with scanpy methods) record whether scanpy or sclab's native port ran. A replay uses the recorded one, so a history recorded with the native port replays natively even where scanpy is installed. A history recorded with scanpy is not replayed with the native port when scanpy is missing, because results may differ: run the step again interactively to use the native port.
+Steps with a choice of implementation (QC, Preprocess, PCA, Neighbors, Cluster, UMAP, Differential Expression with scanpy methods) run sclab's native port by default, also where scanpy is installed, and record whether scanpy or the native port ran. A replay uses the recorded one, so a history recorded with the native port replays natively even where scanpy is installed. A history recorded with scanpy is not replayed with the native port when scanpy is missing, because results may differ: run the step again interactively to use the native port. Entries from before sclab recorded the backend ran scanpy: they replay with scanpy where it is installed, else with the native port.
 
 ### The copy in the dataset
 

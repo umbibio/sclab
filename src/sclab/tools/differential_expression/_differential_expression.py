@@ -171,7 +171,8 @@ def differential_expression(
         Cell-level methods only. ``"scanpy"`` runs
         :func:`scanpy.tl.rank_genes_groups`, ``"native"`` sclab's port of it
         (numpy, scipy and scikit-learn; sparse data stay sparse), ``"auto"``
-        (default) scanpy if it is installed. The results are the same.
+        (default) the port, unless ``pts`` or ``mask_var`` (not ported) is
+        given: then scanpy. The results are the same.
     **method_kwargs
         Passed to the backend: :func:`scanpy.tl.rank_genes_groups` (e.g.
         ``tie_correct``, ``corr_method``; for ``logreg`` also
@@ -282,6 +283,8 @@ def differential_expression(
         layer = unscaled_layer(adata) if layer is None else layer
         if (caveat := scaling_warning(adata, method, layer)) is not None:
             warnings.warn(caveat, UserWarning, stacklevel=2)
+        if backend == "auto" and {"pts", "mask_var"} & method_kwargs.keys():
+            backend = "scanpy"  # options the native port lacks
         backend = resolve_backend(backend)
         table = _scanpy_de(
             adata,

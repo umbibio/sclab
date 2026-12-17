@@ -117,7 +117,7 @@ def preprocess(
         ``filter_cells``, ``filter_genes``, ``highly_variable_genes``,
         ``normalize_total``, ``log1p``, ``regress_out``, ``scale``),
         ``"native"`` sclab's port of them (numpy/scipy; same results within
-        float rounding), ``"auto"`` (default) scanpy if it is installed.
+        float rounding), ``"auto"`` (default) native.
 
     Returns
     -------
