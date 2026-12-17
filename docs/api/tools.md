@@ -74,6 +74,16 @@ Advanced analysis functions available via `sclab.tools`.
 
 ---
 
+## Gene Annotation
+
+::: sclab.tools.annotate.attach_gene_info
+
+---
+
+::: sclab.tools.annotate.guess_genomes
+
+---
+
 ## Differential Expression
 
 ::: sclab.tools.de

@@ -21,6 +21,7 @@ if TYPE_CHECKING:  # for type checkers and the API docs; loaded on first access
         read_adata,
         write_web_zarr,
     )
+    from ._gene_annotation import read_gene_annotation
 
 __all__ = [
     "gene_values",
@@ -28,11 +29,14 @@ __all__ = [
     "mtx_missing",
     "open_zarr",
     "read_adata",
+    "read_gene_annotation",
     "register_reader",
     "unregister_reader",
     "write_web_zarr",
 ]
 
 __getattr__, __dir__ = lazy_attrs(
-    __name__, {n: f"sclab._io:{n}" for n in __all__ if "register" not in n}
+    __name__,
+    {n: f"sclab._io:{n}" for n in __all__ if "register" not in n}
+    | {"read_gene_annotation": "sclab._gene_annotation:read_gene_annotation"},
 )

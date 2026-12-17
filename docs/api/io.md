@@ -23,3 +23,7 @@ Reading and writing data via `sclab.io`.
 ---
 
 ::: sclab.io.mtx_missing
+
+---
+
+::: sclab.io.read_gene_annotation

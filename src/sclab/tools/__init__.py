@@ -1,6 +1,7 @@
 from .._lazy import lazy_attrs
 
 __all__ = [
+    "annotate",
     "cellflow",
     "de",
     "differential_expression",
@@ -17,6 +18,7 @@ __all__ = [
 __getattr__, __dir__ = lazy_attrs(
     __name__,
     {
+        "annotate": ".annotate",
         "cellflow": ".cellflow",
         "de": ".differential_expression:differential_expression",
         "differential_expression": ".differential_expression",
