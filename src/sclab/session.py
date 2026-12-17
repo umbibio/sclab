@@ -184,6 +184,15 @@ class Session:
             for key, wf in builtin().items()
         ]
 
+    def plot_presets(self) -> list[dict]:
+        """The plot presets plugins registered (:mod:`sclab.plot_presets`)
+        that apply to the data now (their ``when`` holds): each ``name``,
+        ``label``, ``plot`` (plot controls, as a workflow slot's ``plot``),
+        ``when`` and ``plugin``. A UI applies ``plot`` as it does a run's."""
+        from .plot_presets import applicable
+
+        return applicable(self.adata, self.processor.condition)
+
     @contextmanager
     def _in_slot(self, st, slot: str | int | None):
         """``st`` as the workflow's ``slot``: its defaults, and its own values

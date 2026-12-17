@@ -41,6 +41,14 @@ also works in Pyodide.
   raises `ValueError`. A `File` param whose `accept` holds the token
   `"table"` offers every table type, sclab's and the plugins'.
   `step_schema` gives `accept` expanded.
+- **Plot presets:** named plot views:
+  `sclab.plot_presets.register(name, label, *, plot, when=None)`, and
+  `unregister(name)` and `available()`. `plot` uses the format of a workflow
+  slot's `plot` table (`sclab.workflows.PLOT_KEYS`). `when` is None (always),
+  a workflow condition (`"has_batches"`, `"has_counts"`), `"obs:<column>"` or
+  `"obsm:<key>"`. `Session.plot_presets()` lists the presets whose `when`
+  holds (`[{name, label, plot, when, plugin}]`), and the dashboard's Views
+  dropdown, above the plot controls, applies one.
 - **Results viewers:** (to come).
 
 ## Code generation

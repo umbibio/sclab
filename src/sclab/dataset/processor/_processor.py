@@ -156,6 +156,7 @@ class Processor(ProcessorCore):
             workflow=workflow,
         )
         self._sync_result_views()  # of the data's earlier runs
+        self._show_views()  # the batch key is set now (a preset's "has_batches")
 
     def _build_widgets(self):
         self.results_panel = ResultsPanel(self.dataset.broker)
@@ -233,6 +234,7 @@ class Processor(ProcessorCore):
         self._filter_slot_panels: dict[str, VBox] = {}  # Keep / Drop slots, by id
         self._refresh_filter_slots = self.broker.coalesce(self._show_filter_slots)
         self._build_workflow_picker()
+        self._build_views_dropdown()
         self.plotter.data_hash = self.data_hash  # for pinned views
 
     def _connect_widgets(self):
@@ -248,9 +250,47 @@ class Processor(ProcessorCore):
             self.broker.subscribe(event, self._refresh_filter_slots)
         self._sync_result_views = self.broker.coalesce(self._show_result_views)
         self.broker.subscribe("dset_state_change", self._sync_result_views)
+        for event in (
+            "dset_state_change",
+            "dset_metadata_change",
+            "dspr_batch_key_change",
+            "dset_counts_layer_change",
+        ):  # a plot preset's "when" may change
+            self.broker.subscribe(event, self._refresh_views)
 
     def _show_result_views(self, *_, **__):
         self.results_panel.sync_views(self.dataset.adata, self.steps)
+
+    # ---- plot presets (see sclab.plot_presets) --------------------------------
+    def _build_views_dropdown(self):
+        """The Views dropdown, above the plot controls: applies a plot preset
+        a plugin registered. Hidden while none applies (filled by __init__)."""
+        self.views_dropdown = Dropdown(
+            options=[("—", None)],
+            description="Views",
+            tooltip="Plot presets: apply one to the plot controls",
+            layout=dict(width="95%"),
+        )
+        self.views_dropdown.style.description_width = "60px"  # as Data, Color
+        self.views_dropdown.observe(self._apply_view, "value")
+        controls = self.plotter.controls
+        controls.children = (self.views_dropdown, *controls.children)
+        self._views: dict[str, dict] = {}
+        self._refresh_views = self.broker.coalesce(self._show_views)
+
+    def _show_views(self, *args):
+        from ...plot_presets import applicable
+
+        presets = applicable(self.dataset.adata, self.condition)
+        self._views = {p["name"]: p for p in presets}
+        options = [("—", None)] + [(p["label"], p["name"]) for p in presets]
+        if list(self.views_dropdown.options) != options:
+            self.views_dropdown.options = options  # back to "—"
+        self.views_dropdown.layout.display = None if presets else "none"
+
+    def _apply_view(self, change):
+        if change["new"] is not None:
+            self._apply_plot(self._views[change["new"]]["plot"])
 
     # ---- workflow (see sclab.workflows) -------------------------------------
     def _build_workflow_picker(self):

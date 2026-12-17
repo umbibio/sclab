@@ -497,10 +497,11 @@ def step_schema(step_cls) -> dict:
     listed. Sources appear as ``{"source": name}``, other callables (a step's
     own, ``visible``, ``enabled``) as ``{"source": "dynamic"}``: their values
     come with the panel state (``ProcessorStepBase.panel_state``). A
-    :class:`File` param's ``accept`` is its :attr:`File.suffixes`; it has ``resources``: the registered files of its
-    ``kind`` (:func:`sclab.resources.choices`), ``[{name, description, size,
-    license, citation}]``; one is fetched with ``sclab.resources.get(name)``,
-    and its path is the param's value.
+    :class:`File` param's ``accept`` is its :attr:`File.suffixes`; it has
+    ``resources``: the registered files of its ``kind``
+    (:func:`sclab.resources.choices`), ``[{name, description, size, license,
+    citation}]``; one is fetched with ``sclab.resources.get(name)``, and its
+    path is the param's value.
     """
     from dataclasses import fields
 
