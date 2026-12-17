@@ -28,7 +28,7 @@ import pandas as pd
 from anndata import AnnData
 
 from .dataset._dataset import DatasetCore
-from .dataset.processor import _column_edit, _history, _results
+from .dataset.processor import _column_edit, _history, _results, viewers
 from .dataset.processor._core import ProcessorCore, _UnavailableStep
 from .dataset.processor._selection_code import store_selection
 from .dataset.processor.schema import FilterRows, step_schema
@@ -649,6 +649,23 @@ class Session:
         """The results the steps produced, as :func:`read_results` (with this
         session's steps, custom ones included, for older data)."""
         return _results.read(self.adata, self.processor.steps)
+
+    def result_views(
+        self, step: str | None = None, *, max_rows: int | None = viewers.MAX_ROWS
+    ) -> list[dict]:
+        """The results' views (see :mod:`sclab.dataset.processor.viewers`) as
+        JSON-able dicts, in the order of :meth:`results`; ``step`` (name or
+        description): only that step's.
+
+        Each has ``step`` (its description), ``result`` (the result's id),
+        ``entry_index`` (its history entry), ``viewer`` (the viewer's name),
+        ``label``, ``plugin`` and ``view``: ``{"type": "table", "title",
+        "columns", "rows" (lists, at most ``max_rows``; None: all),
+        "total_rows", "download_name"}``, ``{"type": "figure", "title",
+        "figure"}`` (a plotly figure dict), ``{"type": "markdown", "text"}``
+        or ``{"type": "group", "title", "views"}``. NaN and infinities are
+        None. A viewer that fails is logged and left out."""
+        return viewers.views_json(self.adata, self.processor.steps, step, max_rows)
 
     def to_code(self) -> str:
         """A Python script reproducing the history (as the dashboard's Code)."""

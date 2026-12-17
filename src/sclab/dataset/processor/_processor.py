@@ -155,6 +155,7 @@ class Processor(ProcessorCore):
             max_barcodes=max_barcodes,
             workflow=workflow,
         )
+        self._sync_result_views()  # of the data's earlier runs
 
     def _build_widgets(self):
         self.results_panel = ResultsPanel(self.dataset.broker)
@@ -245,6 +246,11 @@ class Processor(ProcessorCore):
         for event in ("dset_state_change", "dset_metadata_change"):
             # a Keep / Drop slot's count: a step ran, a column appeared
             self.broker.subscribe(event, self._refresh_filter_slots)
+        self._sync_result_views = self.broker.coalesce(self._show_result_views)
+        self.broker.subscribe("dset_state_change", self._sync_result_views)
+
+    def _show_result_views(self, *_, **__):
+        self.results_panel.sync_views(self.dataset.adata, self.steps)
 
     # ---- workflow (see sclab.workflows) -------------------------------------
     def _build_workflow_picker(self):

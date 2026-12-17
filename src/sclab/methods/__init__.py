@@ -3,6 +3,7 @@ from .._methods_registry import (  # noqa: F401 - register_sclab_method: depreca
     register_step,
     unregister_step,
 )
+from ..dataset.processor.viewers import register_viewer
 from ..workflows import register as register_workflow
 from ..examples.processor_steps import (
     PCA,
@@ -22,6 +23,7 @@ from ..gui.components import AttachMetadata, GuidedPseudotime, TransferMetadata
 
 __all__ = [
     "register_step",
+    "register_viewer",
     "register_workflow",
     "unregister_step",
     "QC",
