@@ -4221,7 +4221,7 @@ wheels = [
 
 [[package]]
 name = "sclab"
-version = "0.5.0.dev76"
+version = "0.5.0.dev77"
 source = { editable = "." }
 dependencies = [
     { name = "anndata" },
@@ -4254,8 +4254,10 @@ de-deseq2 = [
 de-edger = [
     { name = "edgepython" },
 ]
-doublets = [
+doubletdetection = [
     { name = "doubletdetection" },
+]
+doublets = [
     { name = "scrublet" },
 ]
 jscatter = [
@@ -4299,7 +4301,7 @@ dev = [
     { name = "ripser" },
     { name = "ruff" },
     { name = "scanpy", extra = ["harmony", "leiden", "scrublet", "skmisc"] },
-    { name = "sclab", extra = ["bbknn", "de", "de-deseq2", "de-edger", "doublets", "jupyter", "r", "scanpy"] },
+    { name = "sclab", extra = ["bbknn", "de", "de-deseq2", "de-edger", "doubletdetection", "doublets", "jupyter", "r", "scanpy"] },
     { name = "scrublet" },
 ]
 docs = [
@@ -4316,7 +4318,7 @@ requires-dist = [
     { name = "anywidget", specifier = ">=0.9.0" },
     { name = "bbknn", marker = "extra == 'bbknn'", specifier = ">=1.6.0" },
     { name = "dask", marker = "extra == 'lazy'", specifier = ">=2023.1.0" },
-    { name = "doubletdetection", marker = "extra == 'doublets'", specifier = ">=4.3.0.post1" },
+    { name = "doubletdetection", marker = "extra == 'doubletdetection'", specifier = ">=4.3.0.post1" },
     { name = "edgepython", marker = "extra == 'de-edger'", specifier = ">=0.5.1" },
     { name = "igraph", specifier = ">=0.10.8" },
     { name = "igraph", marker = "extra == 'scdblfinder-py'", specifier = ">=0.10.8" },
@@ -4343,7 +4345,7 @@ requires-dist = [
     { name = "xarray", marker = "extra == 'lazy'", specifier = ">=2023.1.0" },
     { name = "xlsxwriter", specifier = ">=3.0.5" },
 ]
-provides-extras = ["bbknn", "de", "de-edger", "de-deseq2", "doublets", "jupyter", "jscatter", "lazy", "r", "scanpy", "scdblfinder-py", "test"]
+provides-extras = ["bbknn", "de", "de-edger", "de-deseq2", "doublets", "doubletdetection", "jupyter", "jscatter", "lazy", "r", "scanpy", "scdblfinder-py", "test"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -4361,7 +4363,7 @@ dev = [
     { name = "ripser", specifier = ">=0.6.12" },
     { name = "ruff", specifier = ">=0.9.4" },
     { name = "scanpy", extras = ["harmony", "leiden", "scrublet", "skmisc"], specifier = ">=1.10.4" },
-    { name = "sclab", extras = ["bbknn", "de", "de-deseq2", "de-edger", "doublets", "jupyter", "r", "scanpy"] },
+    { name = "sclab", extras = ["bbknn", "de", "de-deseq2", "de-edger", "doubletdetection", "doublets", "jupyter", "r", "scanpy"] },
     { name = "scrublet", specifier = ">=0.2.3" },
 ]
 docs = [
