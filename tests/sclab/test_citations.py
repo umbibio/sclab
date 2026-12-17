@@ -164,3 +164,83 @@ def test_h5ad_round_trip(tmp_path):
     assert keys == ["sclab", "anndata", "harmony", "scanpy", "umap"]
     back.write_h5ad(path)
     assert sclab.active_citations(read_h5ad(path)) == sclab.active_citations(back)
+
+
+class TestPluginCitations:
+    BIB = """@article{ignored_key,
+      author = {Doe, Jane and Richard Roe},
+      title = {{MyPlugin}: a method},
+      journal = "Bioinformatics", year = 2025, volume = {41},
+      pages = {1--10}, doi = {10.1000/xyz}
+    }"""
+
+    @pytest.fixture(autouse=True)
+    def own_registry(self, monkeypatch):
+        from sclab import citations
+
+        monkeypatch.setattr(_citations, "REFERENCES", dict(REFERENCES))
+        monkeypatch.setattr(citations, "_registered", {})
+
+    def test_bibtex_and_dict_entries(self):
+        from sclab import citations
+
+        citations.register("myplugin2025", self.BIB)
+        e = _citations.REFERENCES["myplugin2025"]
+        assert e["authors"] == [("Doe", "Jane"), ("Roe", "Richard")]
+        assert e["title"] == e["use"] == "MyPlugin: a method"
+        assert (e["kind"], e["year"], e["pages"]) == ("article", 2025, "1-10")
+        assert "issue" not in e  # empty fields are left out
+        citations.register("myplugin2025", self.BIB)  # the same: a no-op
+        citations.register("myplugin2025", dict(e))  # as a dict: the same
+        assert citations._registered == {"myplugin2025": "tests"}
+        with pytest.raises(ValueError, match="'myplugin2025'"):
+            citations.register("myplugin2025", self.BIB.replace("2025", "2024"))
+        with pytest.raises(ValueError, match="'scanpy'"):
+            citations.register("scanpy", self.BIB)
+        citations.register("scanpy", dict(REFERENCES["scanpy"]))  # identical: ok
+        with pytest.raises(ValueError, match="doi or a url"):
+            citations.register("x", {**e, "doi": None})
+        with pytest.raises(ValueError, match="Unknown citation fields"):
+            citations.register("x", {**e, "isbn": "1"})
+        with pytest.raises(KeyError):
+            citations.unregister("scanpy")  # sclab's own stay
+        citations.unregister("myplugin2025")
+        assert "myplugin2025" not in _citations.REFERENCES
+
+    def test_plugin_step_cites_a_registered_key(self):
+        import sclab.methods  # noqa: F401 - the built-in steps, before saving them
+        from sclab import citations
+        from sclab._methods_registry import methods_registry, register_step
+        from sclab.dataset.processor.step import ProcessorStepBase
+        from sclab.session import Session
+
+        from .dataset.test_codegen import make_adata
+
+        citations.register("myplugin2025", self.BIB)
+
+        @cites("myplugin2025")
+        def my_method(adata):
+            adata.obs["mine"] = 1
+
+        class MyStep(ProcessorStepBase):
+            name = "my_cited_step"
+            description = "My Cited Step"
+            params = []
+
+            def function(self):
+                my_method(self.parent.dataset.adata)
+
+        saved = {k: list(v) for k, v in methods_registry.items()}
+        try:
+            register_step("Plugins")(MyStep)
+            session = Session(make_adata())
+            assert session.run("my_cited_step")["status"] == "success"
+        finally:
+            methods_registry.clear()
+            methods_registry.update(saved)
+        adata = session.adata
+        bib = _parse_bibtex(sclab.active_citations(adata, "bibtex"))
+        assert bib["myplugin2025"]["doi"] == "10.1000/xyz"
+        text = "Doe, J., & Roe, R. (2025). MyPlugin: a method. Bioinformatics, 41, 1–10"
+        assert text in sclab.active_citations(adata)
+        assert sclab.citation("myplugin2025", "dict")["use"] == "MyPlugin: a method"

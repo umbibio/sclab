@@ -6,6 +6,7 @@ from ._settings import settings
 __all__ = [
     "active_citations",
     "citation",
+    "citations",
     "estimate",
     "io",
     "known_citations",
@@ -30,6 +31,7 @@ __version__ = "0.5.0.dev75"
 __getattr__, __dir__ = lazy_attrs(
     __name__,
     {
+        "citations": ".citations",
         "estimate": "._estimate:estimate",
         "io": ".io",
         "methods": ".methods",

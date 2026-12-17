@@ -49,6 +49,16 @@ also works in Pyodide.
   `"obsm:<key>"`. `Session.plot_presets()` lists the presets whose `when`
   holds (`[{name, label, plot, when, plugin}]`), and the dashboard's Views
   dropdown, above the plot controls, applies one.
+- **Citations:** `sclab.citations.register(key, entry)`, and
+  `unregister(key)`. `entry` is a BibTeX entry or a dict in the format of
+  sclab's own references: `use`, `kind` ("article", "preprint" or
+  "software"), `authors` as `(family, given)` pairs, `title`, `journal`,
+  `year`, and optionally `volume`, `issue`, `pages`, `doi` and `url` (a `doi`
+  or a `url` is required). Register the key before decorating a function with
+  `@cites(key)` (`sclab._citations.cites`), which checks its keys. A run then
+  cites it in the citations panel, in `sclab.active_citations` (text, BibTeX,
+  RIS, dict) and in `citation(key)`. A different entry under a taken key, also
+  one of sclab's, raises `ValueError`.
 - **Results viewers:** (to come).
 
 ## Code generation

@@ -130,7 +130,7 @@ def test_plugin_registries_stay_light():
     src = Path(__file__).resolve().parents[2] / "src"
     code = (
         f"import sys; sys.path.insert(0, {str(src)!r}); "
-        "import sclab.resources, sclab.io, sclab.plot_presets; "
+        "import sclab.resources, sclab.io, sclab.plot_presets, sclab.citations; "
         "assert sclab.io.register_reader; "
         "heavy = ['anndata', 'pandas', 'scanpy', 'matplotlib']; "
         "loaded = [m for m in heavy if m in sys.modules]; assert not loaded, loaded"
