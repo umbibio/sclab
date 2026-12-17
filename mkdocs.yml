@@ -52,6 +52,8 @@ nav:
   - Developer Guide:
       - Custom Processor Steps: developer-guide/custom-steps.md
       - Event System: developer-guide/event-system.md
+      - Versioning and Support: developer-guide/versioning.md
+      - Public API Status: developer-guide/api-status.md
   - API Reference:
       - Dashboard: api/dashboard.md
       - Methods (Built-in Steps): api/methods.md

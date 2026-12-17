@@ -91,6 +91,10 @@ Provides interactive visualizations with:
 - scanpy ≥ 1.10.4
 - Other dependencies listed in pyproject.toml
 
+## Versioning
+
+sclab stays on 0.x; patches are safe to take. See the [versioning and support policy](docs/developer-guide/versioning.md).
+
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
