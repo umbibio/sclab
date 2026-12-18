@@ -161,6 +161,31 @@ method because data saved before results were recorded get their records
 rebuilt from the history, without an instance. Steps without `outputs`
 record no results.
 
+List the other data the step writes too, as records without `kind` (they are
+not results, and not recorded): `{"location": {"uns": "my_params"}}`, or
+`{"location": {"X": "X"}}` for a step that replaces `adata.X` (as
+Preprocess). `Session.panel_state()["outputs"]` gives them all before a run,
+e.g. for a queue of steps where a later step chooses what an earlier one will
+write. There `params` are what the run would record, maybe incomplete (a
+param not chosen yet is missing or None): `outputs` must not raise, return
+what it can, or `[]`. An exception is logged and counts as `[]`.
+
+## Declaring inputs
+
+A static `inputs` method lists where the step reads, with the same locations,
+one `{"location": ...}` per input (`{"X": "X"}`: it reads `adata.X`):
+
+```python
+@staticmethod
+def inputs(params, adata):
+    layer = params.get("layer")
+    return [{"location": {"layers": [layer]}}] if layer else []
+```
+
+`Session.panel_state()["inputs"]` gives them with `params` as for `outputs`,
+and the same rules: it must not raise; an exception is logged and counts as
+`[]`. `[]` (the default) means not declared, not "reads nothing".
+
 ## Registering a step
 
 Steps registered with `register_step` are added to every dashboard

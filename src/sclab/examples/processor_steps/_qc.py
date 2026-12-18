@@ -1,7 +1,7 @@
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.dataset.processor.step._step import NEEDS_COUNTS
+from sclab.dataset.processor.step._step import NEEDS_COUNTS, declare, layer_slot
 from sclab.preprocess import qc
 from sclab.preprocess._scanpy_port import (
     recorded_backend,
@@ -9,6 +9,11 @@ from sclab.preprocess._scanpy_port import (
     resolve_backend,
 )
 from sclab.utils import layer_keys
+
+# the QC metrics qc() adds (Preprocess recomputes them, but barcode_rank)
+OBS = ["n_genes_by_counts", "total_counts", "n_genes", "barcode_rank"]
+VAR = ["n_cells_by_counts", "mean_counts", "pct_dropout_by_counts"]
+VAR += ["total_counts", "n_cells"]
 
 
 class QC(ProcessorStepBase):
@@ -80,12 +85,13 @@ class QC(ProcessorStepBase):
         )
 
     @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        return declare(**layer_slot(params.get("layer")))
+
+    @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
-        obs = ["n_genes_by_counts", "total_counts", "n_genes", "barcode_rank"]
-        var = ["n_cells_by_counts", "mean_counts", "pct_dropout_by_counts"]
-        var += ["total_counts", "n_cells"]
-        cells = {"kind": "obs_columns", "location": {"obs": obs}}
-        genes = {"kind": "var_columns", "location": {"var": var}}
+        cells = {"kind": "obs_columns", "location": {"obs": OBS}}
+        genes = {"kind": "var_columns", "location": {"var": VAR}}
         return [
             {**cells, "title": "Cell QC metrics"},
             {**genes, "title": "Gene QC metrics"},

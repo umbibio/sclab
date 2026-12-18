@@ -8,6 +8,7 @@ from sclab._io import suffix_of
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare, layer_slot
 from sclab.utils import (
     layer_keys,
     layer_options,
@@ -320,8 +321,13 @@ class ScType(ProcessorStepBase):
         from sclab.tools.labeling.sctype import describe_markers
 
         resolved = super().resolved_params(params)
-        path = resolved["markers_path"]
-        info = describe_markers(path, **self._read_kwargs(resolved))
+        path = resolved.get("markers_path")
+        if not path or not os.path.isfile(path):  # not chosen yet: validate says
+            return resolved
+        try:
+            info = describe_markers(path, **self._read_kwargs(resolved))
+        except (OSError, ImportError, ValueError):  # unreadable: validate says
+            return resolved
         resolved["markers_format"] = info["format"]
         if info["format"] == "sctype_db":  # the file's only tissue, if not given
             tissues = info["tissues"]
@@ -364,11 +370,21 @@ class ScType(ProcessorStepBase):
         return f"markers = {read}\n{classify}"
 
     @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        layer, cluster_key = params.get("layer"), params.get("cluster_key")
+        neighbors_key = None if cluster_key is not None else params.get("neighbors_key")
+        return declare(**layer_slot(layer), obs=[cluster_key], uns=neighbors_key)
+
+    @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
         key = params.get("key_added") or "sctype"
         obs = [key, f"{key}_noNA", f"{key}_score"]
-        title = f"scType cell types ({params.get('markers_file')})"
-        return [{"kind": "obs_columns", "location": {"obs": obs}, "title": title}]
+        title = "scType cell types"
+        if markers := params.get("markers_file"):
+            title += f" ({markers})"
+        types = {"kind": "obs_columns", "location": {"obs": obs}, "title": title}
+        scores = declare(obsm=f"{key}_scores" if params.get("save_scores") else None)
+        return [types, *scores]  # the scores per type: not a result
 
     def function(
         self,

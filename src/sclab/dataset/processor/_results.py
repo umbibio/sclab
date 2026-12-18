@@ -2,7 +2,8 @@
 
 After a successful run, a step's ``outputs(params, adata)`` hook (see
 :meth:`sclab.dataset.processor.step.Step.outputs`) lists what it produced;
-each becomes a record in ``adata.uns["sclab"]["results"]``::
+each result becomes a record in ``adata.uns["sclab"]["results"]`` (its
+records without a ``kind``, the other data it writes such as X, do not)::
 
     {
         "id": "obsm:X_2Dumap",          # "<slot>:<first key>" of its location
@@ -110,6 +111,8 @@ def step_records(step, entry: dict, index: int, adata) -> list[dict]:
         return []
     records = []
     for r in produced:
+        if isinstance(r, dict) and r.get("kind") is None and "location" in r:
+            continue  # not a result: other data the run writes (e.g. X)
         if problem := _problem(r):
             warnings.warn(f"{entry['step']}: result skipped, {problem}: {r!r}")
             continue

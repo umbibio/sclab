@@ -158,6 +158,8 @@ Notes:
 API being added now. Update this list as items land or change.
 
 - UMAP params and a layout function
+- `Step.inputs(params, adata)`, where a run reads (as `Step.outputs`), and
+  both in `Session.panel_state()` as `"outputs"` and `"inputs"`
 - Gene annotation reading
 - `filter_rows` embedding ranges
 - Multi-genome 10x

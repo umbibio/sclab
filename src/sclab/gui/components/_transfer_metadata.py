@@ -5,6 +5,7 @@ from pandas.api.types import is_numeric_dtype
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare
 from sclab.event._jobs import capture
 from sclab.examples.processor_steps._neighbors import missing_neighbors
 
@@ -98,7 +99,14 @@ class TransferMetadata(ProcessorStepBase):
         )
 
     @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        obs = [params.get("group_key"), params.get("column")]
+        return declare(obs=obs, obsp=["connectivities", "distances"])
+
+    @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
+        if not params.get("column"):
+            return []
         new = f"transferred_{params.get('column')}"
         location = {"obs": [new, f"{new}_error", f"{new}_proportion"]}
         source = params.get("source_group")

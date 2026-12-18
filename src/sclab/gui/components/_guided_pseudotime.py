@@ -17,6 +17,7 @@ from sclab.dataset.processor._selection_code import (
     selection_mask,
 )
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare
 from sclab.event._jobs import capture
 from sclab.utils import layer_keys
 
@@ -771,7 +772,8 @@ class GuidedPseudotime(ProcessorStepBase):
             return True
         if guide is not None:
             return _path_closed(guide["path"])
-        return bool(self.parent.dataset.adata.uns["drawn_path"]["path_is_closed"])
+        drawn = self.parent.dataset.adata.uns.get("drawn_path")  # none: not drawn yet
+        return bool(isinstance(drawn, dict) and drawn.get("path_is_closed"))
 
     def _on_use_rep_change(self, *_):
         if self._syncing:  # options updated: see _sync_params
@@ -1176,11 +1178,33 @@ class GuidedPseudotime(ProcessorStepBase):
         )
 
     @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        method, rep, _ = _order(params)
+        guide = params.get("guide")
+        drawn = "drawn_path" if method == DRAW and guide is None else None
+        keys = ("cells_key", "order_fit_key", "root_key")
+        counts = "total_counts" if params.get("start") == COUNTS_DROP else None
+        return declare(
+            obsm=[params.get("use_rep"), rep],
+            obs=[*(params.get(k) for k in keys), drawn, counts],
+            uns=drawn,  # Draw without a guide: the path drawn before
+        )
+
+    @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
         key = params.get("key_added")
+        if not key:
+            return []
         location = {"obs": [key], "obsm": f"{key}_path"}
         title = f"Pseudotime ({key})"
-        return [{"kind": "obs_columns", "location": location, "title": title}]
+        pseudotime = {"kind": "obs_columns", "location": location, "title": title}
+        # not results: the Order stage's path and the fit's residues and params
+        others = declare(
+            obs=["drawn_path", f"{key}_path_residue"],
+            obsm=[f"{key}_path_derivative"],
+            uns=["drawn_path", key],
+        )
+        return [pseudotime, *others]
 
     def function(
         self,

@@ -2,6 +2,7 @@ from sclab._io import LOAD_FIRST, _lazy_store
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare
 from sclab.preprocess._scanpy_port import (
     recorded_backend,
     replay_backend,
@@ -104,10 +105,15 @@ class UMAP(ProcessorStepBase):
         )
 
     @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        return declare(obsp=["connectivities"], uns="neighbors")
+
+    @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
-        n = params.get("n_components", 2)
+        n = params.get("n_components") or 2
         location = {"obsm": f"X_{n}Dumap"}
-        return [{"kind": "embedding", "location": location, "title": f"UMAP ({n}D)"}]
+        embedding = {"kind": "embedding", "location": location, "title": f"UMAP ({n}D)"}
+        return [embedding, {"location": {"uns": "umap"}}]  # the layout's params
 
     def function(
         self,

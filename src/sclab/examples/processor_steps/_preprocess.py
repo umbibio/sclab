@@ -4,7 +4,7 @@ from sclab._compat import missing
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.dataset.processor.step._step import NEEDS_COUNTS
+from sclab.dataset.processor.step._step import NEEDS_COUNTS, declare, layer_slot
 from sclab.event._jobs import capture
 from sclab.preprocess import preprocess
 from sclab.preprocess._hvg import HVG_COMBINE, HVG_METHODS, available_hvg_methods
@@ -14,6 +14,16 @@ from sclab.preprocess._scanpy_port import (
     resolve_backend,
 )
 from sclab.utils import layer_keys
+
+from . import _qc
+
+# var columns each HVG method adds (without group_by: per group, only its flags)
+HVG_STATS = {
+    "seurat": ["means", "dispersions", "dispersions_norm"],
+    "cell_ranger": ["means", "dispersions", "dispersions_norm"],
+    "seurat_v3": ["highly_variable_rank", "means", "variances", "variances_norm"],
+}
+HVG_STATS["seurat_v3_paper"] = HVG_STATS["seurat_v3"]
 
 # dropdown label -> ``sclab.preprocess.preprocess(normalization_method=...)``
 NORMALIZATION_METHODS = {
@@ -189,6 +199,37 @@ class Preprocess(ProcessorStepBase):
             scale=params.get("scale", True),
             **recorded_backend(params),
         )
+
+    @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        return declare(**layer_slot(params.get("layer")), obs=[params.get("group_by")])
+
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        """Not results: X, the QC metrics recomputed, the HVG flags, the layer
+        kept before scaling (named as ``sclab.preprocess.preprocess`` names
+        X's steps), and the scanpy functions' ``uns`` params."""
+        layer, group_by = params.get("layer") or "counts", params.get("group_by")
+        method = NORMALIZATION_METHODS.get(params.get("normalization_method"))
+        log1p, scale = params.get("log1p", True), params.get("scale")
+        regress = params.get("regress_total_counts"), params.get("regress_n_genes")
+        unscaled = layer + {"library": "_normt", "weighted": "_normw"}.get(method, "")
+        unscaled += "_log1p" * bool(log1p) + "_regr" * any(regress)
+        obs, var, uns = _qc.OBS[:3], list(_qc.VAR), ["log1p"] * bool(log1p)
+        if regress[0] and log1p:
+            obs.append("log1p_total_counts")
+        if hvg := list(params.get("hvg_methods") or ()):
+            var += ["highly_variable", *(f"highly_variable_{m}" for m in hvg)]
+            if group_by is None:
+                var += [c for m in hvg for c in HVG_STATS.get(m, ())]
+                uns.append("hvg")
+            elif group_by in adata.obs:
+                values = adata.obs[group_by].dropna().unique()
+                var += [f"highly_variable_{v}" for v in values]
+        if scale and group_by is None:
+            var += ["mean", "std"]
+        layers = [unscaled] if scale else []
+        return declare(X="X", obs=obs, var=var, layers=layers, uns=uns)
 
     def function(
         self,

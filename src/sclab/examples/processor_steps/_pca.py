@@ -3,7 +3,7 @@ from sclab._compat import Missing, missing, requirement
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.dataset.processor.step._step import NEEDS_COUNTS
+from sclab.dataset.processor.step._step import NEEDS_COUNTS, declare
 from sclab.preprocess import pca
 from sclab.preprocess._scanpy_port import (
     recorded_backend,
@@ -118,6 +118,17 @@ class PCA(ProcessorStepBase):
             counts_layer=params["counts_layer"],
             random_state=params["random_state"],
             **recorded_backend(params),
+        )
+
+    @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        reference, mask_var = params.get("reference_batch"), params.get("mask_var")
+        hvg = reference and mask_var == "highly_variable"  # recomputed: the counts
+        return declare(
+            X="X",
+            var=[mask_var],
+            obs=[params.get("batch_key") if reference else None],
+            layers=[params.get("counts_layer") if hvg else None],
         )
 
     @staticmethod

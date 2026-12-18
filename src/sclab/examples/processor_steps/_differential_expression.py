@@ -7,7 +7,7 @@ from sclab._compat import Missing, requirement
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.dataset.processor.step._step import NEEDS_COUNTS
+from sclab.dataset.processor.step._step import NEEDS_COUNTS, declare, layer_slot
 from sclab.preprocess._scanpy_port import (
     recorded_backend,
     replay_backend,
@@ -319,14 +319,23 @@ class DifferentialExpression(ProcessorStepBase):
         )
 
     @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        pseudobulk = params.get("method") in PSEUDOBULK_METHODS
+        columns = ["groupby", "cell_identity", *["sample_key"] * pseudobulk]
+        obs = [params.get(c) for c in columns]
+        return declare(**layer_slot(params.get("layer")), obs=obs)
+
+    @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
         key = params.get("key_added")
-        table = adata.uns.get(key, {}).get("table") if key else None
-        if table is None:
+        if not key:
             return []
-        contrasts = ", ".join(map(str, table["contrast"].unique()))
+        entry = adata.uns.get(key)  # before the run: none yet
+        table = entry.get("table") if isinstance(entry, dict) else None
+        title = "Differential expression"
+        if "contrast" in getattr(table, "columns", ()):
+            title += ": " + ", ".join(map(str, table["contrast"].unique()))
         location = {"uns": key, "table": "table"}
-        title = f"Differential expression: {contrasts}"
         return [{"kind": "table", "location": location, "title": title}]
 
     def function(self, random_state: int = 0, **params):

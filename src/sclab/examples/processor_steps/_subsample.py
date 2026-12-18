@@ -1,6 +1,7 @@
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare
 from sclab.preprocess import subsample_obs
 
 
@@ -32,6 +33,10 @@ class SubsampleCells(ProcessorStepBase):
             groupby=params["groupby"],
             random_state=params["random_state"],
         )
+
+    @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        return declare(obs=[params.get("groupby")])
 
     def function(self, n: int, groupby: str | None = None, random_state: int = 0):
         dataset = self.parent.dataset

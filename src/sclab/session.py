@@ -73,6 +73,18 @@ def read_results(adata: AnnData) -> list[dict]:
     return _results.read(adata)
 
 
+def _declared(st, hook: str, params: dict | None, adata: AnnData) -> list[dict]:
+    """``st.outputs`` or ``st.inputs`` (``hook``) on the resolved ``params``:
+    [] (unknown) if they could not be resolved or the hook raises (logged)."""
+    if params is None:
+        return []
+    try:
+        return list(getattr(st, hook)(params, adata) or ())
+    except Exception:  # e.g. a plugin's on params not chosen yet
+        logger.warning("%s() of %r failed", hook, st.name, exc_info=True)
+        return []
+
+
 class Session:
     """sclab's processing steps on ``adata``, without widgets.
 
@@ -350,6 +362,14 @@ class Session:
         ``params`` (by name; the others keep their values) set as its values.
         ``slot``: the workflow slot (id) whose panel it is.
 
+        Also ``"outputs"`` and ``"inputs"``: where a run with these values
+        would write and read (``Step.outputs`` and ``Step.inputs`` on the
+        params it would record; the step's result records and its other
+        writes such as ``{"location": {"X": "X"}}``, and its inputs, each
+        ``{"location": {slot: key or [keys]}, ...}``). ``[]``: none declared,
+        or unknown (the step declares none, or the hook raised: logged), also
+        while the step cannot run.
+
         ``filter_rows`` (Keep / Drop) has a panel only as a workflow slot (None:
         its first): see ``ProcessorCore.filter_slot_state``. Its ``params``
         (``filters``, ``shape``, ``drop``; the slot's defaults until set) are
@@ -360,13 +380,22 @@ class Session:
         st = self._step(step)
         if getattr(st, "description", None) == "filter_rows":
             self._keep_filter_values(slot, params)
-            return {**self.processor.filter_slot_state(slot), "estimate": None}
+            state = self.processor.filter_slot_state(slot)
+            return {**state, "estimate": None, "outputs": [], "inputs": []}
         with self._in_slot(st, slot):
             if params is not None:
                 st.values = {**st.values, **params}
             state = st.panel_state()
             blocked = state["unavailable"] or state["reason"]
-            state["estimate"] = None if blocked else self._estimate(st)
+            try:
+                resolved = self._resolved(st)
+            except Exception:  # e.g. a plugin's: the panel still shows
+                logger.warning("Resolving %r's params failed", st.name, exc_info=True)
+                resolved = None
+            estimate = not blocked and resolved is not None
+            state["estimate"] = self._estimate(st, resolved) if estimate else None
+            for hook in ("outputs", "inputs"):
+                state[hook] = _declared(st, hook, resolved, self.adata)
             return state
 
     def unset(self, step: str, names: list[str], *, slot: str | None = None) -> None:
@@ -424,10 +453,10 @@ class Session:
         """The params a run of ``st`` would record (its panel's values)."""
         return st.resolved_params(st._control_params())
 
-    def _estimate(self, st) -> dict:
+    def _estimate(self, st, params: dict | None = None) -> dict:
         from ._estimate import estimate
 
-        params = self._resolved(st)
+        params = self._resolved(st) if params is None else params
         result = estimate(st.name, params, self.adata)
         if result["memory_bytes"] is None and hasattr(st, "estimate"):
             try:  # the step's own model, if it has one (see Step.estimate)

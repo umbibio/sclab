@@ -8,6 +8,7 @@ from sclab._io import suffix_of
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare
 from sclab.event._jobs import capture
 from sclab.preprocess._add_metadata import _examples, match_metadata, read_table
 
@@ -193,10 +194,16 @@ class AttachMetadata(ProcessorStepBase):
         )
 
     @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        return declare(**{params.get("target") or "obs": [params.get("key")]})
+
+    @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
-        target = params.get("target", "obs")
+        target = params.get("target") or "obs"
         kind = "obs_columns" if target == "obs" else "var_columns"
-        location = {target: list(params.get("columns") or [])}
+        if not (columns := list(params.get("columns") or [])):
+            return []
+        location = {target: columns}
         title = f"Metadata from {Path(params.get('path') or '').name}"
         return [{"kind": kind, "location": location, "title": title}]
 

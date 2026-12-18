@@ -3,6 +3,7 @@ import functools
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare
 from sclab.preprocess._scanpy_port import (
     recorded_backend,
     replay_backend,
@@ -63,10 +64,15 @@ class Cluster(ProcessorStepBase):
         )
 
     @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        return declare(obsp=["connectivities"], uns="neighbors")
+
+    @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
         title = f"Leiden clusters (resolution {params.get('resolution')})"
         location = {"obs": ["leiden"]}
-        return [{"kind": "obs_columns", "location": location, "title": title}]
+        clusters = {"kind": "obs_columns", "location": location, "title": title}
+        return [clusters, {"location": {"uns": "leiden"}}]  # its params
 
     def function(
         self, resolution: float = 1.0, random_state: int = 0, backend: str = "auto"

@@ -6,6 +6,7 @@ from sclab import _compat
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare
 from sclab.event._jobs import capture
 
 SEURAT = {"rpca": "rpca", "cca_anchors": "cca"}  # flavor: seurat_integrate method
@@ -252,12 +253,25 @@ class Integration(ProcessorStepBase):
         return call(functions[params["flavor"]], ADATA, **kwargs)
 
     @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        use_rep, genes = params.get("use_rep"), _reads_genes(params)
+        return declare(
+            obsm=use_rep,
+            X="X" if genes or use_rep is None else None,
+            var=[params.get("mask_var") if genes else None],
+            obs=[params.get("group_by")],
+        )
+
+    @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
         flavor = params.get("flavor")
+        if not flavor:
+            return []
         key = f"{params.get('use_rep') or 'X'}_{flavor}"
         location = {"obsm": key, "obs": [f"{key}_anchor_score"]}  # anchor flavors
         title = f"Integrated embedding ({flavor}, by {params.get('group_by')})"
-        return [{"kind": "embedding", "location": location, "title": title}]
+        embedding = {"kind": "embedding", "location": location, "title": title}
+        return [embedding, {"location": {"uns": key}}]  # the method's params
 
     def function(
         self,

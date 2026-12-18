@@ -7,7 +7,7 @@ from sclab._settings import R_OFF, settings
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.dataset.processor.step._step import NEEDS_COUNTS
+from sclab.dataset.processor.step._step import NEEDS_COUNTS, declare, layer_slot
 from sclab.tools.cluster._leiden import scanpy_leiden_in_subprocess
 from sclab.tools.doublet_detection import (
     doubletdetection,
@@ -293,8 +293,15 @@ class DoubletDetection(ProcessorStepBase):
         )
 
     @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        leiden = "leiden" if params.get("clusters") == "leiden" else None
+        return declare(**layer_slot(params.get("layer")), obs=[leiden])
+
+    @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
         flavor = params.get("flavor")
+        if not flavor:
+            return []
         obs = [f"{flavor}_{k}" for k in ("label", "score", "cluster")]
         location = {"obs": obs}
         title = f"Doublet calls ({flavor})"

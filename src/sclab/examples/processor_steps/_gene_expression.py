@@ -3,6 +3,7 @@ import pandas as pd
 from sclab._io import LOAD_FIRST, _gene_major, _lazy_store
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare, layer_slot
 from sclab.utils import gene_values, layer_options, unscaled_layer
 
 # plotly's sequential color scales: the names in plotly.colors.sequential (the
@@ -132,6 +133,10 @@ class GeneExpression(ProcessorStepBase):
 
     def to_code(self, params: dict) -> None:
         return None  # plot only: the data is unchanged
+
+    @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        return declare(**layer_slot(params.get("layer")), obs=[params.get("time_key")])
 
     def function(self, *pargs, **kwargs):
         if self._widgets:  # headless: nothing to plot, see gene_values

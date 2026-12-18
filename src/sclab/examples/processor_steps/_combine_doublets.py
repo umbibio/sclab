@@ -1,6 +1,7 @@
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare
 from sclab.tools.doublet_detection import combine_doublets
 from sclab.tools.doublet_detection._combine import (
     DOUBLET_METHODS,
@@ -140,10 +141,15 @@ class CombineDoublets(ProcessorStepBase):
         )
 
     @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        return declare(obs=[f"{m}_label" for m in params.get("methods") or ()])
+
+    @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
         location = {"obs": [LABEL, f"{KEY}_n_calls"]}
         title = f"Combined doublet calls ({params.get('rule', 'any')})"
-        return [{"kind": "obs_columns", "location": location, "title": title}]
+        calls = {"kind": "obs_columns", "location": location, "title": title}
+        return [calls, {"location": {"uns": KEY}}]  # its params
 
     def function(self, methods: tuple[str, ...], rule: str = "any"):
         combine_doublets(

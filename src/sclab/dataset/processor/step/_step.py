@@ -61,6 +61,33 @@ def _param_reason(state: dict, omitted: set) -> str | None:
     )
 
 
+def declare(**slots) -> list[dict]:
+    """``[{"location": slots}]``: one record of :meth:`Step.inputs` or
+    :meth:`Step.outputs` (without ``kind``), leaving out the keys that are None
+    or empty (a param not chosen yet) and the slots left without a key; []
+    if no slot is left. A slot's value: a key (str) or keys (list).
+
+    >>> declare(obsm="X_pca", obs=["batch", None])
+    [{'location': {'obsm': 'X_pca', 'obs': ['batch']}}]
+    """
+    location = {}
+    for slot, value in slots.items():
+        if isinstance(value, (list, tuple)):
+            value = [k for k in value if k is not None and k != ""]
+        if value:
+            location[slot] = value
+    return [{"location": location}] if location else []
+
+
+def layer_slot(layer: str | None) -> dict:
+    """The location slot of a layer param's value, for :func:`declare`:
+    ``{"X": "X"}`` for ``"X"`` (adata.X), ``{"layers": [layer]}`` for a
+    layer, ``{}`` for None."""
+    if not layer:
+        return {}
+    return {"X": "X"} if layer == "X" else {"layers": [layer]}
+
+
 def _shallow_copy(adata: AnnData) -> tuple[AnnData, dict]:
     """An AnnData sharing ``adata``'s arrays, and its entries for :func:`_apply_changes`.
 
@@ -493,17 +520,48 @@ class Step(EventClient):
 
     @staticmethod
     def outputs(params: dict, adata: AnnData) -> list[dict]:
-        """What a successful run with ``params`` produced, for the results
-        registry (see :mod:`sclab.dataset.processor._results`).
+        """Where a run with ``params`` writes: its results, for the results
+        registry (see :mod:`sclab.dataset.processor._results`), and the other
+        data it writes.
 
         Called after the run with its recorded params (see
         :meth:`resolved_params`) and the dataset's adata; also on the class,
         to reconstruct the records of data saved before results were
         recorded, so it must not use ``self``: keep it a ``staticmethod``.
+        Also before a run (``Session.panel_state()["outputs"]``), on the
+        params the run would record, which may be incomplete (a param not
+        chosen yet is missing or None): it must not raise, return what it can
+        (or []). A raise is logged and counts as [].
+
         Return one dict per result, ``{"kind": ..., "location": ...,
         "title": ...}`` (kind: one of ``"table"``, ``"obs_columns"``,
-        ``"var_columns"``, ``"embedding"``, ``"graph"``). Keys of the
-        location not in the data are left out. The default: none.
+        ``"var_columns"``, ``"embedding"``, ``"graph"``), and one
+        ``{"location": ...}`` without ``kind`` for the other data it writes,
+        which is not a result (e.g. X, a library's params in ``uns``). A
+        location maps a slot to a key (str) or keys (list): ``"obs"``,
+        ``"var"``, ``"obsm"``, ``"varm"``, ``"obsp"``, ``"varp"``,
+        ``"layers"``, ``"uns"``; a result's ``"table"`` names the table in its
+        ``uns`` entry; ``{"X": "X"}``, in a record without ``kind``: the run
+        replaces X (e.g. Preprocess). Keys of a result's location not in the
+        data are left out of its record. The default: none.
+        """
+        return []
+
+    @staticmethod
+    def inputs(params: dict, adata: AnnData) -> list[dict]:
+        """Where a run with ``params`` reads its data: one ``{"location":
+        ...}`` per input, locations as in :meth:`outputs` (e.g.
+        ``{"location": {"obsp": ["connectivities"], "uns": "neighbors"}}``;
+        ``{"X": "X"}``: it reads X). For a UI, e.g. a queue of steps that
+        lets a step read what a step queued before it will write
+        (``Session.panel_state()["inputs"]``).
+
+        Called with the params the run would record (see
+        :meth:`resolved_params`), which may be incomplete (a param not chosen
+        yet is missing or None), and the dataset's adata. Keep it a
+        ``staticmethod`` (no ``self``); it must not raise: return what it can
+        (or []). A raise is logged and counts as []. The default: [], unknown
+        (not declared), not "reads nothing".
         """
         return []
 

@@ -1,6 +1,7 @@
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare
 from sclab.preprocess import neighbors
 from sclab.preprocess._scanpy_port import (
     recorded_backend,
@@ -118,6 +119,11 @@ class Neighbors(ProcessorStepBase):
             random_state=params["random_state"],
             **recorded_backend(params),
         )
+
+    @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        batch = params.get("batch_key") if params.get("group_by_batch") else None
+        return declare(obsm=params.get("use_rep"), obs=[batch])
 
     @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
