@@ -81,3 +81,5 @@ Low-level preprocessing functions available via `sclab.preprocess`.
 ## Utilities
 
 ::: sclab.preprocess.pool_neighbors
+
+::: sclab.utils.gene_id_kind

@@ -22,8 +22,8 @@ def dense(X):
 def make(n_obs=200, n_vars=50, scale=1, genes=None):
     adata = simple_loop_adata(n_obs=n_obs, n_vars=n_vars)
     adata.X = adata.X * scale
-    if genes is not None:
-        adata.var_names = genes
+    # the fixture's "var_0001" names are locus-tag shaped: use symbols
+    adata.var_names = genes if genes is not None else [f"GENE{i}X" for i in range(n_vars)]
     adata.layers["counts"] = adata.X.copy()
     return adata
 
@@ -72,6 +72,29 @@ def test_preview_ensembl_vs_symbols():
     b.var["gene_ids"] = a.var_names.to_numpy()
     (error,) = [e for e in merge_preview({"A": a, "B": b})["errors"] if "Ensembl" in e]
     assert "B has a var 'gene_ids' column" in error
+
+
+def test_preview_ids_vs_symbols_and_labels():
+    ens = make(genes=[f"ENSG{i:011d}" for i in range(50)])
+    tags = make(genes=[f"TGME49_{233460 + i}" for i in range(50)])
+    sym = make()
+    preview = merge_preview({"E": ens, "T": tags, "S": sym}, join="outer")
+    labels = {n: i["id_label"] for n, i in preview["datasets"].items()}
+    assert labels == {"E": "Ensembl IDs", "T": "IDs (locus tags)", "S": "Symbols"}
+    assert preview["datasets"]["T"]["id_kind"] == "id"
+    assert preview["datasets"]["T"]["id_pattern"] == "locus tags"
+    (error,) = [e for e in preview["errors"] if "mix" in e]
+    assert "gene IDs (E, T)" in error and "gene symbols (S)" in error
+    (error,) = [e for e in merge_preview({"T": tags, "S": sym})["errors"] if "mix" in e]
+    assert "gene IDs (T)" in error
+
+
+def test_preview_ensembl_and_locus_tags_are_both_ids():
+    ens = make(genes=[f"ENSG{i:011d}" for i in range(50)])
+    tags = make(genes=[f"PF3D7_{102200 + i:07d}" for i in range(50)])
+    preview = merge_preview({"E": ens, "T": tags}, join="outer")
+    assert not [e for e in preview["errors"] if "mix" in e]
+    assert preview["datasets"]["T"]["id_label"] == "IDs (locus tags)"
 
 
 def test_preview_counts_checks():

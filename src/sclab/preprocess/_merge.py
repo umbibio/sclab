@@ -14,13 +14,18 @@ from anndata import AnnData, concat
 from scipy.sparse import issparse
 
 from ..dataset.processor import _history
-from ..utils import check_raw_counts, looks_like_raw_counts
+from ..utils import check_raw_counts, gene_id_kind, looks_like_raw_counts
 from ..utils._obs_names import INDEX_UNIQUE, ORIGINAL_BARCODE
 
 
-def _id_kind(var_names: pd.Index) -> str:
-    ensembl = pd.Index(var_names).astype(str).str.match(r"^ENS").mean()
-    return "ensembl" if ensembl > 0.5 else "symbol"
+def _id_label(kind: dict) -> str:
+    if kind["kind"] == "id":
+        return f"IDs ({kind['pattern']})"
+    return {
+        "ensembl": "Ensembl IDs",
+        "symbol": "Symbols",
+        "mixed": "Mixed IDs and symbols",
+    }[kind["kind"]]
 
 
 def _depth(X) -> tuple[float, float]:
@@ -64,7 +69,10 @@ def merge_preview(
 
     Returns a dict with ``n_obs`` / ``n_vars`` of the result, ``shared_genes``
     (genes in every dataset), per-dataset ``datasets[name]`` stats (``n_obs``,
-    ``n_vars``, ``id_kind`` "ensembl" or "symbol", ``genes_dropped`` by the
+    ``n_vars``, ``id_kind`` ("ensembl", "id", "symbol" or "mixed", see
+    :func:`sclab.utils.gene_id_kind`), ``id_pattern`` (e.g. "locus tags" or
+    None), ``id_label`` ("Ensembl IDs", "IDs (locus tags)", "Symbols"),
+    ``genes_dropped`` by the
     join, ``genes_filled`` with zeros by an outer join, ``counts`` "ok",
     "missing" or "not integer", ``median_counts`` and ``median_genes`` per
     cell over the genes kept, ``depth_ratio`` to the shallowest dataset),
@@ -93,7 +101,9 @@ def merge_preview(
     datasets = {}
     for name, adata in adatas.items():
         info = {"n_obs": adata.n_obs, "n_vars": adata.n_vars}
-        info["id_kind"] = _id_kind(adata.var_names)
+        kind = gene_id_kind(adata.var_names)
+        info["id_kind"], info["id_pattern"] = kind["kind"], kind["pattern"]
+        info["id_label"] = _id_label(kind)
         info["genes_dropped"] = int(adata.n_vars - adata.var_names.isin(kept).sum())
         info["genes_filled"] = int(len(kept) - kept.isin(adata.var_names).sum())
         if not adata.var_names.is_unique:
@@ -133,15 +143,15 @@ def merge_preview(
     if equalize_depth and depths and shallowest == 0:
         errors.append("A dataset has a median of 0 counts per cell.")
 
-    kinds = {i["id_kind"] for i in datasets.values()}
-    if len(kinds) > 1:
-        by_kind = {
-            k: ", ".join(n for n, i in datasets.items() if i["id_kind"] == k)
-            for k in sorted(kinds)
-        }
+    # ensembl and other ids match each other, not symbols
+    ids = [n for n, i in datasets.items() if i["id_kind"] in ("ensembl", "id")]
+    symbols = [n for n, i in datasets.items() if i["id_kind"] == "symbol"]
+    if ids and symbols:
+        all_ensembl = all(datasets[n]["id_kind"] == "ensembl" for n in ids)
         message = (
-            f"Datasets mix Ensembl IDs ({by_kind['ensembl']}) and gene symbols "
-            f"({by_kind['symbol']}): their genes would not match."
+            f"Datasets mix {'Ensembl' if all_ensembl else 'gene'} IDs "
+            f"({', '.join(ids)}) and gene symbols ({', '.join(symbols)}): "
+            "their genes would not match."
         )
         with_ids = [n for n, a in adatas.items() if "gene_ids" in a.var]
         if with_ids:

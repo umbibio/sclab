@@ -786,7 +786,7 @@ def preview_html(preview: dict) -> str:
 
     rows = []
     for name, info in preview["datasets"].items():
-        cells = [name, info["n_obs"], info["n_vars"], info["id_kind"]]
+        cells = [name, info["n_obs"], info["n_vars"], info["id_label"]]
         cells += [info["genes_dropped"], info["genes_filled"], info["counts"]]
         cells += [fmt(info, "median_counts", ".0f"), fmt(info, "median_genes", ".0f")]
         cells.append(fmt(info, "depth_ratio", ".2f"))

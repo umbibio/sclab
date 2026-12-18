@@ -1,6 +1,7 @@
 from .._lazy import lazy_attrs
 from ._checks import check_raw_counts, looks_like_raw_counts
 from ._dtypes import text_columns, text_or_category_columns
+from ._gene_ids import gene_id_kind
 from ._layers import (
     gene_values,
     layer_keys,
@@ -25,6 +26,7 @@ __all__ = [
     "CodeActions",
     "LazyOutput",
     "check_raw_counts",
+    "gene_id_kind",
     "gene_values",
     "layer_keys",
     "layer_options",
