@@ -27,3 +27,7 @@ Reading and writing data via `sclab.io`.
 ---
 
 ::: sclab.io.read_gene_annotation
+
+---
+
+::: sclab.io.read_table

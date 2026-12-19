@@ -1175,7 +1175,7 @@
              {
               "type": "HTML",
               "description": "",
-              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz files here)",
+              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz, .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
               "placeholder": "\u200b"
              },
              {
@@ -1248,7 +1248,7 @@
              {
               "type": "HTML",
               "description": "",
-              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz file. Saved in <cwd>/downloads.</span>",
+              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz, .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
               "placeholder": "\u200b"
              },
              {
@@ -1447,7 +1447,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz)</span>",
+      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz) or a gene table (.csv, .tsv, .txt, .xlsx)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -4147,7 +4147,7 @@
              {
               "type": "HTML",
               "description": "",
-              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz files here)",
+              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz, .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
               "placeholder": "\u200b"
              },
              {
@@ -4220,7 +4220,7 @@
              {
               "type": "HTML",
               "description": "",
-              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz file. Saved in <cwd>/downloads.</span>",
+              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz, .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
               "placeholder": "\u200b"
              },
              {
@@ -4439,7 +4439,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz)</span>",
+      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz) or a gene table (.csv, .tsv, .txt, .xlsx)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -7185,7 +7185,7 @@
              {
               "type": "HTML",
               "description": "",
-              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz files here)",
+              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz, .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
               "placeholder": "\u200b"
              },
              {
@@ -7258,7 +7258,7 @@
              {
               "type": "HTML",
               "description": "",
-              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz file. Saved in <cwd>/downloads.</span>",
+              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz, .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
               "placeholder": "\u200b"
              },
              {
@@ -7477,7 +7477,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz)</span>",
+      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz) or a gene table (.csv, .tsv, .txt, .xlsx)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -9894,7 +9894,7 @@
              {
               "type": "HTML",
               "description": "",
-              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz files here)",
+              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz, .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
               "placeholder": "\u200b"
              },
              {
@@ -9967,7 +9967,7 @@
              {
               "type": "HTML",
               "description": "",
-              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz file. Saved in <cwd>/downloads.</span>",
+              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz, .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
               "placeholder": "\u200b"
              },
              {
@@ -10186,7 +10186,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz)</span>",
+      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz) or a gene table (.csv, .tsv, .txt, .xlsx)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -12902,7 +12902,7 @@
              {
               "type": "HTML",
               "description": "",
-              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz files here)",
+              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz, .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz files here)",
               "placeholder": "\u200b"
              },
              {
@@ -12975,7 +12975,7 @@
              {
               "type": "HTML",
               "description": "",
-              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz file. Saved in <cwd>/downloads.</span>",
+              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz, .csv, .tsv, .txt, .xlsx, .csv.gz, .tsv.gz, .txt.gz file. Saved in <cwd>/downloads.</span>",
               "placeholder": "\u200b"
              },
              {
@@ -13194,7 +13194,7 @@
      {
       "type": "HTML",
       "description": "",
-      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz)</span>",
+      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz) or a gene table (.csv, .tsv, .txt, .xlsx)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },

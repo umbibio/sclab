@@ -1,4 +1,5 @@
-"""The Attach Gene Info step: a GTF / GFF3 read, matched and added to var."""
+"""The Attach Gene Info step: a GTF / GFF3 or a gene table read, matched and
+added to var."""
 
 import gzip
 
@@ -125,4 +126,99 @@ def test_accepts_annotation_suffixes():
     assert file_param.kind == "annotation"
     names = ["Homo_sapiens.GRCh38.115.gtf.gz", "a.gff3", "b.GFF.gz", "c.gtf"]
     assert all(suffix_of(n).lower() in file_param.suffixes for n in names)
-    assert suffix_of("genes.csv.gz") not in file_param.suffixes
+    assert suffix_of("genes.h5ad") not in file_param.suffixes
+
+
+def make_tables(nb):
+    """The same genes as a TSV and a CSV.gz, the (versioned) ids in the 2nd column."""
+    table = pd.DataFrame(
+        {
+            "name": [f"Sym{i}" for i in range(1, 9)],
+            "ensembl": [f"G{i}.2" for i in range(1, 9)],
+            "kind": [f"k{i}" for i in range(1, 9)],
+        }
+    )
+    table.to_csv(nb / "genes.tsv", sep=T, index=False)
+    table.to_csv(nb / "genes.csv.gz", index=False)
+    return table
+
+
+@pytest.mark.parametrize("name", ["genes.tsv", "genes.csv.gz"])
+def test_table_run_history_code_and_replay(nb, name):
+    make_tables(nb)
+    session = Session(make_adata(), workflow="")
+    params = {"path": name, "on_conflict": "replace"}
+    state = session.panel_state(STEP, params)
+    assert state["reason"] is None
+    shown = {k: p["visible"] for k, p in state["params"].items()}
+    assert not any(shown[k] for k in ("feature", "id_attr", "fields"))
+    assert all(shown[k] for k in ("columns", "key", "id_column", "on_conflict"))
+    assert state["params"]["columns"]["value"] == ("name", "ensembl", "kind")
+    id_options = state["params"]["id_column"]["options"]
+    assert [o[0] for o in id_options] == ["auto (best match)", "name", "ensembl", "kind"]
+    messages = []
+    session.processor.steps[STEP].update_output = lambda m, clear=True: messages.append(m)
+
+    entry = session.run(STEP, params)
+    assert entry["status"] == "success"
+    assert messages == ["8 of 10 genes matched on 'ensembl'; added: name, ensembl, kind"]
+    recorded = entry["params"]
+    assert recorded["path_file"] == name and len(recorded["path_sha256"]) == 64
+    assert (recorded["matched"], recorded["added"]) == (8, ["name", "ensembl", "kind"])
+    var = session.adata.var
+    assert var["name"].tolist()[:2] == ["Sym1", "Sym2"]
+    assert var["name"].iloc[8:].isna().all()
+    (result,) = [r for r in session.results() if r["step"] == STEP]
+    assert result["location"] == {"var": ["name", "ensembl", "kind"]}
+
+    code = session.to_code()
+    assert f'genes = sclab.io.read_table("{name}")' in code
+    assert "read_gene_annotation" not in code
+    namespace = {"input_adata": make_adata()}
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    pd.testing.assert_frame_equal(namespace["adata"].var, var)
+
+    target = Session(make_adata(), workflow="")
+    (new,) = target.replay(session.history())
+    assert new["params"] == recorded
+    pd.testing.assert_frame_equal(target.adata.var, var)
+
+    (nb / name).write_bytes((nb / name).read_bytes() + b"\n\n")  # changed: refused
+    with pytest.raises(ValueError, match="missing or changed"):
+        Session(make_adata(), workflow="").replay(session.history())
+
+
+def test_table_id_column_columns_and_no_match(nb):
+    make_tables(nb)
+    session = Session(make_adata(), workflow="")
+    params = {"path": "genes.tsv", "id_column": "ensembl", "on_conflict": "replace"}
+    state = session.panel_state(STEP, params)
+    assert state["params"]["columns"]["value"] == ("name", "kind")  # not the id
+    code = session.run(STEP, {**params, "columns": ("name",)})["params"]
+    assert code["added"] == ["name"] and code["matched"] == 8
+    assert 'read_table("genes.tsv", on="ensembl")' in session.to_code()
+
+    entry = session.run(STEP, {**params, "id_column": "kind"})  # ids: no match
+    assert entry["status"] == "failed" and "No genes match" in entry["error"]
+    assert "'ID attribute'" not in entry["error"]
+
+
+def test_table_unreadable_and_gff_params_visible(nb):
+    (nb / "bad.csv").write_bytes(b"")  # no columns
+    session = Session(make_adata(), workflow="")
+    reason = session.panel_state(STEP, {"path": "bad.csv"})["reason"]
+    assert reason.startswith("Cannot use bad.csv")
+    shown = session.panel_state(STEP, {"path": "genes.gtf.gz"})["params"]
+    assert all(shown[k]["visible"] for k in ("feature", "id_attr", "fields"))
+    shown = session.panel_state(STEP)["params"]  # no file yet
+    assert all(shown[k]["visible"] for k in ("feature", "id_attr", "fields"))
+
+
+def test_accepts_table_suffixes():
+    from sclab._io import suffix_of
+    from sclab.gui.components import AttachGeneInfo
+
+    (file_param,) = [p for p in AttachGeneInfo.params if p.name == "path"]
+    names = ["a.tsv", "b.CSV.gz", "c.txt", "d.txt.gz", "e.xlsx", "f.gtf.gz", "g.gff3"]
+    assert all(suffix_of(n).lower() in file_param.suffixes for n in names)
+    assert suffix_of("genes.h5ad") not in file_param.suffixes

@@ -36,6 +36,14 @@ GTF = "".join(  # genes var_0001 .. var_0005 (make_adata's var_names)
     for i in range(1, 6)
 )
 
+GENES = pd.DataFrame(  # a gene table: the ids (with versions) in the second column
+    {
+        "name": [f"S{i}" for i in range(1, 6)],
+        "ensembl": [f"var_{i:04d}.2" for i in range(1, 6)],
+        "kind": ["coding"] * 5,
+    }
+)
+
 SLOTS = ("X", "obs", "var", "obsm", "varm", "obsp", "varp", "layers", "uns")
 RUNS = [  # (step, params), run in this order on one session
     ("QC", {}),
@@ -63,6 +71,7 @@ RUNS = [  # (step, params), run in this order on one session
     ),
     ("Attach Metadata", {"path": "meta.csv", "key": "grp"}),
     ("Attach Gene Info", {"path": "genes.gtf", "on_conflict": "keep_both"}),
+    ("Attach Gene Info", {"path": "genes.tsv", "on_conflict": "keep_both"}),
     ("Subsample Cells", {"n": 250}),
     ("Preprocess", {"scale": True, "hvg_methods": ("seurat",), "subset_hvg": True}),
 ]
@@ -173,6 +182,7 @@ def data_dir(tmp_path_factory):
     (tmp / "markers.gmt").write_text(GMT)
     TABLE.to_csv(tmp / "meta.csv", index=False)
     (tmp / "genes.gtf").write_text(GTF)
+    GENES.to_csv(tmp / "genes.tsv", sep="\t", index=False)
     return tmp
 
 

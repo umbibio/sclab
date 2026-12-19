@@ -141,7 +141,7 @@ open. Until one is public, using the private name is at the client's risk.
 | 4c | `_mask_lines` (`_selection_code.py:234`) | readable lines describing a mask | `Session.mask_lines(params)` |
 | 4d | `history_hash` (`sclab.dataset.processor._history`, `_history.py:178`) | the hash of the History | `Session.history_hash()` (and `sclab.history_hash(history)` for a bare list) |
 | 5a | `match_metadata` (`sclab.preprocess._add_metadata`, `_add_metadata.py:75`) | the Attach Metadata preview and matching | `sclab.preprocess.match_metadata` |
-| 5b | `read_table` (`_add_metadata.py:26`) | reading the table for the preview | `sclab.io.read_table` |
+| 5b | `read_table` (`_add_metadata.py:26`) | reading the table for the preview | `sclab.io.read_table` (now public; the old path still works) |
 | 6 | `resources._registry` and `resources._path` (`resources.py:52`, `resources.py:121`) | plugin resource files offered to File params, and their cached path | `sclab.resources.path(name)` (cached path without downloading, None if absent) and `sclab.resources.is_cached(name)`; `available()` already lists the registry |
 | 7 | Module-name strings in the app's import warming | import the heavy modules ahead of use | the `modules` of `sclab.features()`, plus `sclab.warm_imports(features=None)` |
 

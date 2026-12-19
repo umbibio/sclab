@@ -13,6 +13,7 @@ from urllib.parse import unquote
 
 import numpy as np
 import pandas as pd
+from pandas.api.types import is_object_dtype, is_string_dtype
 
 _SYMBOL = ("gene_name", "Name", "gene")
 _BIOTYPE = ("gene_biotype", "gene_type", "biotype", "ebi_biotype")
@@ -248,19 +249,25 @@ def attach_gene_info(
     key listed twice in the table takes its first row; missing keys match
     nothing.
 
+    Any other table (e.g. a CSV read with :func:`sclab.io.read_table`; one
+    whose index is not named ``gene_id``) has no known id column: by default
+    its index (unless a plain row number) and every text column are tried,
+    and the one that matches most genes wins (ties: the first).
+
     Parameters
     ----------
     adata
         The AnnData.
     table
-        A gene table as :func:`sclab.io.read_gene_annotation` returns (any
-        DataFrame indexed by gene id with a ``symbol`` column), or the path
-        of a GTF / GFF3 file to read with it.
+        A gene table as :func:`sclab.io.read_gene_annotation` returns, any
+        other DataFrame with the gene ids in a column or its index (above), or
+        the path of a GTF / GFF3 file to read with it.
     key
         A ``var`` column to match instead of ``var_names``.
     id_column
         The table column to match on (the index's name for the index, e.g.
-        ``"gene_id"``). None: ``gene_id`` or ``symbol``, as above.
+        ``"gene_id"``). None: ``gene_id`` or ``symbol``, or for another
+        table its index and text columns, as above.
     columns
         The table's columns to add (those the table lacks are skipped).
     on_conflict
@@ -306,10 +313,17 @@ def attach_gene_info(
     names = pd.Index(
         (adata.var_names if key is None else adata.var[key]).astype(str)
     )
-    if id_column is None:
+    if id_column is None and table.index.name == "gene_id":  # read_gene_annotation's
         lookups = {"gene_id": table.index}
         if "symbol" in table.columns:
             lookups["symbol"] = pd.Index(table["symbol"])
+    elif id_column is None:  # any other table: the index, then every text column
+        lookups = {}
+        if not isinstance(table.index, pd.RangeIndex):
+            lookups[table.index.name or "gene_id"] = table.index
+        for c in table.columns:
+            if is_object_dtype(table[c]) or is_string_dtype(table[c]):
+                lookups.setdefault(c, pd.Index(table[c]))
     elif id_column in table.columns:
         lookups = {id_column: pd.Index(table[id_column])}
     elif id_column == table.index.name:

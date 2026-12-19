@@ -38,7 +38,21 @@ reader's `genes.attrs["stats"]` says what the file holds:
 ```
 
 To match another column of the table, pass `id_column=` (e.g. `"symbol"`,
-or the id column of any gene table). A column `adata.var` already has
+or the id column of any gene table).
+
+`attach_gene_info` also takes an ordinary gene table: a CSV or TSV (plain or
+`.gz`) with one id column and any others, read with `sclab.io.read_table`.
+Without `id_column`, it tries the table's index and every text column, and
+matches on the one with the most genes (with or without versions):
+
+```python
+from sclab.io import read_table
+
+genes = read_table("genes.tsv")  # columns: name, ensembl_id, biotype
+attach_gene_info(adata, genes, columns=["name", "biotype"])
+```
+
+A column `adata.var` already has
 raises, unless `on_conflict="replace"`, `"keep_both"` (the new one becomes
 `symbol_2`) or `"skip"`. Genes without a match get missing values; the
 summary's `"added"` lists the `var` columns written.
@@ -46,13 +60,17 @@ summary's `"added"` lists the `var` columns written.
 ## In the dashboard
 
 The step **Attach gene info** (Processing, next to Attach metadata) does the
-same from a picked `.gtf`, `.gff` or `.gff3` file (optionally `.gz`): choose
-the feature, the id attribute, extra attributes, the columns, what to match
-(the gene names or a `var` column) and what to do with an existing column.
-After a run its panel shows "17,812 of 18,210 genes matched". The History
-records the file's sha256 (a replay refuses a changed file) and the code
-calls `read_gene_annotation` and `attach_gene_info`. Renaming genes by
-symbol (`use_symbols`) is library-only.
+same from a picked `.gtf`, `.gff` or `.gff3` file (optionally `.gz`), or from
+a gene table (`.csv`, `.tsv`, `.txt`, their `.gz` forms or `.xlsx`). For a
+GTF / GFF3, choose the feature, the id attribute and extra attributes; they
+are hidden for a table. Then choose the columns to add (a table's are its
+own columns), what to match (the gene names or a `var` column), the ID column
+(for a table, "auto" picks the column with the best match, and the panel
+shows it after the run: "17,812 of 18,210 genes matched on 'ensembl_id'") and
+what to do with an existing column. The History records the file's sha256 (a
+replay refuses a changed file) and the code calls `read_gene_annotation` (or
+`read_table`) and `attach_gene_info`. Renaming genes by symbol
+(`use_symbols`) is library-only.
 
 `guess_genomes(adata)` suggests the organism and genome from the gene ids
 (`ENSG`: human, `ENSMUSG`: mouse, `TGME49_`: *T. gondii* ME49, ...), Cell

@@ -10,13 +10,27 @@ from sclab._gene_annotation import (
     attach_gene_info,
     read_gene_annotation,
 )
+from sclab._io import suffix_of
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.dataset.processor.step._step import declare
+from sclab.gui.components._attach_metadata import _columns as _table_header
+from sclab.preprocess._add_metadata import read_table
 
-ACCEPT = tuple(f".{s}{gz}" for s in ("gtf", "gff", "gff3") for gz in ("", ".gz"))
+GFF = tuple(f".{s}{gz}" for s in ("gtf", "gff", "gff3") for gz in ("", ".gz"))
+ACCEPT = (*GFF, "table")  # a gene table: any table type read_table reads
 DEFAULT_COLUMNS = ("symbol", "biotype", "description")
+
+
+def _is_table(params) -> bool:
+    """Is the picked 'path' a gene table (not a GTF / GFF3)? False without one."""
+    path = params.get("path")
+    return bool(path) and suffix_of(str(path)).lower() not in GFF
+
+
+def _is_gff(step, params) -> bool:
+    return not _is_table(params)
 
 
 def _fields(value) -> list[str]:
@@ -28,14 +42,21 @@ def _fields(value) -> list[str]:
 
 
 def _columns(step, params) -> tuple:
+    if _is_table(params):  # the table's header only
+        return tuple(_table_header(step, params))
     return (*DEFAULT_COLUMNS, *LOCATION, *_fields(params.get("fields")))
 
 
 def _default_columns(step, params) -> tuple:
+    if _is_table(params):  # all but the id column, if chosen
+        return tuple(c for c in _columns(step, params) if c != params.get("id_column"))
     return (*DEFAULT_COLUMNS, *_fields(params.get("fields")))
 
 
 def _id_columns(step, params) -> dict:
+    if _is_table(params):
+        auto = {"auto (best match)": None}
+        return auto | {str(c): c for c in _table_header(step, params)}
     auto = {"auto (gene_id or symbol)": None, "gene_id": "gene_id", "symbol": "symbol"}
     return auto | {f: f for f in _fields(params.get("fields"))}
 
@@ -48,23 +69,29 @@ def _var_keys(step, params) -> dict:
 
 
 class AttachGeneInfo(ProcessorStepBase):
-    """Attach gene info (symbols, biotypes, ...) from a genome annotation.
+    """Attach gene info (symbols, biotypes, ...) from a genome annotation or
+    a gene table.
 
-    A thin wrapper over :func:`~sclab.io.read_gene_annotation` and
+    A thin wrapper over :func:`~sclab.io.read_gene_annotation` (or
+    :func:`~sclab.io.read_table`) and
     :func:`~sclab.tools.annotate.attach_gene_info`. The file is a GTF or GFF3
-    (``.gtf``, ``.gff``, ``.gff3``, optionally ``.gz``): its path (``path``)
+    (``.gtf``, ``.gff``, ``.gff3``, optionally ``.gz``), or a gene table: one
+    id column and any others, in any table type ``read_table`` reads (.csv,
+    .tsv, .txt, their .gz forms, .xlsx, plugins'). Its path (``path``)
     is recorded for the generated code, with its name, sha256 and size
     (``path_file``, ``path_sha256``, ``path_size``: a replay refuses a
     missing or changed file).
 
-    The file's ``feature`` rows are read, their id from the attribute
+    A GTF / GFF3's ``feature`` rows are read, their id from the attribute
     ``id_attr`` (empty: the dialect's, see ``read_gene_annotation``), with
-    the extra attributes ``fields`` (comma-separated). They are matched on
-    ``id_column`` (auto: gene_id or symbol) to the gene names or the ``var``
-    column ``key``; ``columns`` are added to ``var``, an existing one per
-    ``on_conflict``. A run also records ``matched``, ``total``, ``added``
-    (the ``var`` columns written) and ``strip_version``, and shows "N of M
-    genes matched" below the controls. Renaming the genes by symbol
+    the extra attributes ``fields`` (comma-separated); ``feature``,
+    ``id_attr`` and ``fields`` are hidden for a table. The genes are matched
+    on ``id_column`` (auto: for a GTF / GFF3, gene_id or symbol; for a table,
+    the column with the best match) to the gene names or the ``var``
+    column ``key``; ``columns`` (a table's: its columns) are added to
+    ``var``, an existing one per ``on_conflict``. A run also records
+    ``matched``, ``total``, ``added`` (the ``var`` columns written) and
+    ``strip_version``, and shows "N of M genes matched" below the controls. Renaming the genes by symbol
     (``use_symbols``) is left to the library: no dashboard step renames
     ``var_names``.
     """
@@ -78,11 +105,27 @@ class AttachGeneInfo(ProcessorStepBase):
     run_button_description = "Attach gene info"
     params = [
         schema.File("path", "Annotation", ACCEPT, kind="annotation", what="Annotation"),
-        schema.Text("feature", "Feature", "gene", help="The feature type (3rd column)"),
         schema.Text(
-            "id_attr", "ID attribute", "", placeholder="auto (gene_id, ID, GeneID)"
+            "feature",
+            "Feature",
+            "gene",
+            help="The feature type (3rd column)",
+            visible=_is_gff,
         ),
-        schema.Text("fields", "Extra attributes", "", placeholder="e.g. gene_version"),
+        schema.Text(
+            "id_attr",
+            "ID attribute",
+            "",
+            placeholder="auto (gene_id, ID, GeneID)",
+            visible=_is_gff,
+        ),
+        schema.Text(
+            "fields",
+            "Extra attributes",
+            "",
+            placeholder="e.g. gene_version",
+            visible=_is_gff,
+        ),
         schema.Choice(
             "columns",
             "Columns",
@@ -99,9 +142,17 @@ class AttachGeneInfo(ProcessorStepBase):
     def validate(self, params: dict) -> str | None:
         path = params.get("path")
         if not path:
-            return "Pick an annotation file (.gtf, .gff, .gff3, optionally .gz)"
+            return (
+                "Pick an annotation file (.gtf, .gff, .gff3, optionally .gz) or a "
+                "gene table (.csv, .tsv, .txt, .xlsx)"
+            )
         if not os.path.isfile(path):
             return f"Cannot use {path}: not found"
+        if _is_table(params):
+            try:
+                read_table(path, nrows=0)
+            except (OSError, ImportError, ValueError) as e:
+                return f"Cannot use {path}: {e}"
         if not params.get("columns"):
             return "Choose the 'Columns' to add"
         return None
@@ -119,14 +170,12 @@ class AttachGeneInfo(ProcessorStepBase):
         return resolved
 
     def to_code(self, params: dict) -> str:
-        reader = {"feature": params["feature"]}
-        if params.get("id_attr"):
-            reader["id_attr"] = params["id_attr"]
-        if fields := _fields(params.get("fields")):
-            reader["fields"] = fields
-        if not set(params["columns"]) & set(LOCATION):
-            reader["location"] = False
-        read = call("sclab.io.read_gene_annotation", params["path"], **reader)
+        if _is_table(params):
+            on = params.get("id_column")  # read as text, as the run did
+            kwargs = {"on": on} if on else {}
+            read = call("sclab.io.read_table", params["path"], **kwargs)
+        else:
+            read = self._gff_code(params)
         attach = call(
             "sclab.tools.annotate.attach_gene_info",
             ADATA,
@@ -137,6 +186,17 @@ class AttachGeneInfo(ProcessorStepBase):
             on_conflict=params["on_conflict"],
         )
         return f"genes = {read}\n{attach}"
+
+    @staticmethod
+    def _gff_code(params: dict) -> str:
+        reader = {"feature": params["feature"]}
+        if params.get("id_attr"):
+            reader["id_attr"] = params["id_attr"]
+        if fields := _fields(params.get("fields")):
+            reader["fields"] = fields
+        if not set(params["columns"]) & set(LOCATION):
+            reader["location"] = False
+        return call("sclab.io.read_gene_annotation", params["path"], **reader)
 
     @staticmethod
     def inputs(params: dict, adata) -> list[dict]:
@@ -163,13 +223,17 @@ class AttachGeneInfo(ProcessorStepBase):
         on_conflict: str = "error",
     ):
         columns = list(columns)
-        table = read_gene_annotation(
-            path,
-            feature=feature,
-            id_attr=id_attr or None,
-            fields=_fields(fields),
-            location=bool(set(columns) & set(LOCATION)),
-        )
+        is_table = _is_table({"path": path})
+        if is_table:
+            table = read_table(path, on=id_column)
+        else:
+            table = read_gene_annotation(
+                path,
+                feature=feature,
+                id_attr=id_attr or None,
+                fields=_fields(fields),
+                location=bool(set(columns) & set(LOCATION)),
+            )
         adata = self.parent.dataset.adata
         summary = attach_gene_info(
             adata,
@@ -180,15 +244,17 @@ class AttachGeneInfo(ProcessorStepBase):
             on_conflict=on_conflict,
         )
         if not summary["matched"]:
-            raise ValueError(
-                f"No genes match the ids of {Path(path).name}: check 'Match on', "
-                "'ID column' and 'ID attribute'"
-            )
+            hint = "'Match on' and 'ID column'"
+            if not is_table:
+                hint = "'Match on', 'ID column' and 'ID attribute'"
+            name = Path(path).name
+            raise ValueError(f"No genes match the ids of {name}: check {hint}")
         keys = ("matched", "total", "added", "strip_version")
         getattr(self, "_recorded", {}).update({k: summary[k] for k in keys})
         added = ", ".join(summary["added"]) or "none (all skipped)"
+        on = f" on {summary['on']!r}" if is_table else ""
         self.update_output(
-            f"{summary['matched']:,} of {summary['total']:,} genes matched; "
+            f"{summary['matched']:,} of {summary['total']:,} genes matched{on}; "
             f"added: {added}"
         )
         self.broker.publish("dset_var_dataframe_change", adata.var)

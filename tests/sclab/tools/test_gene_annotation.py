@@ -332,6 +332,34 @@ def test_attach_id_column(tmp_path, table):
         attach_gene_info(adata, gencode, id_column="nope")
 
 
+def test_attach_any_table_detects_the_id_column():
+    adata = anndata.AnnData(
+        np.ones((2, 4)), var=pd.DataFrame(index=["G1", "G2", "G3", "G4"])
+    )
+    table = pd.DataFrame(  # ids in the second column, versioned; free text first
+        {
+            "note": ["a", "b", "c", "d", "e"],
+            "ensembl": ["G4.1", "G3.1", "G2.1", "G1.1", "G9.1"],
+            "n": [1, 2, 3, 4, 5],
+        }
+    )
+    summary = attach_gene_info(adata, table, columns=["note", "n"], inplace=False)
+    assert (summary["on"], summary["matched"], summary["strip_version"]) == (
+        "ensembl",
+        4,
+        True,
+    )
+    assert summary["var"]["note"].tolist() == ["d", "c", "b", "a"]
+    # an index that is not "gene_id" is tried too (not a plain row number)
+    indexed = table.set_index("ensembl")
+    assert attach_gene_info(adata, indexed, inplace=False)["on"] == "ensembl"
+    # the first of equal matches wins
+    both = table.assign(other=table["ensembl"])
+    assert attach_gene_info(adata, both, inplace=False)["on"] == "ensembl"
+    with pytest.raises(ValueError, match="No column 'zz'"):
+        attach_gene_info(adata, table, id_column="zz")
+
+
 def test_attach_on_conflict(table):
     names = ["ENSG00000223972", "ENSG00000186092", "NOPE"]
     adata = make_adata(names, {"symbol": ["a", "b", "c"], "symbol_2": ["x"] * 3})

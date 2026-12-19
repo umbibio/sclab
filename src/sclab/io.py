@@ -2,7 +2,8 @@
 optionally lazy with ``load_x``), ``write_web_zarr``, ``open_zarr`` and
 ``gene_values`` (a Zarr store served over HTTP); ``mtx_missing`` says what a
 10x mtx folder lacks to be read. ``register_reader``: a plugin's reader of
-another file type (``unregister_reader`` forgets it).
+another file type (``unregister_reader`` forgets it). ``read_table``: a
+csv / tsv / txt / xlsx table (and the plugins' table types).
 
 ``import sclab.io`` stays light (plugins register readers on import): the
 readers load anndata on first use."""
@@ -22,6 +23,7 @@ if TYPE_CHECKING:  # for type checkers and the API docs; loaded on first access
         write_web_zarr,
     )
     from ._gene_annotation import read_gene_annotation
+    from .preprocess._add_metadata import read_table
 
 __all__ = [
     "gene_values",
@@ -30,6 +32,7 @@ __all__ = [
     "open_zarr",
     "read_adata",
     "read_gene_annotation",
+    "read_table",
     "register_reader",
     "unregister_reader",
     "write_web_zarr",
@@ -38,5 +41,8 @@ __all__ = [
 __getattr__, __dir__ = lazy_attrs(
     __name__,
     {n: f"sclab._io:{n}" for n in __all__ if "register" not in n}
-    | {"read_gene_annotation": "sclab._gene_annotation:read_gene_annotation"},
+    | {
+        "read_gene_annotation": "sclab._gene_annotation:read_gene_annotation",
+        "read_table": "sclab.preprocess._add_metadata:read_table",
+    },
 )
