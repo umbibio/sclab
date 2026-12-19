@@ -19,6 +19,8 @@ _BIOTYPE = ("gene_biotype", "gene_type", "biotype", "ebi_biotype")
 _GTF_ATTR = re.compile(r'\s*([^\s;]+)\s+(?:"([^"]*)"|([^;]*?))\s*(?:;|$)')
 _VERSION = re.compile(r"\.\d+(_PAR_Y)?$")  # GENCODE: ENSG….15_PAR_Y
 _SKIP_HEADERS = {"sequence-region", "FASTA"}
+LOCATION = ("seqid", "start", "end", "strand")
+ON_CONFLICT = ("error", "replace", "keep_both", "skip")
 
 
 def _strip_version(ids: pd.Index) -> pd.Index:
@@ -67,7 +69,13 @@ def _first(attrs: dict, keys) -> str | None:
 
 
 def read_gene_annotation(
-    path, *, feature="gene", fields=None, strip_version=False
+    path,
+    *,
+    feature="gene",
+    fields=None,
+    strip_version=False,
+    id_attr=None,
+    location=True,
 ) -> pd.DataFrame:
     """Read the genes of a GTF or GFF3 file (plain or gzip-compressed).
 
@@ -89,21 +97,34 @@ def read_gene_annotation(
         any other value is matched exactly.
     fields
         Extra attributes to add as columns, e.g. ``["gene_version"]``
-        (missing values: None).
+        (missing values: None); any attribute, for any ``feature``.
     strip_version
         Remove versions from the ids (``ENSG00000141510.18`` becomes
         ``ENSG00000141510``), keeping the original in ``gene_id_version``.
+    id_attr
+        The attribute whose value is the id (e.g. ``"locus_tag"``, ``"ID"``,
+        ``"gene_name"``), taken as is; rows without it get a missing id.
+        None: the dialect's id (above).
+    location
+        False: leave out the ``seqid``, ``start``, ``end`` and ``strand``
+        columns.
 
     Returns
     -------
-    DataFrame indexed by ``gene_id`` with ``symbol`` (``gene_name``,
-    ``Name`` or ``gene``), ``biotype`` (``gene_biotype``, ``gene_type``,
-    ``biotype`` or ``ebi_biotype``), ``description`` (if any gene has one,
-    URL-decoded), ``seqid``, ``start``, ``end``, ``strand``, then ``fields``.
-    Missing values are None. ``df.attrs`` holds the header's metadata lines
-    (``#!genome-build``, ``#!genome-version``, ``##species``,
-    ``##description``, ... keyed without the ``#!`` / ``##`` and a trailing
-    colon; ``sequence-region`` lines are skipped).
+    DataFrame indexed by ``gene_id`` (also with ``id_attr``) with ``symbol``
+    (``gene_name``, ``Name`` or ``gene``), ``biotype`` (``gene_biotype``,
+    ``gene_type``, ``biotype`` or ``ebi_biotype``), ``description`` (if any
+    gene has one, URL-decoded), ``seqid``, ``start``, ``end``, ``strand``,
+    then ``fields``. Missing values are None; every ``feature`` row is kept
+    (a repeated id too: :func:`attach_gene_info` uses its first row).
+    ``df.attrs`` holds the header's metadata lines (``#!genome-build``,
+    ``#!genome-version``, ``##species``, ``##description``, ... keyed
+    without the ``#!`` / ``##`` and a trailing colon; ``sequence-region``
+    lines are skipped) and ``"stats"``, JSON-able: ``{"features": {type:
+    rows}`` (every data row of the file, by feature type), ``"rows"`` (the
+    rows kept), ``"filled": {attribute: share}`` (of the kept rows with a
+    non-empty value, every attribute they have), ``"missing_ids"``,
+    ``"repeated_ids"`` (kept rows whose id an earlier row has)``}``.
 
     Raises
     ------
@@ -111,7 +132,7 @@ def read_gene_annotation(
         If no ``feature`` row is found (e.g. not a GTF / GFF3 file).
     """
     fields = list(fields or [])
-    rows, header, gff3 = [], {}, None
+    rows, header, gff3, features, filled = [], {}, None, {}, {}
     is_gene = (
         (lambda t: t == "gene" or t == "pseudogene" or t.endswith("_gene"))
         if feature == "gene"
@@ -129,7 +150,10 @@ def read_gene_annotation(
                         header.setdefault(key, value)
                 continue
             cols = line.split("\t", 3)
-            if len(cols) < 4 or not is_gene(cols[2]):
+            if len(cols) < 4:
+                continue
+            features[cols[2]] = features.get(cols[2], 0) + 1
+            if not is_gene(cols[2]):
                 continue
             cols = line.rstrip("\r\n").split("\t")
             if len(cols) < 9:
@@ -137,16 +161,17 @@ def read_gene_annotation(
             if gff3 is None:  # GFF3: key=value; GTF: key "value"
                 gff3 = "=" in cols[8].split(";", 1)[0]
             attrs = (_parse_gff3_attrs if gff3 else _parse_gtf_attrs)(cols[8])
+            for k, v in attrs.items():
+                if v:
+                    filled[k] = filled.get(k, 0) + 1
+            loc = (cols[0], int(cols[3]), int(cols[4]), cols[6]) if location else ()
             rows.append(
                 (
-                    _gene_id(attrs),
+                    _first(attrs, (id_attr,)) if id_attr else _gene_id(attrs),
                     _first(attrs, _SYMBOL),
                     _first(attrs, _BIOTYPE),
                     _first(attrs, ("description",)),
-                    cols[0],
-                    int(cols[3]),
-                    int(cols[4]),
-                    cols[6],
+                    *loc,
                     *(_first(attrs, (f,)) for f in fields),
                 )
             )
@@ -155,15 +180,49 @@ def read_gene_annotation(
             f"No {feature!r} rows in {Path(path).name}: is it a GTF or GFF3 file?"
         )
     columns = ["gene_id", "symbol", "biotype", "description"]
-    columns += ["seqid", "start", "end", "strand", *fields]
+    columns += [*(LOCATION if location else ()), *fields]
     df = pd.DataFrame.from_records(rows, columns=columns).set_index("gene_id")
     if df["description"].isna().all():
         df = df.drop(columns="description")
     if strip_version:
-        df.insert(0, "gene_id_version", df.index)
-        df.index = _strip_version(df.index).rename("gene_id")
+        ids = df.index
+        df.insert(0, "gene_id_version", ids)
+        df.index = _strip_version(ids).where(ids.notna(), None).rename("gene_id")
+    has_id = df.index.notna()
     df.attrs.update(header)
+    df.attrs["stats"] = {
+        "features": features,
+        "rows": len(df),
+        "filled": {k: n / len(df) for k, n in filled.items()},
+        "missing_ids": int((~has_id).sum()),
+        "repeated_ids": int(df.index[has_id].duplicated().sum()),
+    }
     return df
+
+
+def _targets(existing, columns, on_conflict) -> list[tuple[str, str]]:
+    """``(table column, var column)`` per column to write: a name ``existing``
+    has is replaced, raises, skipped or made ``<name>_2`` (``_3``, ...)."""
+    taken, out = set(existing), []
+    clash = [c for c in columns if c in taken]
+    if clash and on_conflict == "error":
+        raise ValueError(
+            f"adata.var already has the column(s) {clash}: drop them first, leave "
+            "them out of 'columns', or pass on_conflict='replace', 'keep_both' or "
+            "'skip'"
+        )
+    for c in columns:
+        target = c
+        if c in taken and on_conflict == "skip":
+            continue
+        if c in taken and on_conflict == "keep_both":
+            n = 2
+            while f"{c}_{n}" in taken:
+                n += 1
+            target = f"{c}_{n}"
+        taken.add(target)
+        out.append((c, target))
+    return out
 
 
 def attach_gene_info(
@@ -171,7 +230,9 @@ def attach_gene_info(
     table,
     *,
     key=None,
+    id_column=None,
     columns=("symbol", "biotype", "description"),
+    on_conflict="error",
     use_symbols=False,
     inplace=True,
 ) -> dict:
@@ -179,10 +240,13 @@ def attach_gene_info(
     ``adata.var``.
 
     The genes (``var_names``, or the ``var`` column ``key``) are matched to the
-    table's ``gene_id`` (its index) or its ``symbol`` column, as given and with
-    versions (``.12``) stripped from both sides' ids; the match covering the
-    most genes is used (ties: ``gene_id`` first, then without stripping). A
-    key listed twice in the table takes its first row.
+    table's ``id_column``; by default to its ``gene_id`` (its index) or its
+    ``symbol`` column, whichever covers more genes (ties: ``gene_id``). Ids
+    are compared as given and with versions (``.12``) stripped from both
+    sides (not for the default's ``symbol``); stripping is used only when it
+    matches more genes, so it is the retry when nothing matches as given. A
+    key listed twice in the table takes its first row; missing keys match
+    nothing.
 
     Parameters
     ----------
@@ -194,13 +258,22 @@ def attach_gene_info(
         of a GTF / GFF3 file to read with it.
     key
         A ``var`` column to match instead of ``var_names``.
+    id_column
+        The table column to match on (the index's name for the index, e.g.
+        ``"gene_id"``). None: ``gene_id`` or ``symbol``, as above.
     columns
         The table's columns to add (those the table lacks are skipped).
+    on_conflict
+        For a column ``adata.var`` already has: ``"error"`` (raise
+        ``ValueError``, nothing changed), ``"replace"``, ``"keep_both"`` (the
+        new column is named ``<name>_2``, or ``_3``, ... if taken) or
+        ``"skip"`` (not added).
     use_symbols
         Make the matched symbols the ``var_names`` (de-duplicated as
         ``anndata``'s ``var_names_make_unique``: ``-1``, ``-2``, ...),
-        keeping the old names in ``var["gene_id"]``; unmatched genes, and
-        genes without a symbol, keep their name.
+        keeping the old names in ``var["gene_id"]`` (an existing one follows
+        ``on_conflict``, except ``"skip"``, which raises); unmatched genes,
+        and genes without a symbol, keep their name.
     inplace
         False: change nothing, and return the new columns as ``"var"`` in
         the summary (with ``"var_names"`` for ``use_symbols``), e.g. to
@@ -208,16 +281,24 @@ def attach_gene_info(
 
     Returns
     -------
-    A summary: ``{"matched", "total", "on" ("gene_id", "symbol" or None if
-    nothing matched), "var_key" (key), "strip_version", "columns"}`` (the
-    columns added). Nothing is added if no gene matched.
+    A summary: ``{"matched", "total", "on" (the id column matched: ``id_column``,
+    or "gene_id" or "symbol"; None if nothing matched), "var_key" (key),
+    "strip_version", "columns"`` (the table columns added), ``"added"`` (the
+    ``var`` columns they were written to, in the same order)``}``. Genes
+    without a match get missing values (None). Nothing is added if no gene
+    matched.
 
     Raises
     ------
     ValueError
-        If a column to add (or ``gene_id`` for ``use_symbols``) is already in
-        ``adata.var``: drop it first or leave it out of ``columns``.
+        With ``on_conflict="error"``, if a column to add (or ``gene_id`` for
+        ``use_symbols``) is already in ``adata.var``; if ``id_column`` is not
+        in the table.
     """
+    if on_conflict not in ON_CONFLICT:
+        raise ValueError(
+            f"on_conflict must be one of {ON_CONFLICT}, not {on_conflict!r}"
+        )
     if not isinstance(table, pd.DataFrame):
         table = read_gene_annotation(table)
     if use_symbols and "symbol" not in table.columns:
@@ -225,12 +306,20 @@ def attach_gene_info(
     names = pd.Index(
         (adata.var_names if key is None else adata.var[key]).astype(str)
     )
-    lookups = {"gene_id": table.index}
-    if "symbol" in table.columns:
-        lookups["symbol"] = pd.Index(table["symbol"])
+    if id_column is None:
+        lookups = {"gene_id": table.index}
+        if "symbol" in table.columns:
+            lookups["symbol"] = pd.Index(table["symbol"])
+    elif id_column in table.columns:
+        lookups = {id_column: pd.Index(table[id_column])}
+    elif id_column == table.index.name:
+        lookups = {id_column: table.index}
+    else:
+        raise ValueError(f"No column {id_column!r} in the table")
     best = (0, None, False, None)  # matched, on, strip_version, positions
     for on, keys in lookups.items():
-        for strip in (False, True) if on == "gene_id" else (False,):
+        strips = (False,) if id_column is None and on == "symbol" else (False, True)
+        for strip in strips:
             k, n = (_strip_version(keys), _strip_version(names)) if strip else (
                 pd.Index(keys).astype(str), names
             )
@@ -250,24 +339,27 @@ def attach_gene_info(
         "var_key": key,
         "strip_version": strip,
         "columns": columns,
+        "added": [],
     }
     if not matched:
         return summary
 
-    clash = [c for c in columns if c in adata.var.columns]
-    if use_symbols and "gene_id" in adata.var.columns:
-        clash.append("gene_id")
-    if clash:
+    if use_symbols and on_conflict == "skip" and "gene_id" in adata.var.columns:
         raise ValueError(
-            f"adata.var already has the column(s) {clash}: drop them first, "
-            "or leave them out of 'columns'"
+            "adata.var already has 'gene_id', where use_symbols keeps the old "
+            "names: drop it first, or pass another on_conflict than 'skip'"
         )
+    to_write = [*columns, *(["gene_id"] if use_symbols else [])]
+    targets = _targets(adata.var.columns, to_write, on_conflict)
+    id_target = targets.pop()[1] if use_symbols else None
+    summary["columns"] = [c for c, _ in targets]
+    summary["added"] = [t for _, t in targets]
     hit = pos >= 0
     new = pd.DataFrame(index=adata.var_names)
-    for c in columns:
+    for c, target in targets:
         values = table[c].to_numpy()[np.where(hit, pos, 0)].astype(object)
         values[~hit] = None
-        new[c] = values
+        new[target] = values
     var_names = None
     if use_symbols:
         from anndata.utils import make_index_unique
@@ -279,10 +371,10 @@ def attach_gene_info(
     if not inplace:
         extra = {"var_names": var_names} if use_symbols else {}
         return {**summary, "var": new, **extra}
-    for c in columns:
-        adata.var[c] = new[c].to_numpy()
+    for target in new.columns:
+        adata.var[target] = new[target].to_numpy()
     if var_names is not None:
-        adata.var["gene_id"] = adata.var_names.to_numpy()
+        adata.var[id_target] = adata.var_names.to_numpy()
         adata.var_names = var_names
     return summary
 

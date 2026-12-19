@@ -1157,6 +1157,306 @@
      }
     ]
    },
+   "Attach gene info": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Annotation",
+        "value": "",
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Feature",
+      "value": "gene",
+      "placeholder": "\u200b",
+      "tooltip": "The feature type (3rd column)",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "ID attribute",
+      "value": "",
+      "placeholder": "auto (gene_id, ID, GeneID)",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Extra attributes",
+      "value": "",
+      "placeholder": "e.g. gene_version",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Columns",
+      "value": [
+       "symbol",
+       "biotype",
+       "description"
+      ],
+      "rows": 7,
+      "disabled": false,
+      "options": [
+       [
+        "symbol",
+        "symbol"
+       ],
+       [
+        "biotype",
+        "biotype"
+       ],
+       [
+        "description",
+        "description"
+       ],
+       [
+        "seqid",
+        "seqid"
+       ],
+       [
+        "start",
+        "start"
+       ],
+       [
+        "end",
+        "end"
+       ],
+       [
+        "strand",
+        "strand"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Match on",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "ID column",
+      "disabled": false,
+      "options": [
+       [
+        "auto (gene_id or symbol)",
+        null
+       ],
+       [
+        "gene_id",
+        "gene_id"
+       ],
+       [
+        "symbol",
+        "symbol"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "If a column exists",
+      "value": "error",
+      "disabled": false,
+      "options": [
+       [
+        "error",
+        "error"
+       ],
+       [
+        "replace",
+        "replace"
+       ],
+       [
+        "keep_both",
+        "keep_both"
+       ],
+       [
+        "skip",
+        "skip"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Attach gene info",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.annotate.attach_gene_info</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Doublet detection": {
     "type": "VBox",
     "children": [
@@ -3820,6 +4120,326 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Attach gene info": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Annotation",
+        "value": "",
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Feature",
+      "value": "gene",
+      "placeholder": "\u200b",
+      "tooltip": "The feature type (3rd column)",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "ID attribute",
+      "value": "",
+      "placeholder": "auto (gene_id, ID, GeneID)",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Extra attributes",
+      "value": "",
+      "placeholder": "e.g. gene_version",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Columns",
+      "value": [
+       "symbol",
+       "biotype",
+       "description"
+      ],
+      "rows": 7,
+      "disabled": false,
+      "options": [
+       [
+        "symbol",
+        "symbol"
+       ],
+       [
+        "biotype",
+        "biotype"
+       ],
+       [
+        "description",
+        "description"
+       ],
+       [
+        "seqid",
+        "seqid"
+       ],
+       [
+        "start",
+        "start"
+       ],
+       [
+        "end",
+        "end"
+       ],
+       [
+        "strand",
+        "strand"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Match on",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ],
+       [
+        "n_cells_by_counts",
+        "n_cells_by_counts"
+       ],
+       [
+        "n_cells",
+        "n_cells"
+       ],
+       [
+        "highly_variable",
+        "highly_variable"
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "ID column",
+      "disabled": false,
+      "options": [
+       [
+        "auto (gene_id or symbol)",
+        null
+       ],
+       [
+        "gene_id",
+        "gene_id"
+       ],
+       [
+        "symbol",
+        "symbol"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "If a column exists",
+      "value": "error",
+      "disabled": false,
+      "options": [
+       [
+        "error",
+        "error"
+       ],
+       [
+        "replace",
+        "replace"
+       ],
+       [
+        "keep_both",
+        "keep_both"
+       ],
+       [
+        "skip",
+        "skip"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Attach gene info",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.annotate.attach_gene_info</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -6547,6 +7167,326 @@
      }
     ]
    },
+   "Attach gene info": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Annotation",
+        "value": "",
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Feature",
+      "value": "gene",
+      "placeholder": "\u200b",
+      "tooltip": "The feature type (3rd column)",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "ID attribute",
+      "value": "",
+      "placeholder": "auto (gene_id, ID, GeneID)",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Extra attributes",
+      "value": "",
+      "placeholder": "e.g. gene_version",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Columns",
+      "value": [
+       "symbol",
+       "biotype",
+       "description"
+      ],
+      "rows": 7,
+      "disabled": false,
+      "options": [
+       [
+        "symbol",
+        "symbol"
+       ],
+       [
+        "biotype",
+        "biotype"
+       ],
+       [
+        "description",
+        "description"
+       ],
+       [
+        "seqid",
+        "seqid"
+       ],
+       [
+        "start",
+        "start"
+       ],
+       [
+        "end",
+        "end"
+       ],
+       [
+        "strand",
+        "strand"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Match on",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ],
+       [
+        "n_cells_by_counts",
+        "n_cells_by_counts"
+       ],
+       [
+        "n_cells",
+        "n_cells"
+       ],
+       [
+        "highly_variable",
+        "highly_variable"
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "ID column",
+      "disabled": false,
+      "options": [
+       [
+        "auto (gene_id or symbol)",
+        null
+       ],
+       [
+        "gene_id",
+        "gene_id"
+       ],
+       [
+        "symbol",
+        "symbol"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "If a column exists",
+      "value": "error",
+      "disabled": false,
+      "options": [
+       [
+        "error",
+        "error"
+       ],
+       [
+        "replace",
+        "replace"
+       ],
+       [
+        "keep_both",
+        "keep_both"
+       ],
+       [
+        "skip",
+        "skip"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Attach gene info",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.annotate.attach_gene_info</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Doublet detection": {
     "type": "VBox",
     "children": [
@@ -8927,6 +9867,326 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Attach gene info": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Annotation",
+        "value": "",
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Feature",
+      "value": "gene",
+      "placeholder": "\u200b",
+      "tooltip": "The feature type (3rd column)",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "ID attribute",
+      "value": "",
+      "placeholder": "auto (gene_id, ID, GeneID)",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Extra attributes",
+      "value": "",
+      "placeholder": "e.g. gene_version",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Columns",
+      "value": [
+       "symbol",
+       "biotype",
+       "description"
+      ],
+      "rows": 7,
+      "disabled": false,
+      "options": [
+       [
+        "symbol",
+        "symbol"
+       ],
+       [
+        "biotype",
+        "biotype"
+       ],
+       [
+        "description",
+        "description"
+       ],
+       [
+        "seqid",
+        "seqid"
+       ],
+       [
+        "start",
+        "start"
+       ],
+       [
+        "end",
+        "end"
+       ],
+       [
+        "strand",
+        "strand"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Match on",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ],
+       [
+        "n_cells_by_counts",
+        "n_cells_by_counts"
+       ],
+       [
+        "n_cells",
+        "n_cells"
+       ],
+       [
+        "highly_variable",
+        "highly_variable"
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "ID column",
+      "disabled": false,
+      "options": [
+       [
+        "auto (gene_id or symbol)",
+        null
+       ],
+       [
+        "gene_id",
+        "gene_id"
+       ],
+       [
+        "symbol",
+        "symbol"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "If a column exists",
+      "value": "error",
+      "disabled": false,
+      "options": [
+       [
+        "error",
+        "error"
+       ],
+       [
+        "replace",
+        "replace"
+       ],
+       [
+        "keep_both",
+        "keep_both"
+       ],
+       [
+        "skip",
+        "skip"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Attach gene info",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.annotate.attach_gene_info</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -11615,6 +12875,326 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Pick a table file (.csv, .tsv, .txt, their .gz forms or .xlsx)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Attach gene info": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .gtf, .gtf.gz, .gff, .gff.gz, .gff3, .gff3.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Annotation",
+        "value": "",
+        "placeholder": "pick a file",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Feature",
+      "value": "gene",
+      "placeholder": "\u200b",
+      "tooltip": "The feature type (3rd column)",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "ID attribute",
+      "value": "",
+      "placeholder": "auto (gene_id, ID, GeneID)",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Extra attributes",
+      "value": "",
+      "placeholder": "e.g. gene_version",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Columns",
+      "value": [
+       "symbol",
+       "biotype",
+       "description"
+      ],
+      "rows": 7,
+      "disabled": false,
+      "options": [
+       [
+        "symbol",
+        "symbol"
+       ],
+       [
+        "biotype",
+        "biotype"
+       ],
+       [
+        "description",
+        "description"
+       ],
+       [
+        "seqid",
+        "seqid"
+       ],
+       [
+        "start",
+        "start"
+       ],
+       [
+        "end",
+        "end"
+       ],
+       [
+        "strand",
+        "strand"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Match on",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ],
+       [
+        "n_cells_by_counts",
+        "n_cells_by_counts"
+       ],
+       [
+        "n_cells",
+        "n_cells"
+       ],
+       [
+        "highly_variable",
+        "highly_variable"
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "ID column",
+      "disabled": false,
+      "options": [
+       [
+        "auto (gene_id or symbol)",
+        null
+       ],
+       [
+        "gene_id",
+        "gene_id"
+       ],
+       [
+        "symbol",
+        "symbol"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "If a column exists",
+      "value": "error",
+      "disabled": false,
+      "options": [
+       [
+        "error",
+        "error"
+       ],
+       [
+        "replace",
+        "replace"
+       ],
+       [
+        "keep_both",
+        "keep_both"
+       ],
+       [
+        "skip",
+        "skip"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Attach gene info",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.annotate.attach_gene_info</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz)</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },

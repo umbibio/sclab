@@ -1,4 +1,5 @@
 import gzip
+import json
 import subprocess
 import sys
 import tracemalloc
@@ -75,6 +76,11 @@ TGME49_chrIa{T}VEuPathDB{T}protein_coding_gene{T}20000{T}25000{T}.{T}+{T}.{T}ID=
 """
 
 
+def header(df) -> dict:
+    """``df.attrs`` without the reader's ``"stats"``: the header lines."""
+    return {k: v for k, v in df.attrs.items() if k != "stats"}
+
+
 def write(tmp_path, name, text, gz=False):
     path = tmp_path / name
     if gz:
@@ -100,7 +106,7 @@ def test_ensembl_gtf(tmp_path):
     assert df.loc["ENSG00000223972", "gene_version"] == "5"
     assert df["absent"].isna().all()
     assert df["start"].dtype == np.int64 and df.loc["ENSG00000186092", "end"] == 71585
-    assert df.attrs == {
+    assert header(df) == {
         "genome-build": "GRCh38.p14",
         "genome-version": "GRCh38",
         "genome-date": "2013-12",
@@ -135,7 +141,7 @@ def test_ensembl_gff3(tmp_path):
         "DEAD/H-box helicase 11 like 1 (pseudogene) "
         "[Source:HGNC Symbol;Acc:HGNC:37102]"
     )
-    assert df.attrs == {
+    assert header(df) == {
         "gff-version": "3",
         "genome-build": "GRCh38.p14",
         "genome-version": "GRCh38",
@@ -219,6 +225,7 @@ def test_attach_on_gene_id_with_versions(table, tmp_path):
         "var_key": None,
         "strip_version": True,
         "columns": ["symbol", "biotype", "description"],
+        "added": ["symbol", "biotype", "description"],
     }
     # pandas 3 string dtype stores missing as NaN, pandas 2 object keeps None
     symbols = adata.var["symbol"]
@@ -263,6 +270,107 @@ def test_attach_from_path_and_no_match(tmp_path):
     summary = attach_gene_info(adata, write(tmp_path, "t.gff", TOXODB_GFF3))
     assert summary["matched"] == 0 and summary["on"] is None
     assert summary["columns"] == [] and adata.var.columns.empty
+
+
+def test_stats(tmp_path):
+    df = read_gene_annotation(write(tmp_path, "a.gtf", ENSEMBL_GTF))
+    stats = df.attrs["stats"]
+    assert json.loads(json.dumps(stats)) == stats  # JSON-able
+    assert stats["features"] == {"gene": 3, "transcript": 1, "exon": 1}
+    assert stats["rows"] == 3 and stats["missing_ids"] == stats["repeated_ids"] == 0
+    filled = stats["filled"]
+    assert filled["gene_id"] == filled["gene_version"] == 1.0
+    assert filled["gene_name"] == pytest.approx(2 / 3)
+    assert "transcript_id" not in filled  # only the kept rows' attributes
+    assert df.loc[["ENSG00000186092"]].attrs["stats"] == stats  # survives a subset
+
+    # a repeated id (its rows all kept) and a missing one
+    by_source = read_gene_annotation(tmp_path / "a.gtf", id_attr="gene_source")
+    assert list(by_source.index) == ["havana", "ensembl_havana", "havana"]
+    assert by_source.attrs["stats"]["repeated_ids"] == 1
+    by_name = read_gene_annotation(tmp_path / "a.gtf", id_attr="gene_name")
+    assert by_name.attrs["stats"]["missing_ids"] == 1 and by_name.index.isna()[2]
+
+
+def test_id_attr_fields_and_location(tmp_path):
+    path = write(tmp_path, "e.gff3", ENSEMBL_GFF3)
+    df = read_gene_annotation(path, id_attr="ID")  # as is: no prefix stripped
+    assert df.index.name == "gene_id" and df.index[0] == "gene:ENSG00000223972"
+    rna = read_gene_annotation(
+        path, feature="lnc_RNA", id_attr="Parent", fields=["Name"], location=False
+    )
+    assert list(rna.index) == ["gene:ENSG00000243485"]
+    assert list(rna.columns) == ["symbol", "biotype", "Name"]
+    assert rna["Name"].tolist() == ["MIR1302-2HG-202"]
+    assert rna.attrs["stats"]["features"]["lnc_RNA"] == 1
+    # GTF: an attribute of another feature type
+    exon = read_gene_annotation(
+        write(tmp_path, "a.gtf", ENSEMBL_GTF), feature="exon", fields=["exon_number"]
+    )
+    assert exon["exon_number"].tolist() == ["1"]
+
+
+def test_attach_id_column(tmp_path, table):
+    adata = make_adata(["DDX11L1", "OR4F5", "NOPE"])
+    summary = attach_gene_info(adata, table, id_column="symbol", columns=["biotype"])
+    assert summary["on"] == "symbol" and summary["matched"] == 2
+    # any table: a column of ids, versions retried when nothing matches as given
+    gene_table = pd.DataFrame(
+        {"ID": ["ENSG1.3", "ENSG2.1", None], "note": ["a", "b", "c"]}
+    )
+    adata = make_adata(["ENSG2", "ENSG1", "ENSG3"])
+    summary = attach_gene_info(adata, gene_table, id_column="ID", columns=["note"])
+    assert summary["strip_version"] and summary["matched"] == 2
+    assert adata.var["note"].tolist()[:2] == ["b", "a"]
+    assert pd.isna(adata.var["note"].iloc[2])  # unmatched: missing
+    # the index, by its name
+    gencode = read_gene_annotation(write(tmp_path, "g.gtf", GENCODE_GTF))
+    adata = make_adata(["ENSG00000223972", "ENSG00000182378"])
+    summary = attach_gene_info(adata, gencode, id_column="gene_id", inplace=False)
+    assert summary["strip_version"] and summary["matched"] == 2
+    with pytest.raises(ValueError, match="No column 'nope'"):
+        attach_gene_info(adata, gencode, id_column="nope")
+
+
+def test_attach_on_conflict(table):
+    names = ["ENSG00000223972", "ENSG00000186092", "NOPE"]
+    adata = make_adata(names, {"symbol": ["a", "b", "c"], "symbol_2": ["x"] * 3})
+    with pytest.raises(ValueError, match="already has"):
+        attach_gene_info(adata, table)
+    assert list(adata.var.columns) == ["symbol", "symbol_2"]  # unchanged
+
+    summary = attach_gene_info(adata, table, on_conflict="keep_both")
+    assert summary["columns"] == ["symbol", "biotype", "description"]
+    assert summary["added"] == ["symbol_3", "biotype", "description"]
+    assert adata.var["symbol"].tolist() == ["a", "b", "c"]
+    assert adata.var["symbol_3"].tolist()[:2] == ["DDX11L1", "OR4F5"]
+    assert pd.isna(adata.var["symbol_3"].iloc[2])
+
+    summary = attach_gene_info(adata, table, on_conflict="skip")
+    assert summary["columns"] == summary["added"] == [] and summary["matched"] == 2
+    assert list(adata.var.columns) == [
+        "symbol", "symbol_2", "symbol_3", "biotype", "description"
+    ]  # fmt: skip
+
+    summary = attach_gene_info(adata, table, columns=["symbol"], on_conflict="replace")
+    assert summary["added"] == ["symbol"]
+    assert adata.var["symbol"].tolist()[:2] == ["DDX11L1", "OR4F5"]
+    assert pd.isna(adata.var["symbol"].iloc[2])  # unmatched: missing, not kept
+
+    with pytest.raises(ValueError, match="on_conflict must be one of"):
+        attach_gene_info(adata, table, on_conflict="merge")
+
+
+def test_attach_use_symbols_existing_gene_id(table):
+    adata = make_adata(["ENSG00000186092", "X"], {"gene_id": ["old", "old"]})
+    with pytest.raises(ValueError, match="already has"):
+        attach_gene_info(adata, table, columns=(), use_symbols=True)
+    with pytest.raises(ValueError, match="use_symbols keeps the old"):
+        attach_gene_info(adata, table, columns=(), use_symbols=True, on_conflict="skip")
+    kwargs = {"columns": (), "use_symbols": True}
+    attach_gene_info(adata, table, **kwargs, on_conflict="keep_both")
+    assert list(adata.var_names) == ["OR4F5", "X"]
+    assert adata.var["gene_id_2"].tolist() == ["ENSG00000186092", "X"]
 
 
 def test_guess_genomes(tmp_path, table):

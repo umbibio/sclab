@@ -1,6 +1,7 @@
 from ..._lazy import lazy_attrs
 
 __all__ = [
+    "AttachGeneInfo",
     "AttachMetadata",
     "GuidedPseudotime",
     "TransferMetadata",
@@ -9,6 +10,7 @@ __all__ = [
 __getattr__, __dir__ = lazy_attrs(
     __name__,
     {
+        "AttachGeneInfo": "._attach_gene_info:AttachGeneInfo",
         "AttachMetadata": "._attach_metadata:AttachMetadata",
         "GuidedPseudotime": "._guided_pseudotime:GuidedPseudotime",
         "TransferMetadata": "._transfer_metadata:TransferMetadata",

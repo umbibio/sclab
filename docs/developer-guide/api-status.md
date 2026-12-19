@@ -46,7 +46,7 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - Step classes: `QC`, `Preprocess`, `PCA`, `Integration`, `Neighbors`, `UMAP`,
   `Cluster`, `DoubletDetection`, `SubsampleCells`, `GeneExpression`,
   `DifferentialExpression`, `ScType`, `GuidedPseudotime`, `TransferMetadata`,
-  `AttachMetadata`
+  `AttachMetadata`, `AttachGeneInfo`
 - `register_sclab_method` still exists as a deprecated alias of `register_step`
 
 ### `sclab.workflows`

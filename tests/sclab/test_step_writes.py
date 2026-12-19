@@ -31,6 +31,10 @@ WITH_X = {("uns", f"sclab/{k}") for k in ("X", "X_scaled", "subset_hvg")}
 
 GMT = "A\tset A\tvar_0001\tvar_0002\tvar_0003\nB\tset B\tvar_0010\tvar_0011\n"
 TABLE = pd.DataFrame({"grp": ["A", "B", "C"], "site": ["x", "y", "z"]})
+GTF = "".join(  # genes var_0001 .. var_0005 (make_adata's var_names)
+    f'1\tx\tgene\t{i}\t{i + 9}\t.\t+\t.\tgene_id "var_{i:04d}"; gene_name "S{i}";\n'
+    for i in range(1, 6)
+)
 
 SLOTS = ("X", "obs", "var", "obsm", "varm", "obsp", "varp", "layers", "uns")
 RUNS = [  # (step, params), run in this order on one session
@@ -58,6 +62,7 @@ RUNS = [  # (step, params), run in this order on one session
         {"markers_path": "markers.gmt", "key_added": "types", "save_scores": True},
     ),
     ("Attach Metadata", {"path": "meta.csv", "key": "grp"}),
+    ("Attach Gene Info", {"path": "genes.gtf", "on_conflict": "keep_both"}),
     ("Subsample Cells", {"n": 250}),
     ("Preprocess", {"scale": True, "hvg_methods": ("seurat",), "subset_hvg": True}),
 ]
@@ -162,10 +167,12 @@ class Run:
 
 @pytest.fixture(scope="module")
 def data_dir(tmp_path_factory):
-    """Where the scType markers and the metadata table are (run with cwd here)."""
+    """Where the scType markers, the metadata table and the gene annotation
+    are (run with cwd here)."""
     tmp = tmp_path_factory.mktemp("writes")
     (tmp / "markers.gmt").write_text(GMT)
     TABLE.to_csv(tmp / "meta.csv", index=False)
+    (tmp / "genes.gtf").write_text(GTF)
     return tmp
 
 

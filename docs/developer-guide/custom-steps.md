@@ -310,6 +310,10 @@ headless:
   `session.run("Attach Metadata", {"path": "uploads/meta.csv", "key": "sample"})`.
   `on` (the table's key column) defaults to its first column, `columns` to
   the others.
+- Attach Gene Info: `path`, a GTF or GFF3 file (`.gtf`, `.gff`, `.gff3`,
+  optionally `.gz`); write it first, as for Attach Metadata. A run records
+  its sha256 (a replay refuses a changed file) and `matched`, `total`,
+  `added` (the `var` columns written) and `strip_version`.
 - Cell type (scType): `markers_path`, a marker file's path (a `File`
   parameter); write the file first, as for Attach Metadata.
   `sclab.tools.labeling.sctype.describe_markers(path, var_names=...)` gives
