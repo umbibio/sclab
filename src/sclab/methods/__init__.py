@@ -1,5 +1,4 @@
-from .._methods_registry import (  # noqa: F401 - register_sclab_method: deprecated alias
-    register_sclab_method,
+from .._methods_registry import (
     register_step,
     unregister_step,
 )

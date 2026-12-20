@@ -384,6 +384,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guided Pseudotime's "Estimate pseudotime start" button (it changed the pseudotime without a history entry): use Start "Total counts drop"
 - Dashboard DE results from the old `rank_genes_groups`-based step are no longer shown by the results viewer
 - Unused `rotate_and_project_traces()` plotter helper and the unused `normalize` / `periodic` options of the plotter's internal density estimator
+- `sclab.methods.register_sclab_method`, the deprecated alias of `register_step`.
 
 ### Deprecated
 - `sclab.tools.cellflow._pseudotime._pseudotime.estimate_periodic_pseudotime_start` (cell density trough) emits a `DeprecationWarning`; use `sclab.tools.cellflow.estimate_start` and `apply_start`

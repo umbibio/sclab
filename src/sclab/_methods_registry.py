@@ -1,4 +1,3 @@
-import warnings
 from importlib import import_module
 from typing import Callable, Type
 
@@ -153,16 +152,6 @@ def register_step(
         return cls
 
     return decorator
-
-
-def register_sclab_method(*args, **kwargs) -> Callable:
-    """Deprecated alias of :func:`register_step`."""
-    warnings.warn(
-        "register_sclab_method is deprecated; use sclab.methods.register_step",
-        FutureWarning,
-        stacklevel=2,
-    )
-    return register_step(*args, **kwargs)
 
 
 def unregister_step(step: "str | type") -> type:

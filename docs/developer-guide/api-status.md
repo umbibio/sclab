@@ -47,7 +47,6 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
   `Cluster`, `DoubletDetection`, `SubsampleCells`, `GeneExpression`,
   `DifferentialExpression`, `ScType`, `GuidedPseudotime`, `TransferMetadata`,
   `AttachMetadata`, `AttachGeneInfo`
-- `register_sclab_method` still exists as a deprecated alias of `register_step`
 
 ### `sclab.workflows`
 

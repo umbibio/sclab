@@ -77,14 +77,6 @@ def test_unregister_then_dataset_opens():
         unregister_step("plug_a")
 
 
-def test_old_name_warns_and_registers():
-    from sclab.methods import register_sclab_method
-
-    with pytest.warns(FutureWarning, match="use sclab.methods.register_step"):
-        cls = register_sclab_method("Plugin")(make_step("plug_old", "Plug Old"))
-    assert cls in methods_registry["Plugin"]
-
-
 def test_constructor_error_marks_step_unavailable(caplog):
     def init(self, parent):
         raise RuntimeError("boom")
