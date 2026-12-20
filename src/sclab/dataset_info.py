@@ -201,7 +201,6 @@ FIELDS: tuple[Field, ...] = (
     Field("condition", "obs", "Condition"),
     Field("timepoint", "obs", "Timepoint"),
     Field("replicate", "obs", "Replicate"),
-    Field("batch", "obs", "Batch"),
     # var: CELLxGENE gene metadata
     Field(
         "feature_is_filtered",
@@ -645,8 +644,19 @@ def _check_column(field: Field, s: pd.Series) -> dict:
     return _item(field, "present")
 
 
+_BATCH_HINT = "the 'batch' column looks like one; add it to batch_condition"
+
+
 def _check_field(adata, field: Field) -> dict:
     value = _get(adata, field)
+    if field.name == "batch_condition" and "batch" in adata.obs.columns:
+        if value is None or _is_empty(value):  # only the message changes
+            item = _check_field_value(adata, field, value)
+            return {**item, "message": _BATCH_HINT}
+    return _check_field_value(adata, field, value)
+
+
+def _check_field_value(adata, field: Field, value) -> dict:
     if value is None:
         return _item(field, "missing")
     if isinstance(value, pd.Series):

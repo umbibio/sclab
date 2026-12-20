@@ -94,6 +94,7 @@ def test_constants_and_mappings():
     "info, match",
     [
         ({"tissue_label": "lung"}, "Unknown dataset info fields"),
+        ({"batch": "x"}, "Unknown dataset info fields"),  # use batch_condition
         ({"tissue": {"from": "nope"}}, "no column 'nope'"),
         ({"tissue": {"map": {}}}, "a mapping is"),
         ({"is_primary_data": "yes"}, "must be bool"),
@@ -167,6 +168,20 @@ def test_checklist_states():
     message = by_field(items)["cell_type_ontology_term_id"]["message"]
     assert "'UBERON:0002048' is not a CL / ZFA / FBbt / WBbt term id" == message
     assert by_field(items)["batch_condition"]["message"] == "no obs columns ['nope']"
+
+
+def test_batch_column_hint():
+    adata = make_adata()
+    assert by_field(di.check(adata))["batch_condition"]["message"] == ""
+    adata.obs["batch"] = "b1"
+    item = by_field(di.check(adata))["batch_condition"]
+    assert item["status"] == "missing"
+    assert item["message"] == (
+        "the 'batch' column looks like one; add it to batch_condition"
+    )
+    assert "batch" not in [f.name for f in di.FIELDS]
+    di.write(adata, {"batch_condition": ["batch"]})
+    assert by_field(di.check(adata))["batch_condition"]["status"] == "present"
 
 
 def test_check_never_raises():

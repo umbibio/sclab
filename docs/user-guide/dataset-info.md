@@ -46,7 +46,7 @@ is written.
 |-|-|
 | `obs` (per cell) | `assay_ontology_term_id`, `tissue_ontology_term_id`, `tissue_type`, `disease_ontology_term_id`, `development_stage_ontology_term_id`, `sex_ontology_term_id`, `self_reported_ethnicity_ontology_term_id`, `cell_type_ontology_term_id`, `donor_id`, `suspension_type`, `is_primary_data` |
 | `obs` labels | `assay`, `tissue`, `disease`, `development_stage`, `sex`, `self_reported_ethnicity`, `cell_type` |
-| `obs` (sclab) | `sample_id`, `condition`, `timepoint`, `replicate`, `batch` |
+| `obs` (sclab) | `sample_id`, `condition`, `timepoint`, `replicate` |
 | `var` (per gene) | `feature_is_filtered`, `feature_name`, `feature_biotype`, `feature_reference` |
 | `uns` | `organism_ontology_term_id`, `organism`, `title`, `batch_condition`, `default_embedding` |
 | `uns["sclab"]["dataset_info"]` | `description`, `genome`, `pipeline`, `accessions`, `publication_doi`, `license`, `contributors`, `contact` |
@@ -61,7 +61,9 @@ schema:
   terms are sorted and joined by `" || "`, as are several ethnicity terms.
 - `sex`, `development_stage`, `self_reported_ethnicity` and `cell_type`
   also take `unknown`, or `na` for a cell line.
-- `batch_condition`: the `obs` columns that define the batches.
+- `batch_condition`: the `obs` columns that define the batches. There is no
+  `batch` field: sclab's default batch column `obs["batch"]` is never written
+  by dataset info, and `check` hints at adding it to `batch_condition`.
   `default_embedding`: an `obsm` key.
 - `genome`: `{"assembly", "annotation"}`, or a list of them for
   multi-genome data, each with an optional `"organism"`.
