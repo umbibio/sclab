@@ -46,6 +46,7 @@ nav:
       - Workflows: user-guide/workflows.md
       - Exploring Results: user-guide/exploring-results.md
       - Gene Annotation: user-guide/gene-annotation.md
+      - Dataset Info: user-guide/dataset-info.md
       - Batch Integration: user-guide/batch-integration.md
       - Doublet Detection: user-guide/doublet-detection.md
       - Differential Expression: user-guide/differential-expression.md
@@ -61,6 +62,7 @@ nav:
       - Preprocessing: api/preprocess.md
       - Tools: api/tools.md
       - IO: api/io.md
+      - Dataset Info: api/dataset-info.md
       - Plugin helpers: api/plugins.md
   - Tutorials:
       - Overview: tutorials/index.md

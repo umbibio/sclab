@@ -688,6 +688,40 @@ class Session:
         """The steps run (and those recorded in ``adata``), one dict each."""
         return [dict(e) for e in self.processor.step_history]
 
+    def dataset_info(self) -> dict:
+        """The dataset info (see :mod:`sclab.dataset_info`), JSON-able:
+        ``{"info": read(adata), "checklist": check(adata), "cellxgene":
+        cellxgene_check(adata), "fields": fields(), "suggested": {...}}``.
+
+        ``suggested``: values guessed from the genes
+        (:func:`sclab.tools.annotate.guess_genomes`), never written: ``genome``
+        (``[{"assembly", "annotation": None, "organism"}]``) and
+        ``organism_ontology_term_id``, each only if found. Edit with
+        ``run("dataset_info", {"info": {...}})``."""
+        from . import dataset_info as di
+        from ._gene_annotation import _TAXIDS, guess_genomes
+
+        guessed = guess_genomes(self.adata)
+        genomes = [
+            {"assembly": g["genome"], "annotation": None, "organism": g["organism"]}
+            for g in guessed
+            if g["genome"]
+        ]
+        taxa = {name: tax for tax, name in _TAXIDS.items()}
+        organisms = [
+            f"NCBITaxon:{taxa[g['organism']]}" for g in guessed if g["organism"] in taxa
+        ]
+        suggested = {"genome": genomes} if genomes else {}
+        if len(set(organisms)) == 1:  # one organism: a dataset-level value
+            suggested["organism_ontology_term_id"] = organisms[0]
+        return {
+            "info": di.read(self.adata),
+            "checklist": di.check(self.adata),
+            "cellxgene": di.cellxgene_check(self.adata),
+            "fields": di.fields(),
+            "suggested": suggested,
+        }
+
     def results(self) -> list[dict]:
         """The results the steps produced, as :func:`read_results` (with this
         session's steps, custom ones included, for older data)."""

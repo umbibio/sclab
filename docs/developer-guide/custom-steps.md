@@ -314,6 +314,10 @@ headless:
   optionally `.gz`); write it first, as for Attach Metadata. A run records
   its sha256 (a replay refuses a changed file) and `matched`, `total`,
   `added` (the `var` columns written) and `strip_version`.
+- Edit Dataset Info: `info`, the fields to set (see `sclab.dataset_info`), e.g.
+  `session.run("dataset_info", {"info": {"title": "Lung", "tissue_ontology_term_id":
+  {"from": "sample", "map": {"s1": "UBERON:0002048"}}}})`.
+  `session.dataset_info()` gives the fields, the checklists and the field schema.
 - Cell type (scType): `markers_path`, a marker file's path (a `File`
   parameter); write the file first, as for Attach Metadata.
   `sclab.tools.labeling.sctype.describe_markers(path, var_names=...)` gives

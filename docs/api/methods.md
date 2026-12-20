@@ -107,3 +107,9 @@ The base class for all processor steps — subclass this to create custom steps.
 ### AttachGeneInfo
 
 ::: sclab.gui.components.AttachGeneInfo
+
+---
+
+### DatasetInfo
+
+::: sclab.gui.components.DatasetInfo

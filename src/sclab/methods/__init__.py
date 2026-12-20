@@ -21,6 +21,7 @@ from ..examples.processor_steps import (
 from ..gui.components import (
     AttachGeneInfo,
     AttachMetadata,
+    DatasetInfo,
     GuidedPseudotime,
     TransferMetadata,
 )
@@ -46,6 +47,7 @@ __all__ = [
     "TransferMetadata",
     "AttachMetadata",
     "AttachGeneInfo",
+    "DatasetInfo",
 ]
 
 # order: the accordion's (and the pipeline strip's) order. The pipeline steps
@@ -54,6 +56,7 @@ __all__ = [
 # place around them. short_label: for labels over 14 characters.
 register_step("Processing", order=5, short_label="Metadata")(AttachMetadata)
 register_step("Processing", order=6, short_label="Gene info")(AttachGeneInfo)
+register_step("Processing", order=7, short_label="Dataset info")(DatasetInfo)
 register_step("Processing", order=10, pipeline=True)(QC)
 register_step("Processing", order=20, pipeline=True)(Preprocess)
 register_step("Processing", order=30, pipeline=True)(PCA)

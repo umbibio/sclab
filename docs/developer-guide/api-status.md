@@ -162,3 +162,7 @@ API being added now. Update this list as items land or change.
 - Gene annotation reading
 - `filter_rows` embedding ranges
 - Multi-genome 10x
+- Dataset info: `sclab.dataset_info` (`FIELDS`, `Field`, `fields`, `read`,
+  `write`, `check`, `cellxgene_check`, `SCHEMA_VERSION`, `SCHEMA_URL`), the
+  step `DatasetInfo` ("Edit Dataset Info", `dataset_info`) and
+  `Session.dataset_info()`

@@ -1,0 +1,125 @@
+# Dataset Info
+
+The dataset info is the metadata that a publication or a data portal asks
+for: the organism, the tissue, the assay, the donors, the genome, the
+accessions. sclab stores it in the AnnData, so it is saved in the `.h5ad`
+and read by notebooks, the web app and exports alike.
+
+The field names are those of the
+[CELLxGENE schema 7.1.0](https://github.com/chanzuckerberg/single-cell-curation/blob/main/schema/7.1.0/schema.md),
+where that schema has the field. Every field is optional. Ontology terms are
+plain text: sclab checks their form (`UBERON:0002048`), not whether they
+exist. Any NCBITaxon organism is allowed, e.g. `NCBITaxon:5811` for
+*Toxoplasma gondii*.
+
+```python
+import sclab.dataset_info as di
+
+di.write(adata, {
+    "title": "Lung atlas",
+    "organism_ontology_term_id": "NCBITaxon:9606",
+    "assay_ontology_term_id": "EFO:0009922",          # every cell
+    "tissue_ontology_term_id": {                       # per sample
+        "from": "sample",
+        "map": {"s1": "UBERON:0002048", "s2": "UBERON:0002107"},
+    },
+    "donor_id": {"from": "patient"},                   # copy a column
+    "is_primary_data": True,
+    "genome": {"assembly": "GRCh38", "annotation": "Ensembl 116"},
+    "accessions": [{"db": "GEO", "id": "GSE123456"}],
+})
+di.read(adata)    # the fields present
+di.check(adata)   # the "ready to publish" checklist
+```
+
+`write` changes only the fields you name. A cell (or gene) field takes one
+value for all cells, or a mapping from an existing column: `"from"` names
+the column, `"map"` gives the value for each of its values (written as
+text). Cells whose value has no entry in the map are left empty. Without
+`"map"`, the column is copied. `None` removes a field. An unknown field, a
+value of the wrong type or a missing column raises `ValueError`, and nothing
+is written.
+
+## Fields
+
+| Where | Fields |
+|-|-|
+| `obs` (per cell) | `assay_ontology_term_id`, `tissue_ontology_term_id`, `tissue_type`, `disease_ontology_term_id`, `development_stage_ontology_term_id`, `sex_ontology_term_id`, `self_reported_ethnicity_ontology_term_id`, `cell_type_ontology_term_id`, `donor_id`, `suspension_type`, `is_primary_data` |
+| `obs` labels | `assay`, `tissue`, `disease`, `development_stage`, `sex`, `self_reported_ethnicity`, `cell_type` |
+| `obs` (sclab) | `sample_id`, `condition`, `timepoint`, `replicate`, `batch` |
+| `var` (per gene) | `feature_is_filtered`, `feature_name`, `feature_biotype`, `feature_reference` |
+| `uns` | `organism_ontology_term_id`, `organism`, `title`, `batch_condition`, `default_embedding` |
+| `uns["sclab"]["dataset_info"]` | `description`, `genome`, `pipeline`, `accessions`, `publication_doi`, `license`, `contributors`, `contact` |
+
+`di.FIELDS` lists each field's label, help text, ontology prefixes and
+allowed values; `di.fields()` gives the same as JSON. A few rules from the
+schema:
+
+- `tissue_type`: `tissue`, `organoid`, `primary cell culture` or `cell line`.
+- `suspension_type`: `cell`, `nucleus` or `na`.
+- `disease_ontology_term_id`: `PATO:0000461` (normal) or MONDO terms. Several
+  terms are sorted and joined by `" || "`, as are several ethnicity terms.
+- `sex`, `development_stage`, `self_reported_ethnicity` and `cell_type`
+  also take `unknown`, or `na` for a cell line.
+- `batch_condition`: the `obs` columns that define the batches.
+  `default_embedding`: an `obsm` key.
+- `genome`: `{"assembly", "annotation"}`, or a list of them for
+  multi-genome data, each with an optional `"organism"`.
+- `pipeline`: `{"name", "version", "reference"}`. `accessions`: a list of
+  `{"db", "id"}`.
+
+## Checklists
+
+`di.check(adata)` returns one item per field:
+
+```python
+{"field": "tissue_ontology_term_id", "location": "obs",
+ "status": "partial", "message": "120 of 5000 cells have no value"}
+```
+
+The `status` is one of the following:
+
+- `present`: the field is set and valid.
+- `missing`: the field is not set.
+- `partial`: some cells (or genes) have no value.
+- `invalid`: an ontology id has the wrong prefix or form, a value is not
+  allowed, a `batch_condition` column or the `default_embedding` key is not
+  in the data, or a value has the wrong type.
+
+`di.cellxgene_check(adata)` lists only the problems that a CELLxGENE
+submission would still have:
+
+- required fields that are missing, partial or invalid;
+- an organism that CELLxGENE does not host;
+- raw counts that are missing (`adata.raw.X`, or `X` when there is no
+  normalized matrix; CELLxGENE reads no layers) or not stored as float32;
+- no `X_<name>` embedding with at least 2 dimensions;
+- `var_names` that are not Ensembl ids, or that have version suffixes;
+- columns that CELLxGENE adds itself when it publishes: the labels (`tissue`,
+  `cell_type`, ...), `uns["organism"]` and the `feature_*` columns other
+  than `feature_is_filtered`. Drop them before you submit. sclab keeps them
+  so that a published file reads as is;
+- names that the schema has retired (`obs["organism"]`), and personal
+  information (`contributors`, `contact`).
+
+Rules that compare fields, such as `na` for a cell line or the suspension
+type of each assay, are not checked. Neither checklist raises or changes
+the data.
+
+## In a session
+
+The step **Edit Dataset Info** (`dataset_info`) writes the fields and
+records them in the History. Each entry holds only constants and column
+mappings, so it stays small. A replay applies them again, and the generated
+code calls `sclab.dataset_info.write`:
+
+```python
+session.run("dataset_info", {"info": {"title": "Lung atlas"}})
+session.dataset_info()
+# {"info": ..., "checklist": ..., "cellxgene": ..., "fields": ...,
+#  "suggested": {"genome": [{"assembly": "GRCh38", ...}], ...}}
+```
+
+`suggested` holds the genome and organism guessed from the genes (see
+[Gene Annotation](gene-annotation.md)). They are suggestions: nothing is
+written until you save them.

@@ -44,6 +44,14 @@ GENES = pd.DataFrame(  # a gene table: the ids (with versions) in the second col
     }
 )
 
+DATASET_INFO = {  # obs and var columns, top-level uns keys and sclab's record
+    "tissue_ontology_term_id": {"from": "grp", "map": {"A": "UBERON:0002048"}},
+    "is_primary_data": True,
+    "feature_reference": "NCBITaxon:9606",
+    "title": "Loop",
+    "description": "A test",
+}
+
 SLOTS = ("X", "obs", "var", "obsm", "varm", "obsp", "varp", "layers", "uns")
 RUNS = [  # (step, params), run in this order on one session
     ("QC", {}),
@@ -72,6 +80,7 @@ RUNS = [  # (step, params), run in this order on one session
     ("Attach Metadata", {"path": "meta.csv", "key": "grp"}),
     ("Attach Gene Info", {"path": "genes.gtf", "on_conflict": "keep_both"}),
     ("Attach Gene Info", {"path": "genes.tsv", "on_conflict": "keep_both"}),
+    ("Edit Dataset Info", {"info": DATASET_INFO}),
     ("Subsample Cells", {"n": 250}),
     ("Preprocess", {"scale": True, "hvg_methods": ("seurat",), "subset_hvg": True}),
 ]

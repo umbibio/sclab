@@ -1457,6 +1457,36 @@
      }
     ]
    },
+   "Dataset info": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Button",
+      "description": "Save dataset info",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.dataset_info.write</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Set the dataset info fields to save</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Doublet detection": {
     "type": "VBox",
     "children": [
@@ -4440,6 +4470,36 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz) or a gene table (.csv, .tsv, .txt, .xlsx)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Dataset info": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Button",
+      "description": "Save dataset info",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.dataset_info.write</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Set the dataset info fields to save</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -7487,6 +7547,36 @@
      }
     ]
    },
+   "Dataset info": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Button",
+      "description": "Save dataset info",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.dataset_info.write</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Set the dataset info fields to save</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Doublet detection": {
     "type": "VBox",
     "children": [
@@ -10187,6 +10277,36 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz) or a gene table (.csv, .tsv, .txt, .xlsx)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Dataset info": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Button",
+      "description": "Save dataset info",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.dataset_info.write</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Set the dataset info fields to save</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -13195,6 +13315,36 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Pick an annotation file (.gtf, .gff, .gff3, optionally .gz) or a gene table (.csv, .tsv, .txt, .xlsx)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Dataset info": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Button",
+      "description": "Save dataset info",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.dataset_info.write</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Set the dataset info fields to save</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },

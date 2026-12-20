@@ -7,6 +7,7 @@ __all__ = [
     "active_citations",
     "citation",
     "citations",
+    "dataset_info",
     "estimate",
     "io",
     "known_citations",
@@ -32,6 +33,7 @@ __getattr__, __dir__ = lazy_attrs(
     __name__,
     {
         "citations": ".citations",
+        "dataset_info": ".dataset_info",
         "estimate": "._estimate:estimate",
         "io": ".io",
         "methods": ".methods",
