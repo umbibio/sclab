@@ -75,4 +75,6 @@ replay refuses a changed file) and the code calls `read_gene_annotation` (or
 `guess_genomes(adata)` suggests the organism and genome from the gene ids
 (`ENSG`: human, `ENSMUSG`: mouse, `TGME49_`: *T. gondii* ME49, ...), Cell
 Ranger's `var["genome"]` column, or an annotation's header. Mixed-species
-(barnyard) data gives one entry per species.
+(barnyard) data gives one entry per species. The organisms and genomes it
+knows come from a [genome registry](genomes.md): pass your own entries as
+`guess_genomes(adata, registry)`.

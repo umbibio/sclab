@@ -166,3 +166,6 @@ API being added now. Update this list as items land or change.
   `write`, `check`, `cellxgene_check`, `SCHEMA_VERSION`, `SCHEMA_URL`), the
   step `DatasetInfo` ("Edit Dataset Info", `dataset_info`) and
   `Session.dataset_info()`
+- Genome registry: `sclab.genomes` (`load`, `presets`, `Registry`,
+  `count_matches`, `sniff_annotation`), `registry=` in `guess_genomes`,
+  `dataset_info.check` and `Session.dataset_info`

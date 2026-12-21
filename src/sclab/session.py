@@ -688,26 +688,43 @@ class Session:
         """The steps run (and those recorded in ``adata``), one dict each."""
         return [dict(e) for e in self.processor.step_history]
 
-    def dataset_info(self) -> dict:
+    def dataset_info(self, registry=None) -> dict:
         """The dataset info (see :mod:`sclab.dataset_info`), JSON-able:
-        ``{"info": read(adata), "checklist": check(adata), "cellxgene":
-        cellxgene_check(adata), "fields": fields(), "suggested": {...}}``.
+        ``{"info": read(adata), "checklist": check(adata, registry),
+        "cellxgene": cellxgene_check(adata), "fields": fields(), "suggested":
+        {...}}``.
 
         ``suggested``: values guessed from the genes
         (:func:`sclab.tools.annotate.guess_genomes`), never written: ``genome``
-        (``[{"assembly", "annotation": None, "organism"}]``) and
-        ``organism_ontology_term_id``, each only if found. Edit with
-        ``run("dataset_info", {"info": {...}})``."""
+        (``[{"assembly", "annotation": None, "organism"}]``, with a
+        ``registry`` also ``"id"`` when the guess matched a genome entry that
+        is not organism-level) and ``organism_ontology_term_id``, each only if
+        found. ``registry``: the genomes known (see :mod:`sclab.genomes`;
+        None: the built-ins). Edit with ``run("dataset_info", {"info":
+        {...}})``."""
         from . import dataset_info as di
-        from ._gene_annotation import _TAXIDS, guess_genomes
+        from ._gene_annotation import guess_genomes
+        from .genomes import _as_registry
 
-        guessed = guess_genomes(self.adata)
-        genomes = [
-            {"assembly": g["genome"], "annotation": None, "organism": g["organism"]}
-            for g in guessed
-            if g["genome"]
-        ]
-        taxa = {name: tax for tax, name in _TAXIDS.items()}
+        reg = _as_registry(registry)
+        given = None if registry is None else reg  # None: guesses without ids
+        guessed = guess_genomes(self.adata, given)
+        level = {g["id"] for g in reg.genomes if g["organism_level"]}
+        genomes = []
+        for g in guessed:
+            if g["genome"]:
+                item = {
+                    "assembly": g["genome"],
+                    "annotation": None,
+                    "organism": g["organism"],
+                }
+                if g.get("genome_id") and g["genome_id"] not in level:
+                    item["id"] = g["genome_id"]
+                genomes.append(item)
+        taxa = {}  # organism name: its first taxon id
+        for o in reg.organisms:
+            if o["taxon_id"]:
+                taxa.setdefault(o["name"], o["taxon_id"])
         organisms = [
             f"NCBITaxon:{taxa[g['organism']]}" for g in guessed if g["organism"] in taxa
         ]
@@ -716,7 +733,7 @@ class Session:
             suggested["organism_ontology_term_id"] = organisms[0]
         return {
             "info": di.read(self.adata),
-            "checklist": di.check(self.adata),
+            "checklist": di.check(self.adata, given),
             "cellxgene": di.cellxgene_check(self.adata),
             "fields": di.fields(),
             "suggested": suggested,

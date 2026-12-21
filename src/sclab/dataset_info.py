@@ -273,7 +273,8 @@ FIELDS: tuple[Field, ...] = (
         "sclab",
         "Genome",
         '{"assembly": "GRCh38", "annotation": "Ensembl 116"}, a list of them '
-        'for multi-genome data (each may add "organism")',
+        'for multi-genome data (each may add "organism" and "id", a genome '
+        "registry id: see sclab.genomes)",
         type="dict|list[dict]",
     ),
     Field(
@@ -647,16 +648,31 @@ def _check_column(field: Field, s: pd.Series) -> dict:
 _BATCH_HINT = "the 'batch' column looks like one; add it to batch_condition"
 
 
-def _check_field(adata, field: Field) -> dict:
+def _check_field(adata, field: Field, registry=None) -> dict:
     value = _get(adata, field)
     if field.name == "batch_condition" and "batch" in adata.obs.columns:
         if value is None or _is_empty(value):  # only the message changes
             item = _check_field_value(adata, field, value)
             return {**item, "message": _BATCH_HINT}
-    return _check_field_value(adata, field, value)
+    return _check_field_value(adata, field, value, registry)
 
 
-def _check_field_value(adata, field: Field, value) -> dict:
+def _genome_hints(genomes: list[dict], registry) -> str:
+    """Hints for genome ids and assemblies the registry does not know."""
+    ids = {g["id"] for g in registry.genomes}
+    names = {n.casefold() for g in registry.genomes for n in [g["name"], *g["aliases"]]}
+    hints = []
+    for g in genomes:
+        if g.get("id") is not None and g["id"] not in ids:
+            hints.append(f"unknown genome id {g['id']!r}")
+        elif str(g["assembly"]).casefold() not in names:
+            hints.append(
+                f"assembly {g['assembly']!r} is not a known genome name or alias"
+            )
+    return "; ".join(hints)
+
+
+def _check_field_value(adata, field: Field, value, registry=None) -> dict:
     if value is None:
         return _item(field, "missing")
     if isinstance(value, pd.Series):
@@ -675,6 +691,10 @@ def _check_field_value(adata, field: Field, value) -> dict:
         genomes = [value] if isinstance(value, dict) else value
         if not all(g.get("assembly") for g in genomes):
             return _item(field, "invalid", 'each genome needs an "assembly"')
+        if not all(isinstance(g.get("id", ""), str) for g in genomes):
+            return _item(field, "invalid", 'a genome "id" must be text')
+        if registry is not None:  # hints only: still present
+            return _item(field, "present", _genome_hints(genomes, registry))
     elif field.name == "accessions":
         if not all(a.get("db") and a.get("id") for a in value):
             return _item(field, "invalid", 'each accession needs a "db" and an "id"')
@@ -684,14 +704,14 @@ def _check_field_value(adata, field: Field, value) -> dict:
     return _item(field, "present")
 
 
-def _safe_check(adata, field: Field) -> dict:
+def _safe_check(adata, field: Field, registry=None) -> dict:
     try:
-        return _check_field(adata, field)
+        return _check_field(adata, field, registry)
     except Exception as e:  # never raises: a field that cannot be read is invalid
         return _item(field, "invalid", f"cannot be checked: {type(e).__name__}: {e}")
 
 
-def check(adata) -> list[dict]:
+def check(adata, registry=None) -> list[dict]:
     """The "ready to publish" checklist: one item per field (see
     :data:`FIELDS`), ``{"field", "location", "status", "message"}``.
 
@@ -699,9 +719,20 @@ def check(adata) -> list[dict]:
     cells, or genes, have no value in); ``"invalid"`` (an ontology term id
     with the wrong prefix or pattern, a value not allowed, a wrong type, a
     ``batch_condition`` column or ``default_embedding`` key not in the data).
-    Never raises; changes nothing.
+    Changes nothing.
+
+    ``registry``: the genomes known (anything :func:`sclab.genomes.load`
+    takes). With one, a ``genome`` whose ``"id"`` is not a registry genome,
+    or whose ``"assembly"`` is not a genome's name or alias (any case), gets
+    a hint in its message; its status stays ``"present"``.
+
+    Raises ``ValueError`` only for a malformed ``registry``.
     """
-    return [_safe_check(adata, f) for f in FIELDS]
+    if registry is not None:
+        from .genomes import _as_registry
+
+        registry = _as_registry(registry)
+    return [_safe_check(adata, f, registry) for f in FIELDS]
 
 
 def _problem(field: str, location: str, status: str, message: str) -> dict:

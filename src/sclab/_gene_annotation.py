@@ -65,6 +65,17 @@ def _gene_id(attrs: dict) -> str | None:
     return None
 
 
+def _header_item(line: str) -> tuple[str, str] | None:
+    """``(key, value)`` of a ``#!key value`` / ``##key value`` line."""
+    parts = line[2:].split(None, 1) if line[1:2] in ("!", "#") else None
+    return (parts[0].rstrip(":"), "".join(parts[1:]).strip()) if parts else None
+
+
+def _is_gene(t: str) -> bool:
+    """Every gene-level type: gene, pseudogene and *_gene."""
+    return t == "gene" or t == "pseudogene" or t.endswith("_gene")
+
+
 def _first(attrs: dict, keys) -> str | None:
     return next((unquote(attrs[k]) for k in keys if attrs.get(k)), None)
 
@@ -134,17 +145,12 @@ def read_gene_annotation(
     """
     fields = list(fields or [])
     rows, header, gff3, features, filled = [], {}, None, {}, {}
-    is_gene = (
-        (lambda t: t == "gene" or t == "pseudogene" or t.endswith("_gene"))
-        if feature == "gene"
-        else feature.__eq__
-    )
+    is_gene = _is_gene if feature == "gene" else feature.__eq__
     with _open_text(path) as lines:
         for line in lines:
             if line.startswith("#"):
-                parts = line[2:].split(None, 1) if line[1:2] in ("!", "#") else None
-                if parts:
-                    key, value = parts[0].rstrip(":"), "".join(parts[1:]).strip()
+                if item := _header_item(line):
+                    key, value = item
                     if key == "FASTA":  # GFF3: sequences follow
                         break
                     if not key.startswith("#") and key not in _SKIP_HEADERS:
@@ -393,76 +399,10 @@ def attach_gene_info(
     return summary
 
 
-# ID patterns: (regex, evidence label, organism, genome for strain-specific ids)
-_ID_PATTERNS = [
-    (r"ENSG\d{6}", "ENSG", "Homo sapiens", None),
-    (r"ENSMUSG\d", "ENSMUSG", "Mus musculus", None),
-    (r"ENSRNOG\d", "ENSRNOG", "Rattus norvegicus", None),
-    (r"ENSDARG\d", "ENSDARG", "Danio rerio", None),
-    (r"ENSGALG\d", "ENSGALG", "Gallus gallus", None),
-    (r"ENSSSCG\d", "ENSSSCG", "Sus scrofa", None),
-    (r"ENSBTAG\d", "ENSBTAG", "Bos taurus", None),
-    (r"ENSMMUG\d", "ENSMMUG", "Macaca mulatta", None),
-    (r"ENSMFAG\d", "ENSMFAG", "Macaca fascicularis", None),
-    (r"ENSPTRG\d", "ENSPTRG", "Pan troglodytes", None),
-    (r"ENSCAFG\d", "ENSCAFG", "Canis lupus familiaris", None),
-    (r"ENSXETG\d", "ENSXETG", "Xenopus tropicalis", None),
-    (r"FBgn\d", "FBgn", "Drosophila melanogaster", None),
-    (r"WBGene\d", "WBGene", "Caenorhabditis elegans", None),
-    (r"AT[1-5CM]G\d{5}", "AT#G", "Arabidopsis thaliana", None),
-    (r"Y[A-P][LR]\d{3}[WC]", "yeast ORF", "Saccharomyces cerevisiae", None),
-    (r"PF3D7_\d", "PF3D7_", "Plasmodium falciparum", "3D7"),
-    (r"PBANKA_\d", "PBANKA_", "Plasmodium berghei", "ANKA"),
-    (r"PY17X_\d", "PY17X_", "Plasmodium yoelii", "17X"),
-    (r"PVP01_\d", "PVP01_", "Plasmodium vivax", "P01"),
-    (r"PKNH_\d", "PKNH_", "Plasmodium knowlesi", "H"),
-    (r"TGME49_\d", "TGME49_", "Toxoplasma gondii", "ME49"),
-    (r"TGGT1_\d", "TGGT1_", "Toxoplasma gondii", "GT1"),
-    (r"LmjF\.\d", "LmjF.", "Leishmania major", "Friedlin"),
-    (r"Tb927\.\d", "Tb927.", "Trypanosoma brucei", "TREU927"),
-]
-# preceded by a non-alphanumeric: barnyard ids carry a genome prefix (GRCh38_ENSG…)
-_ID_REGEX = "(?<![A-Za-z0-9])(?:" + "|".join(
-    f"(?P<p{i}>{p[0]})" for i, p in enumerate(_ID_PATTERNS)
-) + ")"
-
-# genome builds (case-insensitive, matched at the start) to organisms
-_BUILDS = [
-    (r"GRCh|hg\d", "Homo sapiens"),
-    (r"GRCm|mm\d", "Mus musculus"),
-    (r"mRatBN|Rnor|rn\d", "Rattus norvegicus"),
-    (r"GRCz|danRer", "Danio rerio"),
-    (r"GRCg|galGal|bGalGal", "Gallus gallus"),
-    (r"BDGP|dm\d", "Drosophila melanogaster"),
-    (r"WBcel|ce\d", "Caenorhabditis elegans"),
-    (r"TAIR", "Arabidopsis thaliana"),
-    (r"R64|sacCer", "Saccharomyces cerevisiae"),
-    (r"Mmul|rheMac", "Macaca mulatta"),
-]
-_TAXIDS = {
-    "9606": "Homo sapiens",
-    "10090": "Mus musculus",
-    "10116": "Rattus norvegicus",
-    "7955": "Danio rerio",
-    "9031": "Gallus gallus",
-    "7227": "Drosophila melanogaster",
-    "6239": "Caenorhabditis elegans",
-    "3702": "Arabidopsis thaliana",
-    "559292": "Saccharomyces cerevisiae",
-    "4932": "Saccharomyces cerevisiae",
-    "36329": "Plasmodium falciparum",
-    "5811": "Toxoplasma gondii",
-}
 _CONFIDENCE = {"high": 0, "medium": 1, "low": 2}
 
 
-def _build_organism(build: str) -> str | None:
-    return next(
-        (o for p, o in _BUILDS if re.match(p, build, flags=re.IGNORECASE)), None
-    )
-
-
-def guess_genomes(data) -> list[dict]:
+def guess_genomes(data, registry=None) -> list[dict]:
     """Guess the organisms and genomes of a dataset or a gene table.
 
     Parameters
@@ -471,37 +411,55 @@ def guess_genomes(data) -> list[dict]:
         An AnnData, a ``var`` DataFrame, a gene table from
         :func:`sclab.io.read_gene_annotation` (its header in ``attrs``) or a
         list of gene names / ids.
+    registry
+        The organisms and genomes to recognize (see :mod:`sclab.genomes`):
+        None for the built-ins, or anything :func:`sclab.genomes.load` takes
+        (user entries, merged over the built-ins, come first).
 
     Returns
     -------
     One record per distinct (organism, genome), most confident first:
-    ``{"organism", "genome", "evidence", "confidence"}``. Evidence, by rank:
+    ``{"organism", "genome", "evidence", "confidence"}``, and with a
+    ``registry`` also ``"genome_id"`` (the id of the genome entry that
+    matched; None for a taxon id or an unknown build). Evidence, by rank:
 
     - the table's header (``"#!genome-version"``, ``"#!genome-build"``,
       ``"##species"``): ``"high"``, ``genome`` the build;
     - the ``var["genome"]`` values (Cell Ranger, barnyard data:
       ``"GRCh38"``, ``"mm10"``): ``"high"``, ``genome`` the value, the
-      organism from known builds (None if unknown);
+      organism from the genomes' ``build_regex`` (None if none matches);
     - gene id prefixes (``"ENSG prefix"``; the ``var_names`` and the ``var``
       columns ``gene_ids`` / ``gene_id``): ``"medium"``, or ``"low"`` for
-      under 5% of the ids; ``genome`` None unless the prefix is
-      strain-specific (``TGME49_``: ``"ME49"``, ``TGGT1_``: ``"GT1"``,
-      ``PF3D7_``: ``"3D7"``, ...).
+      under 5% of the ids; ``genome`` None for an organism-level genome
+      entry (Ensembl ids), else its name (strain-specific prefixes:
+      ``TGME49_``: ``"ME49"``, ``TGGT1_``: ``"GT1"``, ``PF3D7_``: ``"3D7"``).
 
-    A record without a genome is left out when one of the same organism has
-    one. Barnyard data gives two organisms. Empty if nothing is recognized.
+    Each id is counted once, for the first id pattern that matches it (in
+    the registry's order: user entries before built-ins), so a user genome
+    with a built-in's prefix takes its ids and the built-in is not reported.
+    Builds and taxon ids also go to the first entry that matches. A record
+    without a genome is left out when one of the same organism has one.
+    Barnyard data gives two organisms. Empty if nothing is recognized.
     """
+    from .genomes import _as_registry, _build_genome, _id_regex, _taxon_organism
+
+    reg = _as_registry(registry)
+
+    def build_record(build, evidence):
+        g = _build_genome(reg, build)
+        organism = g["organism_name"] if g else None
+        return (organism, build, evidence, "high", 0, g["id"] if g else None)
+
     var = data.var if hasattr(data, "var_names") else data  # AnnData
     attrs = getattr(var, "attrs", {}) or {}
     records = []
     keys = ("genome-version", "genome-build")
     build_key = next((k for k in keys if attrs.get(k)), None)
     if build_key:
-        build = attrs[build_key].split()[0]
-        records.append((_build_organism(build), build, f"#!{build_key}", "high", 0))
+        records.append(build_record(attrs[build_key].split()[0], f"#!{build_key}"))
     elif m := re.search(r"id=(\d+)", attrs.get("species", "")):
-        if organism := _TAXIDS.get(m.group(1)):
-            records.append((organism, None, "##species", "high", 0))
+        if organism := _taxon_organism(reg, m.group(1)):
+            records.append((organism["name"], None, "##species", "high", 0, None))
 
     if isinstance(var, pd.DataFrame):
         ids = [var.index.astype(str)]
@@ -509,31 +467,38 @@ def guess_genomes(data) -> list[dict]:
         ids = pd.Series(np.concatenate([np.asarray(i) for i in ids]))
         if "genome" in var.columns:
             for g in pd.unique(var["genome"].dropna().astype(str)):
-                records.append((_build_organism(g), g, "var['genome']", "high", 0))
+                records.append(build_record(g, "var['genome']"))
     else:
         ids = pd.Series(list(data), dtype=object).astype(str)
-    if len(ids):
-        counts = ids.str.extract(_ID_REGEX).notna().sum()
-        for i, (_, label, organism, genome) in enumerate(_ID_PATTERNS):
+    patterns = [(g, p) for g in reg.genomes for p in g["id_patterns"]]
+    if len(ids) and patterns:
+        regex = _id_regex([p for _, p in patterns])
+        counts = ids.str.extract(regex).notna().sum()
+        for i, (g, p) in enumerate(patterns):
             if n := int(counts[f"p{i}"]):
                 confidence = "medium" if n >= 0.05 * len(ids) else "low"
-                records.append((organism, genome, f"{label} prefix", confidence, -n))
+                genome = None if g["organism_level"] else g["name"]
+                evidence = f"{p['label']} prefix"
+                records.append(
+                    (g["organism_name"], genome, evidence, confidence, -n, g["id"])
+                )
 
     records.sort(key=lambda r: (_CONFIDENCE[r[3]], r[4]))
     with_genome = {r[0] for r in records if r[1] is not None}
     out, seen = [], set()
-    for organism, genome, evidence, confidence, _ in records:
+    for organism, genome, evidence, confidence, _, genome_id in records:
         if (organism, genome) in seen or (genome is None and organism in with_genome):
             continue
         seen.add((organism, genome))
-        out.append(
-            {
-                "organism": organism,
-                "genome": genome,
-                "evidence": evidence,
-                "confidence": confidence,
-            }
-        )
+        record = {
+            "organism": organism,
+            "genome": genome,
+            "evidence": evidence,
+            "confidence": confidence,
+        }
+        if registry is not None:
+            record["genome_id"] = genome_id
+        out.append(record)
     return out
 
 

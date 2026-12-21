@@ -66,7 +66,10 @@ schema:
   by dataset info, and `check` hints at adding it to `batch_condition`.
   `default_embedding`: an `obsm` key.
 - `genome`: `{"assembly", "annotation"}`, or a list of them for
-  multi-genome data, each with an optional `"organism"`.
+  multi-genome data, each with an optional `"organism"` and `"id"` (a
+  [genome registry](genomes.md) id). `di.check(adata, registry)` hints at
+  an unknown id, or an assembly that is no genome's name or alias; the
+  status stays `present`.
 - `pipeline`: `{"name", "version", "reference"}`. `accessions`: a list of
   `{"db", "id"}`.
 
