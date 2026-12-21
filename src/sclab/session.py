@@ -546,11 +546,11 @@ class Session:
 
         Raises ``ValueError`` if the step cannot run with these params (the
         panel's ``reason``; for the column edits ``drop_columns``,
-        ``add_column`` and ``set_categories``, their error), before changing or
-        recording anything. ``run("filter_rows", params, slot=<id>)`` runs a
-        workflow's Keep / Drop slot (``params``, kept, over the values set
-        before and its defaults, see :meth:`panel_state`;
-        ``ProcessorCore.run_filter_slot``)."""
+        ``add_column``, ``set_categories`` and ``to_categorical``, their
+        error), before changing or recording anything.
+        ``run("filter_rows", params, slot=<id>)`` runs a workflow's Keep / Drop
+        slot (``params``, kept, over the values set before and its defaults, see
+        :meth:`panel_state`; ``ProcessorCore.run_filter_slot``)."""
         st = self._step(step)
         n = len(self.processor.step_history)
         with self._requested_plot() as plot:

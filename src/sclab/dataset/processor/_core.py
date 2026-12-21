@@ -1001,6 +1001,14 @@ class ProcessorCore(EventClient):
             rename=rename,
         )
 
+    def to_categorical(self, axis: str, column: str):
+        """Make the numeric ``column`` (int, nullable Int or float; not bool),
+        such as integer cluster ids, an unordered categorical of its values as
+        text, in numeric order ("9" before "10"); whole numbers without
+        decimals, NA stays NA. Replaces the column, in its position.
+        """
+        self._edit_columns("to_categorical", axis, column=column)
+
     def _edit_columns(self, edit: str, axis: str, *, check: bool = False, **params):
         """Make the column edit ``edit`` (see :mod:`._column_edit`); with
         ``check``, only raise the ``ValueError`` it would raise."""

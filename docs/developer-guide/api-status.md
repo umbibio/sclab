@@ -131,7 +131,7 @@ open. Until one is public, using the private name is at the client's risk.
 |---|-----------------|-----------------------------|----------------------|
 | 1 | `FEATURES` (`sclab._compat`, `_compat.py:26`) | pip names and the steps per optional feature: the Packages settings and the server setup extras | `sclab.features()`: a list of `{name, used_by, extra, pip, steps, installed}` |
 | 2a | `get_sclab_methods(load=False)` (`sclab._methods_registry`, `_methods_registry.py:187`) | list registered steps without loading them | `sclab.methods.list_steps(load=False)` |
-| 2b | `EDITS` (`sclab.dataset.processor._column_edit`, `_column_edit.py:94`) | list reserved (column edit) steps, which are not in the registry | included in `sclab.methods.list_steps`, flagged as reserved |
+| 2b | `EDITS` (`sclab.dataset.processor._column_edit`, `_column_edit.py:105`) | list reserved (column edit) steps, which are not in the registry | included in `sclab.methods.list_steps`, flagged as reserved |
 | 3a | `_lazy_store` (`sclab._io`, `_io.py:425`) | view-only zarr: the store behind a lazily read AnnData | `sclab.io.zarr_store(adata)` (None if not lazy) |
 | 3b | `peek_shape` (`sclab._io`, `_io.py:697`) | the shape before loading | `sclab.io.peek_shape(path)` |
 | 3c | `_readers.*` (`sclab._readers`: `reader_for`, `adata_suffixes`, `table_suffixes`, the `_readers` dict) | the plugin reader registry: suffixes and labels | `sclab.io.readers(kind="adata")`: a list of `{suffix, label, plugin}`, builtin and plugin |
@@ -166,6 +166,8 @@ API being added now. Update this list as items land or change.
   `write`, `check`, `cellxgene_check`, `SCHEMA_VERSION`, `SCHEMA_URL`), the
   step `DatasetInfo` ("Edit Dataset Info", `dataset_info`) and
   `Session.dataset_info()`
+- Column edit `to_categorical` (numeric obs / var column to categorical;
+  `sclab.utils.numeric_to_categorical`, `sclab.utils.looks_categorical`)
 - Genome registry: `sclab.genomes` (`load`, `presets`, `Registry`,
   `count_matches`, `sniff_annotation`), `registry=` in `guess_genomes`,
   `dataset_info.check` and `Session.dataset_info`

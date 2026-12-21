@@ -1,12 +1,15 @@
-"""Recorded column edits of obs / var: drop_columns, add_column, set_categories."""
+"""Recorded column edits of obs / var: drop_columns, add_column, set_categories,
+to_categorical."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
+import sclab.utils
 from sclab import SCLabDashboard
 from sclab.dataset.processor._codegen import history_to_code
 from sclab.session import Session
+from sclab.utils import looks_categorical
 
 from .test_processor import make_adata
 
@@ -22,10 +25,11 @@ def frame(adata, axis):
     return getattr(adata, axis)
 
 
-def assert_reproduced(session):
-    """The generated code, run on the original data, gives the same obs and var."""
+def assert_reproduced(session, start=original):
+    """The generated code, run on the original data (``start()``), gives the same
+    obs and var."""
     code = history_to_code(session.history(), header=False)
-    namespace = {"adata": original(), "pd": pd, "np": np}
+    namespace = {"adata": start(), "pd": pd, "np": np, "sclab": sclab}
     exec(code, namespace)
     for axis in ("obs", "var"):
         pd.testing.assert_frame_equal(
@@ -153,6 +157,66 @@ def test_set_categories_swaps_names_and_unorders():
     assert_reproduced(session)
 
 
+def with_numbers(values, dtype, axis):
+    """``original()`` with ``values`` (cycled over the rows) as column "num"."""
+    adata = original()
+    df = frame(adata, axis)
+    cycled = [values[i % len(values)] for i in range(len(df))]
+    df["num"] = pd.array(cycled, dtype=dtype)
+    return adata
+
+
+@pytest.mark.parametrize("axis", ["obs", "var"])
+@pytest.mark.parametrize(
+    "dtype, values, categories",
+    [
+        ("int64", [3, 1, 10, 9, 1, 0], ["0", "1", "3", "9", "10"]),
+        ("Int64", [2, None, 10, 9, 2, 9], ["2", "9", "10"]),
+        ("Int32", [2, None, 10, 9, 2, 9], ["2", "9", "10"]),
+        ("float64", [1.0, 2.0, 12.0, 1.0, 0.0, np.nan], ["0", "1", "2", "12"]),
+        ("Float64", [1.0, 2.0, 12.0, pd.NA, -3.0, 2.0], ["-3", "1", "2", "12"]),
+        ("float64", [0.5, 1.0, 10.25, -1.5, 1e-05, 9.0], None),
+        ("float32", [0.1, 1.0, 0.1, 2.0, 0.25, 3.0], ["0.1", "0.25", "1", "2", "3"]),
+    ],
+)
+def test_to_categorical(axis, dtype, values, categories):
+    def start():
+        return with_numbers(values, dtype, axis)
+
+    session = Session(start())
+    source = frame(session.adata, axis)["num"]
+    position = list(frame(session.adata, axis).columns).index("num")
+    run(session, "to_categorical", axis=axis, column="num")
+    df = frame(session.adata, axis)
+    column = df["num"]
+    assert list(df.columns).index("num") == position
+    assert isinstance(column.dtype, pd.CategoricalDtype) and not column.cat.ordered
+    if categories is None:  # mixed floats: numeric order, shortest text
+        categories = ["-1.5", "1e-05", "0.5", "1", "9", "10.25"]
+    assert column.cat.categories.tolist() == categories
+    assert (column.isna().to_numpy() == source.isna().to_numpy()).all()
+    both = source.notna().to_numpy()
+    assert np.allclose(
+        column[both].astype(str).astype(float), source[both].astype(float)
+    )
+    code = assert_reproduced(session, start)
+    assert f'adata.{axis}["num"] = sclab.utils.numeric_to_categorical(' in code
+
+
+def test_to_categorical_keeps_the_position():
+    def start():
+        adata = original()
+        adata.obs["num_i"] = adata.obs["num_i"] % 3
+        return adata
+
+    session = Session(start())
+    before = list(session.adata.obs.columns)
+    run(session, "to_categorical", axis="obs", column="num_i")
+    assert list(session.adata.obs.columns) == before
+    assert session.adata.obs["num_i"].cat.categories.tolist() == ["0", "1", "2"]
+    assert_reproduced(session, start)
+
+
 def test_edits_replay(tmp_path):
     session = Session(original())
     run(session, "add_column", axis="obs", column="lab", dtype="category", value="u")
@@ -166,6 +230,7 @@ def test_edits_replay(tmp_path):
         rename={"u": "U"},
     )
     run(session, "add_column", axis="var", column="n", dtype="int", value=2)
+    run(session, "to_categorical", axis="var", column="n")
     run(session, "drop_columns", axis="var", columns=["score"])
     run(session, "drop_columns", axis="obs", columns=["num_i"])
     session.processor.save_step_history(tmp_path / "h.json")
@@ -178,6 +243,7 @@ def test_edits_replay(tmp_path):
     ]
     pd.testing.assert_frame_equal(replay.adata.obs, session.adata.obs)
     pd.testing.assert_frame_equal(replay.adata.var, session.adata.var)
+    assert replay.adata.var["n"].cat.categories.tolist() == ["2"]
 
 
 @pytest.mark.parametrize(
@@ -238,6 +304,11 @@ SET = {"axis": "obs", "column": "cat", "categories": ["a", "b"], "ordered": Fals
         ("set_categories", {**SET, "rename": {"zz": "y"}}, "cannot rename"),
         ("set_categories", {**SET, "rename": {"a": "b"}}, "duplicate categories"),
         ("set_categories", {**SET, "categories": ["a", "a"]}, "duplicate categories"),
+        ("to_categorical", {"axis": "obs", "column": "nope"}, "unknown column"),
+        ("to_categorical", {"axis": "obs", "column": "cat"}, "not numeric"),
+        ("to_categorical", {"axis": "obs", "column": "flag"}, "not numeric"),
+        ("to_categorical", {"axis": "var", "column": "kind"}, "not numeric"),
+        ("to_categorical", {"axis": "cells", "column": "cat"}, "axis must be"),
     ],
 )
 def test_invalid_edits_raise_and_change_nothing(step, params, match):
@@ -282,3 +353,28 @@ def test_dashboard_refreshes_its_controls():
     assert dash.processor.steps["add_column"].controls not in (
         dash.processor.main_accordion.children
     )
+
+
+@pytest.mark.parametrize(
+    "series, expected",
+    [
+        (pd.Series([0, 1, 2, 1]), True),
+        (pd.Series([0, 1, None], dtype="Int64"), True),
+        (pd.Series([0.0, 1.0, np.nan]), True),
+        (pd.Series([0.0, 1.5]), False),
+        (pd.Series([np.inf, 1.0]), False),
+        (pd.Series(range(51)), False),
+        (pd.Series(range(50)), True),
+        (pd.Series([], dtype="int64"), False),
+        (pd.Series([np.nan, np.nan]), False),
+        (pd.Series([True, False]), False),
+        (pd.Series([True, None], dtype="boolean"), False),
+        (pd.Series(["a", "b"]), False),
+        (pd.Series(["a", "b"], dtype="string"), False),
+        (pd.Series([1, 2]).astype("category"), False),
+        (pd.Series(["a", "b"]).astype("category"), False),
+    ],
+)
+def test_looks_categorical(series, expected):
+    assert looks_categorical(series) is expected
+    assert looks_categorical(pd.Series(range(5)), max_levels=4) is False

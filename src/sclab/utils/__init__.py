@@ -1,6 +1,11 @@
 from .._lazy import lazy_attrs
 from ._checks import check_raw_counts, looks_like_raw_counts
-from ._dtypes import text_columns, text_or_category_columns
+from ._dtypes import (
+    looks_categorical,
+    numeric_to_categorical,
+    text_columns,
+    text_or_category_columns,
+)
 from ._gene_ids import gene_id_kind
 from ._layers import (
     gene_values,
@@ -31,7 +36,9 @@ __all__ = [
     "layer_keys",
     "layer_options",
     "layer_scaled",
+    "looks_categorical",
     "looks_like_raw_counts",
+    "numeric_to_categorical",
     "original_obs_names",
     "set_options_keep_value",
     "set_x_name",

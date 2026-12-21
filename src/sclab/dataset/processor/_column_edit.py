@@ -1,13 +1,18 @@
 """Recorded edits of ``adata.obs`` / ``adata.var`` columns.
 
-The steps ``drop_columns``, ``add_column`` and ``set_categories`` of
-:class:`~._core.ProcessorCore`. The functions here check an edit's params and
-compute the new columns of a table without changing it (``{column: values}``,
-``None`` to drop), raising ``ValueError`` if the edit cannot be made; the
-``*_code`` functions render the pandas code that makes it on ``adata``.
+The steps ``drop_columns``, ``add_column``, ``set_categories`` and
+``to_categorical`` of :class:`~._core.ProcessorCore`. The functions here check
+an edit's params and compute the new columns of a table without changing it
+(``{column: values}``, ``None`` to drop), raising ``ValueError`` if the edit
+cannot be made; the ``*_code`` functions render the pandas code that makes it on
+``adata``.
 """
 
 import pandas as pd
+
+from ...utils._dtypes import looks_categorical, numeric_to_categorical
+
+__all__ = ["EDITS", "looks_categorical"]  # the rest is for the steps
 
 AXES = ("obs", "var")
 DTYPES = {
@@ -91,7 +96,15 @@ def set_categories(
     return {column: values.cat.set_categories(list(categories), ordered=ordered)}
 
 
-EDITS = {f.__name__: f for f in (drop_columns, add_column, set_categories)}
+def to_categorical(df: pd.DataFrame, column: str) -> dict:
+    if column not in df.columns:
+        raise ValueError(f"unknown column {column!r}")
+    return {column: numeric_to_categorical(df[column])}
+
+
+EDITS = {
+    f.__name__: f for f in (drop_columns, add_column, set_categories, to_categorical)
+}
 
 
 # ---- generated code ---------------------------------------------------------
@@ -131,3 +144,10 @@ def set_categories_code(params: dict) -> str:
     set_categories = call(f"{col}.cat.set_categories", categories, ordered=ordered)
     lines.append(f"{col} = {set_categories}")
     return "\n".join(lines)
+
+
+def to_categorical_code(params: dict) -> str:
+    from ._codegen import Name, call, literal
+
+    col = f"adata.{params['axis']}[{literal(params['column'])}]"
+    return f"{col} = " + call("sclab.utils.numeric_to_categorical", Name(col))

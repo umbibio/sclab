@@ -318,6 +318,11 @@ headless:
   `session.run("dataset_info", {"info": {"title": "Lung", "tissue_ontology_term_id":
   {"from": "sample", "map": {"s1": "UBERON:0002048"}}}})`.
   `session.dataset_info()` gives the fields, the checklists and the field schema.
+- Column edits of `obs` / `var`: `drop_columns`, `add_column`, `set_categories`
+  and `to_categorical` (a numeric column, such as integer cluster ids loaded by
+  Attach Metadata, to an unordered categorical, e.g.
+  `session.run("to_categorical", {"axis": "obs", "column": "cluster"})`).
+  `sclab.utils.looks_categorical(series)` tells a UI when to offer it.
 - Cell type (scType): `markers_path`, a marker file's path (a `File`
   parameter); write the file first, as for Attach Metadata.
   `sclab.tools.labeling.sctype.describe_markers(path, var_names=...)` gives
