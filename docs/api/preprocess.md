@@ -78,6 +78,21 @@ Low-level preprocessing functions available via `sclab.preprocess`.
 
 ---
 
+## Merging
+
+A merge keeps one gene set (`join="inner"`: the shared genes, `"outer"`: all genes)
+but always every obs column. A column that only some datasets have is NA in the
+other cells (integers become `Int64`, booleans `boolean`), and `merge_preview`
+lists it in `columns_partial`.
+
+::: sclab.preprocess.merge_preview
+
+---
+
+::: sclab.preprocess.merge_datasets
+
+---
+
 ## Utilities
 
 ::: sclab.preprocess.pool_neighbors

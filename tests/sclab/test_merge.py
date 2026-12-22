@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from anndata import read_h5ad
 from scipy.sparse import issparse
 
 from sclab import Workspace
@@ -240,6 +241,82 @@ def test_merge_equalize_depth():
 
     again = merge_datasets({"A": a, "B": b}, equalize_depth=True, random_state=3)
     np.testing.assert_array_equal(dense(again.X), dense(merged.X))
+
+
+# --------------------------------------------------------------------------
+# obs columns only some datasets have
+# --------------------------------------------------------------------------
+PARTIAL = {
+    "categorical": (pd.Categorical(["b", "a"] * 5), "category"),
+    "int": (np.arange(10, dtype=np.int32), "Int64"),
+    "bool": (np.array([True, False] * 5), "boolean"),
+    "float": (np.arange(10, dtype=np.float32), "float32"),
+    "string": (np.array(["x", "y"] * 5, dtype=object), None),  # object or str
+}
+
+
+def assert_column(column, expected):
+    """``expected`` values, None where NA."""
+    assert column.isna().tolist() == [v is None for v in expected]
+    assert column[column.notna()].tolist() == [v for v in expected if v is not None]
+
+
+def roundtrip(adata, tmp_path):
+    adata.copy().write_h5ad(tmp_path / "merged.h5ad")
+    return read_h5ad(tmp_path / "merged.h5ad")
+
+
+@pytest.mark.parametrize("join", ["inner", "outer"])
+@pytest.mark.parametrize("kind", PARTIAL)
+def test_merge_partial_column(tmp_path, kind, join):
+    values, dtype = PARTIAL[kind]
+    a, b, c = (make(n_obs=10) for _ in range(3))
+    a.obs["col"] = values
+    c.obs["col"] = values
+    dtype = dtype or str(a.obs["col"].dtype)
+    expected = [*values.tolist(), *[None] * 10, *values.tolist()]
+
+    merged = merge_datasets({"A": a, "B": b, "C": c}, join=join)
+    assert str(merged.obs["col"].dtype) == dtype
+    assert_column(merged.obs["col"], expected)
+    assert_column(roundtrip(merged, tmp_path).obs["col"], expected)
+    assert "col" not in b.obs and str(a.obs["col"].dtype) != "Int64"
+
+
+@pytest.mark.parametrize("join", ["inner", "outer"])
+def test_merge_partial_columns_keep_the_others(join):
+    a, b = make(n_obs=10), make(n_obs=10)
+    before = merge_datasets({"A": a, "B": b}, join=join).obs
+    a.obs["only_a"] = 1
+    b.obs["only_b"] = pd.Categorical(["u"] * 10)
+    merged = merge_datasets({"A": a, "B": b}, join=join)
+    pd.testing.assert_frame_equal(merged.obs[before.columns], before)
+    assert set(merged.obs) - set(before) == {"only_a", "only_b"}
+
+
+def test_merge_partial_column_differing_dtypes(tmp_path):
+    a, b, c, d = (make(n_obs=2) for _ in range(4))
+    # categories are united
+    a.obs["cat"] = pd.Categorical(["x", "x"])
+    b.obs["cat"] = pd.Categorical(["y", "y"])
+    # numbers and strings: strings, so that h5ad takes them
+    a.obs["mixed"] = [1, 2]
+    b.obs["mixed"] = ["p", "q"]
+    merged = merge_datasets({"A": a, "B": b, "C": c, "D": d})
+    assert merged.obs["cat"].cat.categories.tolist() == ["x", "y"]
+    expected = ["1", "2", "p", "q", None, None, None, None]
+    assert_column(merged.obs["mixed"], expected)
+    assert_column(roundtrip(merged, tmp_path).obs["mixed"], expected)
+
+
+def test_preview_columns_partial():
+    a, b, c = make(), make(), make()
+    assert merge_preview({"A": a, "B": b})["columns_partial"] == {}
+    a.obs["cell_type"] = "t"
+    c.obs["cell_type"] = "t"
+    b.obs["original_barcode"] = b.obs_names  # merged before: not reported
+    preview = merge_preview({"A": a, "B": b, "C": c})
+    assert preview["columns_partial"] == {"cell_type": ["A", "C"]}
 
 
 # --------------------------------------------------------------------------

@@ -2,7 +2,8 @@
 
 The merge keeps the cells of every dataset, one gene set (``join``) and the raw
 counts: ``X`` and the counts layer of the result are both the parents' counts
-layers concatenated. Other layers, obsm, obsp, varm and uns are dropped; the
+layers concatenated. The obs columns are the union of the inputs' columns,
+whatever the ``join``. Other layers, obsm, obsp, varm and uns are dropped; the
 result's step history starts with a ``"merge"`` entry naming its parents.
 """
 
@@ -11,6 +12,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 from anndata import AnnData, concat
+from pandas.api.types import infer_dtype, is_bool_dtype, is_integer_dtype
 from scipy.sparse import issparse
 
 from ..dataset.processor import _history
@@ -57,6 +59,53 @@ def _obs_conflicts(adatas: Mapping[str, AnnData]) -> dict[str, str]:
     return conflicts
 
 
+def _partial_columns(adatas: Mapping[str, AnnData]) -> dict[str, list[str]]:
+    """obs columns only some datasets have -> the datasets that have them."""
+    have: dict[str, list[str]] = {}
+    for name, adata in adatas.items():
+        for col in adata.obs.columns:
+            have.setdefault(col, []).append(name)
+    have.pop(ORIGINAL_BARCODE, None)  # the merge gives it to every dataset
+    return {col: names for col, names in have.items() if len(names) < len(adatas)}
+
+
+def _missing_dtype(dtypes: list) -> str | pd.CategoricalDtype | None:
+    """dtype able to hold NA where pandas' outer concat would change the kind.
+
+    None: leave the column to pandas.
+    """
+    categorical = [isinstance(d, pd.CategoricalDtype) for d in dtypes]
+    if all(categorical):
+        if all(d == dtypes[0] for d in dtypes):
+            return dtypes[0]
+        categories = dtypes[0].categories
+        for dtype in dtypes[1:]:
+            categories = categories.union(dtype.categories, sort=False)
+        if categories.inferred_type.startswith("mixed"):
+            return None
+        return pd.CategoricalDtype(categories)
+    if any(categorical):
+        return None
+    if all(is_bool_dtype(d) for d in dtypes):
+        return "boolean"
+    if all(is_integer_dtype(d) for d in dtypes):
+        return "Int64"
+    return None
+
+
+def _concat_column(frames: list[pd.DataFrame], col: str) -> pd.Series:
+    """Column ``col`` over ``frames``, NA where a frame does not have it."""
+    dtype = _missing_dtype([f[col].dtype for f in frames if col in f])
+    parts = [f.filter(items=[col]) for f in frames]
+    if dtype is not None:
+        parts = [f.reindex(columns=[col]).astype(dtype) for f in parts]
+    values = pd.concat(parts, join="outer", ignore_index=True)[col]
+    # h5ad cannot store e.g. numbers and strings in one column
+    if values.dtype == object and infer_dtype(values).startswith("mixed"):
+        values = values.map(str, na_action="ignore")
+    return values
+
+
 def merge_preview(
     adatas: Mapping[str, AnnData],
     *,
@@ -76,8 +125,10 @@ def merge_preview(
     join, ``genes_filled`` with zeros by an outer join, ``counts`` "ok",
     "missing" or "not integer", ``median_counts`` and ``median_genes`` per
     cell over the genes kept, ``depth_ratio`` to the shallowest dataset),
-    ``obs_conflicts`` (column -> how it differs), and the ``errors`` that
-    block the merge and ``warnings`` that do not.
+    ``obs_conflicts`` (column -> how it differs), ``columns_partial`` (obs column
+    only some datasets have -> the names of those that have it, e.g.
+    ``{"cell_type": ["WT"]}``; ``{}`` if none), and the ``errors`` that block
+    the merge and ``warnings`` that do not.
     """
     if join not in ("inner", "outer"):
         raise ValueError(f"join must be 'inner' or 'outer', not {join!r}")
@@ -184,6 +235,7 @@ def merge_preview(
         "shared_genes": len(shared),
         "datasets": datasets,
         "obs_conflicts": conflicts,
+        "columns_partial": _partial_columns(adatas),
         "errors": errors,
         "warnings": warnings,
     }
@@ -274,6 +326,17 @@ def merge_datasets(
     ``"original_barcode"`` keeps each cell's obs name in its dataset (see
     :func:`sclab.utils.original_obs_names`).
 
+    The obs columns are the union of the parents' columns, with both joins. A
+    column that only some parents have is NA in the other cells:
+
+    - categorical: categorical, with the union of the categories;
+    - integer: nullable ``Int64``; bool: nullable ``boolean``;
+    - float: float (NaN);
+    - string / object: object, or the parents' string dtype;
+    - dtypes differing between the parents that have it: what pandas' outer
+      concat gives; if that mixes types (e.g. numbers and strings), the values
+      become strings so that the result can be written to h5ad.
+
     Parameters
     ----------
     adatas
@@ -328,6 +391,16 @@ def merge_datasets(
         uns_merge=None,
         fill_value=0,
     )
+    # concat drops (inner) or converts (outer) columns that only some parts have
+    frames = [part.obs for part in parts]
+    partial = {
+        col: _concat_column(frames, col).array for col in _partial_columns(adatas)
+    }
+    if partial:
+        columns = [*merged.obs.columns, *(c for c in partial if c not in merged.obs)]
+        kept = merged.obs.drop(columns=list(partial), errors="ignore")
+        added = pd.DataFrame(partial, index=merged.obs_names)
+        merged.obs = pd.concat([kept, added], axis=1)[columns]
     if equalize_depth:
         totals = pd.Series(np.asarray(merged.X.sum(axis=1)).ravel())
         medians = totals.groupby(merged.obs[label].to_numpy()).median()
