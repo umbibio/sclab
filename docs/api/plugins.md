@@ -23,7 +23,8 @@ also works in Pyodide.
   `sclab.resources.get(name, progress=None)` downloads the file once into the
   cache and checks its sha256 (a mismatch raises `ValueError`); it returns the
   path. `available(kind=None)` lists the resources and `unregister(name)`
-  removes one. The cache is `$SCLAB_CACHE_DIR`, else
+  removes one. `path(name)` gives where the file is, or goes, in the cache
+  without downloading it, and `is_cached(name)` whether it is there. The cache is `$SCLAB_CACHE_DIR`, else
   `$XDG_CACHE_HOME/sclab`, else `~/.cache/sclab`. A `File` param with the
   same `kind` offers the resources of that kind: the dashboard's picker lists
   them, and `step_schema` and `panel_state` give them as the param's
@@ -86,6 +87,41 @@ generated script.
 ## Unavailable steps
 
 ::: sclab.Missing
+
+---
+
+## Optional features
+
+::: sclab.features
+
+---
+
+::: sclab.warm_imports
+
+---
+
+## Helpers for other UIs
+
+Plain data a UI built on `sclab.session.Session` (such as sclab-web) shows
+without running a step.
+
+::: sclab.estimate_n_hvg
+
+---
+
+::: sclab.history_hash
+
+---
+
+::: sclab.session.Session.history_hash
+
+---
+
+::: sclab.session.Session.selection_mask
+
+---
+
+::: sclab.session.Session.mask_lines
 
 ---
 

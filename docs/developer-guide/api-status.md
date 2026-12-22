@@ -1,8 +1,8 @@
 # Public API Status
 
 A living tracker of sclab's public API. It is not a freeze: the API is still
-growing. It lists what is public now, the private internals that clients still
-use (with a proposed public name for each), and what is being added. See
+growing. It lists what is public now, the private internals that clients used
+before their public equivalent landed, and what is being added. See
 [Versioning and Support Policy](versioning.md) for what "public" promises.
 
 Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
@@ -17,6 +17,10 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - `sclab.read_results`, `sclab.read_step_history`
 - `sclab.active_citations`, `sclab.citation`, `sclab.known_citations`
 - `sclab.Missing`, `sclab.optional_dependencies`
+- `sclab.features()`: one `{name, used_by, extra, pip, steps, modules,
+  installed}` per optional feature; `sclab.warm_imports(features=None)`:
+  imports their `modules`, returns `[{module, ok, error?}]`, never raises
+- `sclab.estimate_n_hvg(params, n_vars)`, `sclab.history_hash(history)`
 - `sclab.SCLabDashboard`, `sclab.Workspace`
 - Submodules: `session`, `io`, `methods`, `workflows`, `resources`,
   `plot_presets`, `citations`
@@ -28,21 +32,27 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - Setup and listing: `set_workflow`, `workflows`, `plot_presets`, `steps`,
   `refresh`
 - Panels and runs: `panel_state`, `unset`, `estimate`, `run`, `run_action`
-- Selections: `store_selection`, `selection_count`
+- Selections: `store_selection`, `selection_count`, `selection_mask`,
+  `mask_lines`
 - Data: `load_x`
-- History and output: `replay`, `history`, `results`, `result_views`, `to_code`
+- History and output: `replay`, `history`, `history_hash`, `results`,
+  `result_views`, `to_code`
 - `read_results`, `read_step_history`
 
 ### `sclab.io`
 
 - `read_adata`, `load_x`, `open_zarr`, `gene_values`, `write_web_zarr`,
-  `mtx_missing`
-- `register_reader`, `unregister_reader`
+  `mtx_missing`, `peek_shape`, `zarr_store`, `read_table`
+- `register_reader`, `unregister_reader`, `readers` (`[{suffix, label,
+  plugin}]`, sclab's own and the plugins')
 
 ### `sclab.methods`
 
 - Registration: `register_step`, `unregister_step`, `register_viewer`,
   `register_workflow`
+- `list_steps(load=False)`: the registered steps and the reserved ones, as
+  `{name, description, label, short_label, category, order, pipeline, plugin,
+  reserved, loaded}`
 - Step classes: `QC`, `Preprocess`, `PCA`, `Integration`, `Neighbors`, `UMAP`,
   `Cluster`, `DoubletDetection`, `SubsampleCells`, `GeneExpression`,
   `DifferentialExpression`, `ScType`, `GuidedPseudotime`, `TransferMetadata`,
@@ -54,7 +64,8 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 
 ### `sclab.resources`
 
-- `register`, `unregister`, `get`, `available`, `cache_dir`
+- `register`, `unregister`, `get`, `available`, `cache_dir`, `path`,
+  `is_cached`
 
 ### `sclab.plot_presets`
 
@@ -91,7 +102,7 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 
 ### `sclab.preprocess`
 
-- `add_metadata`, `transfer_metadata`, `propagate_metadata`
+- `add_metadata`, `match_metadata`, `transfer_metadata`, `propagate_metadata`
 - `qc`, `preprocess`, `highly_variable_genes`, `normalize_weighted`,
   `downsample_counts`, `pca`, `neighbors`, `pool_neighbors`
 - `filter_obs`, `subset_obs`, `subset_var`, `subsample_obs`
@@ -121,36 +132,27 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - Dashboard helpers: `CodeActions`, `LazyOutput`, `set_options_keep_value`,
   `show_outputs`
 
-## (b) Private internals used by clients, with a proposed public equivalent
+## (b) Private internals used by clients
 
-These are underscore names that clients (sclab-web) still import. Every row is
-**proposed, not decided**: the name, the shape and whether to do it at all are
-open. Until one is public, using the private name is at the client's risk.
+The private names clients (sclab-web) imported now have public equivalents,
+listed in (a). The private names still work, without a warning, while the
+clients move to the public ones.
 
-| # | Private (where) | What the client uses it for | Proposed public name |
-|---|-----------------|-----------------------------|----------------------|
-| 1 | `FEATURES` (`sclab._compat`, `_compat.py:26`) | pip names and the steps per optional feature: the Packages settings and the server setup extras | `sclab.features()`: a list of `{name, used_by, extra, pip, steps, installed}` |
-| 2a | `get_sclab_methods(load=False)` (`sclab._methods_registry`, `_methods_registry.py:187`) | list registered steps without loading them | `sclab.methods.list_steps(load=False)` |
-| 2b | `EDITS` (`sclab.dataset.processor._column_edit`, `_column_edit.py:105`) | list reserved (column edit) steps, which are not in the registry | included in `sclab.methods.list_steps`, flagged as reserved |
-| 3a | `_lazy_store` (`sclab._io`, `_io.py:425`) | view-only zarr: the store behind a lazily read AnnData | `sclab.io.zarr_store(adata)` (None if not lazy) |
-| 3b | `peek_shape` (`sclab._io`, `_io.py:697`) | the shape before loading | `sclab.io.peek_shape(path)` |
-| 3c | `_readers.*` (`sclab._readers`: `reader_for`, `adata_suffixes`, `table_suffixes`, the `_readers` dict) | the plugin reader registry: suffixes and labels | `sclab.io.readers(kind="adata")`: a list of `{suffix, label, plugin}`, builtin and plugin |
-| 4a | `_n_hvg` (`sclab._estimate`, `_estimate.py:259`) | the HVG count a Preprocess run will keep | `sclab.estimate_n_hvg(params, n_vars)` |
-| 4b | `selection_mask` (`sclab.dataset.processor._selection_code`, `_selection_code.py:142`) | the boolean mask of a recorded selection | `Session.selection_mask(...)` |
-| 4c | `_mask_lines` (`_selection_code.py:234`) | readable lines describing a mask | `Session.mask_lines(params)` |
-| 4d | `history_hash` (`sclab.dataset.processor._history`, `_history.py:178`) | the hash of the History | `Session.history_hash()` (and `sclab.history_hash(history)` for a bare list) |
-| 5a | `match_metadata` (`sclab.preprocess._add_metadata`, `_add_metadata.py:75`) | the Attach Metadata preview and matching | `sclab.preprocess.match_metadata` |
-| 5b | `read_table` (`_add_metadata.py:26`) | reading the table for the preview | `sclab.io.read_table` (now public; the old path still works) |
-| 6 | `resources._registry` and `resources._path` (`resources.py:52`, `resources.py:121`) | plugin resource files offered to File params, and their cached path | `sclab.resources.path(name)` (cached path without downloading, None if absent) and `sclab.resources.is_cached(name)`; `available()` already lists the registry |
-| 7 | Module-name strings in the app's import warming | import the heavy modules ahead of use | the `modules` of `sclab.features()`, plus `sclab.warm_imports(features=None)` |
-
-Notes:
-
-- Row 1: `Feature` also carries `modules` and `extra`; `features()` would expose
-  all of its fields.
-- Row 3c: `register_reader` and `unregister_reader` are already public; only the
-  listing is missing.
-- Row 6: `resources.cache_dir()` is already public.
+| Private (where) | Public |
+|-----------------|--------|
+| `FEATURES` (`sclab._compat`) | `sclab.features()` |
+| `get_sclab_methods(load=False)` (`sclab._methods_registry`) and `EDITS` (`sclab.dataset.processor._column_edit`) | `sclab.methods.list_steps(load=False)` (reserved steps flagged `reserved`) |
+| `_lazy_store` (`sclab._io`) | `sclab.io.zarr_store(adata)` |
+| `peek_shape` (`sclab._io`) | `sclab.io.peek_shape(path)` |
+| `_readers.*` (`sclab._readers`) | `sclab.io.readers(kind="adata")` |
+| `_n_hvg` (`sclab._estimate`) | `sclab.estimate_n_hvg(params, n_vars)` |
+| `selection_mask` (`sclab.dataset.processor._selection_code`) | `Session.selection_mask(filters, shape, mask)` |
+| `_mask_lines` (`_selection_code`) | `Session.mask_lines(params)` |
+| `history_hash` (`sclab.dataset.processor._history`) | `Session.history_hash()`, `sclab.history_hash(history)` |
+| `match_metadata` (`sclab.preprocess._add_metadata`) | `sclab.preprocess.match_metadata` |
+| `read_table` (`_add_metadata`) | `sclab.io.read_table` |
+| `resources._registry`, `resources._path` | `sclab.resources.path(name)`, `sclab.resources.is_cached(name)`, `available()` |
+| module names for import warming | the `modules` of `sclab.features()`, `sclab.warm_imports(features=None)` |
 
 ## (c) In progress
 

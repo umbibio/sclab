@@ -31,3 +31,15 @@ Reading and writing data via `sclab.io`.
 ---
 
 ::: sclab.io.read_table
+
+---
+
+::: sclab.io.peek_shape
+
+---
+
+::: sclab.io.zarr_store
+
+---
+
+::: sclab.io.readers

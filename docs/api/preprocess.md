@@ -70,6 +70,10 @@ Low-level preprocessing functions available via `sclab.preprocess`.
 
 ---
 
+::: sclab.preprocess.match_metadata
+
+---
+
 ::: sclab.preprocess.transfer_metadata
 
 ---

@@ -2,6 +2,12 @@
 
 These are the pre-configured processor steps exported from `sclab.methods`.
 
+## Listing steps
+
+::: sclab.methods.list_steps
+
+---
+
 ## Base Classes
 
 ### ProcessorStepBase
