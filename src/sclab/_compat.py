@@ -272,3 +272,58 @@ def optional_dependencies(print_table: bool = True):
         for row in [cols, *text.itertuples(index=False)]:
             print("  ".join(v.ljust(w) for v, w in zip(row, widths)).rstrip())
     return df
+
+
+def features() -> list[dict]:
+    """sclab's optional features, one JSON-able dict each.
+
+    ``{name, used_by, extra, pip, steps, modules, installed}``: the fields of
+    the feature (``pip``: the distributions to install, ``steps``: the names
+    of the steps needing it, ``modules``: its import names, ``extra``: the
+    sclab extra installing them, or None) and ``installed``: whether every
+    module is found. Nothing is imported (:func:`importlib.util.find_spec`;
+    R packages are not checked).
+    """
+    return [
+        {
+            "name": name,
+            "used_by": f.used_by,
+            "extra": f.extra,
+            "pip": list(f.pip),
+            "steps": list(f.steps),
+            "modules": list(f.modules),
+            "installed": not _missing_modules(name),
+        }
+        for name, f in FEATURES.items()
+    ]
+
+
+def warm_imports(features: "list[str] | str | None" = None) -> list[dict]:
+    """Import the ``modules`` of ``features`` (names as in :func:`features`;
+    None: all), so a later step does not wait for them. Never raises.
+
+    Returns one ``{module, ok}`` per module, in order, without repeats, plus
+    ``error`` (``"ExcType: message"``) when ``ok`` is False; an unknown
+    feature name gives ``{module: <name>, ok: False, error}``. With None the R
+    features' modules are imported too (``anndata2ri`` starts R if installed).
+    """
+    from importlib import import_module
+
+    names = [features] if isinstance(features, str) else features
+    out, seen = [], set()
+    for name in FEATURES if names is None else names:
+        if name not in FEATURES:
+            error = f"unknown feature {name!r}"
+            out.append({"module": name, "ok": False, "error": error})
+            continue
+        for module in FEATURES[name].modules:
+            if module in seen:
+                continue
+            seen.add(module)
+            try:
+                import_module(module)
+                out.append({"module": module, "ok": True})
+            except Exception as e:  # noqa: BLE001 - reported, never raised
+                error = f"{type(e).__name__}: {e}"
+                out.append({"module": module, "ok": False, "error": error})
+    return out

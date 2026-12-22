@@ -1,4 +1,5 @@
 from .._methods_registry import (
+    list_steps,
     register_step,
     unregister_step,
 )
@@ -27,6 +28,7 @@ from ..gui.components import (
 )
 
 __all__ = [
+    "list_steps",
     "register_step",
     "register_viewer",
     "register_workflow",

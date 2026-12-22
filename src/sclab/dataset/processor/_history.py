@@ -176,6 +176,11 @@ def entry_key(entry: dict) -> dict:
 
 
 def history_hash(history: list[dict]) -> str:
+    """The sha256 (hex) of the successful entries of ``history`` (a list of
+    entries as ``Session.history()`` gives them), from each entry's step and
+    params only: two histories that ran the same steps with the same params
+    hash alike. A pinned view's ``history_hash`` is this hash of the steps
+    that changed the data (``Processor.data_hash``)."""
     keys = [entry_key(e) for e in succeeded(history)]
     return sha256(json.dumps(keys, sort_keys=True).encode()).hexdigest()
 

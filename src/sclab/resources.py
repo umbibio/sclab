@@ -32,7 +32,15 @@ from urllib.parse import unquote, urlparse
 
 from ._plugins import caller_package, put
 
-__all__ = ["available", "cache_dir", "get", "register", "unregister"]
+__all__ = [
+    "available",
+    "cache_dir",
+    "get",
+    "is_cached",
+    "path",
+    "register",
+    "unregister",
+]
 
 
 @dataclass(frozen=True)
@@ -120,6 +128,20 @@ def cache_dir() -> Path:
 
 def _path(r: Resource) -> Path:
     return cache_dir() / "resources" / r.sha256 / r.filename
+
+
+def path(name: str) -> str | None:
+    """Where resource ``name``'s file is, or goes, in the cache (see the
+    module doc), as text, without downloading it: e.g. to put a file fetched
+    another way where :func:`get` finds it. None if ``name`` is not
+    registered. :func:`is_cached` says whether the file is there."""
+    return str(_path(_registry[name])) if name in _registry else None
+
+
+def is_cached(name: str) -> bool:
+    """Whether resource ``name``'s file is in the cache (:func:`get` then
+    returns it without downloading). False if ``name`` is not registered."""
+    return name in _registry and _path(_registry[name]).is_file()
 
 
 def get(name: str, progress=None) -> Path:

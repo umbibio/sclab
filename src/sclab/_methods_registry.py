@@ -190,3 +190,60 @@ def get_sclab_methods(load: bool = True):
         methods[category] = sorted(methods_list, key=lambda x: x.order)
 
     return methods
+
+
+def list_steps(load: bool = False) -> list[dict]:
+    """The steps a session can have, as JSON-able dicts, without a session.
+
+    The registered steps by category, each sorted by ``order`` (as
+    :func:`get_sclab_methods`), then the reserved steps every session adds
+    itself (Keep / Drop ``filter_rows``, ``apply_label`` and the column edits
+    ``drop_columns``, ``add_column``, ``set_categories``, ``to_categorical``),
+    whose names a plugin step cannot take. Each::
+
+        {"name", "description", "label", "short_label", "category",
+         "order", "pipeline", "plugin", "reserved", "loaded"}
+
+    ``description`` is the step's key (of the history), ``label`` the name a
+    UI shows, ``category`` as in ``step_schema`` ("pipeline", "processing",
+    "analysis", "annotation" or a plugin's own; None for a reserved step),
+    ``plugin`` the top-level package that defines the step ("sclab" for
+    sclab's own), ``loaded`` whether its class is imported. ``load=False``:
+    steps registered by import path stay unimported (``loaded`` False);
+    ``load=True`` imports them.
+    """
+    from .dataset.processor import _column_edit
+    from .dataset.processor.schema import step_category, step_title
+
+    out = [
+        {
+            "name": m.name,
+            "description": m.description,
+            "label": step_title(m),
+            "short_label": m.short_label,
+            "category": step_category(m),
+            "order": m.order,
+            "pipeline": bool(m.pipeline),
+            "plugin": _path(m).partition(".")[0].partition(":")[0],
+            "reserved": False,
+            "loaded": not isinstance(m, LazyStep),
+        }
+        for methods in get_sclab_methods(load=load).values()
+        for m in methods
+    ]
+    reserved = ("filter_rows", "apply_label", *_column_edit.EDITS)
+    return out + [
+        {
+            "name": name,
+            "description": name,
+            "label": name,
+            "short_label": None,
+            "category": None,
+            "order": None,
+            "pipeline": False,
+            "plugin": "sclab",
+            "reserved": True,
+            "loaded": True,
+        }
+        for name in reserved
+    ]

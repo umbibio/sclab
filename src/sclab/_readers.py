@@ -10,6 +10,16 @@ from ._plugins import caller_package
 ADATA_SUFFIXES = (".h5", ".h5ad", ".zarr")
 TABLE_SUFFIXES = (".csv", ".tsv", ".txt", ".xlsx", ".csv.gz", ".tsv.gz", ".txt.gz")
 BUILTIN = {"adata": ADATA_SUFFIXES, "table": TABLE_SUFFIXES}
+# the format names readers() gives sclab's own suffixes
+_LABELS = {
+    ".h5": "10x Genomics HDF5",
+    ".h5ad": "AnnData HDF5",
+    ".zarr": "AnnData Zarr",
+    ".csv": "CSV",
+    ".tsv": "TSV",
+    ".txt": "TSV",
+    ".xlsx": "Excel",
+}
 
 
 @dataclass(frozen=True)
@@ -94,3 +104,24 @@ def table_suffixes() -> tuple[str, ...]:
 def adata_suffixes() -> tuple[str, ...]:
     """``read_adata``'s file suffixes (not mtx folders), then the registered ones."""
     return (*ADATA_SUFFIXES, *_readers["adata"])
+
+
+def readers(kind: str = "adata") -> list[dict]:
+    """The file types sclab reads, sclab's own first, then the registered
+    readers': ``[{suffix, label, plugin}]``, ``plugin`` "sclab" for sclab's
+    own (and the registering package, or None, for the others).
+
+    ``kind``: "adata" (what ``read_adata`` reads; 10x mtx folders are not
+    listed) or "table" (what ``read_table`` reads); another raises
+    ``ValueError``.
+    """
+    if kind not in BUILTIN:
+        raise ValueError(f"kind must be 'adata' or 'table', not {kind!r}")
+    own = [
+        {"suffix": s, "label": _LABELS[s.removesuffix(".gz")], "plugin": "sclab"}
+        for s in BUILTIN[kind]
+    ]
+    return own + [
+        {"suffix": s, "label": r.label, "plugin": r.plugin}
+        for s, r in _readers[kind].items()
+    ]

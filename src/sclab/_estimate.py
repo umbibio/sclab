@@ -273,6 +273,19 @@ def _n_hvg(params: dict, n_vars: int) -> tuple[int, str]:
     return min(n_vars, round(n_top * scale)), text
 
 
+
+def estimate_n_hvg(params: dict, n_vars: int) -> tuple[int, str]:
+    """How many genes a Preprocess run with ``subset_hvg`` keeps at most, from
+    its ``params`` (``n_top_genes``, ``hvg_methods``, ``hvg_combine``) and the
+    dataset's ``n_vars``, before the highly variable genes are selected.
+
+    Returns ``(n, basis)``: the count (at most ``n_vars``) and how it was
+    counted, e.g. ``"2000 assumed × 1.2 for 2 methods"``: ``n_top_genes`` for
+    the first method (2000 if not set), plus 0.2 × that for each further
+    method of a union, as the methods' picks overlap.
+    """
+    return _n_hvg(params, n_vars)
+
 def _short(n: float) -> str:
     """12345 -> "12k", 1.2e8 -> "120M"."""
     for unit, size in (("G", 1e9), ("M", 1e6), ("k", 1e3)):

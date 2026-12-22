@@ -1,5 +1,11 @@
 from ._citations import active_citations, citation, known_citations
-from ._compat import SLOW_ABOVE_N_CELLS, Missing, optional_dependencies
+from ._compat import (
+    SLOW_ABOVE_N_CELLS,
+    Missing,
+    features,
+    optional_dependencies,
+    warm_imports,
+)
 from ._lazy import lazy_attrs
 from ._settings import settings
 
@@ -9,7 +15,10 @@ __all__ = [
     "citations",
     "dataset_info",
     "estimate",
+    "estimate_n_hvg",
+    "features",
     "genomes",
+    "history_hash",
     "io",
     "known_citations",
     "Missing",
@@ -23,6 +32,7 @@ __all__ = [
     "session",
     "settings",
     "SLOW_ABOVE_N_CELLS",
+    "warm_imports",
     "Workspace",
     "workflows",
 ]
@@ -36,7 +46,9 @@ __getattr__, __dir__ = lazy_attrs(
         "citations": ".citations",
         "dataset_info": ".dataset_info",
         "estimate": "._estimate:estimate",
+        "estimate_n_hvg": "._estimate:estimate_n_hvg",
         "genomes": ".genomes",
+        "history_hash": ".dataset.processor._history:history_hash",
         "io": ".io",
         "methods": ".methods",
         "plot_presets": ".plot_presets",

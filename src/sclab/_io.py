@@ -529,6 +529,14 @@ def _lazy_store(adata: AnnData):
     return getattr(adata, _LAZY_ATTR, None)
 
 
+def zarr_store(adata: AnnData):
+    """The store X and the layers of ``adata`` are still in: the zarr group
+    or open ``h5py.File`` of a ``read_adata(..., lazy=True)`` not loaded yet
+    (:func:`load_x`), for view-only reads; None for any other AnnData (also
+    a copy or a view of a lazy one, and once loaded)."""
+    return _lazy_store(adata)
+
+
 def _prefetched(group, skip=("X", "layers")):
     """``group`` reopened on a store that holds the objects of its arrays of
     at most ``_PREFETCH_BYTES`` (outside ``skip``), all fetched first, at once.

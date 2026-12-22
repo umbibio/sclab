@@ -30,7 +30,11 @@ from anndata import AnnData
 from .dataset._dataset import DatasetCore
 from .dataset.processor import _column_edit, _history, _results, viewers
 from .dataset.processor._core import ProcessorCore, _UnavailableStep
-from .dataset.processor._selection_code import store_selection
+from .dataset.processor._selection_code import (
+    _mask_lines,
+    selection_mask,
+    store_selection,
+)
 from .dataset.processor.schema import FilterRows, step_schema
 from .dataset.processor.step import BasicProcessorStep
 from .utils import layer_keys
@@ -626,6 +630,29 @@ class Session:
         [lo, hi]}}`` (see ``_selection_code``). Changes nothing."""
         return self.processor.selection_count(filters, shape, mask, drop)
 
+    def selection_mask(
+        self,
+        filters: dict | None = None,
+        shape: dict | None = None,
+        mask: str | dict | None = None,
+    ) -> np.ndarray:
+        """The boolean mask (``n_obs``, in ``adata.obs_names`` order) of the
+        cells a selection picks, as ``run("filter_rows", ...)`` applies it:
+        ``filters`` AND ``shape`` AND the stored ``mask`` (an id from
+        :meth:`store_selection`, or a recorded ``{"id", "n_obs", "bits"}``);
+        all cells if none is given. Arguments as in :meth:`selection_count`.
+        ``KeyError`` for a missing column, embedding or selection,
+        ``ValueError`` for a filter without an op. Changes nothing."""
+        return selection_mask(self.adata, filters, shape, mask)
+
+    def mask_lines(self, params: dict) -> list[str]:
+        """The Python lines that rebuild a selection's mask, as the generated
+        code of ``filter_rows`` writes them: setup lines (e.g. a lasso's
+        ``polygon``), then ``mask = ...`` and ``mask &= ...``. ``params``:
+        ``{"filters", "shape", "mask"}`` as in :meth:`selection_mask` (at
+        least one given). ``ValueError`` for a filter without an op."""
+        return _mask_lines(params)
+
     def run_action(
         self,
         step: str,
@@ -687,6 +714,11 @@ class Session:
     def history(self) -> list[dict[str, Any]]:
         """The steps run (and those recorded in ``adata``), one dict each."""
         return [dict(e) for e in self.processor.step_history]
+
+    def history_hash(self) -> str:
+        """``sclab.history_hash(self.history())``: the sha256 (hex) of the
+        successful steps run, from their step and params only."""
+        return _history.history_hash(self.processor.step_history)
 
     def dataset_info(self, registry=None) -> dict:
         """The dataset info (see :mod:`sclab.dataset_info`), JSON-able:
