@@ -403,7 +403,14 @@ _CONFIDENCE = {"high": 0, "medium": 1, "low": 2}
 
 
 def guess_genomes(data, registry=None) -> list[dict]:
-    """Guess the organisms and genomes of a dataset or a gene table.
+    """Guess the organisms and reference genomes of a dataset or a gene table.
+
+    The genome is the reference the reads were aligned to (or the gene table
+    describes), told by its gene-id prefixes or build names; it is not the
+    strain of the cells. A strain genome is a reference assembly named after
+    the strain it was built from: RH-strain cells aligned to the ME49 genome
+    give ``"ME49"``. Record the cells' strain in the dataset info
+    (``strain``), not here.
 
     Parameters
     ----------
@@ -431,13 +438,14 @@ def guess_genomes(data, registry=None) -> list[dict]:
     - gene id prefixes (``"ENSG prefix"``; the ``var_names`` and the ``var``
       columns ``gene_ids`` / ``gene_id``): ``"medium"``, or ``"low"`` for
       under 5% of the ids; ``genome`` None for an organism-level genome
-      entry (Ensembl ids), else its name (strain-specific prefixes:
+      entry (Ensembl ids), else its name (assembly-specific prefixes:
       ``TGME49_``: ``"ME49"``, ``TGGT1_``: ``"GT1"``, ``PF3D7_``: ``"3D7"``).
 
     Each id is counted once, for the first id pattern that matches it (in
     the registry's order: user entries before built-ins), so a user genome
     with a built-in's prefix takes its ids and the built-in is not reported.
-    Builds and taxon ids also go to the first entry that matches. A record
+    Builds and taxon ids also go to the first entry that matches (a strain's
+    taxon id, e.g. 3D7's 36329, to the strain's organism). A record
     without a genome is left out when one of the same organism has one.
     Barnyard data gives two organisms. Empty if nothing is recognized.
     """

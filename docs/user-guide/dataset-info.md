@@ -46,7 +46,7 @@ is written.
 |-|-|
 | `obs` (per cell) | `assay_ontology_term_id`, `tissue_ontology_term_id`, `tissue_type`, `disease_ontology_term_id`, `development_stage_ontology_term_id`, `sex_ontology_term_id`, `self_reported_ethnicity_ontology_term_id`, `cell_type_ontology_term_id`, `donor_id`, `suspension_type`, `is_primary_data` |
 | `obs` labels | `assay`, `tissue`, `disease`, `development_stage`, `sex`, `self_reported_ethnicity`, `cell_type` |
-| `obs` (sclab) | `sample_id`, `condition`, `timepoint`, `replicate` |
+| `obs` (sclab) | `sample_id`, `strain`, `condition`, `timepoint`, `replicate` |
 | `var` (per gene) | `feature_is_filtered`, `feature_name`, `feature_biotype`, `feature_reference` |
 | `uns` | `organism_ontology_term_id`, `organism`, `title`, `batch_condition`, `default_embedding` |
 | `uns["sclab"]["dataset_info"]` | `description`, `genome`, `pipeline`, `accessions`, `publication_doi`, `license`, `contributors`, `contact` |
@@ -65,11 +65,18 @@ schema:
   `batch` field: sclab's default batch column `obs["batch"]` is never written
   by dataset info, and `check` hints at adding it to `batch_condition`.
   `default_embedding`: an `obsm` key.
-- `genome`: `{"assembly", "annotation"}`, or a list of them for
-  multi-genome data, each with an optional `"organism"` and `"id"` (a
-  [genome registry](genomes.md) id). `di.check(adata, registry)` hints at
-  an unknown id, or an assembly that is no genome's name or alias; the
-  status stays `present`.
+- `strain`: the strain or line the cells came from, such as `RH`, per
+  sample. CELLxGENE has no such field, so its checklist ignores it.
+- `genome`: the reference the reads were aligned to: `{"assembly",
+  "annotation"}`, or a list of them for multi-genome data, each with an
+  optional `"organism"`, `"accession"` (the NCBI assembly accession with
+  its version, such as `GCA_000006565.2`) and `"id"` (a
+  [genome registry](genomes.md) id). An accession in another form makes the
+  field `invalid`. `di.check(adata, registry)` hints at an unknown id, an
+  assembly that is no genome's name or alias, or an accession that is not
+  the registry genome's; the status stays `present`.
+- `strain` and `genome` are separate facts. RH-strain cells aligned to the
+  ME49 genome have `strain` RH and `genome` ME49, and nothing is flagged.
 - `pipeline`: `{"name", "version", "reference"}`. `accessions`: a list of
   `{"db", "id"}`.
 
@@ -126,5 +133,7 @@ session.dataset_info()
 ```
 
 `suggested` holds the genome and organism guessed from the genes (see
-[Gene Annotation](gene-annotation.md)). They are suggestions: nothing is
+[Gene Annotation](gene-annotation.md)). A suggested genome carries the
+registry's `accession` when its assembly is a registry genome's name or
+alias. They are suggestions: nothing is
 written until you save them.

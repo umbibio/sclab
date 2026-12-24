@@ -72,9 +72,11 @@ replay refuses a changed file) and the code calls `read_gene_annotation` (or
 `read_table`) and `attach_gene_info`. Renaming genes by symbol
 (`use_symbols`) is library-only.
 
-`guess_genomes(adata)` suggests the organism and genome from the gene ids
-(`ENSG`: human, `ENSMUSG`: mouse, `TGME49_`: *T. gondii* ME49, ...), Cell
-Ranger's `var["genome"]` column, or an annotation's header. Mixed-species
-(barnyard) data gives one entry per species. The organisms and genomes it
+`guess_genomes(adata)` suggests the organism and reference genome from the
+gene ids (`ENSG`: human, `ENSMUSG`: mouse, `TGME49_`: the *T. gondii* ME49
+genome, ...), Cell Ranger's `var["genome"]` column, or an annotation's
+header. The genome is the reference that the reads were aligned to, not the
+strain of the cells: RH-strain cells aligned to the ME49 genome give ME49.
+Mixed-species (barnyard) data gives one entry per species. The organisms and genomes it
 knows come from a [genome registry](genomes.md): pass your own entries as
 `guess_genomes(adata, registry)`.

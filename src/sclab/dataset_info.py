@@ -6,7 +6,7 @@ where it has them, at the place it puts them:
 
 - ``obs`` columns: the per-cell fields (``tissue_ontology_term_id``,
   ``donor_id``, ...) and sclab's per-sample extras (``sample_id``,
-  ``condition``, ...);
+  ``strain``, ``condition``, ...);
 - ``var`` columns: ``feature_name``, ``feature_biotype``,
   ``feature_reference``, ``feature_is_filtered``;
 - top-level ``uns`` keys: ``title``, ``batch_condition``,
@@ -198,6 +198,8 @@ FIELDS: tuple[Field, ...] = (
     ),
     # obs: sclab's per-sample extras
     Field("sample_id", "obs", "Sample"),
+    # the cells' strain, not the reference genome's (RH cells on ME49)
+    Field("strain", "obs", "Strain", "The strain or line the cells came from"),
     Field("condition", "obs", "Condition"),
     Field("timepoint", "obs", "Timepoint"),
     Field("replicate", "obs", "Replicate"),
@@ -272,9 +274,11 @@ FIELDS: tuple[Field, ...] = (
         "genome",
         "sclab",
         "Genome",
+        "The reference the reads were aligned to: "
         '{"assembly": "GRCh38", "annotation": "Ensembl 116"}, a list of them '
-        'for multi-genome data (each may add "organism" and "id", a genome '
-        "registry id: see sclab.genomes)",
+        'for multi-genome data (each may add "organism", "accession", the NCBI '
+        'assembly accession with its version, e.g. GCA_000001405.15, and "id", '
+        "a genome registry id: see sclab.genomes)",
         type="dict|list[dict]",
     ),
     Field(
@@ -658,17 +662,29 @@ def _check_field(adata, field: Field, registry=None) -> dict:
 
 
 def _genome_hints(genomes: list[dict], registry) -> str:
-    """Hints for genome ids and assemblies the registry does not know."""
-    ids = {g["id"] for g in registry.genomes}
-    names = {n.casefold() for g in registry.genomes for n in [g["name"], *g["aliases"]]}
+    """Hints for genome ids and assemblies the registry does not know, and
+    accessions other than the registry genome's."""
+    ids = {g["id"]: g for g in registry.genomes}
+    names = {}  # name or alias (casefold): the first genome with it
+    for g in registry.genomes:
+        for n in [g["name"], *g["aliases"]]:
+            names.setdefault(n.casefold(), g)
     hints = []
     for g in genomes:
         if g.get("id") is not None and g["id"] not in ids:
             hints.append(f"unknown genome id {g['id']!r}")
-        elif str(g["assembly"]).casefold() not in names:
+            continue
+        known = ids.get(g.get("id")) or names.get(str(g["assembly"]).casefold())
+        if known is None:
             hints.append(
                 f"assembly {g['assembly']!r} is not a known genome name or alias"
             )
+        elif g.get("accession") and known["accession"]:
+            if g["accession"] not in (known["accession"], known["refseq_accession"]):
+                hints.append(
+                    f"accession {g['accession']!r} is not genome "
+                    f"{known['id']!r}'s ({known['accession']})"
+                )
     return "; ".join(hints)
 
 
@@ -693,6 +709,19 @@ def _check_field_value(adata, field: Field, value, registry=None) -> dict:
             return _item(field, "invalid", 'each genome needs an "assembly"')
         if not all(isinstance(g.get("id", ""), str) for g in genomes):
             return _item(field, "invalid", 'a genome "id" must be text')
+        from .genomes import _ACCESSION
+
+        for g in genomes:
+            accession = g.get("accession")
+            if accession is not None and not (
+                isinstance(accession, str) and _ACCESSION.fullmatch(accession)
+            ):
+                return _item(
+                    field,
+                    "invalid",
+                    f"accession {accession!r} is not a versioned NCBI assembly "
+                    "accession (GCA_000001405.15)",
+                )
         if registry is not None:  # hints only: still present
             return _item(field, "present", _genome_hints(genomes, registry))
     elif field.name == "accessions":
@@ -721,10 +750,16 @@ def check(adata, registry=None) -> list[dict]:
     ``batch_condition`` column or ``default_embedding`` key not in the data).
     Changes nothing.
 
+    A ``genome`` ``"accession"`` must be a versioned NCBI assembly accession
+    (``GCA_`` / ``GCF_``), else the genome is ``"invalid"``.
+
     ``registry``: the genomes known (anything :func:`sclab.genomes.load`
     takes). With one, a ``genome`` whose ``"id"`` is not a registry genome,
-    or whose ``"assembly"`` is not a genome's name or alias (any case), gets
-    a hint in its message; its status stays ``"present"``.
+    whose ``"assembly"`` is not a genome's name or alias (any case), or whose
+    ``"accession"`` is not that registry genome's, gets a hint in its
+    message; its status stays ``"present"``. The cells' ``strain`` is never
+    compared with the genome's: cells of one strain are often aligned to
+    another strain's genome.
 
     Raises ``ValueError`` only for a malformed ``registry``.
     """

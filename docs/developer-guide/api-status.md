@@ -179,3 +179,8 @@ API being added now. Update this list as items land or change.
 - Genome registry: `sclab.genomes` (`load`, `presets`, `Registry`,
   `count_matches`, `sniff_annotation`), `registry=` in `guess_genomes`,
   `dataset_info.check` and `Session.dataset_info`
+- Genome registry format v2: the `strains` section (`Registry.strains`),
+  genome `strain` / `accession` / `refseq_accession` and the derived
+  `strain_name`, `strain_taxon_id` and annotation `accession`;
+  `sniff_annotation`'s `"strain"`; dataset info `strain` and the genome
+  `accession`; `accession` in `Session.dataset_info()["suggested"]["genome"]`

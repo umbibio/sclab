@@ -728,9 +728,11 @@ class Session:
 
         ``suggested``: values guessed from the genes
         (:func:`sclab.tools.annotate.guess_genomes`), never written: ``genome``
-        (``[{"assembly", "annotation": None, "organism"}]``, with a
-        ``registry`` also ``"id"`` when the guess matched a genome entry that
-        is not organism-level) and ``organism_ontology_term_id``, each only if
+        (``[{"assembly", "annotation": None, "organism"}]``, with
+        ``"accession"`` when the assembly is a registry genome's name or alias
+        and the genome has one, and with a ``registry`` also ``"id"`` when the
+        guess matched a genome entry that is not organism-level) and
+        ``organism_ontology_term_id``, each only if
         found. ``registry``: the genomes known (see :mod:`sclab.genomes`;
         None: the built-ins). Edit with ``run("dataset_info", {"info":
         {...}})``."""
@@ -740,8 +742,8 @@ class Session:
 
         reg = _as_registry(registry)
         given = None if registry is None else reg  # None: guesses without ids
-        guessed = guess_genomes(self.adata, given)
-        level = {g["id"] for g in reg.genomes if g["organism_level"]}
+        guessed = guess_genomes(self.adata, reg)  # records with "genome_id"
+        by_id = {g["id"]: g for g in reg.genomes}
         genomes = []
         for g in guessed:
             if g["genome"]:
@@ -750,7 +752,13 @@ class Session:
                     "annotation": None,
                     "organism": g["organism"],
                 }
-                if g.get("genome_id") and g["genome_id"] not in level:
+                entry = by_id.get(g["genome_id"])
+                # a build such as GRCh38.p14 is not the entry's accession
+                names = [entry["name"], *entry["aliases"]] if entry else []
+                named = g["genome"].casefold() in {n.casefold() for n in names}
+                if named and entry["accession"]:
+                    item["accession"] = entry["accession"]
+                if given is not None and entry and not entry["organism_level"]:
                     item["id"] = g["genome_id"]
                 genomes.append(item)
         taxa = {}  # organism name: its first taxon id

@@ -70,6 +70,11 @@ def test_constants_and_mappings():
     di.write(adata, {"condition": {"from": "lane", "map": {"1": "ctrl", "2": "IFN"}}})
     assert obs["condition"].tolist()[:4] == ["ctrl", "ctrl", "IFN", "IFN"]
     assert obs["condition"].isna().tolist() == [False] * 4 + [True] * 2
+    # the cells' strain, per sample (sclab's own: CELLxGENE has none)
+    di.write(adata, {"strain": {"from": "sample", "map": {"s1": "RH", "s2": "ME49"}}})
+    assert obs["strain"].tolist()[:4:2] == ["RH", "ME49"]
+    assert obs["strain"].isna().sum() == 2
+    assert di.BY_NAME["strain"].cellxgene is None
     di.write(adata, {"is_primary_data": {"from": "sample", "map": {"s1": False}}})
     assert obs["is_primary_data"].dtype == "boolean"
     assert obs["is_primary_data"].isna().sum() == 4
@@ -320,8 +325,16 @@ def test_session_dataset_info_is_json():
     assert out["info"] == {"title": "T"}
     assert len(out["checklist"]) == len(out["fields"]) == len(di.FIELDS)
     assert out["suggested"]["genome"] == [
-        {"assembly": "GRCh38", "annotation": None, "organism": "Homo sapiens"}
+        {
+            "assembly": "GRCh38",
+            "annotation": None,
+            "organism": "Homo sapiens",
+            "accession": "GCA_000001405.15",
+        }
     ]
+    session.adata.var["genome"] = "GRCh38.p14"  # a patch: not GRCh38's accession
+    (genome,) = session.dataset_info()["suggested"]["genome"]
+    assert genome["assembly"] == "GRCh38.p14" and "accession" not in genome
     assert out["suggested"]["organism_ontology_term_id"] == "NCBITaxon:9606"
     assert "genome" not in di.read(session.adata)  # suggested, not written
 

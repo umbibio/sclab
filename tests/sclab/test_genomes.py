@@ -289,6 +289,31 @@ def test_taxon_alias_yields_to_exact_id():
 def test_presets_have_taxon_ids():
     for o in genomes.presets().organisms:
         assert o["taxon_id"] and o["taxon_id"].isdigit(), o["id"]
+    for s in genomes.presets().strains:  # P01 has no NCBI strain taxon
+        assert (s["taxon_id"] or "").isdigit() == (s["name"] != "P01"), s["id"]
+
+
+def test_builtin_accessions():
+    reg = genomes.presets()
+    for g in reg.genomes:
+        for key, pattern in [("accession", r"GC[AF]_\d{9}\.\d+"),
+                             ("refseq_accession", r"GCF_\d{9}\.\d+")]:  # fmt: skip
+            assert g[key] is None or re.fullmatch(pattern, g[key]), g["id"]
+        if g["organism_level"]:
+            assert g["accession"] is g["strain"] is None, g["id"]
+        else:
+            assert g["accession"].startswith("GCA_"), g["id"]
+    by_id = {g["id"]: g for g in reg.genomes}
+    assert by_id["builtin:GRCh38"]["accession"] == "GCA_000001405.15"
+    assert by_id["builtin:ME49"]["refseq_accession"] == "GCF_000006565.2"
+    # every strain genome names its source strain, of its organism
+    strains = {s["id"]: s for s in reg.strains}
+    for g in reg.genomes:
+        if g["source"] == "VEuPathDB" or g["id"] == "builtin:R64":
+            assert strains[g["strain"]]["name"] == g["strain_name"]
+            assert strains[g["strain"]]["organism"] == g["organism"]
+    assert by_id["builtin:R64"]["strain_name"] == "S288C"
+    assert by_id["builtin:R64"]["strain_taxon_id"] == "559292"
 
 
 def test_guess_with_presets_registry_adds_genome_id(tmp_path):
@@ -314,15 +339,22 @@ def test_presets_schema():
     reg = genomes.presets()
     assert reg == genomes.presets() and reg is not genomes.presets()
     data = reg.to_dict()
-    assert data["version"] == 1 and data["annotations"] == []
+    assert data["version"] == 2 and data["annotations"] == []
     for section, keys in [
-        ("organisms", {"id", "name", "taxon_id", "strain", "source_kind"}),
+        ("organisms", {"id", "name", "taxon_id", "source_kind"}),
+        ("strains", {"id", "name", "organism", "taxon_id", "aliases",
+                     "organism_name", "source_kind"}),
         (
             "genomes",
             {
                 "id",
                 "name",
                 "organism",
+                "strain",
+                "accession",
+                "refseq_accession",
+                "strain_name",
+                "strain_taxon_id",
                 "aliases",
                 "build_regex",
                 "id_patterns",
@@ -367,7 +399,7 @@ def test_load_partial_and_round_trip(tmp_path):
     reg = genomes.load(partial)
     assert reg.organisms[0] == {
         "id": "pb", "name": "Plasmodium berghei", "taxon_id": "5821",
-        "strain": None, "source_kind": "user",
+        "source_kind": "user",
     }  # fmt: skip
     assert reg.genomes[0]["organism_name"] == "Plasmodium berghei"
     assert reg.genomes[0]["taxon_id"] == "5821"
@@ -375,6 +407,7 @@ def test_load_partial_and_round_trip(tmp_path):
         "id": "pb68", "genome": "anka2", "release": "PlasmoDB 68", "date": None,
         "source": None, "url": "x", "table": None, "source_kind": "user",
         "genome_name": "ANKA v2", "organism_id": "pb", "taxon_id": "5821",
+        "accession": None,
     }  # fmt: skip
     assert len(reg.genomes) == len(genomes.presets().genomes) + 1
     # organism-only rows, no taxon id
@@ -423,7 +456,31 @@ def test_load_override_keeps_ids_and_kind():
          "id listed twice"),
         ({"organisms": [{"id": "o", "name": "O", "taxid": "1"}]}, "unknown keys"),
         ({"organisms": [{"id": "o"}]}, "'name' must be non-empty str"),
-        ({"version": 2}, "Unsupported genome registry version"),
+        ({"version": 3}, "Unsupported genome registry version"),
+        ({"version": 2, "organisms": [{"id": "o", "name": "O", "strain": "K"}]},
+         "unknown keys ['strain']"),
+        ({"genomes": [{"id": "g", "name": "G", "organism": "builtin:homo-sapiens",
+                       "accession": "GCA_000001405"}]},
+         "genomes entry 'g': accession must be a versioned NCBI assembly"),
+        ({"genomes": [{"id": "g", "name": "G", "organism": "builtin:homo-sapiens",
+                       "refseq_accession": "GCA_000001405.15"}]},
+         "refseq_accession must be"),
+        ({"genomes": [{"id": "g", "name": "G", "organism": "builtin:homo-sapiens",
+                       "organism_level": True, "accession": "GCA_000001405.15"}]},
+         "genomes entry 'g': an organism_level genome has no strain or accession"),
+        ({"genomes": [{"id": "g", "name": "G", "organism": "builtin:homo-sapiens",
+                       "strain": "nope"}]},
+         "genomes entry 'g': unknown strain id 'nope'"),
+        ({"genomes": [{"id": "g", "name": "G", "organism": "builtin:homo-sapiens",
+                       "strain": "builtin:toxoplasma-gondii-me49"}]},
+         "strain 'builtin:toxoplasma-gondii-me49' is of organism "
+         "'builtin:toxoplasma-gondii', not 'builtin:homo-sapiens'"),
+        ({"strains": [{"id": "s", "name": "S", "organism": "nope"}]},
+         "strains entry 's': unknown organism id 'nope'"),
+        ({"version": 2, "genomes": [
+            {"id": "g", "name": "G",
+             "organism": "builtin:saccharomyces-cerevisiae-s288c"}]},
+         "unknown organism id 'builtin:saccharomyces-cerevisiae-s288c'"),
     ],
 )  # fmt: skip
 def test_load_errors(data, match):
@@ -527,6 +584,25 @@ def test_dataset_info_genome_hints():
 
     assert genome_item() == genome_item({}) | {"message": ""}
     assert genome_item({})["status"] == "present"
+    # the reference's accession: checked by form, and against the registry's
+    di.write(adata, {"genome": {"assembly": "ME49", "accession": "GCA_000006565.2"}})
+    assert genome_item({}) == genome_item() | {"message": ""}
+    assert genome_item({})["status"] == "present"
+    di.write(adata, {"genome": {"assembly": "me49", "accession": "GCF_000006565.2"}})
+    assert genome_item({})["message"] == ""  # the paired RefSeq one
+    di.write(adata, {"genome": [
+        {"assembly": "GRCh38.p14", "accession": "GCA_000001405.29"},  # not GRCh38
+        {"assembly": "x", "id": "builtin:GRCh38", "accession": "GCA_000001405.29"},
+    ]})  # fmt: skip
+    assert genome_item({})["message"] == (
+        "assembly 'GRCh38.p14' is not a known genome name or alias; "
+        "accession 'GCA_000001405.29' is not genome 'builtin:GRCh38''s "
+        "(GCA_000001405.15)"
+    )
+    for bad in ["GCA_6565.2", "GCA_000006565", 2]:
+        di.write(adata, {"genome": {"assembly": "ME49", "accession": bad}})
+        item = genome_item()
+        assert item["status"] == "invalid" and "accession" in item["message"]
     di.write(adata, {"genome": [
         {"assembly": "Mine1", "id": "nope"},
         {"assembly": "GRCh99"},
@@ -552,10 +628,11 @@ def test_session_dataset_info_registry():
     session = Session(adata, workflow="")
     assert session.dataset_info()["suggested"] == {
         "genome": [
-            {"assembly": "ME49", "annotation": None, "organism": "Toxoplasma gondii"}
+            {"assembly": "ME49", "annotation": None, "organism": "Toxoplasma gondii",
+             "accession": "GCA_000006565.2"}
         ],
         "organism_ontology_term_id": "NCBITaxon:5811",
-    }
+    }  # fmt: skip
     out = session.dataset_info(COPY_ME49)
     assert out["suggested"]["genome"] == [
         {
@@ -566,6 +643,146 @@ def test_session_dataset_info_registry():
         }
     ]
     assert json.loads(json.dumps(out)) == out
+
+
+# -- format v1 (sclab 0.5.0.dev85-dev89) -------------------------------------
+
+GOLDEN = Path(__file__).parent / "golden"
+
+
+def test_v1_dump_loads_as_presets():
+    # presets().to_dict() as dev89 wrote it: every entry stays the built-in,
+    # now with strains and accessions
+    v1 = json.loads((GOLDEN / "genomes_v1_dev89.json").read_text())
+    assert v1["version"] == 1
+    assert genomes.load(v1) == genomes.presets()
+    assert genomes.load(json.dumps(v1)).to_dict()["version"] == 2
+    # dev85-dev88 stored the built-in organisms without (most) taxon ids
+    old = [{"id": "builtin:plasmodium-falciparum", "name": "Plasmodium falciparum",
+            "taxon_id": "36329", "strain": None, "source_kind": "preset"},
+           {"id": "builtin:sus-scrofa", "name": "Sus scrofa", "taxon_id": None,
+            "strain": None, "source_kind": "preset"}]  # fmt: skip
+    assert genomes.load({"version": 1, "organisms": old}) == genomes.presets()
+    # alone, the s288c organism migrates to the built-in strain
+    s288c = [o for o in v1["organisms"] if o["strain"]]
+    assert genomes.load({"version": 1, "organisms": s288c}) == genomes.presets()
+
+
+def test_v1_migration():
+    v1 = {
+        "version": 1,
+        "organisms": [
+            # a user strain organism with no species entry: one is made
+            {"id": "k1", "name": "Foo bar", "taxon_id": "123", "strain": "K1"},
+            {"id": "o", "name": "O", "taxon_id": None, "strain": None},
+        ],
+        "genomes": [
+            {"id": "r64-copy", "name": "R64 copy", "aliases": ["mine"],
+             "organism": "builtin:saccharomyces-cerevisiae-s288c"},
+            {"id": "k1-v1", "name": "K1 v1", "organism": "k1",
+             "id_patterns": [{"prefix": "FOOK1_"}]},
+            # a renamed built-in stays the user's, without the new keys
+            {"id": "builtin:ME49", "name": "ME49 (old)",
+             "organism": "builtin:toxoplasma-gondii",
+             "id_patterns": [{"prefix": "TGME49_"}], "source": "VEuPathDB"},
+        ],
+        "annotations": [{"id": "a", "genome": "k1-v1", "release": "1"}],
+    }  # fmt: skip
+    reg = genomes.load(v1)
+    assert [o["id"] for o in reg.organisms[:3]] == ["k1-species", "o",
+                                                    "builtin:homo-sapiens"]  # fmt: skip
+    assert reg.organisms[0] == {"id": "k1-species", "name": "Foo bar",
+                                "taxon_id": None, "source_kind": "user"}  # fmt: skip
+    assert reg.strains[0] == {
+        "id": "k1", "name": "K1", "organism": "k1-species", "taxon_id": "123",
+        "aliases": [], "source_kind": "user", "organism_name": "Foo bar",
+    }  # fmt: skip
+    copy, k1, me49 = reg.genomes[:3]
+    assert (copy["organism"], copy["strain"], copy["strain_name"]) == (
+        "builtin:saccharomyces-cerevisiae",
+        "builtin:saccharomyces-cerevisiae-s288c",
+        "S288C",
+    )
+    assert copy["accession"] is None and copy["taxon_id"] == "4932"
+    assert (k1["organism"], k1["strain"], k1["strain_taxon_id"]) == (
+        "k1-species", "k1", "123"
+    )  # fmt: skip
+    assert me49["source_kind"] == "user" and me49["accession"] is None
+    assert reg.annotations[0]["accession"] is None
+    # reloads as is; the strain's taxon id names its organism
+    assert genomes.load(reg.to_dict()) == reg
+    (rec,) = guess_genomes(var_frame(["x"], {"species": "id=123"}), reg)
+    assert rec["organism"] == "Foo bar"
+    # a strain organism named as an organism of the input joins it
+    reg = genomes.load({"organisms": [
+        {"id": "sp", "name": "Foo bar", "taxon_id": "1"},
+        {"id": "k1", "name": "Foo bar", "strain": "K1"},
+    ]}, presets=False)  # fmt: skip
+    assert [o["id"] for o in reg.organisms] == ["sp"]
+    assert reg.strains[0]["organism"] == "sp"
+
+
+def test_v2_format():
+    mine = {
+        "version": 2,
+        "organisms": [{"id": "tg", "name": "T. gondii", "taxon_id": "5811"}],
+        "strains": [{"id": "rh", "name": "RH", "organism": "tg",
+                     "aliases": ["RH-88"]}],
+        "genomes": [{"id": "rh-asm", "name": "RH asm", "organism": "tg",
+                     "strain": "rh", "accession": "GCA_999999999.1"}],
+        "annotations": [{"id": "a", "genome": "rh-asm", "release": "1"}],
+    }  # fmt: skip
+    reg = genomes.load(mine)
+    assert reg.strains[0]["organism_name"] == "T. gondii"
+    assert reg.strains[0]["aliases"] == ["RH-88"]
+    g = reg.genomes[0]
+    assert (g["strain_name"], g["strain_taxon_id"]) == ("RH", None)
+    assert g["taxon_id"] == "5811"
+    assert reg.annotations[0]["accession"] == "GCA_999999999.1"
+    assert genomes.load(reg.to_json()) == reg
+    assert genomes.load(mine, presets=False).strains == reg.strains[:1]
+
+
+# strain (or isolate) taxon ids: resolved through the strain to its organism
+_STRAIN_TAXIDS = {
+    "559292": ("Saccharomyces cerevisiae", "S288C"),
+    "36329": ("Plasmodium falciparum", "3D7"),
+    "5823": ("Plasmodium berghei", "ANKA"),
+    "1323249": ("Plasmodium yoelii", "17X"),
+    "5851": ("Plasmodium knowlesi", "H"),
+    "508771": ("Toxoplasma gondii", "ME49"),
+    "507601": ("Toxoplasma gondii", "GT1"),
+    "347515": ("Leishmania major", "Friedlin"),
+    "185431": ("Trypanosoma brucei", "TREU927"),
+}
+
+
+@pytest.mark.parametrize("taxon_id, names", _STRAIN_TAXIDS.items())
+def test_strain_taxon_ids(tmp_path, taxon_id, names):
+    organism, strain = names
+    (rec,) = guess_genomes(var_frame(["x"], {"species": f"x?id={taxon_id}"}))
+    assert (rec["organism"], rec["genome"]) == (organism, None)
+    gff = write(tmp_path / "s.gff", TOXO_GFF3.replace("id=5811", f"id={taxon_id}"))
+    out = genomes.sniff_annotation(gff)
+    assert (out["organism"], out["strain"]) == (organism, strain)
+
+
+def test_sample_strain_is_not_the_genome_strain():
+    # RH-strain cells aligned to the ME49 genome: both recorded, nothing flagged
+    adata = anndata.AnnData(np.ones((2, 2), dtype=np.float32))
+    di.write(adata, {
+        "strain": "RH",
+        "genome": {"assembly": "ME49", "annotation": "ToxoDB 68",
+                   "id": "builtin:ME49", "accession": "GCA_000006565.2"},
+    })  # fmt: skip
+    items = {i["field"]: i for i in di.check(adata, {})}
+    assert items["strain"] == {"field": "strain", "location": "obs",
+                               "status": "present", "message": ""}  # fmt: skip
+    assert items["genome"]["status"] == "present"
+    assert items["genome"]["message"] == ""
+    assert "strain" not in {i["field"] for i in di.cellxgene_check(adata)}
+    me49 = next(g for g in genomes.presets().genomes if g["id"] == "builtin:ME49")
+    assert me49["strain_name"] == "ME49" != di.read(adata)["strain"]
 
 
 def test_import_is_light():

@@ -1,9 +1,31 @@
 # Genomes
 
-`sclab.genomes` is a registry of organisms, genomes (assemblies) and
-annotation releases. It tells [`guess_genomes`](gene-annotation.md) which
-gene ids and build names belong to which organism, and it lets the
-[dataset info](dataset-info.md) checklist name a known genome.
+`sclab.genomes` is a registry of organisms, strains, genomes (reference
+assemblies) and annotation releases. It tells
+[`guess_genomes`](gene-annotation.md) which gene ids and build names belong
+to which reference genome, and it lets the [dataset info](dataset-info.md)
+checklist name a known genome.
+
+The entries form a hierarchy:
+
+```
+species (organisms)  ->  strain  ->  assembly (genomes, accession)  ->  annotation release
+Toxoplasma gondii        ME49        ME49, GCA_000006565.2              ToxoDB 68
+```
+
+## Sample strain and reference genome
+
+A genome's strain is the strain that its assembly was built from. It is not
+the strain of the cells that you sequenced. Cells of one strain are often
+aligned to another strain's genome: RH-strain *T. gondii* reads are usually
+aligned to the ME49 genome. Record the two facts in different places:
+
+- the cells' strain: the dataset info field `strain` (per sample);
+- the reference: the dataset info field `genome` (`assembly`, `accession`).
+
+`guess_genomes` finds the reference genome from gene-id prefixes and build
+names. It cannot tell the cells' strain, and it never reports it. A sample
+strain that differs from the genome's strain is normal and is not flagged.
 
 sclab ships built-in entries. Your own entries live with you (in a JSON file,
 or in the web app) and are passed in explicitly. Nothing is registered
@@ -15,9 +37,11 @@ from sclab import genomes
 from sclab.tools.annotate import guess_genomes
 
 mine = {
-    "organisms": [{"id": "pb", "name": "Plasmodium berghei", "taxon_id": "5821"}],
+    "version": 2,
     "genomes": [{
-        "id": "anka-v3", "name": "ANKA v3", "organism": "pb",
+        "id": "anka-v3", "name": "ANKA v3",
+        "organism": "builtin:plasmodium-berghei",
+        "strain": "builtin:plasmodium-berghei-anka",
         "id_patterns": [{"prefix": "PBANKA_"}],
     }],
 }
@@ -27,17 +51,22 @@ genomes.count_matches(registry.genomes[0], adata.var_names)
 # {"matched": 4980, "total": 5245}
 ```
 
-## The format (version 1)
+## The format (version 2)
 
 A registry is plain JSON. Every entry has an `id` that is unique within its
 section. Entries refer to each other by id. `name` is only for display.
 
 ```json
-{"version": 1,
+{"version": 2,
  "organisms": [{"id": "builtin:toxoplasma-gondii", "name": "Toxoplasma gondii",
                 "taxon_id": "5811"}],
+ "strains": [{"id": "builtin:toxoplasma-gondii-me49", "name": "ME49",
+              "organism": "builtin:toxoplasma-gondii", "taxon_id": "508771"}],
  "genomes": [{"id": "builtin:ME49", "name": "ME49",
               "organism": "builtin:toxoplasma-gondii",
+              "strain": "builtin:toxoplasma-gondii-me49",
+              "accession": "GCA_000006565.2",
+              "refseq_accession": "GCF_000006565.2",
               "id_patterns": [{"prefix": "TGME49_"}], "source": "VEuPathDB"}],
  "annotations": [{"id": "toxodb-68", "genome": "builtin:ME49",
                   "release": "ToxoDB 68", "date": "2024-06",
@@ -46,9 +75,16 @@ section. Entries refer to each other by id. `name` is only for display.
 
 | Section | Keys (`?`: optional) |
 |-|-|
-| `organisms` | `id`, `name`, `taxon_id?` (NCBI, text), `strain?` |
-| `genomes` | `id`, `name`, `organism` (an organism id), `aliases?`, `build_regex?`, `id_patterns?`, `organism_level?`, `source?` |
+| `organisms` | `id`, `name`, `taxon_id?` (the NCBI species, text) |
+| `strains` | `id`, `name`, `organism` (an organism id), `taxon_id?` (the NCBI strain or isolate, where there is one), `aliases?` |
+| `genomes` | `id`, `name`, `organism` (an organism id), `strain?` (a strain id: the strain the assembly was built from), `accession?`, `refseq_accession?`, `aliases?`, `build_regex?`, `id_patterns?`, `organism_level?`, `source?` |
 | `annotations` | `id`, `genome` (a genome id), `release`, `date?`, `source?`, `url?`, `table?` |
+
+- `accession`: the NCBI assembly accession with its version, such as
+  `GCA_000001405.15`. It must match `GC[AF]_` and 9 digits, a dot and a
+  version. Prefer the GenBank (`GCA_`) one. `refseq_accession` holds the
+  paired RefSeq (`GCF_`) one. A genome's `strain` must be a strain of its
+  `organism`.
 
 - `id_patterns`: each one is `{"prefix": "TGME49_"}` or `{"regex": "..."}`,
   with an optional `"label"` that names the evidence (`"TGME49_ prefix"`).
@@ -61,28 +97,48 @@ section. Entries refer to each other by id. `name` is only for display.
   case, belongs to this genome.
 - `organism_level: true`: the genome stands for an organism's gene ids in
   any assembly (Ensembl's `ENSG…`). A match reports the organism without a
-  genome. Strain genomes (`ME49` for `TGME49_…`) report their name.
+  genome. Such an entry has no `strain` and no accession. Assemblies with
+  their own gene ids (`ME49` for `TGME49_…`) report their name.
 
 ## Loading
 
 `genomes.load(obj, presets=True)` takes a dict (full or partial, for
 example one genome and its organism), a JSON string or a `.json` path. It
-returns a `Registry`, and `registry.to_dict()` gives the JSON back. It
-checks every entry and raises `ValueError` in these cases:
+returns a `Registry`, and `registry.to_dict()` gives the JSON back (always
+version 2). It checks every entry and raises `ValueError` in these cases:
 
 - an unknown key;
 - an id listed twice in a section;
 - a regex that does not compile (the message names the entry);
-- a reference to an unknown id.
+- an accession that is not a versioned `GCA_` / `GCF_` accession;
+- an organism-level genome with a strain or an accession;
+- a reference to an unknown id, or a genome whose strain belongs to
+  another organism.
 
 Each entry gets every key of its section and `"source_kind"`, which is
-`"preset"` or `"user"`. Genomes also get `organism_name` and `taxon_id`.
-Annotations get `genome_name`, `organism_id` and `taxon_id`.
+`"preset"` or `"user"`. Strains also get `organism_name`. Genomes also get
+`organism_name`, `taxon_id` (the organism's), `strain_name` and
+`strain_taxon_id`. Annotations get `genome_name`, `organism_id`, `taxon_id`
+and `accession` (the genome's).
 
 Your entries come first, then the built-ins. An entry with a built-in's id
 replaces that built-in. An entry that equals a built-in is that built-in,
 so a step that stores the entries it used reloads to the same registry.
 `presets=False` loads your entries alone.
+
+### Version 1
+
+Registries saved in version 1 (sclab 0.5.0.dev85 to dev89) still load, and
+so do dicts without a `"version"`. They are migrated as they load:
+
+- an organism with a `strain` becomes a strain with the same id, of the
+  organism with the same name (or of a new `<id>-species` organism);
+- a genome whose `organism` was such an entry refers to the organism and
+  the strain. `builtin:saccharomyces-cerevisiae-s288c` is now the built-in
+  S288C strain, so a v1 genome on it moves to `builtin:saccharomyces-cerevisiae`
+  with that strain;
+- a built-in organism or genome stored as is becomes the current built-in,
+  with its strain and accessions.
 
 ## Priority
 
@@ -106,13 +162,23 @@ The built-in ids start with `builtin:` and never change.
 - Organism-level gene ids, such as `builtin:homo-sapiens-ensembl` (`ENSG`),
   `builtin:drosophila-melanogaster-flybase` (`FBgn`) and
   `builtin:arabidopsis-thaliana-tair` (`AT1G…`).
-- Strain genomes: `builtin:3D7`, `builtin:ANKA`, `builtin:17X`, `builtin:P01`,
+- Strain genomes, the reference assemblies named after the strain they were
+  built from: `builtin:3D7`, `builtin:ANKA`, `builtin:17X`, `builtin:P01`,
   `builtin:H`, `builtin:ME49`, `builtin:GT1`, `builtin:Friedlin` and
   `builtin:TREU927`.
+- Strains, the ones these assemblies (and `R64`) were built from:
+  `builtin:saccharomyces-cerevisiae-s288c`, `builtin:plasmodium-falciparum-3d7`,
+  `builtin:toxoplasma-gondii-me49`, and so on (`genomes.presets().strains`).
 
-Every built-in organism has its NCBI Taxonomy id (the species; the S288C
-strain of yeast has its own, and NCBI ranks the dog a subspecies). The
-*P. falciparum* 3D7 id, 36329, is also recognized as *P. falciparum*.
+Every built-in organism has its NCBI Taxonomy id (the species; NCBI ranks
+the dog a subspecies). Every built-in strain has its NCBI strain or isolate
+id, except *P. vivax* P01, which has none. A strain's id, such as 36329 for
+*P. falciparum* 3D7, is recognized as its organism.
+
+Every named assembly and strain genome has its NCBI accession, the version
+that the entry names. `builtin:GRCh38` is `GCA_000001405.15`; its patches,
+such as GRCh38.p14 (`GCA_000001405.29`), are later versions of the same
+accession and are not the entry's.
 
 ## Reading an annotation's head
 
@@ -125,6 +191,7 @@ these keys:
 - `id_prefix`, the common start of the gene ids up to their digits
   (`TGME49_`);
 - `source`, the second column of the first row;
-- `organism`, only when the taxon id or the build is known.
+- `organism`, only when the taxon id or the build is known;
+- `strain`, only when the taxon id is a known strain's (`508771`: ME49).
 
 Use it to pre-fill a new genome entry.

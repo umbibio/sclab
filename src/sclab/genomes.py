@@ -1,17 +1,26 @@
-"""A registry of organisms, genomes (assemblies) and annotation releases.
+"""A registry of organisms, strains, genomes (assemblies) and annotation releases.
 
-sclab owns the JSON format (version 1) and the built-in entries
+sclab owns the JSON format (version 2) and the built-in entries
 (:func:`presets`); an app keeps the user's own entries and passes them in
 explicitly (:func:`load`). There is no module-level state to register into:
 a result depends only on the registry it was given, so History replays and
 generated code reproduce it.
 
-Format v1 (plain JSON; every entry has an ``id`` unique within its section,
+The hierarchy: species (``organisms``) -> ``strains`` -> reference assemblies
+(``genomes``, with an NCBI ``accession``) -> ``annotations`` (releases). A
+genome's ``strain`` is the strain its assembly was built from, not the strain
+of a sample aligned to it: RH-strain cells are often aligned to ME49.
+
+Format v2 (plain JSON; every entry has an ``id`` unique within its section,
 references between entries use ids, ``name`` is only for display)::
 
-    {"version": 1,
-     "organisms":   [{"id", "name", "taxon_id"?: str | None, "strain"?: str}],
+    {"version": 2,
+     "organisms":   [{"id", "name", "taxon_id"?: str | None}],
+     "strains":     [{"id", "name", "organism": <organism id>,
+                      "taxon_id"?: str | None, "aliases"?: [str]}],
      "genomes":     [{"id", "name", "organism": <organism id>,
+                      "strain"?: <strain id>, "accession"?: "GCA_000006565.2",
+                      "refseq_accession"?: "GCF_000006565.2",
                       "aliases"?: [str], "build_regex"?: str,
                       "id_patterns"?: [{"prefix": "TGME49_"} | {"regex": "..."},
                                        each with an optional "label"],
@@ -19,6 +28,11 @@ references between entries use ids, ``name`` is only for display)::
      "annotations": [{"id", "genome": <genome id>, "release", "date"?,
                       "source"?, "url"?, "table"?}]}
 
+- ``taxon_id``: NCBI Taxonomy, as text: the species for an organism, the
+  strain (or isolate) for a strain, where NCBI has one.
+- ``strain``: of the genome's organism. ``accession``: an NCBI assembly
+  accession with its version (``GCA_`` GenBank, preferred, or ``GCF_``
+  RefSeq); ``refseq_accession``: the paired ``GCF_`` one.
 - ``prefix``: matches gene ids that start with it, followed by a digit
   (``TGME49_`` matches ``TGME49_200010``), also after a non-alphanumeric
   character (barnyard ids such as ``GRCh38_ENSG…``). ``regex``: any regular
@@ -28,8 +42,13 @@ references between entries use ids, ``name`` is only for display)::
   to this genome.
 - ``organism_level``: the genome stands for the organism's gene ids in any
   assembly (Ensembl's ``ENSG…``, FlyBase's ``FBgn…``): guessing reports the
-  organism without a genome. Strain genomes (``ME49``: ``TGME49_…``) are not
-  organism-level, and guessing reports their name as the genome.
+  organism without a genome. Such entries have no ``strain`` or
+  ``accession``. Strain-specific gene ids (``ME49``: ``TGME49_…``) belong to
+  one assembly, and guessing reports its name as the genome.
+
+Format v1 (no ``strains``, no ``strain`` / ``accession`` /
+``refseq_accession`` in genomes; an organism could carry a ``strain`` name)
+still loads: see :func:`load`.
 
 Built-in ids start with ``builtin:`` and never change.
 
@@ -54,7 +73,7 @@ __all__ = [
     "sniff_annotation",
 ]
 
-VERSION = 1
+VERSION = 2
 BUILTIN = "builtin:"
 # a gene id pattern must not follow a letter or digit: barnyard ids carry a
 # genome prefix (GRCh38_ENSG…)
@@ -62,52 +81,93 @@ GUARD = "(?<![A-Za-z0-9])"
 
 # -- built-in entries ---------------------------------------------------------
 
-# (slug, name, NCBI taxon id, strain or None). Ids: NCBI Taxonomy, verified on
-# 2026-12-24 (https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=taxonomy&id=<id>).
-# Species rank, except S288C (strain) and the dog (NCBI ranks it a subspecies)
+# (slug, name, NCBI taxon id). Ids: NCBI Taxonomy, verified on 2026-12-24
+# (https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=taxonomy&id=<id>).
+# Species rank, except the dog (NCBI ranks it a subspecies)
 _ORGANISMS = [
-    ("homo-sapiens", "Homo sapiens", "9606", None),
-    ("mus-musculus", "Mus musculus", "10090", None),
-    ("rattus-norvegicus", "Rattus norvegicus", "10116", None),
-    ("danio-rerio", "Danio rerio", "7955", None),
-    ("gallus-gallus", "Gallus gallus", "9031", None),
-    ("sus-scrofa", "Sus scrofa", "9823", None),
-    ("bos-taurus", "Bos taurus", "9913", None),
-    ("macaca-mulatta", "Macaca mulatta", "9544", None),
-    ("macaca-fascicularis", "Macaca fascicularis", "9541", None),
-    ("pan-troglodytes", "Pan troglodytes", "9598", None),
-    ("canis-lupus-familiaris", "Canis lupus familiaris", "9615", None),
-    ("xenopus-tropicalis", "Xenopus tropicalis", "8364", None),
-    ("drosophila-melanogaster", "Drosophila melanogaster", "7227", None),
-    ("caenorhabditis-elegans", "Caenorhabditis elegans", "6239", None),
-    ("arabidopsis-thaliana", "Arabidopsis thaliana", "3702", None),
-    ("saccharomyces-cerevisiae", "Saccharomyces cerevisiae", "4932", None),
-    ("saccharomyces-cerevisiae-s288c", "Saccharomyces cerevisiae", "559292", "S288C"),
-    ("plasmodium-falciparum", "Plasmodium falciparum", "5833", None),
-    ("plasmodium-berghei", "Plasmodium berghei", "5821", None),
-    ("plasmodium-yoelii", "Plasmodium yoelii", "5861", None),
-    ("plasmodium-vivax", "Plasmodium vivax", "5855", None),
-    ("plasmodium-knowlesi", "Plasmodium knowlesi", "5850", None),
-    ("toxoplasma-gondii", "Toxoplasma gondii", "5811", None),
-    ("leishmania-major", "Leishmania major", "5664", None),
-    ("trypanosoma-brucei", "Trypanosoma brucei", "5691", None),
+    ("homo-sapiens", "Homo sapiens", "9606"),
+    ("mus-musculus", "Mus musculus", "10090"),
+    ("rattus-norvegicus", "Rattus norvegicus", "10116"),
+    ("danio-rerio", "Danio rerio", "7955"),
+    ("gallus-gallus", "Gallus gallus", "9031"),
+    ("sus-scrofa", "Sus scrofa", "9823"),
+    ("bos-taurus", "Bos taurus", "9913"),
+    ("macaca-mulatta", "Macaca mulatta", "9544"),
+    ("macaca-fascicularis", "Macaca fascicularis", "9541"),
+    ("pan-troglodytes", "Pan troglodytes", "9598"),
+    ("canis-lupus-familiaris", "Canis lupus familiaris", "9615"),
+    ("xenopus-tropicalis", "Xenopus tropicalis", "8364"),
+    ("drosophila-melanogaster", "Drosophila melanogaster", "7227"),
+    ("caenorhabditis-elegans", "Caenorhabditis elegans", "6239"),
+    ("arabidopsis-thaliana", "Arabidopsis thaliana", "3702"),
+    ("saccharomyces-cerevisiae", "Saccharomyces cerevisiae", "4932"),
+    ("plasmodium-falciparum", "Plasmodium falciparum", "5833"),
+    ("plasmodium-berghei", "Plasmodium berghei", "5821"),
+    ("plasmodium-yoelii", "Plasmodium yoelii", "5861"),
+    ("plasmodium-vivax", "Plasmodium vivax", "5855"),
+    ("plasmodium-knowlesi", "Plasmodium knowlesi", "5850"),
+    ("toxoplasma-gondii", "Toxoplasma gondii", "5811"),
+    ("leishmania-major", "Leishmania major", "5664"),
+    ("trypanosoma-brucei", "Trypanosoma brucei", "5691"),
 ]
-# other taxon ids found in annotation headers: id -> the organism's id above
-_TAXON_ALIASES = {"36329": "5833"}  # P. falciparum 3D7 (isolate), e.g. PlasmoDB
-# named assemblies: (name, organism slug, aliases); their build_regex is the
-# name or an alias (each a subset of the organism-level entry's below)
+# the strains built-in assemblies were built from: (slug, name, organism slug,
+# NCBI taxon id of the strain or isolate, verified on 2026-12-24; None: none).
+# builtin:saccharomyces-cerevisiae-s288c was an organism in format v1
+_STRAINS = [
+    ("saccharomyces-cerevisiae-s288c", "S288C", "saccharomyces-cerevisiae", "559292"),
+    ("plasmodium-falciparum-3d7", "3D7", "plasmodium-falciparum", "36329"),
+    ("plasmodium-berghei-anka", "ANKA", "plasmodium-berghei", "5823"),
+    ("plasmodium-yoelii-17x", "17X", "plasmodium-yoelii", "1323249"),
+    ("plasmodium-vivax-p01", "P01", "plasmodium-vivax", None),
+    ("plasmodium-knowlesi-h", "H", "plasmodium-knowlesi", "5851"),
+    ("toxoplasma-gondii-me49", "ME49", "toxoplasma-gondii", "508771"),
+    ("toxoplasma-gondii-gt1", "GT1", "toxoplasma-gondii", "507601"),
+    ("leishmania-major-friedlin", "Friedlin", "leishmania-major", "347515"),
+    ("trypanosoma-brucei-treu927", "TREU927", "trypanosoma-brucei", "185431"),
+]
+# NCBI assembly accessions (GenBank, RefSeq) of the built-in assemblies, each
+# checked on 2026-12-24 for its assembly name, organism and strain
+# (https://www.ncbi.nlm.nih.gov/datasets/genome/<accession>/). The version is
+# the one the entry names: GRCh38 is GCA_000001405.15, its patches (GRCh38.p14:
+# GCA_000001405.29) are other versions. Strain genomes: the assembly whose
+# NCBI genes carry the entry's gene-id prefix
+_ACCESSIONS = {
+    "GRCh38": ("GCA_000001405.15", "GCF_000001405.26"),
+    "GRCh37": ("GCA_000001405.1", "GCF_000001405.13"),
+    "GRCm39": ("GCA_000001635.9", "GCF_000001635.27"),
+    "GRCm38": ("GCA_000001635.2", "GCF_000001635.20"),
+    "mRatBN7.2": ("GCA_015227675.2", "GCF_015227675.2"),
+    "GRCz11": ("GCA_000002035.4", "GCF_000002035.6"),
+    "BDGP6": ("GCA_000001215.4", "GCF_000001215.4"),  # NCBI: Release 6 plus ISO1 MT
+    "WBcel235": ("GCA_000002985.3", "GCF_000002985.6"),
+    "TAIR10": ("GCA_000001735.1", "GCF_000001735.3"),  # TAIR10.1: GCA_000001735.2
+    "R64": ("GCA_000146045.2", "GCF_000146045.2"),
+    "Mmul_10": ("GCA_003339765.3", "GCF_003339765.1"),
+    "3D7": ("GCA_000002765.3", "GCF_000002765.6"),
+    "ANKA": ("GCA_900002375.2", "GCF_900002375.2"),
+    "17X": ("GCA_900002385.2", "GCF_900002385.2"),
+    "P01": ("GCA_900093555.2", None),
+    "H": ("GCA_000006355.3", "GCF_000006355.2"),
+    "ME49": ("GCA_000006565.2", "GCF_000006565.2"),
+    "GT1": ("GCA_000149715.2", None),
+    "Friedlin": ("GCA_000002725.2", "GCF_000002725.2"),
+    "TREU927": ("GCA_000002445.1", "GCF_000002445.2"),
+}
+# named assemblies: (name, organism slug, aliases, strain slug or None); their
+# build_regex is the name or an alias (each a subset of the organism-level
+# entry's below)
 _ASSEMBLIES = [
-    ("GRCh38", "homo-sapiens", ["hg38"]),
-    ("GRCh37", "homo-sapiens", ["hg19"]),
-    ("GRCm39", "mus-musculus", ["mm39"]),
-    ("GRCm38", "mus-musculus", ["mm10"]),
-    ("mRatBN7.2", "rattus-norvegicus", ["rn7"]),
-    ("GRCz11", "danio-rerio", ["danRer11"]),
-    ("BDGP6", "drosophila-melanogaster", ["dm6"]),
-    ("WBcel235", "caenorhabditis-elegans", ["ce11"]),
-    ("TAIR10", "arabidopsis-thaliana", []),
-    ("R64", "saccharomyces-cerevisiae-s288c", ["sacCer3"]),
-    ("Mmul_10", "macaca-mulatta", ["rheMac10"]),
+    ("GRCh38", "homo-sapiens", ["hg38"], None),
+    ("GRCh37", "homo-sapiens", ["hg19"], None),
+    ("GRCm39", "mus-musculus", ["mm39"], None),
+    ("GRCm38", "mus-musculus", ["mm10"], None),
+    ("mRatBN7.2", "rattus-norvegicus", ["rn7"], None),
+    ("GRCz11", "danio-rerio", ["danRer11"], None),
+    ("BDGP6", "drosophila-melanogaster", ["dm6"], None),
+    ("WBcel235", "caenorhabditis-elegans", ["ce11"], None),
+    ("TAIR10", "arabidopsis-thaliana", [], None),
+    ("R64", "saccharomyces-cerevisiae", ["sacCer3"], "saccharomyces-cerevisiae-s288c"),
+    ("Mmul_10", "macaca-mulatta", ["rheMac10"], None),
 ]
 # organism-level gene ids: (organism slug, source, build regex, id patterns: a
 # prefix, or (regex, label)); id builtin:<slug>-<source>
@@ -134,39 +194,51 @@ _ORGANISM_LEVEL = [
         [(r"Y[A-P][LR]\d{3}[WC]", "yeast ORF")],
     ),
 ]
-# strain genomes with strain-specific gene ids: (name, organism slug, prefix)
-_STRAINS = [
-    ("3D7", "plasmodium-falciparum", "PF3D7_"),
-    ("ANKA", "plasmodium-berghei", "PBANKA_"),
-    ("17X", "plasmodium-yoelii", "PY17X_"),
-    ("P01", "plasmodium-vivax", "PVP01_"),
-    ("H", "plasmodium-knowlesi", "PKNH_"),
-    ("ME49", "toxoplasma-gondii", "TGME49_"),
-    ("GT1", "toxoplasma-gondii", "TGGT1_"),
-    ("Friedlin", "leishmania-major", "LmjF."),
-    ("TREU927", "trypanosoma-brucei", "Tb927."),
+# strain genomes, assemblies with strain-specific gene ids: (name, prefix,
+# strain slug); the organism is the strain's
+_STRAIN_GENOMES = [
+    ("3D7", "PF3D7_", "plasmodium-falciparum-3d7"),
+    ("ANKA", "PBANKA_", "plasmodium-berghei-anka"),
+    ("17X", "PY17X_", "plasmodium-yoelii-17x"),
+    ("P01", "PVP01_", "plasmodium-vivax-p01"),
+    ("H", "PKNH_", "plasmodium-knowlesi-h"),
+    ("ME49", "TGME49_", "toxoplasma-gondii-me49"),
+    ("GT1", "TGGT1_", "toxoplasma-gondii-gt1"),
+    ("Friedlin", "LmjF.", "leishmania-major-friedlin"),
+    ("TREU927", "Tb927.", "trypanosoma-brucei-treu927"),
 ]
 
 
+def _accession_keys(name: str, strain: str | None) -> dict:
+    accession, refseq = _ACCESSIONS[name]
+    strain = BUILTIN + strain if strain else None
+    return {"strain": strain, "accession": accession, "refseq_accession": refseq}
+
+
 def _preset_data() -> dict:
-    """The built-in entries in the v1 format (not normalized). The genomes'
+    """The built-in entries in the v2 format (not normalized). The genomes'
     order is the guessing order: named assemblies, organism-level, strains."""
     organisms = [
         {"id": BUILTIN + slug, "name": name, "taxon_id": taxon_id}
-        | ({"strain": strain} if strain else {})
-        for slug, name, taxon_id, strain in _ORGANISMS
+        for slug, name, taxon_id in _ORGANISMS
     ]
+    strains = [
+        {"id": BUILTIN + slug, "name": name, "organism": BUILTIN + organism,
+         "taxon_id": taxon_id}
+        for slug, name, organism, taxon_id in _STRAINS
+    ]  # fmt: skip
     genomes = [
         {
             "id": BUILTIN + name,
             "name": name,
             "organism": BUILTIN + organism,
+            **_accession_keys(name, strain),
             "aliases": aliases,
             "build_regex": "|".join(re.escape(n) for n in [name, *aliases]),
         }
-        for name, organism, aliases in _ASSEMBLIES
+        for name, organism, aliases, strain in _ASSEMBLIES
     ]
-    names = {slug: name for slug, name, _, strain in _ORGANISMS if not strain}
+    names = {slug: name for slug, name, _ in _ORGANISMS}
     for slug, source, build_regex, patterns in _ORGANISM_LEVEL:
         genomes.append(
             {
@@ -184,34 +256,50 @@ def _preset_data() -> dict:
                 "source": source,
             }
         )
+    strain_organism = {slug: organism for slug, _, organism, _ in _STRAINS}
     genomes += [
         {
             "id": BUILTIN + name,
             "name": name,
-            "organism": BUILTIN + organism,
+            "organism": BUILTIN + strain_organism[strain],
+            **_accession_keys(name, strain),
             "id_patterns": [{"prefix": prefix}],
             "source": "VEuPathDB",
         }
-        for name, organism, prefix in _STRAINS
+        for name, prefix, strain in _STRAIN_GENOMES
     ]
-    return {"version": VERSION, "organisms": organisms, "genomes": genomes}
+    return {
+        "version": VERSION,
+        "organisms": organisms,
+        "strains": strains,
+        "genomes": genomes,
+    }
 
 
 # -- validation and normalization ---------------------------------------------
 
-_SECTIONS = ("organisms", "genomes", "annotations")
+_SECTIONS = ("organisms", "strains", "genomes", "annotations")
 # section: {key: (type, required)}; values may also be None unless required
 _KEYS = {
     "organisms": {
         "id": (str, True),
         "name": (str, True),
         "taxon_id": (str, False),
-        "strain": (str, False),
+    },
+    "strains": {
+        "id": (str, True),
+        "name": (str, True),
+        "organism": (str, True),
+        "taxon_id": (str, False),
+        "aliases": (list, False),
     },
     "genomes": {
         "id": (str, True),
         "name": (str, True),
         "organism": (str, True),
+        "strain": (str, False),
+        "accession": (str, False),
+        "refseq_accession": (str, False),
         "aliases": (list, False),
         "build_regex": (str, False),
         "id_patterns": (list, False),
@@ -231,9 +319,29 @@ _KEYS = {
 # keys load() adds; dropped from its input (to_dict() output reloads as is)
 _DERIVED = {
     "organisms": ("source_kind",),
-    "genomes": ("organism_name", "taxon_id", "source_kind"),
-    "annotations": ("genome_name", "organism_id", "taxon_id", "source_kind"),
+    "strains": ("organism_name", "source_kind"),
+    "genomes": (
+        "organism_name",
+        "taxon_id",
+        "strain_name",
+        "strain_taxon_id",
+        "source_kind",
+    ),
+    "annotations": (
+        "genome_name",
+        "organism_id",
+        "taxon_id",
+        "accession",
+        "source_kind",
+    ),
 }
+# NCBI assembly accessions, versioned: GenBank (GCA_) or RefSeq (GCF_)
+_ACCESSION = re.compile(r"GC[AF]_\d{9}\.\d+")
+_REFSEQ = re.compile(r"GCF_\d{9}\.\d+")
+# genome keys format v1 did not have
+_V2_GENOME_KEYS = ("strain", "accession", "refseq_accession")
+# taxon ids of built-in organisms in sclab 0.5.0.dev85-dev88 other than None
+_V1_TAXON_IDS = {BUILTIN + "plasmodium-falciparum": "36329"}
 
 
 def _pattern_body(pattern: dict) -> str:
@@ -295,11 +403,18 @@ def _entry(section: str, e, ids: set) -> dict:
         raise ValueError(f"{where}: id listed twice in {section}")
     ids.add(e["id"])
     out = {k: e.get(k) for k in keys}
-    if section == "genomes":
+    if section in ("strains", "genomes"):
         aliases = out["aliases"] or []
         if not all(isinstance(a, str) and a for a in aliases):
             raise ValueError(f"{where}: aliases must be non-empty text")
         out["aliases"] = list(aliases)
+    if section == "genomes":
+        for key, rx in (("accession", _ACCESSION), ("refseq_accession", _REFSEQ)):
+            if out[key] is not None and not rx.fullmatch(out[key]):
+                raise ValueError(
+                    f"{where}: {key} must be a versioned NCBI assembly accession "
+                    f"({rx.pattern}), got {out[key]!r}"
+                )
         if out["build_regex"] is not None:
             try:
                 re.compile(out["build_regex"], re.IGNORECASE)
@@ -309,6 +424,10 @@ def _entry(section: str, e, ids: set) -> dict:
                 ) from None
         out["id_patterns"] = [_pattern(p, where) for p in out["id_patterns"] or []]
         out["organism_level"] = bool(out["organism_level"])
+        if out["organism_level"] and any(out[k] for k in _V2_GENOME_KEYS):
+            raise ValueError(
+                f"{where}: an organism_level genome has no strain or accession"
+            )
     return out
 
 
@@ -327,6 +446,71 @@ def _entries(data: dict) -> dict:
         ids = set()
         out[section] = [_entry(section, e, ids) for e in items]
     return out
+
+
+def _same_builtin(genome: dict, preset: dict) -> bool:
+    """A v1 genome stored from the built-in of its id (equal in every v1 key)."""
+    try:
+        genome = _entry("genomes", genome, set())
+    except ValueError:
+        return False
+    v1 = [k for k in _KEYS["genomes"] if k not in _V2_GENOME_KEYS]
+    return all(genome[k] == preset[k] for k in v1)
+
+
+def _migrate(data, base: dict):
+    """``data`` in format v2. v1 (also a dict without ``"version"``): an
+    organism with a ``strain`` becomes a strain (same id) of the organism of
+    its name (else a new ``<id>-species`` one); a genome whose ``organism`` is
+    such a strain (or a built-in strain) refers to its organism and the
+    strain; a built-in organism or genome stored as is (also with the taxon
+    ids of dev85-dev88) becomes the current built-in (genomes with their
+    strain and accessions). ``base``: the built-ins, normalized (none for
+    ``presets=False``). Anything else, malformed entries too, is left for
+    :func:`_entries` to check."""
+    if not isinstance(data, dict) or data.get("version", 1) != 1:
+        return data
+    data = {**data, "version": VERSION}
+    lists = [data.get(k) or [] for k in ("organisms", "strains", "genomes")]
+    if not all(isinstance(x, list) for x in lists):
+        return data
+    organisms, strains, genomes = [], list(lists[1]), []
+    species = {}  # name: organism id; the input's first, then the built-ins'
+    for o in [*lists[0], *base["organisms"]]:
+        if isinstance(o, dict) and not o.get("strain"):
+            species.setdefault(o.get("name"), o.get("id"))
+    moved = {s["id"]: s for s in base["strains"]}  # strain id: strain
+    builtin = {o["id"]: o for o in base["organisms"]}
+    for o in lists[0]:
+        if not isinstance(o, dict) or "strain" not in o:
+            organisms.append(o)
+            continue
+        strain, o = o["strain"], {k: v for k, v in o.items() if k != "strain"}
+        if not strain:
+            p = builtin.get(o.get("id"))
+            stale = (None, p and p["taxon_id"], _V1_TAXON_IDS.get(o.get("id")))
+            v1_keys = set(o) <= {"id", "name", "taxon_id", "source_kind"}
+            same = p and o.get("name") == p["name"] and o.get("taxon_id") in stale
+            if same and v1_keys:
+                o = p
+            organisms.append(o)
+            continue
+        if (organism := species.get(o.get("name"))) is None:
+            organism = species[o.get("name")] = f"{o.get('id')}-species"
+            organisms.append({"id": organism, "name": o.get("name")})
+        s = {"id": o.get("id"), "name": strain, "organism": organism,
+             "taxon_id": o.get("taxon_id")}  # fmt: skip
+        strains.append(s)
+        moved[s["id"]] = s
+    preset = {g["id"]: g for g in base["genomes"]}
+    for g in lists[2]:
+        if isinstance(g, dict) and not any(k in g for k in _V2_GENOME_KEYS):
+            if s := moved.get(g.get("organism")):
+                g = {**g, "organism": s["organism"], "strain": s["id"]}
+            if (p := preset.get(g.get("id"))) and _same_builtin(g, p):
+                g = p
+        genomes.append(g)
+    return data | {"organisms": organisms, "strains": strains, "genomes": genomes}
 
 
 def _read(obj) -> dict:
@@ -350,19 +534,15 @@ class Registry:
     order is the guessing priority. JSON-able with :meth:`to_dict`."""
 
     organisms: tuple
+    strains: tuple
     genomes: tuple
     annotations: tuple
 
     def to_dict(self) -> dict:
-        """The v1 dict of every entry, normalized (``load`` reads it back
+        """The v2 dict of every entry, normalized (``load`` reads it back
         to an equal registry)."""
         return copy.deepcopy(
-            {
-                "version": VERSION,
-                "organisms": list(self.organisms),
-                "genomes": list(self.genomes),
-                "annotations": list(self.annotations),
-            }
+            {"version": VERSION} | {s: list(getattr(self, s)) for s in _SECTIONS}
         )
 
     def to_json(self) -> str:
@@ -397,15 +577,27 @@ def _registry(user: dict, preset: dict) -> Registry:
         return by_id[ref]
 
     organisms = {o["id"]: o for o in out["organisms"]}
+    for s in out["strains"]:
+        o = resolve(organisms, s["organism"], s, "strains", "organism")
+        s["organism_name"] = o["name"]
+    strains = {s["id"]: s for s in out["strains"]}
     for g in out["genomes"]:
         o = resolve(organisms, g["organism"], g, "genomes", "organism")
         g["organism_name"], g["taxon_id"] = o["name"], o["taxon_id"]
+        s = g["strain"] and resolve(strains, g["strain"], g, "genomes", "strain")
+        if s and s["organism"] != g["organism"]:
+            raise ValueError(
+                f"genomes entry {g['id']!r}: strain {s['id']!r} is of organism "
+                f"{s['organism']!r}, not {g['organism']!r}"
+            )
+        g["strain_name"] = s["name"] if s else None
+        g["strain_taxon_id"] = s["taxon_id"] if s else None
     genomes = {g["id"]: g for g in out["genomes"]}
     for a in out["annotations"]:
         g = resolve(genomes, a["genome"], a, "annotations", "genome")
         a["genome_name"], a["organism_id"] = g["name"], g["organism"]
-        a["taxon_id"] = g["taxon_id"]
-    return Registry(*(tuple(out[s]) for s in _SECTIONS))
+        a["taxon_id"], a["accession"] = g["taxon_id"], g["accession"]
+    return Registry(**{s: tuple(out[s]) for s in _SECTIONS})
 
 
 def presets() -> Registry:
@@ -420,9 +612,15 @@ def load(obj, *, presets=True) -> Registry:
     Parameters
     ----------
     obj
-        A v1 dict (full or partial: e.g. one genome and its organism), a JSON
+        A v2 dict (full or partial: e.g. one genome and its organism), a JSON
         string, a path to a ``.json`` file or a :class:`Registry`. Missing
-        sections are empty; ``"version"`` defaults to 1.
+        sections are empty. A v1 dict, or one without ``"version"``, is
+        migrated: an organism with a ``strain`` becomes a strain of the same
+        id (``builtin:saccharomyces-cerevisiae-s288c`` is now the built-in
+        S288C strain), genomes that referred to it as their organism refer to
+        the strain and its organism, and a built-in genome stored as is (by
+        sclab 0.5.0.dev85 to dev89) is the current built-in, accessions
+        included.
     presets
         Merge over the built-in entries (:func:`presets`): an entry whose id
         is a built-in's replaces it, and references may point to built-ins.
@@ -435,19 +633,23 @@ def load(obj, *, presets=True) -> Registry:
     that built-in, in its place). Every entry has every key of its section
     (missing ones None; ``aliases`` and ``id_patterns`` lists, each pattern
     with a ``label``, by default its prefix or regex; ``organism_level``
-    a bool) and ``"source_kind"``: ``"preset"`` or ``"user"``. Genomes add
-    ``organism_name`` and ``taxon_id``; annotations ``genome_name``,
-    ``organism_id`` and ``taxon_id``. These derived keys are ignored on input.
+    a bool) and ``"source_kind"``: ``"preset"`` or ``"user"``. Strains add
+    ``organism_name``; genomes ``organism_name``, ``taxon_id`` (the
+    organism's), ``strain_name`` and ``strain_taxon_id``; annotations
+    ``genome_name``, ``organism_id``, ``taxon_id`` and ``accession`` (the
+    genome's). These derived keys are ignored on input. Output is always v2.
 
     Raises
     ------
     ValueError
         For a malformed entry, an unknown key, an id listed twice in a
-        section, a regex that does not compile (naming the entry), or a
-        reference to an unknown id.
+        section, a regex that does not compile (naming the entry), a
+        malformed accession, an organism-level genome with a strain or an
+        accession, a reference to an unknown id, or a genome whose strain is
+        of another organism.
     """
-    user = _entries(_read(obj))
     base = _entries(_preset_data()) if presets else dict.fromkeys(_SECTIONS, [])
+    user = _entries(_migrate(_read(obj), base))
     return _registry(user, base)
 
 
@@ -473,13 +675,19 @@ def _build_genome(registry: Registry, build: str) -> dict | None:
     )
 
 
+def _taxon_strain(registry: Registry, taxon_id: str) -> dict | None:
+    """The first strain with ``taxon_id``."""
+    return next((s for s in registry.strains if s["taxon_id"] == taxon_id), None)
+
+
 def _taxon_organism(registry: Registry, taxon_id: str) -> dict | None:
-    """The first organism with ``taxon_id``, else with the id it is an alias
-    of (``_TAXON_ALIASES``)."""
-    ids = (taxon_id, _TAXON_ALIASES.get(taxon_id, taxon_id))
-    return next(
-        (o for i in ids for o in registry.organisms if o["taxon_id"] == i), None
-    )
+    """The first organism with ``taxon_id``, else the organism of the first
+    strain with it (3D7's 36329: *P. falciparum*)."""
+    if o := next((o for o in registry.organisms if o["taxon_id"] == taxon_id), None):
+        return o
+    if s := _taxon_strain(registry, taxon_id):
+        return next(o for o in registry.organisms if o["id"] == s["organism"])
+    return None
 
 
 def count_matches(genome_entry_or_patterns, var_names) -> dict:
@@ -573,7 +781,8 @@ def sniff_annotation(path_or_buffer, *, registry=None) -> dict:
     or ``#!genome-build``, its first word), ``"id_prefix"`` (the common start
     of the first gene ids up to their trailing digits, e.g. ``"TGME49_"``),
     ``"source"`` (column 2 of the first row)``}``, each None if not found,
-    and ``"organism"`` (a name) if the taxon id or the build is known.
+    and ``"organism"`` (a name) if the taxon id or the build is known, and
+    ``"strain"`` (a name) if the taxon id is a strain's.
     """
     from ._gene_annotation import (
         _gene_id,
@@ -617,6 +826,8 @@ def sniff_annotation(path_or_buffer, *, registry=None) -> dict:
     organism = out["taxon_id"] and _taxon_organism(reg, out["taxon_id"])
     if organism:
         out["organism"] = organism["name"]
+        if organism["taxon_id"] != out["taxon_id"]:  # found through a strain
+            out["strain"] = _taxon_strain(reg, out["taxon_id"])["name"]
     elif build and (genome := _build_genome(reg, build)):
         out["organism"] = genome["organism_name"]
     return out
