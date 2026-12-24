@@ -15,7 +15,7 @@ import numpy as np
 from anndata import AnnData
 
 from . import _compat
-from ._estimate_coef import COEF
+from ._estimate_coef import COEF as _FITTED
 from .utils import layer_keys
 
 __all__ = ["estimate", "PLATFORMS"]
@@ -60,6 +60,34 @@ FORMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "differential_expression_pseudobulk_deseq2": (
         ("1", "nnz", "vars_s"),
         ("1", "nnz", "vars_sc"),
+    ),
+    # lists_sets: the result's rows; two_sided: those of a two-sided test;
+    # perm_size: nperm × the sum of the distinct set sizes × contrasts;
+    # perm_genes: nperm × genes × contrasts (the random draws)
+    "enrichment_ora": (("1", "lists_sets"), ("1", "lists_sets", "two_sided")),
+    "enrichment_gsea": (("1", "lists_sets"), ("1", "perm_size", "perm_genes")),
+}
+
+# Enrichment's coefficients are set here: benchmarks/step_resources.py has no
+# gene sets, so its fit neither measures nor rewrites them. Calibration: native,
+# one thread, CPU seconds (best of 3 on a loaded 22-core machine), synthetic
+# 8,000 genes and 900 sets with log-normal sizes (median 30, sigma 1.1).
+# - GSEA, fitted on 9 cases (100-3,000 sets, 2k-20k genes, nperm 500-8,000, 1
+#   and 3 contrasts; predicted/measured 0.66-1.27). At nperm=2000, one contrast:
+#   1.33 s measured (distinct sizes sum to 19,812), 1.48 s predicted
+# - ORA: 54 µs per list × set (20 lists × 900 or 3,000 sets; 111 with 2 lists),
+#   two-sided 270 µs
+# - memory: GSEA 68-102 MB whatever nperm (permutations are batched), ORA 2-152
+#   MB, about 1.3 kB per row
+COEF = {
+    **_FITTED,
+    "enrichment_ora": (
+        {"1": 2e6, "lists_sets": 1300.0},
+        {"1": 0.05, "lists_sets": 5.4e-5, "two_sided": 2.2e-4},
+    ),
+    "enrichment_gsea": (
+        {"1": 9e7, "lists_sets": 1300.0},
+        {"1": 0.05, "perm_size": 3.1e-8, "perm_genes": 1.2e-8},
     ),
 }
 
@@ -163,9 +191,58 @@ def _graph_edges(adata: AnnData) -> int:
     return _nnz(adata.obsp[key]) if key in adata.obsp else 0
 
 
+def _n_contrasts(adata: AnnData, params: dict) -> int:
+    """The lists Enrichment takes from a DE result's contrasts (per identity)."""
+    wanted = params.get("contrasts")
+    wanted = [wanted] if isinstance(wanted, str) else list(wanted or ())
+    entry = adata.uns.get(params.get("de_key") or "differential_expression")
+    if not (isinstance(entry, dict) and "contrast" in entry.get("table", ())):
+        return len(wanted) or 1
+    table = entry["table"]
+    if wanted:
+        table = table[table["contrast"].isin(wanted)]
+    by = [c for c in ("cell_identity", "contrast") if c in table]
+    return len(table[by].drop_duplicates())
+
+
+def _enrichment(params: dict, adata: AnnData):
+    """``(model key, quantities, what was read)`` for Enrichment: from the
+    collections' set sizes (as given, not matched to var_names) and the number
+    of gene lists."""
+    sizes = [
+        len(s["genes"])
+        for c in params.get("collections") or ()
+        for s in c.get("sets", ())
+    ]
+    gsea = params.get("method") == "gsea"
+    if (gene_lists := params.get("gene_lists")) is not None:
+        n_lists = len(gene_lists)
+        what = f"{n_lists} gene lists"
+    else:
+        n_lists = _n_contrasts(adata, params)
+        what = f"{n_lists} contrasts"
+        if not gsea and params.get("direction", "both") == "both":
+            n_lists *= 2  # an up and a down list each
+    q = {"1": 1.0, "lists_sets": n_lists * len(sizes)}
+    read = f"{what} × {len(sizes)} sets"
+    if not gsea:
+        two_sided = params.get("alternative") == "two-sided"
+        q["two_sided"] = q["lists_sets"] if two_sided else 0
+        return "enrichment_ora", q, f"ORA, {read}"
+    nperm = int(params.get("nperm") or 10000)
+    low = params.get("min_size") or 15
+    high = params.get("max_size", 500) or np.inf  # 0 / None: no maximum
+    distinct = sum({n for n in sizes if low <= n <= high})
+    q["perm_size"] = nperm * distinct * n_lists
+    q["perm_genes"] = nperm * adata.n_vars * n_lists
+    return "enrichment_gsea", q, f"GSEA, {read}, {nperm} permutations"
+
+
 def _model(step: str, params: dict, adata: AnnData):
     """``(model key, quantities, what was read)`` for ``step`` (its ``name``)
     with the recorded ``params``; key None when there is no model."""
+    if step == "enrichment":
+        return _enrichment(params, adata)
     n_obs, n_vars = adata.shape
     q = {"1": 1.0, "obs": n_obs, "vars": n_vars, "obs_vars": n_obs * n_vars}
     key, read = step, None
@@ -303,6 +380,9 @@ def estimate(
 ) -> dict:
     """Rough peak extra memory and time of running ``step`` on ``adata``.
 
+    Enrichment's come from its params (the gene sets, ``nperm``) and the DE
+    result's number of contrasts.
+
     Parameters
     ----------
     step : str
@@ -313,7 +393,8 @@ def estimate(
         layer, flavor or method, ``n_neighbors``, ``dims``, ``group_by`` ...
         Missing ones take the step's usual defaults.
     adata : AnnData
-        The data the step would run on. Only shapes are read.
+        The data the step would run on. Only shapes are read (Enrichment: also
+        the DE table's contrasts).
     platform : {"native", "wasm"} or None
         Scale the native fit for this platform. None: this one (wasm under
         Pyodide).

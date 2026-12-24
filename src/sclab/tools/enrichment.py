@@ -34,6 +34,11 @@ from .._citations import record_citations
 
 __all__ = ["COLUMNS", "gsea", "ora"]
 
+# The columns of the table. ``genes`` and ``leading_edge`` are lists of var_names
+# in the returned DataFrame, but ``";"``-joined strings ("" when missing) in the
+# copy stored in ``adata.uns[key_added]["table"]``: h5ad cannot store list
+# columns. Split them back with ``table["genes"].map(lambda v: v.split(";") if v
+# else [])``.
 COLUMNS = [
     "method",
     "list",

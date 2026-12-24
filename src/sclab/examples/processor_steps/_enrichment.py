@@ -46,6 +46,26 @@ def _gsea(step, params) -> bool:
     return params.get("method") == "gsea"
 
 
+def _lists(step, params) -> bool:
+    return params.get("gene_lists") is not None
+
+
+def _from_de(step, params) -> bool:
+    return not _lists(step, params)
+
+
+def _de_ora(step, params) -> bool:
+    return _ora(step, params) and _from_de(step, params)
+
+
+def _gene_names(genes) -> bool:
+    return (
+        isinstance(genes, (list, tuple))
+        and len(genes) > 0
+        and all(isinstance(g, str) for g in genes)
+    )
+
+
 class Enrichment(ProcessorStepBase):
     """Gene-set enrichment of a DE result: over-representation (ORA) or
     preranked GSEA, running :func:`sclab.tools.enrichment.ora` or
@@ -61,6 +81,11 @@ class Enrichment(ProcessorStepBase):
     ``seed``. ``min_size`` / ``max_size`` (0: no maximum) default to 3 / none
     for ORA and 15 / 500 for GSEA. An OBO file (``ontology_path``) gives the
     ``leaf`` flag of GO sets.
+
+    With ``gene_lists`` (a ``Data`` param, ``{name: [genes]}``) ORA tests
+    those lists instead, within ``background`` (``"annotated"``, the default,
+    ``"all"`` or a list of genes); ``de_key``, ``contrasts``, ``direction``,
+    ``padj`` and ``logfc`` are ignored. GSEA takes no gene lists.
 
     The table goes to ``adata.uns["enrichment[_<name>]"]`` (``{"params",
     "table"}``, as DE results) and the results registry; the history records
@@ -79,7 +104,27 @@ class Enrichment(ProcessorStepBase):
             "Gene-set collections",
             help="Collections to test: [{'id', 'name', 'source', 'sets'}]",
         ),
-        schema.Choice("de_key", "DE result", _de_results, _latest_de),
+        schema.Data(
+            "gene_lists",
+            "Gene lists",
+            help="ORA of these lists instead of a DE result: {name: [genes]}",
+        ),
+        schema.Data(
+            "background",
+            "Background",
+            "annotated",
+            help="Gene lists only: 'annotated', 'all' or a list of genes",
+            visible=_lists,
+            omit_hidden=True,
+        ),
+        schema.Choice(
+            "de_key",
+            "DE result",
+            _de_results,
+            _latest_de,
+            visible=_from_de,
+            omit_hidden=True,
+        ),
         schema.Choice(
             "contrasts",
             "Contrasts",
@@ -88,13 +133,17 @@ class Enrichment(ProcessorStepBase):
             multiple=True,
             rows=5,
             help="None selected: all",
+            visible=_from_de,
+            omit_hidden=True,
         ),
         schema.Choice(
-            "direction", "Genes", DIRECTIONS, "both", visible=_ora, omit_hidden=True
+            "direction", "Genes", DIRECTIONS, "both", visible=_de_ora, omit_hidden=True
         ),
-        schema.Float("padj", "Max padj", 0.05, min=0.0, visible=_ora, omit_hidden=True),
         schema.Float(
-            "logfc", "Min |logFC|", 1.0, min=0.0, visible=_ora, omit_hidden=True
+            "padj", "Max padj", 0.05, min=0.0, visible=_de_ora, omit_hidden=True
+        ),
+        schema.Float(
+            "logfc", "Min |logFC|", 1.0, min=0.0, visible=_de_ora, omit_hidden=True
         ),
         schema.Choice(
             "alternative",
@@ -148,6 +197,25 @@ class Enrichment(ProcessorStepBase):
             return str(e)
         if not any(isinstance(c, dict) and "sets" in c for c in collections):
             return "Pass collections ({'id', 'name', 'source', 'sets'}), not sets"
+        path = params.get("ontology_path")
+        if path and not os.path.isfile(path):
+            return f"Ontology '{Path(path).name}' not found"
+        gene_lists = params.get("gene_lists")
+        if gene_lists is not None:
+            if _gsea(self, params):
+                return "Gene lists are tested by ORA only: GSEA ranks a DE result"
+            if not (
+                isinstance(gene_lists, dict)
+                and gene_lists
+                and all(map(_gene_names, gene_lists.values()))
+            ):
+                return "Gene lists must be {name: [genes]}, none of them empty"
+            background = params.get("background")
+            if not (
+                background in (None, "annotated", "all") or _gene_names(background)
+            ):
+                return "Background must be 'annotated', 'all' or a list of genes"
+            return None
         key = params.get("de_key")
         if key is None:
             return "Run Differential Expression first"
@@ -159,9 +227,6 @@ class Enrichment(ProcessorStepBase):
         method = uns[key]["params"].get("method")
         if params.get("rank_by") == "score" and method == "pseudobulk_edger":
             return "edgeR's score (F) has no sign: rank by p-value or logFC"
-        path = params.get("ontology_path")
-        if path and not os.path.isfile(path):
-            return f"Ontology '{Path(path).name}' not found"
         return None
 
     def tool(self, params: dict) -> str:
@@ -185,10 +250,17 @@ class Enrichment(ProcessorStepBase):
     def _call(params: dict) -> tuple[str, dict]:
         """The library function and its keyword arguments, for recorded ``params``."""
         method = params.get("method") or "ora"
-        contrasts = list(params.get("contrasts") or ()) or None
-        kwargs = {"de_key": params["de_key"], "contrasts": contrasts}
-        names = ORA_ONLY if method == "ora" else GSEA_ONLY
-        kwargs.update({k: params[k] for k in names if k in params})
+        if params.get("gene_lists") is not None:
+            kwargs = {
+                "gene_lists": params["gene_lists"],
+                "background": params.get("background") or "annotated",
+                "alternative": params["alternative"],
+            }
+        else:
+            contrasts = list(params.get("contrasts") or ()) or None
+            kwargs = {"de_key": params["de_key"], "contrasts": contrasts}
+            names = ORA_ONLY if method == "ora" else GSEA_ONLY
+            kwargs.update({k: params[k] for k in names if k in params})
         kwargs["min_size"] = params["min_size"]
         kwargs["max_size"] = params["max_size"] or None
         if params.get("ontology_path"):
@@ -212,8 +284,8 @@ class Enrichment(ProcessorStepBase):
             return []
         method = "GSEA" if params.get("method") == "gsea" else "ORA"
         title = f"Enrichment ({method})"
-        if contrasts := params.get("contrasts"):
-            title += ": " + ", ".join(map(str, contrasts))
+        if names := params.get("gene_lists") or params.get("contrasts"):
+            title += ": " + ", ".join(map(str, names))
         location = {"uns": key, "table": "table"}
         return [{"kind": "table", "location": location, "title": title}]
 
@@ -229,6 +301,8 @@ class Enrichment(ProcessorStepBase):
         self,
         method: str = "ora",
         collections: list | None = None,
+        gene_lists: dict | None = None,
+        background: str | list | None = None,
         de_key: str | None = None,
         contrasts=(),
         direction: str = "both",
@@ -248,6 +322,8 @@ class Enrichment(ProcessorStepBase):
 
         params = {
             "method": method,
+            "gene_lists": gene_lists,
+            "background": background,
             "de_key": de_key,
             "contrasts": contrasts,
             "direction": direction,

@@ -834,6 +834,68 @@ def test_step_defaults_follow_the_method_and_refusals(tmp_path):
     assert "ontology=" in session.to_code()
 
 
+LISTS = {"one": {"L1": ["g0", "g1", "g2", "g3", "g30"]}}
+LISTS["two"] = {**LISTS["one"], "L2": ["g53", "g54", "g55", "g27"]}
+
+
+@pytest.mark.parametrize("background", ["annotated", "all"])
+@pytest.mark.parametrize("gene_lists", LISTS.values(), ids=LISTS)
+def test_step_gene_lists_history_and_code_replay(gene_lists, background):
+    adata = step_adata()
+    del adata.uns["differential_expression"]  # none is needed
+    session = Session(adata.copy(), workflow="")
+    params = {"collections": [COLLECTION], "gene_lists": gene_lists}
+    if background != "annotated":  # the default
+        params["background"] = background
+    state = session.panel_state(STEP, params)
+    assert state["reason"] is None and state["estimate"]["seconds_hint"] > 0
+    assert not state["params"]["padj"]["visible"]
+
+    entry = session.run(STEP, params)
+    assert entry["status"] == "success", entry
+    assert entry["params"]["gene_lists"] == gene_lists
+    assert entry["params"]["background"] == background
+    table = session.adata.uns["enrichment"]["table"]
+    assert set(table["list"]) == set(gene_lists)
+    assert session.adata.uns["enrichment"]["params"]["background"] == background
+    expected = enrichment.ora(
+        adata.copy(), COLLECTION, gene_lists=gene_lists, background=background
+    )
+    assert table["N"].tolist() == expected["N"].tolist()
+    assert table["p"].tolist() == expected["p"].tolist()
+
+    code = session.to_code()
+    assert "sclab.tools.enrichment.ora(" in code and "gene_lists={" in code
+    assert f'background="{background}"' in code and "de_key" not in code
+    namespace = {"input_adata": adata.copy()}
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    pd.testing.assert_frame_equal(namespace["adata"].uns["enrichment"]["table"], table)
+
+    target = Session(adata.copy(), workflow="")
+    (new,) = target.replay(session.history())
+    assert new["params"] == entry["params"]
+    pd.testing.assert_frame_equal(target.adata.uns["enrichment"]["table"], table)
+
+
+def test_step_gene_lists_background_genes_and_refusals():
+    session = Session(step_adata(), workflow="")
+    params = {"collections": [COLLECTION], "gene_lists": LISTS["one"]}
+    for bad, word in [
+        ({"method": "gsea"}, "ORA only"),
+        ({"method": "ora", "gene_lists": {}}, "Gene lists must be"),
+        ({"gene_lists": {"L": []}}, "Gene lists must be"),
+        ({"background": "genome"}, "Background must be"),
+    ]:
+        assert word in session.panel_state(STEP, {**params, **bad})["reason"]
+    with pytest.raises(ValueError, match="ORA only"):
+        session.run(STEP, {**params, "method": "gsea"})
+
+    genes = [f"g{i}" for i in range(40)]
+    entry = session.run(STEP, {**params, "method": "ora", "background": genes})
+    assert entry["status"] == "success", entry
+    assert set(session.adata.uns["enrichment"]["table"]["N"]) == {40}
+
+
 def test_enrichment_tables_are_not_listed_as_de_results():
     from sclab.examples.processor_steps._differential_expression import is_de_result
 

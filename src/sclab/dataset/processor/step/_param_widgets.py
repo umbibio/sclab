@@ -189,7 +189,7 @@ def make_widget(p: schema.Param, state: dict) -> Widget:
         case _:
             raise TypeError(f"No widget for {type(p).__name__}")
     _show_none_option(widget, state.get("options"))
-    if p.visible is not None and not state["visible"]:
+    if p.visible is not None and not state["visible"] and isinstance(widget, Widget):
         widget.layout.display = "none"
     widget._sclab_param = p.name  # Processor's matching by description skips it
     return widget
@@ -208,7 +208,7 @@ def apply_state(p: schema.Param, widget: Widget, state: dict, set_disabled) -> N
         _show_none_option(widget, state.get("options"))
         if "label" in state and widget.description != state["label"]:
             widget.description = state["label"]
-    if p.visible is not None:
+    if p.visible is not None and isinstance(widget, Widget):  # not a DataValue
         widget.layout.display = None if state["visible"] else "none"
     if p.enabled is not None:
         set_disabled(widget, not state["enabled"])

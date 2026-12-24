@@ -10,7 +10,7 @@
 Both write one long table to `adata.uns[key_added]` as
 `{"params", "table"}`, the same way [differential expression](differential-expression.md)
 stores its tables. The **Enrichment** step (Analysis, after Differential
-Expression) runs either method on a DE result. The step records the run in
+Expression) runs either method on a DE result, or ORA on gene lists. The step records the run in
 the History, adds it to the generated code and lists the table in the
 results registry.
 
@@ -152,9 +152,17 @@ methods (`enrichment.COLUMNS`):
 | `leading_edge` | NA | the leading edge (a list) |
 | `rank_metric` | NA | `rank_by` |
 
-In `adata.uns[key_added]["table"]`, `genes` and `leading_edge` are joined
-with `;` because h5ad cannot store list columns. The returned DataFrame
-holds them as lists. `params` records the method, the arguments, the
+The returned DataFrame holds `genes` and `leading_edge` as lists. The copy
+stored in `adata.uns[key_added]["table"]` joins them with `;` (an empty string
+when missing), because h5ad cannot store list columns. To split them back:
+
+```python
+table = adata.uns["enrichment"]["table"].copy()
+for column in ("genes", "leading_edge"):
+    table[column] = table[column].map(lambda v: v.split(";") if v else [])
+```
+
+`params` records the method, the arguments, the
 background rule, the collections (`{id: {name, n_sets, go_release, gaf}}`),
 the ontology's `data-version`, `seed` and `nperm` (GSEA) and the package
 versions.
@@ -165,6 +173,8 @@ versions.
 |-------|---------|-------|
 | `method` | `"ora"` | `"ora"` or `"gsea"` |
 | `collections` | — | a list of collections (set by the app or `Session.run`) |
+| `gene_lists` | none | `{name: [genes]}`: ORA of these lists (see below) |
+| `background` | `"annotated"` | gene lists only: `"annotated"`, `"all"` or a list of genes |
 | `de_key` | the latest DE result | |
 | `contrasts` | all | |
 | `direction`, `padj`, `logfc`, `alternative` | `"both"`, 0.05, 1, `"greater"` | ORA |
@@ -173,6 +183,31 @@ versions.
 | `alpha` | 0.05 | `q_global` threshold |
 | `ontology_path` | none | an OBO file, for `leaf` |
 | `name` | `""` | the table goes to `uns["enrichment[_<name>]"]`, numbered when taken |
+
+### Gene lists in the step
+
+With `gene_lists`, the step runs `ora(gene_lists=..., background=...)` and
+ignores `de_key`, `contrasts`, `direction`, `padj` and `logfc`; no DE result
+is needed. The `list` column holds each list's name, and `background` is one
+of the [options above](#background). Gene lists are ORA only:
+`method="gsea"` with `gene_lists` is refused.
+
+```python
+from sclab.session import Session
+
+session = Session(adata)
+session.run(
+    "Enrichment",
+    {
+        "collections": collections,
+        "gene_lists": {"cluster 1": ["TGME49_200010", "TGME49_200320"]},
+        "background": "all",
+    },
+)
+```
+
+Before a run, `session.estimate("Enrichment", params)` gives a rough expected
+time and memory.
 
 ## References
 

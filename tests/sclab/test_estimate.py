@@ -66,6 +66,14 @@ CASES = [
 ]
 
 
+SETS = [{"genes": [str(i) for i in range(n)]} for n in (20, 20, 50, 600)]
+ENRICH = {"collections": [{"sets": SETS}]}
+CASES += [
+    ("enrichment", {**ENRICH, "method": "ora"}),
+    ("enrichment", {**ENRICH, "method": "gsea", "nperm": 1000}),
+]
+
+
 def fake(n_obs: int, per_cell: int = 100, n_vars: int = 2000) -> AnnData:
     """Shapes only: what the modelled steps read."""
     rng = np.random.default_rng(0)
@@ -106,7 +114,9 @@ def test_estimate_types_and_monotonic(step, params):
     assert est["basis"].startswith("~ ")
     for bigger in (more_cells, more_values):
         assert estimate(step, params, bigger)["memory_bytes"] >= est["memory_bytes"]
-    assert estimate(step, params, more_cells)["memory_bytes"] > est["memory_bytes"]
+    if step != "enrichment":  # it reads no cells
+        more = estimate(step, params, more_cells)
+        assert more["memory_bytes"] > est["memory_bytes"]
     # wasm: the native fit scaled
     assert estimate(step, params, small, platform="wasm")["memory_bytes"] > 0
 
@@ -139,6 +149,30 @@ def test_preprocess_keeping_only_hvgs_needs_less():
     )
     every = estimate("preprocess", {**params, "n_top_genes": 5000}, adata)
     assert every["memory_bytes"] == full["memory_bytes"]  # no fewer genes
+
+
+def test_enrichment_estimate():
+    adata = fake(100)
+    table = pd.DataFrame({"contrast": ["a", "b", "c", "a"]})
+    adata.uns["de"] = {"params": {}, "table": table}
+    gsea = {**ENRICH, "method": "gsea", "de_key": "de", "max_size": 500}
+    small, big = [
+        estimate("enrichment", {**gsea, "nperm": n}, adata, platform="native")
+        for n in (10_000, 100_000)
+    ]
+    assert big["seconds_hint"] > 5 * small["seconds_hint"] > 0
+    assert small["basis"].endswith("GSEA, 3 contrasts × 4 sets, 10000 permutations")
+    # distinct sizes within 15..500: 20 and 50, not the repeat nor 600
+    q = _model("enrichment", {**gsea, "nperm": 10}, adata)[1]
+    assert q["perm_size"] == 10 * (20 + 50) * 3
+    q = _model("enrichment", {**gsea, "nperm": 10, "max_size": 0}, adata)[1]
+    assert q["perm_size"] == 10 * (20 + 50 + 600) * 3
+
+    ora = {**ENRICH, "method": "ora", "de_key": "de", "contrasts": ("a", "b")}
+    assert _model("enrichment", ora, adata)[1]["lists_sets"] == 2 * 2 * 4
+    lists = {**ora, "gene_lists": {"x": ["1"]}}
+    q = _model("enrichment", {**lists, "alternative": "two-sided"}, adata)[1]
+    assert q["lists_sets"] == q["two_sided"] == 4
 
 
 def test_no_model():
