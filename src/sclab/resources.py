@@ -37,6 +37,7 @@ __all__ = [
     "cache_dir",
     "get",
     "is_cached",
+    "name_of",
     "path",
     "register",
     "unregister",
@@ -181,7 +182,9 @@ def get(name: str, progress=None) -> Path:
 
 
 def name_of(path) -> str | None:
-    """The resource whose cached file ``path`` is, or None."""
+    """The registered resource whose cached file is ``path`` (where
+    :func:`path` says it is or goes; symlinks resolved, the file need not be
+    there), or None."""
     if not path:
         return None
     path = Path(path).resolve()

@@ -192,6 +192,18 @@ def get_sclab_methods(load: bool = True):
     return methods
 
 
+def registered_steps(load: bool = False) -> dict[str, list]:
+    """The registered step classes by category, each sorted by ``order``.
+
+    These are the classes; :func:`list_steps` is their JSON-able metadata (and
+    has the reserved steps too, which have no class here). ``load=False``:
+    steps registered by import path stay :class:`~sclab.methods.LazyStep`
+    entries, unimported (``.load()`` gives the class); ``load=True`` imports
+    them all. The dict and its lists are copies.
+    """
+    return get_sclab_methods(load=load)
+
+
 def list_steps(load: bool = False) -> list[dict]:
     """The steps a session can have, as JSON-able dicts, without a session.
 

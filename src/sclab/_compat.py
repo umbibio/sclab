@@ -298,9 +298,24 @@ def features() -> list[dict]:
     ]
 
 
+# sclab's own modules that ``Session(adata)`` imports, some only when built
+# (sclab.methods: the steps and their preprocess / tools / gui modules)
+CORE_MODULES = (
+    "sclab.dataset.processor._core",
+    "sclab.session",
+    "sclab.workflows",
+    "sclab.methods",
+)
+
+
 def warm_imports(features: "list[str] | str | None" = None) -> list[dict]:
-    """Import the ``modules`` of ``features`` (names as in :func:`features`;
-    None: all), so a later step does not wait for them. Never raises.
+    """Import the ``modules`` of ``features`` (names as in :func:`features`),
+    so a later step does not wait for them. Never raises.
+
+    The name ``"core"`` (alone or in a list) is what building a
+    :class:`~sclab.session.Session` imports: ``sclab.dataset.processor._core``,
+    ``sclab.session``, ``sclab.workflows`` and ``sclab.methods`` (sclab's
+    steps), with what those import. None: ``"core"``, then every feature.
 
     Returns one ``{module, ok}`` per module, in order, without repeats, plus
     ``error`` (``"ExcType: message"``) when ``ok`` is False; an unknown
@@ -311,12 +326,12 @@ def warm_imports(features: "list[str] | str | None" = None) -> list[dict]:
 
     names = [features] if isinstance(features, str) else features
     out, seen = [], set()
-    for name in FEATURES if names is None else names:
-        if name not in FEATURES:
+    for name in ("core", *FEATURES) if names is None else names:
+        if name != "core" and name not in FEATURES:
             error = f"unknown feature {name!r}"
             out.append({"module": name, "ok": False, "error": error})
             continue
-        for module in FEATURES[name].modules:
+        for module in CORE_MODULES if name == "core" else FEATURES[name].modules:
             if module in seen:
                 continue
             seen.add(module)

@@ -19,7 +19,8 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - `sclab.Missing`, `sclab.optional_dependencies`
 - `sclab.features()`: one `{name, used_by, extra, pip, steps, modules,
   installed}` per optional feature; `sclab.warm_imports(features=None)`:
-  imports their `modules`, returns `[{module, ok, error?}]`, never raises
+  imports their `modules` (`"core"`: what building a `Session` imports),
+  returns `[{module, ok, error?}]`, never raises
 - `sclab.estimate_n_hvg(params, n_vars)`, `sclab.history_hash(history)`
 - `sclab.SCLabDashboard`, `sclab.Workspace`
 - Submodules: `session`, `io`, `methods`, `workflows`, `resources`,
@@ -53,6 +54,8 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - `list_steps(load=False)`: the registered steps and the reserved ones, as
   `{name, description, label, short_label, category, order, pipeline, plugin,
   reserved, loaded}`
+- `registered_steps(load=False)`: the registered step classes by category;
+  `LazyStep`: an entry not imported yet
 - Step classes: `QC`, `Preprocess`, `PCA`, `Integration`, `Neighbors`, `UMAP`,
   `Cluster`, `DoubletDetection`, `SubsampleCells`, `GeneExpression`,
   `DifferentialExpression`, `ScType`, `GuidedPseudotime`, `TransferMetadata`,
@@ -65,7 +68,7 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 ### `sclab.resources`
 
 - `register`, `unregister`, `get`, `available`, `cache_dir`, `path`,
-  `is_cached`
+  `is_cached`, `name_of`
 
 ### `sclab.plot_presets`
 
@@ -153,6 +156,9 @@ clients move to the public ones.
 | `read_table` (`_add_metadata`) | `sclab.io.read_table` |
 | `resources._registry`, `resources._path` | `sclab.resources.path(name)`, `sclab.resources.is_cached(name)`, `available()` |
 | module names for import warming | the `modules` of `sclab.features()`, `sclab.warm_imports(features=None)` |
+| `get_sclab_methods(load=False)` and `LazyStep` (`sclab._methods_registry`), for the classes | `sclab.methods.registered_steps(load=False)`, `sclab.methods.LazyStep` |
+| sclab's core module names for import warming | `sclab.warm_imports("core")` |
+| `resources.name_of` (not in `__all__`) | `sclab.resources.name_of(path)` |
 
 ## (c) In progress
 

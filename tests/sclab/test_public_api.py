@@ -114,6 +114,54 @@ def test_list_steps_keeps_lazy_steps_unloaded():
         del methods_registry["Plug"]
 
 
+def test_registered_steps_equals_the_private_registry():
+    from sclab.methods import LazyStep as PublicLazyStep
+    from sclab.methods import registered_steps
+
+    assert PublicLazyStep is LazyStep
+    lazy = LazyStep(
+        "sclab.examples.processor_steps:QC",
+        name="lazy_plug",
+        description="Lazy Plug",
+        title="Lazy plug",
+    )
+    lazy.category, lazy.order = "Plug", 3
+    methods_registry["Plug"] = [lazy]
+    try:
+        got = registered_steps()  # load=False is the default
+        assert got == get_sclab_methods(load=False)
+        assert got["Plug"] == [lazy] and lazy._cls is None
+        for steps in got.values():
+            assert [s.order for s in steps] == sorted(s.order for s in steps)
+        assert registered_steps(load=True)["Plug"] == [lazy.load()]
+    finally:
+        del methods_registry["Plug"]
+
+
+def test_warm_imports_core_covers_building_a_session():
+    code = """
+import sys, anndata, numpy as np, sclab
+assert "sclab.dataset.processor._core" not in sys.modules
+got = sclab.warm_imports("core")
+assert [r["module"] for r in got] == list(sclab._compat.CORE_MODULES), got
+assert all(r["ok"] for r in got), got
+assert "sclab.dataset.processor._core" in sys.modules
+before = set(sys.modules)
+sclab.session.Session(anndata.AnnData(np.ones((4, 3), dtype=np.float32)))
+new = {m for m in set(sys.modules) - before if m.startswith("sclab")}
+assert not new, new
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_warm_imports_none_is_core_then_every_feature(monkeypatch):
+    feature = _compat.Feature("x", ("json",), None, ())
+    monkeypatch.setattr(_compat, "FEATURES", {"fake": feature})
+    got = sclab.warm_imports()
+    assert [r["module"] for r in got] == [*_compat.CORE_MODULES, "json"]
+    assert sclab.warm_imports(["core", "fake"]) == got
+
+
 def test_zarr_store_and_peek_shape(tmp_path):
     path = tmp_path / "a.h5ad"
     counts_adata().write_h5ad(path)
@@ -203,6 +251,10 @@ def test_resources_path_and_is_cached(tmp_path, monkeypatch):
         path = resources.path("pub_x")
         json.dumps(path)
         assert path == str(resources._path(resources._registry["pub_x"]))
+        assert "name_of" in resources.__all__
+        assert resources.name_of(path) == "pub_x"
+        assert resources.name_of(tmp_path / "other.csv") is None
+        assert resources.name_of(None) is None
         assert not resources.is_cached("pub_x")
         Path(path).parent.mkdir(parents=True)
         Path(path).write_text("x")

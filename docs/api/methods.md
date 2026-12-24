@@ -8,6 +8,14 @@ These are the pre-configured processor steps exported from `sclab.methods`.
 
 ---
 
+::: sclab.methods.registered_steps
+
+---
+
+::: sclab.methods.LazyStep
+
+---
+
 ## Base Classes
 
 ### ProcessorStepBase

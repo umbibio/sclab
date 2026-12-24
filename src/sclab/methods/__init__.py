@@ -1,6 +1,8 @@
 from .._methods_registry import (
+    LazyStep,
     list_steps,
     register_step,
+    registered_steps,
     unregister_step,
 )
 from ..dataset.processor.viewers import register_viewer
@@ -28,7 +30,9 @@ from ..gui.components import (
 )
 
 __all__ = [
+    "LazyStep",
     "list_steps",
+    "registered_steps",
     "register_step",
     "register_viewer",
     "register_workflow",

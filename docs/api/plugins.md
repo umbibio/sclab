@@ -24,7 +24,8 @@ also works in Pyodide.
   cache and checks its sha256 (a mismatch raises `ValueError`); it returns the
   path. `available(kind=None)` lists the resources and `unregister(name)`
   removes one. `path(name)` gives where the file is, or goes, in the cache
-  without downloading it, and `is_cached(name)` whether it is there. The cache is `$SCLAB_CACHE_DIR`, else
+  without downloading it, `name_of(path)` the resource whose cached file
+  `path` is (or None), and `is_cached(name)` whether it is there. The cache is `$SCLAB_CACHE_DIR`, else
   `$XDG_CACHE_HOME/sclab`, else `~/.cache/sclab`. A `File` param with the
   same `kind` offers the resources of that kind: the dashboard's picker lists
   them, and `step_schema` and `panel_state` give them as the param's
