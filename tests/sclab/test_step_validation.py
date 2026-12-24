@@ -45,6 +45,7 @@ def assert_refused(dash, step_name: str, reason: str, **params):
         ("Edit Dataset Info", "Set the dataset info fields to save"),
         ("Gene Set Scores", "Choose the gene sets to score"),
         ("Differential Expression", "Choose a 'Group by' column"),
+        ("Enrichment", "Choose the gene-set collections to test"),
         ("Gene Expression", "Choose a gene"),
         ("Guided Pseudotime", "Choose a 'Use representation'"),
     ],

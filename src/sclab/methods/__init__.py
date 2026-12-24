@@ -14,6 +14,7 @@ from ..examples.processor_steps import (
     Cluster,
     DifferentialExpression,
     DoubletDetection,
+    Enrichment,
     GeneExpression,
     GeneSetScores,
     Integration,
@@ -50,6 +51,7 @@ __all__ = [
     "SubsampleCells",
     "GeneExpression",
     "DifferentialExpression",
+    "Enrichment",
     "ScType",
     "GuidedPseudotime",
     "TransferMetadata",
@@ -80,6 +82,7 @@ register_step("Processing", order=80, short_label="Subsample")(SubsampleCells)
 
 register_step("Analysis", short_label="Expression")(GeneExpression)
 register_step("Analysis", short_label="DE")(DifferentialExpression)
+register_step("Analysis", short_label="Enrichment")(Enrichment)
 register_step("Analysis", short_label="Pseudotime")(GuidedPseudotime)
 
 register_step("Annotation", short_label="scType")(ScType)

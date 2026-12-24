@@ -52,6 +52,7 @@ nav:
       - Batch Integration: user-guide/batch-integration.md
       - Doublet Detection: user-guide/doublet-detection.md
       - Differential Expression: user-guide/differential-expression.md
+      - Enrichment: user-guide/enrichment.md
       - Pseudotime Analysis: user-guide/pseudotime.md
   - Developer Guide:
       - Custom Processor Steps: developer-guide/custom-steps.md

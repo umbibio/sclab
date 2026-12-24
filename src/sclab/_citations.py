@@ -799,6 +799,47 @@ REFERENCES: dict[str, dict] = {
         pages="10872",
         doi="10.1038/s41598-018-28948-z",
     ),
+    "gsea": dict(
+        use="Gene set enrichment analysis (GSEA)",
+        kind="article",
+        authors=[
+            ("Subramanian", "Aravind"),
+            ("Tamayo", "Pablo"),
+            ("Mootha", "Vamsi K."),
+            ("Mukherjee", "Sayan"),
+            ("Ebert", "Benjamin L."),
+            ("Gillette", "Michael A."),
+            ("Paulovich", "Amanda"),
+            ("Pomeroy", "Scott L."),
+            ("Golub", "Todd R."),
+            ("Lander", "Eric S."),
+            ("Mesirov", "Jill P."),
+        ],
+        title="Gene set enrichment analysis: A knowledge-based approach for "
+        "interpreting genome-wide expression profiles",
+        journal="Proceedings of the National Academy of Sciences",
+        year=2005,
+        volume="102",
+        issue="43",
+        pages="15545-15550",
+        doi="10.1073/pnas.0506580102",
+    ),
+    "fgsea": dict(
+        use="fgsea permutation p-values and NES",
+        kind="preprint",
+        authors=[
+            ("Korotkevich", "Gennady"),
+            ("Sukhov", "Vladimir"),
+            ("Budin", "Nikolay"),
+            ("Shpak", "Boris"),
+            ("Artyomov", "Maxim N."),
+            ("Sergushichev", "Alexey"),
+        ],
+        title="Fast gene set enrichment analysis",
+        journal="bioRxiv",
+        year=2016,
+        doi="10.1101/060012",
+    ),
 }
 
 _session: list[str] = []

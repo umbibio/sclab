@@ -14,6 +14,7 @@ __all__ = [
     "SubsampleCells",
     "GeneExpression",
     "DifferentialExpression",
+    "Enrichment",
     "ScType",
 ]
 
@@ -24,6 +25,7 @@ __getattr__, __dir__ = lazy_attrs(
         "CombineDoublets": "._combine_doublets:CombineDoublets",
         "DifferentialExpression": "._differential_expression:DifferentialExpression",
         "DoubletDetection": "._doublet_detection:DoubletDetection",
+        "Enrichment": "._enrichment:Enrichment",
         "GeneExpression": "._gene_expression:GeneExpression",
         "GeneSetScores": "._gene_set_scores:GeneSetScores",
         "Integration": "._integration:Integration",

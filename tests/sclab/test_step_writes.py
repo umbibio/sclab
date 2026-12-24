@@ -61,6 +61,15 @@ GENE_SET = {
     "source": {"kind": "custom"},
 }
 
+COLLECTION = {
+    "id": "c",
+    "name": "a collection",
+    "source": {"kind": "custom"},
+    "sets": [
+        {**GENE_SET, "kind": "enrichment", "genes": [f"var_{i:04d}" for i in range(9)]}
+    ],
+}
+
 SLOTS = ("X", "obs", "var", "obsm", "varm", "obsp", "varp", "layers", "uns")
 RUNS = [  # (step, params), run in this order on one session
     ("QC", {}),
@@ -75,6 +84,14 @@ RUNS = [  # (step, params), run in this order on one session
     ("Cluster", {}),
     ("Differential Expression", {"groupby": "grp"}),
     ("Differential Expression", {"groupby": "grp", "method": "pseudobulk_limma"}),
+    (
+        "Enrichment",
+        {"collections": [COLLECTION], "padj": 1.0, "logfc": 0.0, "min_size": 1},
+    ),
+    (
+        "Enrichment",
+        {"collections": [COLLECTION], "method": "gsea", "nperm": 100, "min_size": 5},
+    ),
     ("Doublet Detection", {"flavor": "scrublet"}),  # also combines
     (
         "Transfer Metadata",

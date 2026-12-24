@@ -106,6 +106,12 @@ The base class for all processor steps — subclass this to create custom steps.
 
 ---
 
+### Enrichment
+
+::: sclab.examples.processor_steps.Enrichment
+
+---
+
 ### ScType
 
 ::: sclab.examples.processor_steps.ScType

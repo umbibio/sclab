@@ -1,0 +1,270 @@
+import os
+from pathlib import Path
+
+from sclab import gene_sets
+from sclab.dataset.processor import ProcessorCore, schema
+from sclab.dataset.processor._codegen import ADATA, call
+from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare
+
+from ._differential_expression import is_de_result
+
+METHODS = (("ORA (over-representation)", "ora"), ("GSEA (preranked)", "gsea"))
+DIRECTIONS = (("Up and down", "both"), ("Up", "up"), ("Down", "down"))
+ALTERNATIVES = (("One-sided (enrichment)", "greater"), ("Two-sided", "two-sided"))
+RANK_BY = (
+    ("sign(logFC) × −log10(p)", "signed_p"),
+    ("logFC", "logFC"),
+    ("DE score", "score"),
+)
+ORA_ONLY = ("direction", "padj", "logfc", "alternative")
+GSEA_ONLY = ("rank_by", "nperm", "seed")
+
+
+def _de_results(step, params) -> tuple:
+    uns = step.parent.dataset.adata.uns
+    return tuple(k for k, v in uns.items() if is_de_result(v))
+
+
+def _latest_de(step, params) -> str | None:
+    keys = _de_results(step, params)
+    return keys[-1] if keys else None
+
+
+def _contrasts(step, params) -> tuple:
+    entry = step.parent.dataset.adata.uns.get(params.get("de_key"))
+    if not is_de_result(entry) or "contrast" not in entry["table"]:
+        return ()
+    return tuple(str(c) for c in entry["table"]["contrast"].unique())
+
+
+def _ora(step, params) -> bool:
+    return params.get("method") != "gsea"
+
+
+def _gsea(step, params) -> bool:
+    return params.get("method") == "gsea"
+
+
+class Enrichment(ProcessorStepBase):
+    """Gene-set enrichment of a DE result: over-representation (ORA) or
+    preranked GSEA, running :func:`sclab.tools.enrichment.ora` or
+    :func:`sclab.tools.enrichment.gsea`.
+
+    ``collections`` (a :class:`~sclab.dataset.processor.schema.Data` param:
+    a list of :mod:`sclab.gene_sets` collections, set by the app or
+    ``Session.run``) are tested against the chosen contrasts of the DE
+    result ``de_key``. ORA: the genes with ``padj <= padj`` and ``|logFC| >=
+    logfc``, up and/or down, against the genes the contrast tested that are
+    annotated; one-sided (default) or two-sided Fisher test. GSEA: the
+    tested genes ranked by ``rank_by``, ``nperm`` permutations seeded by
+    ``seed``. ``min_size`` / ``max_size`` (0: no maximum) default to 3 / none
+    for ORA and 15 / 500 for GSEA. An OBO file (``ontology_path``) gives the
+    ``leaf`` flag of GO sets.
+
+    The table goes to ``adata.uns["enrichment[_<name>]"]`` (``{"params",
+    "table"}``, as DE results) and the results registry; the history records
+    the params and the generated code calls the library function.
+    """
+
+    parent: ProcessorCore
+    name: str = "enrichment"
+    description: str = "Enrichment"
+    title = "Gene-set enrichment"
+    background = True
+    params = [
+        schema.Choice("method", "Method", METHODS, "ora"),
+        schema.Data(
+            "collections",
+            "Gene-set collections",
+            help="Collections to test: [{'id', 'name', 'source', 'sets'}]",
+        ),
+        schema.Choice("de_key", "DE result", _de_results, _latest_de),
+        schema.Choice(
+            "contrasts",
+            "Contrasts",
+            _contrasts,
+            (),
+            multiple=True,
+            rows=5,
+            help="None selected: all",
+        ),
+        schema.Choice(
+            "direction", "Genes", DIRECTIONS, "both", visible=_ora, omit_hidden=True
+        ),
+        schema.Float("padj", "Max padj", 0.05, min=0.0, visible=_ora, omit_hidden=True),
+        schema.Float(
+            "logfc", "Min |logFC|", 1.0, min=0.0, visible=_ora, omit_hidden=True
+        ),
+        schema.Choice(
+            "alternative",
+            "Test",
+            ALTERNATIVES,
+            "greater",
+            visible=_ora,
+            omit_hidden=True,
+        ),
+        schema.Choice(
+            "rank_by", "Rank by", RANK_BY, "signed_p", visible=_gsea, omit_hidden=True
+        ),
+        schema.Int(
+            "nperm", "Permutations", 10000, min=100, visible=_gsea, omit_hidden=True
+        ),
+        schema.Int("seed", "Seed", 0, visible=_gsea, omit_hidden=True),
+        schema.Int(
+            "min_size",
+            "Min set size",
+            schema.Source(lambda step, p: 15 if _gsea(step, p) else 3, "min_size"),
+            min=1,
+        ),
+        schema.Int(
+            "max_size",
+            "Max set size",
+            schema.Source(lambda step, p: 500 if _gsea(step, p) else 0, "max_size"),
+            min=0,
+            help="0: no maximum",
+        ),
+        schema.Float("alpha", "q_global <", 0.05, min=0.0),
+        schema.File(
+            "ontology_path",
+            "Ontology",
+            (".obo", ".obo.gz"),
+            kind="ontology",
+            what="Ontology",
+            help="Optional: a GO OBO file, for the leaf flag",
+        ),
+        schema.Text("name", "Name", ""),
+    ]
+
+    def validate(self, params: dict) -> str | None:
+        uns = self.parent.dataset.adata.uns
+        collections = params.get("collections")
+        if not collections:
+            return "Choose the gene-set collections to test"
+        try:
+            for c in collections:
+                gene_sets.validate(c)
+        except ValueError as e:
+            return str(e)
+        if not any(isinstance(c, dict) and "sets" in c for c in collections):
+            return "Pass collections ({'id', 'name', 'source', 'sets'}), not sets"
+        key = params.get("de_key")
+        if key is None:
+            return "Run Differential Expression first"
+        if not is_de_result(uns.get(key)):
+            return f"No DE result {key!r} in the data"
+        table = uns[key]["table"]
+        if _ora(self, params) and len(table) and table["padj"].isna().all():
+            return f"{key!r} has no adjusted p-values: use GSEA ranked by logFC"
+        method = uns[key]["params"].get("method")
+        if params.get("rank_by") == "score" and method == "pseudobulk_edger":
+            return "edgeR's score (F) has no sign: rank by p-value or logFC"
+        path = params.get("ontology_path")
+        if path and not os.path.isfile(path):
+            return f"Ontology '{Path(path).name}' not found"
+        return None
+
+    def tool(self, params: dict) -> str:
+        return f"Python · sclab.tools.enrichment.{params.get('method') or 'ora'}"
+
+    def _key_added(self, name: str | None) -> str:
+        """``enrichment[_{name}]``, numbered if already in uns."""
+        key = f"enrichment_{name}" if name else "enrichment"
+        uns = self.parent.dataset.adata.uns
+        if key in uns:
+            key = f"{key}_{sum(k.startswith(key) for k in uns) + 1}"
+        return key
+
+    def resolved_params(self, params: dict) -> dict:
+        resolved = super().resolved_params(params)
+        resolved["collections"] = list(resolved.get("collections") or ())
+        resolved["key_added"] = self._key_added(resolved.get("name"))
+        return resolved
+
+    @staticmethod
+    def _call(params: dict) -> tuple[str, dict]:
+        """The library function and its keyword arguments, for recorded ``params``."""
+        method = params.get("method") or "ora"
+        contrasts = list(params.get("contrasts") or ()) or None
+        kwargs = {"de_key": params["de_key"], "contrasts": contrasts}
+        names = ORA_ONLY if method == "ora" else GSEA_ONLY
+        kwargs.update({k: params[k] for k in names if k in params})
+        kwargs["min_size"] = params["min_size"]
+        kwargs["max_size"] = params["max_size"] or None
+        if params.get("ontology_path"):
+            kwargs["ontology"] = params["ontology_path"]
+        kwargs["alpha"] = params["alpha"]
+        kwargs["key_added"] = params["key_added"]
+        return f"sclab.tools.enrichment.{method}", kwargs
+
+    def to_code(self, params: dict) -> str:
+        func, kwargs = self._call(params)
+        return call(func, ADATA, params["collections"], **kwargs)
+
+    @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        return declare(uns=params.get("de_key"))
+
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        key = params.get("key_added")
+        if not key:
+            return []
+        method = "GSEA" if params.get("method") == "gsea" else "ORA"
+        title = f"Enrichment ({method})"
+        if contrasts := params.get("contrasts"):
+            title += ": " + ", ".join(map(str, contrasts))
+        location = {"uns": key, "table": "table"}
+        return [{"kind": "table", "location": location, "title": title}]
+
+    @staticmethod
+    def results_view(adata, result):
+        from sclab.dataset.processor.viewers import Table
+
+        table = adata.uns[result["location"]["uns"]]["table"]
+        name = f"{result['location']['uns']}.csv"
+        return Table(table, title=result["title"], download_name=name)
+
+    def function(
+        self,
+        method: str = "ora",
+        collections: list | None = None,
+        de_key: str | None = None,
+        contrasts=(),
+        direction: str = "both",
+        padj: float = 0.05,
+        logfc: float = 1.0,
+        alternative: str = "greater",
+        rank_by: str = "signed_p",
+        nperm: int = 10000,
+        seed: int = 0,
+        min_size: int = 3,
+        max_size: int = 0,
+        alpha: float = 0.05,
+        ontology_path: str | None = None,
+        name: str = "",
+    ):
+        from sclab.tools import enrichment
+
+        params = {
+            "method": method,
+            "de_key": de_key,
+            "contrasts": contrasts,
+            "direction": direction,
+            "padj": padj,
+            "logfc": logfc,
+            "alternative": alternative,
+            "rank_by": rank_by,
+            "nperm": nperm,
+            "seed": seed,
+            "min_size": min_size,
+            "max_size": max_size,
+            "alpha": alpha,
+            "ontology_path": ontology_path,
+            "key_added": self._key_added(name),
+        }
+        func, kwargs = self._call(params)
+        fn = getattr(enrichment, func.rsplit(".", 1)[1])
+        table = yield from self.compute(fn, list(collections or ()), **kwargs)
+        n = int(table["significant"].sum())
+        self.update_output(f"{len(table)} tests, {n} significant")

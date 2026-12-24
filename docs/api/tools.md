@@ -127,3 +127,15 @@ Advanced analysis functions available via `sclab.tools`.
 ---
 
 ::: sclab.tools.utils.call_differential_expression
+
+---
+
+## Enrichment
+
+See the [user guide](../user-guide/enrichment.md).
+
+::: sclab.tools.enrichment.ora
+
+---
+
+::: sclab.tools.enrichment.gsea

@@ -63,8 +63,14 @@ def _unavailable(method: str) -> Missing | None:
 
 
 def is_de_result(value) -> bool:
-    """True for an ``adata.uns`` entry written by :func:`sclab.tools.de`."""
-    return isinstance(value, dict) and "params" in value and "table" in value
+    """True for an ``adata.uns`` entry written by :func:`sclab.tools.de` (not
+    by :mod:`sclab.tools.enrichment`, which stores its tables alike)."""
+    return (
+        isinstance(value, dict)
+        and "params" in value
+        and "table" in value
+        and value["params"].get("method") not in ("ora", "gsea")
+    )
 
 
 def _groups(step, params) -> tuple:

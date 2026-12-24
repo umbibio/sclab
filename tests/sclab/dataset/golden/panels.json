@@ -2502,6 +2502,308 @@
      }
     ]
    },
+   "Gene-set enrichment": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "ora",
+      "disabled": false,
+      "options": [
+       [
+        "ORA (over-representation)",
+        "ora"
+       ],
+       [
+        "GSEA (preranked)",
+        "gsea"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "DE result",
+      "disabled": false,
+      "options": [],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Contrasts",
+      "value": [],
+      "rows": 5,
+      "tooltip": "None selected: all",
+      "disabled": false,
+      "options": [],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "value": "both",
+      "disabled": false,
+      "options": [
+       [
+        "Up and down",
+        "both"
+       ],
+       [
+        "Up",
+        "up"
+       ],
+       [
+        "Down",
+        "down"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Max padj",
+      "value": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Min |logFC|",
+      "value": 1.0,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Test",
+      "value": "greater",
+      "disabled": false,
+      "options": [
+       [
+        "One-sided (enrichment)",
+        "greater"
+       ],
+       [
+        "Two-sided",
+        "two-sided"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Min set size",
+      "value": 3,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Max set size",
+      "value": 0,
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "tooltip": "0: no maximum",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "q_global <",
+      "value": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .obo, .obo.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .obo, .obo.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Ontology",
+        "value": "",
+        "placeholder": "pick a file",
+        "tooltip": "Optional: a GO OBO file, for the leaf flag",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.enrichment.ora</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose the gene-set collections to test</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Guided pseudotime": {
     "type": "VBox",
     "children": [
@@ -5574,6 +5876,308 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Choose a 'Group by' column with at least 2 groups</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Gene-set enrichment": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "ora",
+      "disabled": false,
+      "options": [
+       [
+        "ORA (over-representation)",
+        "ora"
+       ],
+       [
+        "GSEA (preranked)",
+        "gsea"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "DE result",
+      "disabled": false,
+      "options": [],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Contrasts",
+      "value": [],
+      "rows": 5,
+      "tooltip": "None selected: all",
+      "disabled": false,
+      "options": [],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "value": "both",
+      "disabled": false,
+      "options": [
+       [
+        "Up and down",
+        "both"
+       ],
+       [
+        "Up",
+        "up"
+       ],
+       [
+        "Down",
+        "down"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Max padj",
+      "value": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Min |logFC|",
+      "value": 1.0,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Test",
+      "value": "greater",
+      "disabled": false,
+      "options": [
+       [
+        "One-sided (enrichment)",
+        "greater"
+       ],
+       [
+        "Two-sided",
+        "two-sided"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Min set size",
+      "value": 3,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Max set size",
+      "value": 0,
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "tooltip": "0: no maximum",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "q_global <",
+      "value": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .obo, .obo.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .obo, .obo.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Ontology",
+        "value": "",
+        "placeholder": "pick a file",
+        "tooltip": "Optional: a GO OBO file, for the leaf flag",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.enrichment.ora</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose the gene-set collections to test</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -8717,6 +9321,308 @@
      }
     ]
    },
+   "Gene-set enrichment": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "ora",
+      "disabled": false,
+      "options": [
+       [
+        "ORA (over-representation)",
+        "ora"
+       ],
+       [
+        "GSEA (preranked)",
+        "gsea"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "DE result",
+      "disabled": false,
+      "options": [],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Contrasts",
+      "value": [],
+      "rows": 5,
+      "tooltip": "None selected: all",
+      "disabled": false,
+      "options": [],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "value": "both",
+      "disabled": false,
+      "options": [
+       [
+        "Up and down",
+        "both"
+       ],
+       [
+        "Up",
+        "up"
+       ],
+       [
+        "Down",
+        "down"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Max padj",
+      "value": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Min |logFC|",
+      "value": 1.0,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Test",
+      "value": "greater",
+      "disabled": false,
+      "options": [
+       [
+        "One-sided (enrichment)",
+        "greater"
+       ],
+       [
+        "Two-sided",
+        "two-sided"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Min set size",
+      "value": 3,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Max set size",
+      "value": 0,
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "tooltip": "0: no maximum",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "q_global <",
+      "value": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .obo, .obo.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .obo, .obo.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Ontology",
+        "value": "",
+        "placeholder": "pick a file",
+        "tooltip": "Optional: a GO OBO file, for the leaf flag",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.enrichment.ora</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose the gene-set collections to test</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Guided pseudotime": {
     "type": "VBox",
     "children": [
@@ -11806,6 +12712,308 @@
      }
     ]
    },
+   "Gene-set enrichment": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "ora",
+      "disabled": false,
+      "options": [
+       [
+        "ORA (over-representation)",
+        "ora"
+       ],
+       [
+        "GSEA (preranked)",
+        "gsea"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "DE result",
+      "disabled": false,
+      "options": [],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Contrasts",
+      "value": [],
+      "rows": 5,
+      "tooltip": "None selected: all",
+      "disabled": false,
+      "options": [],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "value": "both",
+      "disabled": false,
+      "options": [
+       [
+        "Up and down",
+        "both"
+       ],
+       [
+        "Up",
+        "up"
+       ],
+       [
+        "Down",
+        "down"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Max padj",
+      "value": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Min |logFC|",
+      "value": 1.0,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Test",
+      "value": "greater",
+      "disabled": false,
+      "options": [
+       [
+        "One-sided (enrichment)",
+        "greater"
+       ],
+       [
+        "Two-sided",
+        "two-sided"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Min set size",
+      "value": 3,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Max set size",
+      "value": 0,
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "tooltip": "0: no maximum",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "q_global <",
+      "value": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .obo, .obo.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .obo, .obo.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Ontology",
+        "value": "",
+        "placeholder": "pick a file",
+        "tooltip": "Optional: a GO OBO file, for the leaf flag",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.enrichment.ora</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose the gene-set collections to test</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Guided pseudotime": {
     "type": "VBox",
     "children": [
@@ -14882,6 +16090,308 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Choose a 'Group by' column with at least 2 groups</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Gene-set enrichment": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "ora",
+      "disabled": false,
+      "options": [
+       [
+        "ORA (over-representation)",
+        "ora"
+       ],
+       [
+        "GSEA (preranked)",
+        "gsea"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "DE result",
+      "disabled": false,
+      "options": [],
+      "width": "98%"
+     },
+     {
+      "type": "SelectMultiple",
+      "description": "Contrasts",
+      "value": [],
+      "rows": 5,
+      "tooltip": "None selected: all",
+      "disabled": false,
+      "options": [],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "value": "both",
+      "disabled": false,
+      "options": [
+       [
+        "Up and down",
+        "both"
+       ],
+       [
+        "Up",
+        "up"
+       ],
+       [
+        "Down",
+        "down"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Max padj",
+      "value": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "Min |logFC|",
+      "value": 1.0,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Test",
+      "value": "greater",
+      "disabled": false,
+      "options": [
+       [
+        "One-sided (enrichment)",
+        "greater"
+       ],
+       [
+        "Two-sided",
+        "two-sided"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Min set size",
+      "value": 3,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Max set size",
+      "value": 0,
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "tooltip": "0: no maximum",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatText",
+      "description": "q_global <",
+      "value": 0.05,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FilePicker",
+      "children": [
+       {
+        "type": "DataLoader",
+        "children": [
+         {
+          "type": "Tab",
+          "children": [
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<b>workspace</b> (no .obo, .obo.gz files here)",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "Select",
+              "description": "",
+              "rows": 10,
+              "disabled": false,
+              "options": [],
+              "width": "100%"
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Button",
+                "description": "Load",
+                "disabled": false,
+                "button_style": "success",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "or type a path (relative to this folder)",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Go",
+                "disabled": false,
+                "button_style": "",
+                "width": "60px"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "HBox",
+              "children": [
+               {
+                "type": "Text",
+                "description": "",
+                "value": "",
+                "placeholder": "https://.../data.h5ad",
+                "disabled": false,
+                "continuous_update": true,
+                "width": "100%"
+               },
+               {
+                "type": "Button",
+                "description": "Download",
+                "disabled": false,
+                "button_style": "",
+                "width": "120px"
+               }
+              ]
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>A .obo, .obo.gz file. Saved in <cwd>/downloads.</span>",
+              "placeholder": "\u200b"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "",
+              "placeholder": "\u200b"
+             }
+            ]
+           },
+           {
+            "type": "VBox",
+            "children": [
+             {
+              "type": "FileUpload",
+              "description": "Upload",
+              "value": [],
+              "disabled": false,
+              "button_style": "",
+              "width": "200px"
+             },
+             {
+              "type": "HTML",
+              "description": "",
+              "value": "<span style='font-size:12px;color:#555'>For small files only: uploads go through the browser connection. Over ~200 MB, put the file next to the notebook and use Files instead. Saved in <cwd>/uploads.</span>",
+              "placeholder": "\u200b"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "HTML",
+          "description": "",
+          "value": "",
+          "placeholder": "\u200b"
+         },
+         {
+          "type": "Output",
+          "width": "95%"
+         }
+        ]
+       },
+       {
+        "type": "Text",
+        "description": "Ontology",
+        "value": "",
+        "placeholder": "pick a file",
+        "tooltip": "Optional: a GO OBO file, for the leaf flag",
+        "disabled": true,
+        "continuous_update": false,
+        "width": "100%"
+       }
+      ]
+     },
+     {
+      "type": "Text",
+      "description": "Name",
+      "value": "",
+      "placeholder": "\u200b",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.enrichment.ora</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose the gene-set collections to test</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },

@@ -192,3 +192,6 @@ API being added now. Update this list as items land or change.
   `match`, `read_obo`, `Ontology`, `read_gaf`, `go_collections`),
   `sclab.preprocess.gene_set_scores` and the step `GeneSetScores` ("Gene Set
   Scores", `gene_set_scores`)
+- Enrichment: `sclab.tools.enrichment` (`ora`, `gsea`, `COLUMNS`, the
+  result table's columns) and the step `Enrichment` ("Enrichment",
+  `enrichment`)
