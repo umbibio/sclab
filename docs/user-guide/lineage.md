@@ -116,5 +116,12 @@ and the content changes are activities. `used`, `wasGeneratedBy` and
 `wasDerivedFrom` connect them. Two related records name the same dataset
 state alike, so their documents can be combined.
 
+!!! note "Open: namespace URI"
+    The `sclab:` prefix currently maps to
+    `https://sclab.readthedocs.io/ns/lineage#`, which may change if the docs
+    move. A permanent identifier (e.g. `https://w3id.org/sclab/lineage#`,
+    registered through a pull request to the w3id.org repository) is under
+    consideration before the format is published.
+
 `lineage.validate(record)` lists what does not follow the schema (`[]`:
 valid).
