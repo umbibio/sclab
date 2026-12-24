@@ -11,7 +11,9 @@ Seurat anchor (rpca, cca_anchors) integration, Gene Expression, cell-level
 differential expression (wilcoxon,
 t-test, logreg: sclab's port of `scanpy.tl.rank_genes_groups`), pseudobulk
 limma differential expression (function and dashboard step), Attach Metadata
-(a per-batch .csv table), pseudobulk edgeR
+(a per-batch .csv table), reference libraries and gene-to-component assignment
+(`sclab.genomes`), GO gene sets from a small OBO and GAF, per-cell gene set
+scores, ORA and GSEA (`sclab.tools.enrichment`), pseudobulk edgeR
 (edgepython installed without numba), pseudobulk DESeq2 (pydeseq2; skipped
 if micropip cannot install it), scrublet doublet detection (installed
 without annoy, umap-learn and numba), scDblFinder doublet detection

@@ -5,7 +5,8 @@ steps that work natively (QC through Neighbors, also with Group by batch, Cluste
 and UMAP), pseudobulk limma, edgeR (edgepython without numba) and DESeq2
 (pydeseq2, skipped if micropip cannot install it), scrublet
 (installed without its annoy, umap-learn and numba dependencies), scDblFinder
-(pyscdblfinder), and
+(pyscdblfinder), reference libraries (sclab.genomes), GO gene sets and per-cell
+gene set scores, ORA and GSEA, and
 read_adata/write_web_zarr/gene_values from paths and URLs served by smoke.mjs.
 Any failed assertion fails the smoke test.
 """
@@ -351,5 +352,104 @@ for method in ["wilcoxon", "t-test", "logreg"]:
     assert set(table["contrast"]) == {"B_vs_A"} and len(table) == n_vars
     elapsed = f"({time.perf_counter() - t0:.2f} s)"
     ok(f"sclab.tools.de {method} (port of rank_genes_groups)", elapsed)
+
+# reference library, gene sets, per-cell scores and enrichment, on a tiny
+# barnyard: 30 human genes, 30 parasite genes, one construct and one gene of none
+construct = sclab.genomes.gtf_gene_ids(
+    b'gfp\tx\texon\t1\t9\t.\t+\t.\tgene_id "GFP";\n'
+    b'gfp\tx\texon\t20\t30\t.\t+\t.\tgene_id "GFP";\n'
+)
+assert construct == ["GFP"]
+registry = sclab.genomes.load(
+    {
+        "references": [
+            {
+                "id": "hg38-me49",
+                "name": "hg38 + ME49",
+                "components": [
+                    {"genome": "builtin:GRCh38"},
+                    {"genome": "builtin:ME49"},
+                ],
+                "extras": [{"id": "gfp", "flag": "marker", "genes": construct}],
+            }
+        ]
+    }
+)
+human = [f"ENSG{i:011d}" for i in range(30)]
+parasite = [f"TGME49_{200000 + i}" for i in range(30)]
+genes = [*human, *parasite, "GFP", "other"]
+labels = sclab.genomes.assign_components(genes, "hg38-me49", registry)
+assert labels.iloc[[0, 30, 60]].tolist() == ["builtin:GRCh38", "builtin:ME49", "gfp"]
+summary = sclab.genomes.assign_summary(genes, "hg38-me49", registry)
+assert [r["n_genes"] for r in summary] == [30, 30, 1, 1], summary
+ok("sclab.genomes load references, gtf_gene_ids, assign_components, assign_summary")
+
+# GO: root <- GO:0000001 <- GO:0000002 (parasite genes 0-9); GO:0000003 (human 0-9)
+obo = "data-version: releases/test\n" + "".join(
+    f"\n[Term]\nid: GO:{i}\nname: t{i}\nnamespace: biological_process\n"
+    + (f"is_a: GO:{parent}\n" if parent else "")
+    for i, parent in [
+        ("0008150", None),
+        ("0000001", "0008150"),
+        ("0000002", "0000001"),
+        ("0000003", "0008150"),
+    ]
+)
+gaf = "!gaf-version: 2.2\n" + "".join(
+    f"DB\t{gene}\t{gene}\t\t{term}\tREF\tIEA\n"
+    for term, members in [("GO:0000002", parasite[:10]), ("GO:0000003", human[:10])]
+    for gene in members
+)
+ontology = sclab.gene_sets.read_obo(obo.encode())
+annotations = sclab.gene_sets.read_gaf(gaf.encode(), ontology=ontology)
+bp, mf, cc = sclab.gene_sets.go_collections(annotations, ontology)
+assert [s["id"] for s in bp["sets"]] == ["GO:0000001", "GO:0000002", "GO:0000003"]
+assert bp["sets"][0]["genes"] == parasite[:10] and mf["sets"] == cc["sets"] == []
+matched = sclab.gene_sets.match(["ENSG00000000001.5", "nope"], genes)
+assert matched == {"matched": [human[1]], "unmatched": ["nope"]}, matched
+ok("sclab.gene_sets read_obo, read_gaf, go_collections, match")
+
+counts = sp.csr_matrix(np.ones((5, len(genes)), np.float32))
+tiny = ad.AnnData(counts, var=pd.DataFrame(index=genes), layers={"counts": counts})
+columns = sclab.preprocess.gene_set_scores(tiny, bp["sets"])
+assert list(columns.values()) == ["GO:0000001", "GO:0000002", "GO:0000003"]
+assert np.allclose(tiny.obs["pct_counts_GO_0000002"], 100 * 10 / 62)
+ok("sclab.preprocess.gene_set_scores")
+columns = sclab.preprocess.gene_set_scores(
+    tiny, bp["sets"], reference="hg38-me49", registry=registry
+)
+assert list(columns.values())[3:] == ["builtin:GRCh38", "builtin:ME49", "gfp"]
+assert np.allclose(tiny.obs["pct_counts_builtin_ME49"], 100 * 30 / 62)
+assert np.allclose(tiny.obs["pct_counts_gfp"], 100 / 62)
+ok("sclab.preprocess.gene_set_scores with a reference")
+
+# parasite genes 0-9 up, human genes 0-9 down, the rest unchanged
+lfc = np.zeros(len(genes))
+lfc[30:40], lfc[:10] = 3.0, -3.0
+pval = np.where(lfc != 0, 1e-6, 0.9)
+tiny.uns["differential_expression"] = {
+    "params": {"method": "pseudobulk_limma"},
+    "table": pd.DataFrame(
+        {"gene": genes, "contrast": "B_vs_A", "logFC": lfc, "pval": pval, "padj": pval}
+    ),
+}
+table = sclab.tools.enrichment.ora(tiny, bp, ontology=ontology)
+hits = table[table["significant"]]
+assert set(zip(hits["direction"], hits["set_id"])) == {
+    ("up", "GO:0000001"),
+    ("up", "GO:0000002"),
+    ("down", "GO:0000003"),
+}, table
+assert set(hits["set_id"][hits["leaf"]]) == {"GO:0000002", "GO:0000003"}, table
+ok("sclab.tools.enrichment.ora", f"({len(table)} rows)")
+
+t0 = time.perf_counter()
+table = sclab.tools.enrichment.gsea(tiny, bp, min_size=3, nperm=200, ontology=ontology)
+elapsed = time.perf_counter() - t0
+assert table["set_id"].tolist() == ["GO:0000001", "GO:0000002", "GO:0000003"]
+assert np.allclose(table["ES"], [1, 1, -1]) and (table["NES"] * table["ES"] > 0).all()
+assert table["significant"].all(), table
+assert tiny.uns["enrichment"]["params"]["method"] == "gsea"
+ok("sclab.tools.enrichment.gsea (nperm=200)", f"({elapsed:.3f} s)")
 
 print("SMOKE TEST PASSED")
