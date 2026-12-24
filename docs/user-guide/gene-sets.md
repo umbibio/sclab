@@ -1,0 +1,118 @@
+# Gene Sets
+
+`sclab.gene_sets` holds gene sets as plain JSON. A set is either a list
+that you paste or GO terms read from an ontology (`go.obo`) and an
+annotation file (GAF). The **Gene Set Scores** step scores sets per cell,
+as QC metrics.
+
+## Sets and collections
+
+A set:
+
+```json
+{"id": "ribo", "name": "Ribosomal proteins", "kind": "qc",
+ "component": null, "genes": ["RPL3", "RPS6"], "source": {"kind": "custom"}}
+```
+
+- `kind`: `"qc"`, a set to score per cell, or `"enrichment"`, a set to test.
+- `component`: the genome (or extra) of a reference that the genes belong
+  to, or null.
+- `source`: `{"kind": "custom"}`, or for a GO set
+  `{"kind": "gaf", "gaf": "<file name>", "go_release": "releases/2026-05-19",
+  "namespace": "BP", "term": "GO:0006412"}`.
+
+A collection is `{"id", "name", "component"?, "source", "sets": [...]}`.
+`validate(obj)` raises `ValueError` for a malformed set or collection, and
+`to_json(obj)` validates and returns JSON text. Ids may contain `:`.
+
+```python
+from sclab import gene_sets
+
+genes = gene_sets.parse_gene_list("RPL3, RPS6; RPL4  # ribosomal")
+gene_sets.match(genes, adata.var_names)
+# {"matched": [...names in adata.var_names...], "unmatched": [...]}
+```
+
+`parse_gene_list` splits on whitespace, commas, semicolons and newlines,
+drops `#` comments and repeats. `match` strips version suffixes on both
+sides (`ENSG00000141510.5` matches `ENSG00000141510`), as Attach Gene Info
+does.
+
+## GO sets
+
+```python
+go = gene_sets.read_obo("go.obo")
+annotations = gene_sets.read_gaf("ToxoDB-68_TgondiiME49_Curated_GO.gaf", ontology=go)
+bp, mf, cc = gene_sets.go_collections(
+    annotations, go, gaf_name="ToxoDB-68_TgondiiME49_Curated_GO.gaf"
+)
+```
+
+Both readers take a path, bytes or an open file, plain or gzip.
+
+The defaults are the GO method of the *T. gondii* GRN paper. The lab ran it
+with GOATOOLS, and on its files sclab gives the same sets:
+
+| Step | Default |
+|------|---------|
+| Gene id | GAF column 2 (DB Object ID), as written (`id_column=2`) |
+| Qualifier `NOT` (column 4) | row dropped (`exclude_not=True`) |
+| Evidence `ND` (column 7) | row dropped (`exclude_evidence=("ND",)`); IEA is kept |
+| `alt_id` | mapped to its primary term |
+| Obsolete term | mapped to its single `replaced_by` (one hop), otherwise dropped; `consider` is not followed |
+| Namespace | the ontology's, not the GAF's aspect column |
+| Propagation | along `is_a` and `part_of` only; `regulates` and `has_part` are not followed |
+| Set size | at least 3 annotated genes (`min_size=3`), no maximum |
+| Roots | the three namespace roots are removed |
+
+Propagation runs on all three namespaces together and then splits by term,
+so a function that is `part_of` a process gives its genes that process.
+`min_size` counts the genes in the annotation file. An enrichment test
+checks sizes against the dataset's genes later.
+
+Each collection's `source.go_release` is the OBO's `data-version`. Record
+the GAF and OBO releases when you report results.
+
+## Gene Set Scores
+
+The step (`gene_set_scores`, under Processing after QC) writes one obs
+column per set: the percentage of the cell's counts in the set's genes,
+computed as `pct_counts_mt`:
+
+```
+pct_counts_<id> = 100 * (counts in the set's genes) / (total counts)
+```
+
+It reads the counts layer by default, or the layer that you choose. A cell
+without counts gets NaN.
+
+- **Column names:** every character outside `[A-Za-z0-9_]` becomes `_`
+  (`GO:0006412` gives `pct_counts_GO_0006412`, `builtin:ME49` gives
+  `pct_counts_builtin_ME49`). A name that is already taken in the same
+  run gets `_2`, `_3`, ...
+- **Labels:** the column to id map is in the History entry (`columns`) and
+  in `adata.uns["sclab"]["gene_set_scores"]` (JSON text).
+- **Per genome:** with a `reference` and a `registry` (see
+  [Genomes](genomes.md)), the step also writes one column per component
+  genome and extra of the reference, for example % host and % parasite.
+- **Recomputing:** running the step again overwrites the same columns.
+- **Filtering:** the columns are ordinary obs columns, so the Keep / Drop
+  filters can use them.
+
+```python
+from sclab.preprocess import gene_set_scores
+
+gene_set_scores(adata, [ribo_set], layer="counts")
+```
+
+## References
+
+- Ashburner, M., et al. (2000). Gene Ontology: tool for the unification of
+  biology. *Nature Genetics*, 25(1), 25–29.
+  https://doi.org/10.1038/75556
+- The Gene Ontology Consortium (2023). The Gene Ontology knowledgebase in
+  2023. *Genetics*, 224(1), iyad031.
+  https://doi.org/10.1093/genetics/iyad031
+- Klopfenstein, D. V., et al. (2018). GOATOOLS: A Python library for Gene
+  Ontology analyses. *Scientific Reports*, 8, 10872.
+  https://doi.org/10.1038/s41598-018-28948-z

@@ -2,6 +2,7 @@ from ..._lazy import lazy_attrs
 
 __all__ = [
     "QC",
+    "GeneSetScores",
     "Preprocess",
     "PCA",
     "Integration",
@@ -24,6 +25,7 @@ __getattr__, __dir__ = lazy_attrs(
         "DifferentialExpression": "._differential_expression:DifferentialExpression",
         "DoubletDetection": "._doublet_detection:DoubletDetection",
         "GeneExpression": "._gene_expression:GeneExpression",
+        "GeneSetScores": "._gene_set_scores:GeneSetScores",
         "Integration": "._integration:Integration",
         "Neighbors": "._neighbors:Neighbors",
         "PCA": "._pca:PCA",

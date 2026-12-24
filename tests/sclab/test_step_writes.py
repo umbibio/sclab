@@ -52,9 +52,19 @@ DATASET_INFO = {  # obs and var columns, top-level uns keys and sclab's record
     "description": "A test",
 }
 
+GENE_SET = {
+    "id": "GO:0000001",
+    "name": "a set",
+    "kind": "qc",
+    "component": None,
+    "genes": ["var_0001", "var_0002"],
+    "source": {"kind": "custom"},
+}
+
 SLOTS = ("X", "obs", "var", "obsm", "varm", "obsp", "varp", "layers", "uns")
 RUNS = [  # (step, params), run in this order on one session
     ("QC", {}),
+    ("Gene Set Scores", {"sets": [GENE_SET]}),
     ("Preprocess", {}),
     ("PCA", {}),
     ("Integration", {"use_rep": "X_pca", "flavor": "cca"}),

@@ -1487,6 +1487,49 @@
      }
     ]
    },
+   "Gene set scores": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts",
+      "disabled": false,
+      "options": [
+       [
+        "counts",
+        "counts"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.gene_set_scores</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose the gene sets to score</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Doublet detection": {
     "type": "VBox",
     "children": [
@@ -4500,6 +4543,49 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Set the dataset info fields to save</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Gene set scores": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts",
+      "disabled": false,
+      "options": [
+       [
+        "counts",
+        "counts"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.gene_set_scores</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose the gene sets to score</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -7577,6 +7663,49 @@
      }
     ]
    },
+   "Gene set scores": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts",
+      "disabled": false,
+      "options": [
+       [
+        "counts",
+        "counts"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.gene_set_scores</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose the gene sets to score</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Doublet detection": {
     "type": "VBox",
     "children": [
@@ -10307,6 +10436,53 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Set the dataset info fields to save</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Gene set scores": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts",
+      "disabled": false,
+      "options": [
+       [
+        "counts",
+        "counts"
+       ],
+       [
+        "raw",
+        "raw"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.gene_set_scores</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose the gene sets to score</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },
@@ -13345,6 +13521,53 @@
       "type": "HTML",
       "description": "",
       "value": "<span style='color:#b26a00'>Set the dataset info fields to save</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Gene set scores": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "raw",
+      "disabled": false,
+      "options": [
+       [
+        "counts",
+        "counts"
+       ],
+       [
+        "raw",
+        "raw"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.preprocess.gene_set_scores</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose the gene sets to score</span>",
       "placeholder": "\u200b",
       "width": "98%"
      },

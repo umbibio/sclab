@@ -727,6 +727,78 @@ REFERENCES: dict[str, dict] = {
         pages="192",
         doi="10.1038/s41467-021-27729-z",
     ),
+    "gene_ontology": dict(
+        use="Gene Ontology",
+        kind="article",
+        authors=[
+            ("Ashburner", "Michael"),
+            ("Ball", "Catherine A."),
+            ("Blake", "Judith A."),
+            ("Botstein", "David"),
+            ("Butler", "Heather"),
+            ("Cherry", "J. Michael"),
+            ("Davis", "Allan P."),
+            ("Dolinski", "Kara"),
+            ("Dwight", "Selina S."),
+            ("Eppig", "Janan T."),
+            ("Harris", "Midori A."),
+            ("Hill", "David P."),
+            ("Issel-Tarver", "Laurie"),
+            ("Kasarskis", "Andrew"),
+            ("Lewis", "Suzanna"),
+            ("Matese", "John C."),
+            ("Richardson", "Joel E."),
+            ("Ringwald", "Martin"),
+            ("Rubin", "Gerald M."),
+            ("Sherlock", "Gavin"),
+        ],
+        title="Gene Ontology: tool for the unification of biology",
+        journal="Nature Genetics",
+        year=2000,
+        volume="25",
+        issue="1",
+        pages="25-29",
+        doi="10.1038/75556",
+    ),
+    "gene_ontology_2023": dict(
+        use="Gene Ontology knowledgebase",
+        kind="article",
+        authors=[("The Gene Ontology Consortium", "")],  # a group author
+        title="The Gene Ontology knowledgebase in 2023",
+        journal="Genetics",
+        year=2023,
+        volume="224",
+        issue="1",
+        pages="iyad031",
+        doi="10.1093/genetics/iyad031",
+    ),
+    "goatools": dict(
+        use="GOATOOLS GO annotation filters",
+        kind="article",
+        authors=[
+            ("Klopfenstein", "D. V."),
+            ("Zhang", "Liangsheng"),
+            ("Pedersen", "Brent S."),
+            ("Ramírez", "Fidel"),
+            ("Warwick Vesztrocy", "Alex"),
+            ("Naldi", "Aurélien"),
+            ("Mungall", "Christopher J."),
+            ("Yunes", "Jeffrey M."),
+            ("Botvinnik", "Olga"),
+            ("Weigel", "Mark"),
+            ("Dampier", "Will"),
+            ("Dessimoz", "Christophe"),
+            ("Flick", "Patrick"),
+            ("Tang", "Haibao"),
+        ],
+        title="GOATOOLS: A Python library for Gene Ontology analyses",
+        journal="Scientific Reports",
+        year=2018,
+        volume="8",
+        issue="1",
+        pages="10872",
+        doi="10.1038/s41598-018-28948-z",
+    ),
 }
 
 _session: list[str] = []
@@ -805,7 +877,7 @@ def _initials(given: str) -> str:
 
 
 def _text(e: dict) -> str:
-    names = [f"{f}, {_initials(g)}" for f, g in e["authors"]]
+    names = [f"{f}, {_initials(g)}" if g else f for f, g in e["authors"]]
     authors = (
         names[0] if len(names) == 1 else ", ".join(names[:-1]) + ", & " + names[-1]
     )
@@ -822,7 +894,9 @@ def _text(e: dict) -> str:
 
 def _bibtex(key: str, e: dict) -> str:
     fields = {
-        "author": " and ".join(f"{f}, {g}" for f, g in e["authors"]),
+        "author": " and ".join(
+            f"{f}, {g}" if g else f"{{{f}}}" for f, g in e["authors"]
+        ),
         "title": "{" + e["title"] + "}",
         ("journal" if e["kind"] != "software" else "howpublished"): e["journal"],
         "year": str(e["year"]),
@@ -839,7 +913,7 @@ def _bibtex(key: str, e: dict) -> str:
 
 def _ris(e: dict) -> str:
     tags = [("TY", "COMP" if e["kind"] == "software" else "JOUR")]
-    tags += [("AU", f"{f}, {g}") for f, g in e["authors"]]
+    tags += [("AU", f"{f}, {g}" if g else f) for f, g in e["authors"]]
     tags += [("TI", e["title"]), ("T2", e["journal"]), ("PY", str(e["year"]))]
     tags += [("VL", e.get("volume")), ("IS", e.get("issue"))]
     first, _, last = (e.get("pages") or "").partition("-")
@@ -849,7 +923,7 @@ def _ris(e: dict) -> str:
 
 def _as_dict(key: str, e: dict) -> dict:
     d = {"key": key, **e}
-    d["authors"] = [f"{f}, {g}" for f, g in e["authors"]]
+    d["authors"] = [f"{f}, {g}" if g else f for f, g in e["authors"]]
     if d.get("doi") and not d.get("url"):
         d["url"] = f"https://doi.org/{d['doi']}"
     return d

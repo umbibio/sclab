@@ -188,3 +188,7 @@ API being added now. Update this list as items land or change.
   `sclab.genomes.gtf_gene_ids`, `assign_components`, `assign_summary`; dataset
   info `organisms` and `reference`; `organisms` and `reference` in
   `Session.dataset_info()["suggested"]`
+- Gene sets: `sclab.gene_sets` (`validate`, `to_json`, `parse_gene_list`,
+  `match`, `read_obo`, `Ontology`, `read_gaf`, `go_collections`),
+  `sclab.preprocess.gene_set_scores` and the step `GeneSetScores` ("Gene Set
+  Scores", `gene_set_scores`)

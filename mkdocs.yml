@@ -47,6 +47,7 @@ nav:
       - Exploring Results: user-guide/exploring-results.md
       - Gene Annotation: user-guide/gene-annotation.md
       - Genomes: user-guide/genomes.md
+      - Gene Sets: user-guide/gene-sets.md
       - Dataset Info: user-guide/dataset-info.md
       - Batch Integration: user-guide/batch-integration.md
       - Doublet Detection: user-guide/doublet-detection.md
@@ -65,6 +66,7 @@ nav:
       - IO: api/io.md
       - Dataset Info: api/dataset-info.md
       - Genomes: api/genomes.md
+      - Gene Sets: api/gene-sets.md
       - Plugin helpers: api/plugins.md
   - Tutorials:
       - Overview: tutorials/index.md

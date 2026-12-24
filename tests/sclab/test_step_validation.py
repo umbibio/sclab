@@ -43,6 +43,7 @@ def assert_refused(dash, step_name: str, reason: str, **params):
         ("Attach Metadata", "Pick a table file"),
         ("Attach Gene Info", "Pick an annotation file"),
         ("Edit Dataset Info", "Set the dataset info fields to save"),
+        ("Gene Set Scores", "Choose the gene sets to score"),
         ("Differential Expression", "Choose a 'Group by' column"),
         ("Gene Expression", "Choose a gene"),
         ("Guided Pseudotime", "Choose a 'Use representation'"),

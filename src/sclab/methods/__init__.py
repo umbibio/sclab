@@ -15,6 +15,7 @@ from ..examples.processor_steps import (
     DifferentialExpression,
     DoubletDetection,
     GeneExpression,
+    GeneSetScores,
     Integration,
     Neighbors,
     Preprocess,
@@ -38,6 +39,7 @@ __all__ = [
     "register_workflow",
     "unregister_step",
     "QC",
+    "GeneSetScores",
     "Preprocess",
     "PCA",
     "Integration",
@@ -64,6 +66,7 @@ register_step("Processing", order=5, short_label="Metadata")(AttachMetadata)
 register_step("Processing", order=6, short_label="Gene info")(AttachGeneInfo)
 register_step("Processing", order=7, short_label="Dataset info")(DatasetInfo)
 register_step("Processing", order=10, pipeline=True)(QC)
+register_step("Processing", order=15, short_label="Gene sets")(GeneSetScores)
 register_step("Processing", order=20, pipeline=True)(Preprocess)
 register_step("Processing", order=30, pipeline=True)(PCA)
 register_step("Processing", order=35, pipeline=True)(Integration)

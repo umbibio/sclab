@@ -40,6 +40,12 @@ The base class for all processor steps — subclass this to create custom steps.
 
 ---
 
+### Gene Set Scores
+
+::: sclab.examples.processor_steps.GeneSetScores
+
+---
+
 ### Preprocess
 
 ::: sclab.examples.processor_steps.Preprocess

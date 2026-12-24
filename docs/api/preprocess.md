@@ -8,6 +8,10 @@ Low-level preprocessing functions available via `sclab.preprocess`.
 
 ---
 
+::: sclab.preprocess.gene_set_scores
+
+---
+
 ## Normalization & Transformation
 
 ::: sclab.preprocess.preprocess
