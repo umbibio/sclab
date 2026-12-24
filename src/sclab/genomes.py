@@ -56,6 +56,10 @@ references between entries use ids, ``name`` is only for display)::
   GFP), listed by their gene ids only (the registry stores no files). An
   extra's ``flag`` marks it as a ``"marker"`` or a ``"construct"``. The
   section is optional (still version 2); there are no built-in references.
+- ``table`` (an annotation's): where its gene table is, as text (a path or
+  URL). sclab never reads it: the caller loads the table (e.g. with
+  :func:`gtf_genes`) and passes it to :func:`assign_components`'
+  ``gene_tables``.
 
 Format v1 (no ``strains``, no ``strain`` / ``accession`` /
 ``refseq_accession`` in genomes; an organism could carry a ``strain`` name)
@@ -82,6 +86,7 @@ __all__ = [
     "assign_summary",
     "count_matches",
     "gtf_gene_ids",
+    "gtf_genes",
     "load",
     "presets",
     "sniff_annotation",
@@ -839,7 +844,130 @@ def _component_patterns(registry: Registry, genome_id: str) -> list:
     ]
 
 
-def assign_components(var_names, reference, registry=None):
+# gene table columns read, first found of each (a table's index too, if so named)
+_TABLE_ID_COLUMNS = ("gene_id", "id", "ID")
+_TABLE_NAME_COLUMNS = ("gene_name", "name", "symbol", "Name")
+
+
+def _table_frame(table):
+    """A DataFrame-like gene table (a DataFrame, or a mapping of columns as
+    :meth:`pandas.DataFrame.to_dict` ``"list"`` gives) reduced to its id and
+    name columns (the first found of each), or None for a sequence of ids."""
+    from collections.abc import Mapping
+
+    import pandas as pd
+
+    if isinstance(table, Mapping):
+        table = pd.DataFrame(dict(table))
+    if not isinstance(table, pd.DataFrame):
+        return None
+    if table.index.name in _TABLE_ID_COLUMNS and table.index.name not in table:
+        table = table.reset_index()  # read_gene_annotation: indexed by gene_id
+    columns = [
+        c
+        for names in (_TABLE_ID_COLUMNS, _TABLE_NAME_COLUMNS)
+        if (c := next((n for n in names if n in table.columns), None)) is not None
+    ]
+    if not columns:
+        raise ValueError(
+            "A gene table needs a gene id column (one of "
+            f"{list(_TABLE_ID_COLUMNS)}) or a name column (one of "
+            f"{list(_TABLE_NAME_COLUMNS)}); got {list(table.columns)}"
+        )
+    return table[columns]
+
+
+def _table_keys(table) -> tuple[set, int]:
+    """A gene table's ids and names, versions stripped, and its size."""
+    import pandas as pd
+
+    from ._gene_annotation import _strip_version
+
+    if isinstance(table, (str, bytes)):
+        raise ValueError(
+            "A gene table is a sequence of gene ids or a DataFrame, not text "
+            "(sclab does not read files here: load the table first)"
+        )
+    frame = _table_frame(table)
+    if frame is None:
+        values, size = pd.Series(list(table), dtype=object), None
+    else:
+        values = pd.concat([frame[c] for c in frame.columns], ignore_index=True)
+        size = len(frame)
+    values = values[values.notna()].astype(str)
+    return set(_strip_version(pd.Index(values))), len(values) if size is None else size
+
+
+def _table_json(table):
+    """A gene table as JSON types: a list of ids, or ``{column: [values]}``
+    of its id and name columns (missing values None); text as is (refused
+    when used)."""
+    if isinstance(table, (str, bytes)):
+        return table
+    frame = _table_frame(table)
+    if frame is None:
+        return [str(g) for g in table]
+    frame = frame.astype(object)
+    return frame.where(frame.notna(), None).to_dict("list")
+
+
+def _assign(var_names, ref: dict, reg: Registry, gene_tables):
+    """:func:`assign_components`' Series and ``{component id: {"method",
+    "n_table", "ambiguous"}}``."""
+    import pandas as pd
+
+    from ._gene_annotation import _strip_version
+
+    index = pd.Index(var_names)
+    names = pd.Series(index.astype(str), dtype=object)
+    extras = ref.get("extras") or []
+    genome_ids = [c["genome"] for c in ref["components"]]
+    tables = {k: v for k, v in (gene_tables or {}).items() if v is not None}
+    if unknown := set(tables) - set(genome_ids):
+        raise ValueError(
+            f"gene_tables: {sorted(unknown)} are not component genomes of "
+            f"reference {ref.get('id')!r}"
+        )
+    out = names.map({g: x["id"] for x in extras for g in x["genes"]}).astype(object)
+    patterns = [
+        (g, p) for g in genome_ids if g not in tables
+        for p in _component_patterns(reg, g)
+    ]  # fmt: skip
+    rest = out.isna()
+    # a candidate matrix (genes x components); without tables a gene has one
+    # candidate at most, the pattern winner, so the result is the pattern one
+    hits = pd.DataFrame(False, index=names.index[rest], columns=genome_ids)
+    if patterns and rest.any():
+        hit = names[rest].str.extract(_id_regex([p for _, p in patterns])).notna()
+        group = {f"p{i}": genome_id for i, (genome_id, _) in enumerate(patterns)}
+        winner = hit.idxmax(axis=1).map(group).where(hit.any(axis=1))
+        for g in {g for g, _ in patterns}:
+            hits[g] = (winner == g).to_numpy()
+    stripped = _strip_version(pd.Index(names[rest]))
+    sizes = {}
+    for g, table in tables.items():
+        keys, sizes[g] = _table_keys(table)
+        hits[g] = stripped.isin(keys)
+    if rest.any():
+        out[rest] = hits.idxmax(axis=1).where(hits.any(axis=1))
+    # in several tables: the first component's (reference order), counted
+    ambiguous = hits[list(tables)].sum(axis=1) > 1
+    info = {
+        g: {"method": "table" if g in tables else "pattern",
+            "n_table": sizes.get(g),
+            "ambiguous": int((ambiguous & (out[rest] == g)).sum())}
+        for g in genome_ids
+    }  # fmt: skip
+    info |= {x["id"]: {"method": "list", "n_table": None, "ambiguous": 0}
+             for x in extras}  # fmt: skip
+    categories = genome_ids + [x["id"] for x in extras]
+    s = pd.Series(
+        pd.Categorical(out, categories=categories), index=index, name="component"
+    )
+    return s, info
+
+
+def assign_components(var_names, reference, registry=None, gene_tables=None):
     """The reference component each gene belongs to.
 
     Parameters
@@ -852,70 +980,74 @@ def assign_components(var_names, reference, registry=None):
     registry
         None for the built-ins (which have no references), or anything
         :func:`load` takes.
+    gene_tables
+        ``{component genome id: table}`` (None: none), the genes of a
+        component's annotation. A table is a sequence of gene ids (or
+        names), or a DataFrame (or a ``{column: [values]}`` mapping) with a
+        gene id column (the first of ``gene_id``, ``id``, ``ID``; also its
+        index, if so named) and / or a name column (the first of
+        ``gene_name``, ``name``, ``symbol``, ``Name``), e.g. from
+        :func:`gtf_genes` or :func:`sclab.io.read_gene_annotation`. sclab
+        reads no files here: an annotation's ``table`` (a path or URL) is
+        for the caller to load.
 
     Returns
     -------
     A categorical ``pandas.Series`` indexed like ``var_names``, its
     categories the component genome ids then the extra ids (in the
     reference's order), NaN for a gene of none. A gene listed in an extra's
-    ``genes`` (exactly) is that extra's; any other goes to the first
-    component whose id patterns match it, as :func:`count_matches` matches
-    them (searched, no version stripping: ``ENSG00000141510.5`` and
-    ``GRCh38_ENSG…`` match ``ENSG``). A component genome without id patterns
-    (a named assembly such as ``builtin:GRCh38``) uses those of its
-    organism's organism-level genomes (``builtin:homo-sapiens-ensembl``).
-    Raises ``ValueError`` for an unknown reference or genome id.
+    ``genes`` (exactly) is that extra's. Any other goes to the first
+    component (in the reference's order) that has it:
+
+    - a component with a gene table has the genes whose name, versions
+      stripped on both sides as :func:`sclab.gene_sets.match` strips them,
+      is one of the table's ids or names;
+    - a component without one has the genes its id patterns match, as
+      :func:`count_matches` matches them (searched, no version stripping:
+      ``ENSG00000141510.5`` and ``GRCh38_ENSG…`` match ``ENSG``). A
+      component genome without id patterns (a named assembly such as
+      ``builtin:GRCh38``) uses those of its organism's organism-level
+      genomes (``builtin:homo-sapiens-ensembl``).
+
+    Raises ``ValueError`` for an unknown reference or genome id, a
+    ``gene_tables`` key that is not one of the reference's component
+    genomes, or a DataFrame table without an id or name column.
     """
-    import pandas as pd
-
     reg = _as_registry(registry)
-    ref = _reference(reg, reference)
-    index = pd.Index(var_names)
-    names = pd.Series(index.astype(str), dtype=object)
-    extras = ref.get("extras") or []
-    out = names.map({g: x["id"] for x in extras for g in x["genes"]}).astype(object)
-    patterns = [
-        (c["genome"], p)
-        for c in ref["components"]
-        for p in _component_patterns(reg, c["genome"])
-    ]
-    rest = out.isna()
-    if patterns and rest.any():
-        hit = names[rest].str.extract(_id_regex([p for _, p in patterns])).notna()
-        group = {f"p{i}": genome_id for i, (genome_id, _) in enumerate(patterns)}
-        out[rest] = hit.idxmax(axis=1).map(group).where(hit.any(axis=1))
-    categories = [c["genome"] for c in ref["components"]] + [x["id"] for x in extras]
-    return pd.Series(
-        pd.Categorical(out, categories=categories), index=index, name="component"
-    )
+    return _assign(var_names, _reference(reg, reference), reg, gene_tables)[0]
 
 
-def assign_summary(var_names, reference, registry=None) -> list[dict]:
+def assign_summary(var_names, reference, registry=None, gene_tables=None) -> list[dict]:
     """How many genes each component of a reference has (see
     :func:`assign_components`, same parameters), e.g. to warn when a
     reference matches the data poorly.
 
     Returns
     -------
-    One ``{"component", "kind", "n_genes", "fraction"}`` per component, in
-    the reference's order: ``component`` a genome id (``kind`` ``"genome"``)
-    or an extra id (``"extra"``), then ``{"component": None, "kind": None,
-    ...}`` for the genes of none; ``fraction`` is ``n_genes / len(var_names)``
-    (0.0 without genes).
+    One ``{"component", "kind", "n_genes", "fraction", "method", "n_table",
+    "ambiguous"}`` per component, in the reference's order: ``component`` a
+    genome id (``kind`` ``"genome"``) or an extra id (``"extra"``), then
+    ``{"component": None, "kind": None, "method": None, ...}`` for the genes
+    of none. ``fraction`` is ``n_genes / len(var_names)`` (0.0 without
+    genes). ``method``: ``"table"`` (matched by its gene table),
+    ``"pattern"`` (by id patterns) or ``"list"`` (an extra's genes);
+    ``n_table``: the table's size (its rows, or its entries), else None;
+    ``ambiguous``: of the component's genes, those another component's table
+    also has (0 if none).
     """
     reg = _as_registry(registry)
-    ref = _reference(reg, reference)
-    s = assign_components(var_names, ref, reg)
+    s, info = _assign(var_names, _reference(reg, reference), reg, gene_tables)
     counts = s.value_counts().reindex(s.cat.categories, fill_value=0)
-    genomes = {c["genome"] for c in ref["components"]}
     rows = [
-        (c, "genome" if c in genomes else "extra", int(n)) for c, n in counts.items()
+        (c, "extra" if info[c]["method"] == "list" else "genome", int(n), info[c])
+        for c, n in counts.items()
     ]
-    rows.append((None, None, int(s.isna().sum())))
+    none = {"method": None, "n_table": None, "ambiguous": 0}
+    rows.append((None, None, int(s.isna().sum()), none))
     return [
         {"component": c, "kind": kind, "n_genes": n,
-         "fraction": n / len(s) if len(s) else 0.0}
-        for c, kind, n in rows
+         "fraction": n / len(s) if len(s) else 0.0, **extra}
+        for c, kind, n, extra in rows
     ]  # fmt: skip
 
 
@@ -1033,6 +1165,47 @@ def sniff_annotation(path_or_buffer, *, registry=None) -> dict:
     return out
 
 
+def _gtf_rows(src):
+    """``(gene id, gene name or None)`` of each row of a GTF or GFF3 that
+    names a gene (see :func:`gtf_gene_ids`, :func:`gtf_genes`)."""
+    from urllib.parse import unquote
+
+    from ._gene_annotation import (
+        _header_item,
+        _is_gene,
+        _parse_gff3_attrs,
+        _parse_gtf_attrs,
+    )
+
+    if isinstance(src, (bytes, bytearray)):
+        src = io.BytesIO(src)
+    with _lines(src) as lines:
+        for line in lines:
+            if line.startswith("#"):
+                if (item := _header_item(line)) and item[0] == "FASTA":
+                    break
+                continue
+            cols = line.rstrip("\r\n").split("\t")
+            if len(cols) < 9:
+                continue
+            name = None
+            if "=" in cols[8].split(";", 1)[0]:  # GFF3
+                attrs = _parse_gff3_attrs(cols[8])
+                gene_id = attrs.get("ID") if _is_gene(cols[2]) else None
+                if gene_id:
+                    gene_id = unquote(gene_id)
+                    if gene_id.startswith(("gene:", "gene-")):
+                        gene_id = gene_id[5:]
+                    name = attrs.get("Name") and unquote(attrs["Name"])
+                else:
+                    gene_id = attrs.get("gene_id") and unquote(attrs["gene_id"])
+            else:
+                attrs = _parse_gtf_attrs(cols[8])
+                gene_id, name = attrs.get("gene_id"), attrs.get("gene_name")
+            if gene_id:
+                yield gene_id, name or None
+
+
 def gtf_gene_ids(src) -> list[str]:
     """The distinct gene ids of a GTF or GFF3 file, in file order: e.g. to
     fill a reference extra's ``genes`` from a construct's GTF.
@@ -1050,38 +1223,31 @@ def gtf_gene_ids(src) -> list[str]:
     exons); a GFF3's gene ids: the ``ID=`` of gene-type features (without
     ``gene:`` / ``gene-``), else a ``gene_id=`` attribute of any feature.
     """
-    from urllib.parse import unquote
+    return list(dict.fromkeys(gene_id for gene_id, _ in _gtf_rows(src)))
 
-    from ._gene_annotation import (
-        _header_item,
-        _is_gene,
-        _parse_gff3_attrs,
-        _parse_gtf_attrs,
+
+def gtf_genes(src):
+    """The distinct genes of a GTF or GFF3 file, with their names: e.g. a
+    component's gene table for :func:`assign_components`.
+
+    Parameters
+    ----------
+    src
+        As :func:`gtf_gene_ids`.
+
+    Returns
+    -------
+    A ``pandas.DataFrame`` with columns ``gene_id`` (as
+    :func:`gtf_gene_ids`, in file order) and ``gene_name``: a GTF's
+    ``gene_name "…"`` (of any row of the gene), a GFF3's ``Name=`` of the
+    gene feature; the first found, None if none.
+    """
+    import pandas as pd
+
+    names = {}
+    for gene_id, name in _gtf_rows(src):
+        if names.get(gene_id) is None:
+            names[gene_id] = name
+    return pd.DataFrame(
+        {"gene_id": list(names), "gene_name": list(names.values())}, dtype=object
     )
-
-    if isinstance(src, (bytes, bytearray)):
-        src = io.BytesIO(src)
-    ids = []
-    with _lines(src) as lines:
-        for line in lines:
-            if line.startswith("#"):
-                if (item := _header_item(line)) and item[0] == "FASTA":
-                    break
-                continue
-            cols = line.rstrip("\r\n").split("\t")
-            if len(cols) < 9:
-                continue
-            if "=" in cols[8].split(";", 1)[0]:  # GFF3
-                attrs = _parse_gff3_attrs(cols[8])
-                gene_id = attrs.get("ID") if _is_gene(cols[2]) else None
-                if gene_id:
-                    gene_id = unquote(gene_id)
-                    if gene_id.startswith(("gene:", "gene-")):
-                        gene_id = gene_id[5:]
-                else:
-                    gene_id = attrs.get("gene_id") and unquote(attrs["gene_id"])
-            else:
-                gene_id = _parse_gtf_attrs(cols[8]).get("gene_id")
-            if gene_id:
-                ids.append(gene_id)
-    return list(dict.fromkeys(ids))

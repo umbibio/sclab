@@ -95,6 +95,8 @@ without counts gets NaN.
 - **Per genome:** with a `reference` and a `registry` (see
   [Genomes](genomes.md)), the step also writes one column per component
   genome and extra of the reference, for example % host and % parasite.
+  `gene_tables` (`{component genome id: gene table}`) matches a
+  component's genes by its annotation's table instead of its id patterns.
 - **Recomputing:** running the step again overwrites the same columns.
 - **Filtering:** the columns are ordinary obs columns, so the Keep / Drop
   filters can use them.

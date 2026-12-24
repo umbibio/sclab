@@ -972,19 +972,250 @@ def test_assign_summary():
     reg = genomes.load(LIBRARY)
     rows = genomes.assign_summary(MIXED, "lab:hs-tg-gfp", reg)
     n = len(MIXED)
+    pattern = {"method": "pattern", "n_table": None, "ambiguous": 0}
+    listed = {"method": "list", "n_table": None, "ambiguous": 0}
+    none = {"method": None, "n_table": None, "ambiguous": 0}
     assert rows == [
-        {"component": "builtin:GRCh38", "kind": "genome", "n_genes": 3, "fraction": 3 / n},
-        {"component": "builtin:ME49", "kind": "genome", "n_genes": 2, "fraction": 2 / n},
-        {"component": "gfp", "kind": "extra", "n_genes": 1, "fraction": 1 / n},
-        {"component": "dhfr-ts", "kind": "extra", "n_genes": 1, "fraction": 1 / n},
-        {"component": None, "kind": None, "n_genes": 1, "fraction": 1 / n},
+        {"component": "builtin:GRCh38", "kind": "genome", "n_genes": 3, "fraction": 3 / n, **pattern},
+        {"component": "builtin:ME49", "kind": "genome", "n_genes": 2, "fraction": 2 / n, **pattern},
+        {"component": "gfp", "kind": "extra", "n_genes": 1, "fraction": 1 / n, **listed},
+        {"component": "dhfr-ts", "kind": "extra", "n_genes": 1, "fraction": 1 / n, **listed},
+        {"component": None, "kind": None, "n_genes": 1, "fraction": 1 / n, **none},
     ]  # fmt: skip
     empty = genomes.assign_summary([], "lab:me49", reg)
     assert empty == [
-        {"component": "builtin:ME49", "kind": "genome", "n_genes": 0, "fraction": 0.0},
-        {"component": None, "kind": None, "n_genes": 0, "fraction": 0.0},
+        {"component": "builtin:ME49", "kind": "genome", "n_genes": 0, "fraction": 0.0, **pattern},
+        {"component": None, "kind": None, "n_genes": 0, "fraction": 0.0, **none},
     ]  # fmt: skip
     assert json.loads(json.dumps(rows)) == rows
+
+
+# -- assignment by gene table ---------------------------------------------------
+
+
+def _old_assign_components(var_names, reference, registry=None):
+    """assign_components as it was before gene_tables (0.5.0.dev95), frozen."""
+    reg = genomes._as_registry(registry)
+    ref = genomes._reference(reg, reference)
+    index = pd.Index(var_names)
+    names = pd.Series(index.astype(str), dtype=object)
+    extras = ref.get("extras") or []
+    out = names.map({g: x["id"] for x in extras for g in x["genes"]}).astype(object)
+    patterns = [
+        (c["genome"], p)
+        for c in ref["components"]
+        for p in genomes._component_patterns(reg, c["genome"])
+    ]
+    rest = out.isna()
+    if patterns and rest.any():
+        regex = genomes._id_regex([p for _, p in patterns])
+        hit = names[rest].str.extract(regex).notna()
+        group = {f"p{i}": genome_id for i, (genome_id, _) in enumerate(patterns)}
+        out[rest] = hit.idxmax(axis=1).map(group).where(hit.any(axis=1))
+    categories = [c["genome"] for c in ref["components"]] + [x["id"] for x in extras]
+    return pd.Series(
+        pd.Categorical(out, categories=categories), index=index, name="component"
+    )
+
+
+# both components claim genes by pattern; overlapping patterns (human ENSG
+# and a lab genome whose prefix is "ENS") show that the first one wins
+OVERLAP = {
+    "genomes": [{"id": "ens", "name": "ENS*", "organism": "builtin:homo-sapiens",
+                 "id_patterns": [{"prefix": "ENS"}, {"regex": r"TGME49_2"}]}],
+    "references": [
+        {"id": "a", "name": "a", "components": [{"genome": "builtin:GRCh38"},
+                                                 {"genome": "ens"}]},
+        {"id": "b", "name": "b", "components": [{"genome": "ens"},
+                                                 {"genome": "builtin:ME49"}],
+         "extras": [{"id": "gfp", "genes": ["eGFP", "TGME49_200010"]}]},
+    ],
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "library, reference",
+    [(LIBRARY, "lab:hs-tg-gfp"), (LIBRARY, "lab:me49"), (OVERLAP, "a"), (OVERLAP, "b")],
+)
+@pytest.mark.parametrize(
+    "names",
+    [MIXED, [], ["ENS1", "X_ENSG00000000001", "TGME49_200010.2", "TGME49_300001"],
+     HUMAN[:5] + MOUSE[:3] + ["eGFP", "nan", "1"]],
+)  # fmt: skip
+def test_assign_unchanged_without_gene_tables(library, reference, names):
+    reg = genomes.load(library)
+    expected = _old_assign_components(names, reference, reg)
+    for tables in (None, {}):
+        s = genomes.assign_components(names, reference, reg, gene_tables=tables)
+        pd.testing.assert_series_equal(s, expected)
+    rows = genomes.assign_summary(names, reference, reg)
+    counts = expected.value_counts().reindex(expected.cat.categories, fill_value=0)
+    assert [(r["component"], r["n_genes"]) for r in rows] == [
+        *((c, int(n)) for c, n in counts.items()),
+        (None, int(expected.isna().sum())),
+    ]
+    assert {r["method"] for r in rows} <= {"pattern", "list", None}
+    assert all(r["n_table"] is None and r["ambiguous"] == 0 for r in rows)
+
+
+SYMBOLS = [f"GENE{i}" for i in range(2000)]
+SYMBOL_REF = {
+    "references": [
+        {"id": "hs", "name": "GRCh38", "components": [{"genome": "builtin:GRCh38"}]}
+    ]
+}
+
+
+def test_symbols_matched_by_table_names():
+    reg = genomes.load(SYMBOL_REF)
+    # by pattern: no symbol looks like ENSG, all 2,000 "not in this reference"
+    rows = genomes.assign_summary(SYMBOLS, "hs", reg)
+    assert rows[-1]["n_genes"] == 2000
+    table = pd.DataFrame(
+        {"gene_id": [f"ENSG{i:011d}.3" for i in range(2500)],
+         "gene_name": SYMBOLS + [None] * 500}
+    )  # fmt: skip
+    for t in (table, table.set_index("gene_id"), table.to_dict("list")):
+        tables = {"builtin:GRCh38": t}
+        rows = genomes.assign_summary(SYMBOLS, "hs", reg, gene_tables=tables)
+        assert rows == [
+            {"component": "builtin:GRCh38", "kind": "genome", "n_genes": 2000,
+             "fraction": 1.0, "method": "table", "n_table": 2500, "ambiguous": 0},
+            {"component": None, "kind": None, "n_genes": 0, "fraction": 0.0,
+             "method": None, "n_table": None, "ambiguous": 0},
+        ]  # fmt: skip
+    # other column spellings
+    for id_col, name_col in [("id", "symbol"), ("ID", "Name"), ("gene_id", "name")]:
+        t = table.rename(columns={"gene_id": id_col, "gene_name": name_col})
+        s = genomes.assign_components(SYMBOLS, "hs", reg, {"builtin:GRCh38": t})
+        assert s.notna().all()
+    with pytest.raises(ValueError, match="gene id column"):
+        bad = {"builtin:GRCh38": pd.DataFrame({"x": [1]})}
+        genomes.assign_components(SYMBOLS, "hs", reg, bad)
+    with pytest.raises(ValueError, match="not text"):
+        genomes.assign_components(SYMBOLS, "hs", reg, {"builtin:GRCh38": "genes.gtf"})
+    with pytest.raises(ValueError, match="not component genomes"):
+        genomes.assign_components(SYMBOLS, "hs", reg, {"builtin:ME49": ["x"]})
+
+
+def test_ensg_not_in_small_table_unassigned():
+    reg = genomes.load(SYMBOL_REF)
+    rows = genomes.assign_summary(HUMAN, "hs", reg)  # by pattern: every ENSG
+    assert rows[0]["n_genes"] == len(HUMAN)
+    table = HUMAN[:47]
+    tables = {"builtin:GRCh38": table}
+    rows = genomes.assign_summary(HUMAN, "hs", reg, gene_tables=tables)
+    keys = ("component", "n_genes", "method", "n_table")
+    assert [tuple(r[k] for k in keys) for r in rows] == [
+        ("builtin:GRCh38", 47, "table", 47),
+        (None, len(HUMAN) - 47, None, None),
+    ]
+
+
+def test_table_strips_versions_on_both_sides():
+    reg = genomes.load(SYMBOL_REF)
+    names = ["ENSG00000000001.5", "ENSG00000000002", "ENSG00000000003.1_PAR_Y", "TP53"]
+    table = ["ENSG00000000001", "ENSG00000000002.7", "ENSG00000000003.2_PAR_Y"]
+    s = genomes.assign_components(names, "hs", reg, {"builtin:GRCh38": table})
+    assert s.notna().tolist() == [True, True, True, False]
+    # a pattern match is not stripped: a barnyard id is not in a plain table
+    s = genomes.assign_components(["GRCh38_ENSG00000000001"], "hs", reg,
+                                  {"builtin:GRCh38": table})  # fmt: skip
+    assert s.isna().all()
+
+
+AMBIGUOUS = {
+    "genomes": [{"id": "lab:x", "name": "X", "organism": "builtin:toxoplasma-gondii"}],
+    "references": [{"id": "r", "name": "r",
+                    "components": [{"genome": "builtin:ME49"}, {"genome": "lab:x"},
+                                   {"genome": "builtin:GRCh38"}],
+                    "extras": [{"id": "gfp", "genes": ["GFP", "SAG1"]}]}],
+}  # fmt: skip
+
+
+def test_ambiguous_names_go_to_the_first_component():
+    reg = genomes.load(AMBIGUOUS)
+    names = ["SAG1", "ACT1", "MIC2", "ROP1", "GFP", "ENSG00000000001", "nope"]
+    tables = {
+        "builtin:ME49": pd.DataFrame({"gene_id": ["TGME49_1", "TGME49_2", "TGME49_9"],
+                                      "gene_name": ["SAG1", "ACT1", "ROP1"]}),
+        "lab:x": ["ACT1", "MIC2", "ROP1", "SAG1"],
+    }  # fmt: skip
+    s = genomes.assign_components(names, "r", reg, tables)
+    assert s.astype(object).where(s.notna(), None).tolist() == [
+        "gfp", "builtin:ME49", "lab:x", "builtin:ME49", "gfp", "builtin:GRCh38", None
+    ]  # fmt: skip
+    rows = {r["component"]: r for r in genomes.assign_summary(names, "r", reg, tables)}
+    # ACT1 and ROP1 are in both tables (SAG1 too, but it is an extra's)
+    assert rows["builtin:ME49"] == {
+        "component": "builtin:ME49", "kind": "genome", "n_genes": 2,
+        "fraction": 2 / 7, "method": "table", "n_table": 3, "ambiguous": 2,
+    }  # fmt: skip
+    assert (rows["lab:x"]["method"], rows["lab:x"]["n_table"]) == ("table", 4)
+    assert rows["lab:x"]["ambiguous"] == 0
+    # mixed: GRCh38 without a table falls back to its organism's ENSG pattern
+    assert rows["builtin:GRCh38"]["method"] == "pattern"
+    assert rows["builtin:GRCh38"]["n_genes"] == 1
+    assert rows["gfp"]["method"] == "list"
+    assert rows[None]["n_genes"] == 1
+
+
+def test_table_and_pattern_components_mixed():
+    reg = genomes.load(LIBRARY)
+    names = ["TP53", "GAPDH", "ENSG00000141510", "TGME49_200010", "TGME49_999",
+             "eGFP", "Gapdh"]  # fmt: skip
+    tables = {"builtin:GRCh38": pd.DataFrame({"gene_id": ["ENSG00000141510"],
+                                              "gene_name": ["TP53"]}),
+              "builtin:ME49": None}  # None: no table  # fmt: skip
+    s = genomes.assign_components(names, "lab:hs-tg-gfp", reg, tables)
+    assert s.astype(object).where(s.notna(), None).tolist() == [
+        "builtin:GRCh38", None, "builtin:GRCh38", "builtin:ME49", "builtin:ME49",
+        "gfp", None,
+    ]  # fmt: skip
+    rows = genomes.assign_summary(names, "lab:hs-tg-gfp", reg, tables)
+    assert [(r["component"], r["method"], r["n_table"]) for r in rows] == [
+        ("builtin:GRCh38", "table", 1),
+        ("builtin:ME49", "pattern", None),
+        ("gfp", "list", None),
+        ("dhfr-ts", "list", None),
+        (None, None, None),
+    ]
+    assert json.loads(json.dumps(rows)) == rows
+
+
+@pytest.mark.parametrize("gz", [False, True])
+def test_gtf_genes(tmp_path, gz):
+    ext = ".gz" if gz else ""
+    gtf = write(tmp_path / f"e.gtf{ext}", ENSEMBL_GTF, gz=gz)
+    expected = pd.DataFrame(
+        {"gene_id": ["ENSG00000223972", "ENSG00000186092"],
+         "gene_name": ["DDX11L1", "OR4F5"]}, dtype=object
+    )  # fmt: skip
+    for src in (gtf, str(gtf), gtf.read_bytes(), io.BytesIO(gtf.read_bytes())):
+        pd.testing.assert_frame_equal(genomes.gtf_genes(src), expected)
+    # a construct GTF without gene_name: None
+    genes = genomes.gtf_genes(io.StringIO(GFP_GTF))
+    assert genes.to_dict("list") == {"gene_id": ["eGFP", "DHFR-TS-M2M3"],
+                                     "gene_name": [None, None]}  # fmt: skip
+    # GFF3: Name= of gene features
+    gff = write(tmp_path / f"t.gff{ext}", TOXO_GFF3, gz=gz)
+    assert genomes.gtf_genes(gff).to_dict("list") == {
+        "gene_id": ["TGME49_200010", "TGME49_200020", "TGME49_201130"],
+        "gene_name": [None, "SRS29B", None],
+    }
+    gff3 = (
+        f"1{T}n{T}gene{T}1{T}9{T}.{T}+{T}.{T}ID=gene-TP53;Name=TP53%2A\n"
+        f"1{T}c{T}exon{T}1{T}9{T}.{T}+{T}.{T}ID=e1;Name=exon1;gene_id=mCherry\n"
+    )
+    assert genomes.gtf_genes(gff3.encode()).to_dict("list") == {
+        "gene_id": ["TP53", "mCherry"], "gene_name": ["TP53*", None]
+    }  # fmt: skip
+    # a loaded GFF / GTF is a gene table with symbols
+    reg = genomes.load(LIBRARY)
+    tables = {"builtin:GRCh38": genomes.gtf_genes(gtf)}
+    s = genomes.assign_components(["OR4F5", "ENSG00000223972.1", "TP53"],
+                                  "lab:hs-tg-gfp", reg, tables)  # fmt: skip
+    assert s.notna().tolist() == [True, True, False]
 
 
 def test_session_suggests_reference():

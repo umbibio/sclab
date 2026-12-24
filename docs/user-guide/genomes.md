@@ -232,26 +232,59 @@ another one replaces it, as in the other sections.
 `genomes.gtf_gene_ids(src)` lists the gene ids of a construct's GTF or GFF3
 (a path, bytes or a buffer, plain or gzip), to fill an extra's `genes`.
 
-`genomes.assign_components(var_names, reference, registry)` tells which
-component each gene belongs to. It returns a categorical Series indexed like
-`var_names`: a component genome id, an extra id, or NaN. An extra's genes
-match exactly. Any other gene goes to the first component whose id patterns
-match it, as in `count_matches`. A named assembly such as `builtin:GRCh38`
-has no id patterns of its own, so it uses its organism's (`ENSG`).
+`genomes.gtf_genes(src)` reads the same files into a gene table: a
+DataFrame with `gene_id` and `gene_name` (a GTF's `gene_name`, a GFF3
+gene's `Name=`).
 
-`genomes.assign_summary(var_names, reference, registry)` counts them:
+`genomes.assign_components(var_names, reference, registry, gene_tables=None)`
+tells which component each gene belongs to. It returns a categorical Series
+indexed like `var_names`: a component genome id, an extra id, or NaN. An
+extra's genes match exactly. Any other gene goes to the first component, in
+the reference's order, that has it:
+
+- **By membership**, for a component with a gene table in `gene_tables`
+  (`{component genome id: table}`): the gene is one of the table's ids or
+  names. Versions are stripped on both sides, as in `gene_sets.match`
+  (`ENSG00000141510.5` matches `ENSG00000141510`). A table is a list of gene
+  ids, or a DataFrame with a gene id column (`gene_id`, `id` or `ID`, also
+  its index if so named) and/or a name column (`gene_name`, `name`,
+  `symbol` or `Name`), such as the result of `gtf_genes` or
+  `sclab.io.read_gene_annotation`. A `{column: [values]}` dict works as a
+  DataFrame.
+- **By pattern**, for a component without a table: its id patterns match
+  the gene, as in `count_matches`. A named assembly such as
+  `builtin:GRCh38` has no id patterns of its own, so it uses its organism's
+  (`ENSG`). A pattern says that a gene id looks like the organism's, not that
+  the annotation has the gene: every `ENSG…` id matches, and gene symbols
+  match none.
+
+sclab does not read files here. An annotation's `table` field holds a path
+or URL as text; load it yourself (for example with `gtf_genes`) and pass the
+result in `gene_tables`.
+
+`genomes.assign_summary(var_names, reference, registry, gene_tables=None)`
+counts them:
 
 ```python
-genomes.assign_summary(adata.var_names, "lab:hs-tg-gfp", registry)
-# [{"component": "builtin:GRCh38", "kind": "genome", "n_genes": 36601, "fraction": 0.81},
-#  {"component": "builtin:ME49", "kind": "genome", "n_genes": 8322, "fraction": 0.18},
-#  {"component": "gfp", "kind": "extra", "n_genes": 1, "fraction": 0.00002},
+genomes.assign_summary(adata.var_names, "lab:hs-tg-gfp", registry,
+                       gene_tables={"builtin:GRCh38": genomes.gtf_genes(gtf)})
+# [{"component": "builtin:GRCh38", "kind": "genome", "n_genes": 36601, "fraction": 0.81,
+#   "method": "table", "n_table": 62700, "ambiguous": 0},
+#  {"component": "builtin:ME49", "kind": "genome", "n_genes": 8322, "fraction": 0.18,
+#   "method": "pattern", "n_table": None, "ambiguous": 0},
+#  {"component": "gfp", "kind": "extra", "n_genes": 1, "fraction": 0.00002,
+#   "method": "list", "n_table": None, "ambiguous": 0},
 #  ...,
-#  {"component": None, "kind": None, "n_genes": 12, "fraction": 0.0003}]
+#  {"component": None, "kind": None, "n_genes": 12, "fraction": 0.0003,
+#   "method": None, "n_table": None, "ambiguous": 0}]
 ```
 
 `fraction` is relative to all the genes. A component with few genes means
-that the reference matches the data poorly.
+that the reference matches the data poorly. `method` says how the genes were
+matched: `"table"`, `"pattern"` or `"list"` (an extra's genes). `n_table` is
+the size of a component's table (else `None`), for "N of M genes in this
+annotation". `ambiguous` counts the component's genes that another
+component's table also lists; such a gene goes to the first component.
 
 The dataset info records the reference used with the field `reference`, and
 the species in the sample with `organisms` (see [Dataset Info](dataset-info.md)).

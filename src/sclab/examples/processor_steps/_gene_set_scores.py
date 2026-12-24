@@ -3,6 +3,7 @@ from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.dataset.processor.step._step import NEEDS_COUNTS, declare, layer_slot
+from sclab.genomes import _table_json
 from sclab.preprocess import gene_set_scores
 from sclab.preprocess._gene_set_scores import MAP_KEY, UNS_KEY, score_columns
 from sclab.utils import layer_keys
@@ -17,7 +18,9 @@ class GeneSetScores(ProcessorStepBase):
     :mod:`sclab.gene_sets` sets, set by the app or ``Session.run``) gives
     one obs column ``pct_counts_<safe id>`` each; ``reference`` (an id of
     ``registry``'s references) and ``registry`` add one per component genome
-    and extra (e.g. % host vs % parasite). The columns are ordinary obs
+    and extra (e.g. % host vs % parasite), matching a component's genes by
+its table in ``gene_tables`` (``{genome id: table}``, see
+:func:`sclab.genomes.assign_components`) when given. The columns are ordinary obs
     columns, so the QC filters can use them. The history records the params
     and ``columns``, the column -> id map (also in
     ``adata.uns["sclab"]["gene_set_scores"]``); the generated code calls
@@ -43,6 +46,11 @@ class GeneSetScores(ProcessorStepBase):
         ),
         schema.Data("reference", "Reference", help="A reference id, for % per genome"),
         schema.Data("registry", "Genome registry", help="The registry the id is in"),
+        schema.Data(
+            "gene_tables",
+            "Gene tables",
+            help="{component genome id: gene ids, or {column: values}}",
+        ),
     ]
 
     def validate(self, params: dict) -> str | None:
@@ -69,6 +77,10 @@ class GeneSetScores(ProcessorStepBase):
         if resolved.get("layer") is None:
             resolved["layer"] = self.parent.dataset.counts_layer
         resolved["sets"] = list(resolved.get("sets") or ())
+        if tables := resolved.get("gene_tables"):  # JSON types (DataFrames too)
+            resolved["gene_tables"] = {
+                g: None if t is None else _table_json(t) for g, t in tables.items()
+            }
         # the run adds "columns", the column -> id map it wrote
         self._recorded = resolved
         return resolved
@@ -77,6 +89,8 @@ class GeneSetScores(ProcessorStepBase):
         kwargs = {"layer": params["layer"]}
         if params.get("reference") is not None:
             kwargs.update(reference=params["reference"], registry=params["registry"])
+            if params.get("gene_tables") is not None:
+                kwargs["gene_tables"] = params["gene_tables"]
         return call("sclab.preprocess.gene_set_scores", ADATA, params["sets"], **kwargs)
 
     @staticmethod
@@ -100,6 +114,7 @@ class GeneSetScores(ProcessorStepBase):
         layer: str | None = None,
         reference=None,
         registry=None,
+        gene_tables=None,
     ):
         dataset = self.parent.dataset
         columns = gene_set_scores(
@@ -108,6 +123,7 @@ class GeneSetScores(ProcessorStepBase):
             layer=layer or dataset.counts_layer,
             reference=reference,
             registry=registry,
+            gene_tables=gene_tables,
         )
         getattr(self, "_recorded", {})["columns"] = columns
         self.update_output(f"Added {len(columns)} column(s): {', '.join(columns)}")

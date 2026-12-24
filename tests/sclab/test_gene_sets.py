@@ -542,6 +542,55 @@ def test_per_component_scores():
     np.testing.assert_allclose(adata.obs["pct_counts_gfp"], manual_pct(adata, ["GFP"]))
 
 
+def test_per_component_scores_with_gene_tables():
+    adata = make_adata()
+    before = gene_set_scores(make_adata(), [], reference="tg-hs", registry=REGISTRY)
+    # ME49 by its table (names too, versions stripped); human: no ENSG genes
+    table = pd.DataFrame({"gene_id": ["TGME49_200010", "TGME49_200030.2"],
+                          "gene_name": ["SAG1", "Actb"]})  # fmt: skip
+    tables = {"builtin:ME49": table}
+    columns = gene_set_scores(
+        adata, [], reference="tg-hs", registry=REGISTRY, gene_tables=tables
+    )
+    assert columns == before
+    me49 = ["TGME49_200010", "TGME49_200030.1", "Actb"]
+    obs = adata.obs["pct_counts_builtin_ME49"]
+    np.testing.assert_allclose(obs, manual_pct(adata, me49))
+    by_pattern = [n for n in adata.var_names if n.startswith("TGME49_")]
+    assert not np.allclose(obs, manual_pct(adata, by_pattern))
+    np.testing.assert_allclose(adata.obs["pct_counts_gfp"], manual_pct(adata, ["GFP"]))
+
+
+def test_step_records_gene_tables():
+    big = pd.DataFrame({"gene_id": [f"TGME49_{i}" for i in range(200000, 200100)],
+                        "gene_name": ["Actb"] + [None] * 99})  # fmt: skip
+    params = {"sets": [], "reference": "tg-hs", "registry": REGISTRY,
+              "gene_tables": {"builtin:ME49": big}}  # fmt: skip
+    session = Session(make_adata(), workflow="")
+    entry = session.run(STEP, params)
+    assert entry["status"] == "success"
+    recorded = entry["params"]["gene_tables"]
+    assert recorded == {"builtin:ME49": big.astype(object).where(big.notna(), None)
+                        .to_dict("list")}  # fmt: skip
+    me49 = ["TGME49_200010", "TGME49_200020", "TGME49_200030.1", "Actb"]
+    expected = manual_pct(session.adata, me49)
+    obs = session.adata.obs["pct_counts_builtin_ME49"]
+    np.testing.assert_allclose(obs, expected)
+    # in uns, the long columns are summarized as other long Data params
+    stored = json.loads(session.adata.uns["sclab"]["history"])[-1]["params"]
+    assert stored["gene_tables"]["builtin:ME49"]["gene_id"]["__summary__"] == "list"
+
+    code = session.to_code()
+    assert "gene_tables=" in code
+    namespace = {"input_adata": make_adata()}
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    np.testing.assert_allclose(namespace["adata"].obs["pct_counts_builtin_ME49"], obs)
+    target = Session(make_adata(), workflow="")
+    (new,) = target.replay(session.history())
+    assert new["params"]["gene_tables"] == recorded
+    np.testing.assert_allclose(target.adata.obs["pct_counts_builtin_ME49"], obs)
+
+
 def test_per_component_scores_skipped_without_assign_components(monkeypatch):
     from sclab import genomes
 

@@ -30,7 +30,7 @@ def score_columns(ids) -> dict[str, str]:
     return out
 
 
-def _components(var_names, reference, registry):
+def _components(var_names, reference, registry, gene_tables):
     """``{component id: gene mask}`` from ``sclab.genomes.assign_components``,
     or None when this sclab has no such function."""
     from .. import genomes
@@ -43,7 +43,7 @@ def _components(var_names, reference, registry):
             stacklevel=3,
         )
         return None
-    labels = assign(var_names, reference, registry)
+    labels = assign(var_names, reference, registry, gene_tables=gene_tables)
     return {c: (labels == c).to_numpy() for c in labels.cat.categories}
 
 
@@ -54,6 +54,7 @@ def gene_set_scores(
     layer: str = "counts",
     reference=None,
     registry=None,
+    gene_tables=None,
 ) -> dict[str, str]:
     """Per-cell percentage of counts in each gene set, as ``pct_counts_mt``.
 
@@ -80,6 +81,10 @@ def gene_set_scores(
         reference, from ``sclab.genomes.assign_components`` (e.g. % host vs
         % parasite); skipped, with a warning, if this sclab has no
         ``assign_components``.
+    gene_tables
+        ``{component genome id: gene table}`` for ``assign_components``: a
+        component with a table has the genes in it, one without the genes
+        its id patterns match. None: patterns only.
 
     Returns
     -------
@@ -105,7 +110,7 @@ def gene_set_scores(
         masks.append(adata.var_names.isin(matched))
     comps = {}
     if reference is not None:
-        comps = _components(adata.var_names, reference, registry) or {}
+        comps = _components(adata.var_names, reference, registry, gene_tables) or {}
     masks += comps.values()
     columns = score_columns([*ids, *comps])
 
