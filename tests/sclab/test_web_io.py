@@ -457,10 +457,16 @@ def rich_adata() -> ad.AnnData:
     return adata
 
 
+def without_lineage(adata: ad.AnnData) -> ad.AnnData:
+    """``adata`` without its lineage record: each read of a file mints its own id."""
+    adata.uns.get("sclab", {}).pop("lineage", None)
+    return adata
+
+
 def assert_identical(a: ad.AnnData, b: ad.AnnData) -> None:
     from anndata.tests.helpers import assert_equal
 
-    assert_equal(a, b)
+    assert_equal(without_lineage(a), without_lineage(b))
     assert list(a.layers) == list(b.layers)
     for x, y in [(a.X, b.X), *((a.layers[k], b.layers[k]) for k in a.layers)]:
         assert type(x) is type(y) and x.dtype == y.dtype
@@ -598,10 +604,12 @@ def test_small_arrays_are_fetched_together_before_reading(tmp_path):
     (path / "zarr.json").write_text(json.dumps(meta))
     group = zarr.open_group(path, mode="r")
     assert _prefetched(group) is group
-    assert_equal(read_adata(path), eager)  # layers listed in the store's order
+    without_lineage(eager)
+    # layers listed in the store's order
+    assert_equal(without_lineage(read_adata(path)), eager)
     lazy = read_adata(path, lazy=True)
     load_x(lazy)
-    assert_equal(lazy, eager)
+    assert_equal(without_lineage(lazy), eager)
 
 
 @pytest.mark.usefixtures("small_pieces")

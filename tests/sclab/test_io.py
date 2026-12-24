@@ -239,7 +239,7 @@ class TestMaxBarcodes:
         adata = read_adata(p, max_barcodes=n)
         assert adata.shape == (9, 2)
         np.testing.assert_array_equal(_dense(adata), _dense(read_adata(p)))
-        assert "sclab" not in adata.uns
+        assert "top_barcodes" not in adata.uns.get("sclab", {})
 
     def test_legacy_h5_and_h5ad_round_trip(self, tmp_path):
         p = tx.write_10x_h5_legacy(tmp_path / "old.h5")  # totals 6 3 2 10

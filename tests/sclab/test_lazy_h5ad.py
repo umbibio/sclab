@@ -80,6 +80,8 @@ def test_lazy_h5ad_then_load_x_equals_eager(tmp_path, monkeypatch, compression):
     calls = []
     load_x(lazy, progress=lambda *a: calls.append(a))
     assert len(calls) > 3 and calls[-1][0] == calls[-1][1] > 0
+    for a in (lazy, eager):  # each read of a file mints its own lineage id
+        a.uns["sclab"].pop("lineage")
     assert_equal(lazy, eager)
     assert list(lazy.layers) == list(eager.layers)
     assert not store and not is_open(path)  # closed by load_x

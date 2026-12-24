@@ -52,6 +52,7 @@ from ipywidgets.widgets import (
 )
 
 from . import _compat
+from . import lineage as _lineage
 from ._io import peek_shape, read_adata
 from ._sclab import DataLoader, SCLabDashboard, _close_tree, _live_widget_ids
 from .dataset import ensure_x_and_counts
@@ -396,6 +397,7 @@ class Workspace(VBox):
         history = _with_load_entry(old, entry, adata.shape)
         adata.uns.setdefault(UNS_KEY, {})["history"] = _history.dumps_uns(history)
         _results.shift_history(adata, len(history) - len(old))  # the load entry
+        _lineage._shift_steps(adata, len(history) - len(old))
         return adata
 
     def history(self, name: str) -> list[dict]:

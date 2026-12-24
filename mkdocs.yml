@@ -49,6 +49,7 @@ nav:
       - Genomes: user-guide/genomes.md
       - Gene Sets: user-guide/gene-sets.md
       - Dataset Info: user-guide/dataset-info.md
+      - Dataset Lineage: user-guide/lineage.md
       - Batch Integration: user-guide/batch-integration.md
       - Doublet Detection: user-guide/doublet-detection.md
       - Differential Expression: user-guide/differential-expression.md
@@ -66,6 +67,7 @@ nav:
       - Tools: api/tools.md
       - IO: api/io.md
       - Dataset Info: api/dataset-info.md
+      - Dataset Lineage: api/lineage.md
       - Genomes: api/genomes.md
       - Gene Sets: api/gene-sets.md
       - Plugin helpers: api/plugins.md

@@ -42,6 +42,8 @@ def read_adata(
     progress: Callable[[int, int], None] | None = None,
     lazy: bool = False,
     genome: str | None = None,
+    file_sha256: str | None = None,
+    file_name: str | None = None,
 ) -> AnnData:
     """Read an AnnData object from a local file or an http(s) URL.
 
@@ -119,6 +121,17 @@ def read_adata(
         ``max_barcodes`` the barcodes are ranked by their counts summed over
         all the file's genomes, also with ``genome``. :func:`peek_shape`'s
         ``genomes`` lists the file's genomes.
+    file_sha256 : str, optional
+        The sha256 (64 hex digits) of the file, for its lineage record (see
+        :mod:`sclab.lineage`), when the caller has it (e.g. a web app that
+        hashed it while reading it). Data without a lineage record gets one
+        (a new id, activity ``"load"``, the file as ``sources[0]``); data
+        with one (saved by sclab) keeps it. Default None: computed from a
+        local file or folder (:func:`sclab.lineage.file_signature`); none
+        for a URL to a ``.zarr``.
+    file_name : str, optional
+        The file's name for that record, for display only. Default None:
+        the name of ``path``.
 
     Returns
     -------
@@ -179,7 +192,13 @@ def read_adata(
             with tempfile.TemporaryDirectory() as tmpdir:
                 path = _download_url(path, tmpdir)
                 return read_adata(
-                    path, var_names, max_barcodes, progress=progress, genome=genome
+                    path,
+                    var_names,
+                    max_barcodes,
+                    progress=progress,
+                    genome=genome,
+                    file_sha256=file_sha256,
+                    file_name=file_name,
                 )
         if suffix != ".zarr":
             supported = ", ".join((*_URL_SUFFIXES, ".zarr", *_readers["adata"]))
@@ -237,6 +256,10 @@ def read_adata(
         adata.var = adata.var.set_index(var_names)
 
     _upcast_adata_indices(adata)
+    from .lineage import _on_load
+
+    # lazy over HTTP: signed by load_x, reading X here would defeat lazy
+    _on_load(adata, path, file_sha256, file_name, signature=not (lazy and _is_http(path)))
     return adata
 
 
@@ -650,6 +673,9 @@ def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -
     delattr(adata, _LAZY_ATTR)
     if isinstance(group, h5py.File):  # read_adata of an .h5ad: not needed now
         group.close()
+    from .lineage import _on_load_x
+
+    _on_load_x(adata)
 
 
 _PARTS = ("data", "indices", "indptr")  # of a csr/csc group; X/csc is not read
@@ -867,6 +893,117 @@ def peek_shape(path: str | Path) -> tuple[int, int] | None:
     except (OSError, KeyError, ValueError, IndexError, StopIteration, TypeError):
         return None
     return None
+
+
+def _peek_json(group, key: str):
+    """The JSON string at ``key`` of an AnnData group, parsed; None if absent
+    or not JSON."""
+    import json
+
+    from anndata.io import read_elem
+
+    if key not in group:
+        return None
+    try:
+        value = read_elem(group[key])
+        return json.loads(value.decode() if isinstance(value, bytes) else str(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _peek_frame(group) -> list[dict]:
+    """``[{"name", "dtype", "n_categories"?}]`` of an obs/var dataframe group,
+    from its metadata (shapes, dtypes, attributes) only."""
+    out = []
+    for name in map(str, group.attrs.get("column-order", [])):
+        elem = group[name]
+        encoding = elem.attrs.get("encoding-type")
+        if encoding == "categorical":
+            item = {"name": name, "dtype": "category"}
+            item["n_categories"] = int(elem["categories"].shape[0])
+        elif encoding == "nullable-integer":
+            item = {"name": name, "dtype": str(elem["values"].dtype).capitalize()}
+        elif encoding == "nullable-boolean":
+            item = {"name": name, "dtype": "boolean"}
+        elif encoding in ("string-array", "nullable-string-array"):
+            item = {"name": name, "dtype": "string"}
+        else:
+            item = {"name": name, "dtype": str(getattr(elem, "dtype", encoding))}
+        out.append(item)
+    return out
+
+
+def _peek_shape(group) -> tuple[int, int] | None:
+    X = group.get("X")
+    if X is not None:
+        shape = X.attrs.get("shape") if "shape" in X.attrs else X.shape
+        return tuple(int(n) for n in shape)
+    sizes = []
+    for axis in ("obs", "var"):
+        frame = group.get(axis)
+        if frame is None or "_index" not in frame.attrs:
+            return None
+        sizes.append(int(frame[frame.attrs["_index"]].shape[0]))
+    return tuple(sizes)
+
+
+def peek_sclab(path: str | Path) -> dict:
+    """What sclab recorded in a saved dataset, from its metadata only.
+
+    Reads an ``.h5ad`` (h5py) or a ``.zarr`` store (a local folder or an
+    http(s) URL, as :func:`open_zarr` opens it; :func:`write_web_zarr`
+    stores too) without reading X or any layer's data: the attributes, the
+    shapes and dtypes, and the small ``uns["sclab"]`` strings. Works in
+    Pyodide.
+
+    Returns
+    -------
+    dict
+        ``lineage`` (the record, see :mod:`sclab.lineage`), ``dataset_info``
+        (sclab's fields, see :mod:`sclab.dataset_info`), ``history_hash``
+        (:func:`sclab.history_hash` of the saved step history), ``shape``
+        (``(n_obs, n_vars)``), ``obs`` (``[{"name", "dtype"}]``, plus
+        ``"n_categories"`` for a categorical: ``"category"``, ``"string"``,
+        ``"boolean"``, ``"Int64"`` ... or the numpy dtype), ``var`` (the
+        column names), ``layers`` and ``obsm`` (the keys). A record or
+        element that is not there is None. Another file type (10x ``.h5``,
+        mtx folder): only ``shape`` (:func:`peek_shape`), the rest None.
+    """
+    from .dataset.processor import _history
+
+    empty = dict.fromkeys(
+        ("lineage", "dataset_info", "history_hash", "shape", "obs", "var", "layers", "obsm")
+    )
+    suffix = Path(urlparse(str(path)).path).suffix
+    if suffix not in (".h5ad", ".zarr"):
+        shape = peek_shape(path)
+        return {**empty, "shape": tuple(shape) if shape else None}
+    if suffix == ".h5ad":
+        import h5py
+
+        handle = h5py.File(path, "r")
+        group = handle
+    else:
+        handle, group = None, open_zarr(path)
+    try:
+        history = _peek_json(group, f"uns/{UNS_KEY}/history")
+        history = [_history.normalize_entry(e) for e in history or []]
+        frames = {a: group[a] for a in ("obs", "var") if a in group}
+        return {
+            "lineage": _peek_json(group, f"uns/{UNS_KEY}/lineage"),
+            "dataset_info": _peek_json(group, f"uns/{UNS_KEY}/dataset_info"),
+            "history_hash": _history.history_hash(history) if history else None,
+            "shape": _peek_shape(group),
+            "obs": _peek_frame(frames["obs"]) if "obs" in frames else None,
+            "var": [str(c) for c in frames["var"].attrs.get("column-order", [])]
+            if "var" in frames
+            else None,
+            "layers": sorted(group["layers"]) if "layers" in group else None,
+            "obsm": sorted(group["obsm"]) if "obsm" in group else None,
+        }
+    finally:
+        if handle is not None:
+            handle.close()
 
 
 def unique_path(path: Path) -> Path:

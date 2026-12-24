@@ -38,6 +38,10 @@ Reading and writing data via `sclab.io`.
 
 ---
 
+::: sclab.io.peek_sclab
+
+---
+
 ::: sclab.io.zarr_store
 
 ---

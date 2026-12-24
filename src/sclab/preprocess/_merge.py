@@ -15,6 +15,7 @@ from anndata import AnnData, concat
 from pandas.api.types import infer_dtype, is_bool_dtype, is_integer_dtype
 from scipy.sparse import issparse
 
+from .. import lineage
 from ..dataset.processor import _history
 from ..utils import check_raw_counts, gene_id_kind, looks_like_raw_counts
 from ..utils._obs_names import INDEX_UNIQUE, ORIGINAL_BARCODE
@@ -324,7 +325,10 @@ def merge_datasets(
     filled with zeros. ``X`` and the counts layer of the result are the
     parents' counts layers; the parents are not modified. obs column
     ``"original_barcode"`` keeps each cell's obs name in its dataset (see
-    :func:`sclab.utils.original_obs_names`).
+    :func:`sclab.utils.original_obs_names`). The result gets a new lineage
+    record (:mod:`sclab.lineage`, activity ``"merge"``) with one
+    ``"merge_input"`` entry per parent; :func:`split_by_input` undoes the
+    merge.
 
     The obs columns are the union of the parents' columns, with both joins. A
     column that only some parents have is NA in the other cells:
@@ -428,4 +432,155 @@ def merge_datasets(
     }
     entry = _history.make_entry("merge", params, "success", None, None, merged.shape)
     merged.uns[_history.UNS_KEY] = {"history": _history.dumps_uns([entry])}
+    _record_merge(merged, adatas, label)
     return merged
+
+
+def _record_merge(merged: AnnData, adatas: Mapping[str, AnnData], label: str) -> None:
+    """The merged dataset's lineage record: a new id, one ``merge_input``
+    entry per parent (its id and signature, computed if it has no record;
+    its barcodes before the suffix, as ``original_barcode`` keeps them)."""
+    inputs, records = [], []
+    for name, adata in adatas.items():
+        record = lineage.read(adata)
+        records.append(record)
+        id_, cs = lineage._signed(adata, record)
+        barcodes = adata.obs.get(ORIGINAL_BARCODE, adata.obs_names)
+        cells = {
+            "label": label,
+            "value": name,
+            "barcode": {"suffix": f"{INDEX_UNIQUE}{name}"},  # as concat's index_unique
+            "barcode_set": lineage._barcode_set(barcodes),
+        }
+        inputs.append(
+            {
+                "id": id_,
+                "content_signature": cs,
+                "name": name,
+                "relation": "merge_input",
+                "steps": None,
+                "cells": cells,
+            }
+        )
+    record = lineage._new_record(
+        merged,
+        "merge",
+        sources=lineage._union_sources(records),
+        derived_from=inputs,
+    )
+    lineage._write(merged, record)
+
+
+def split_by_input(adata: AnnData, label: str | None = None) -> dict[str, AnnData]:
+    """Split a merged dataset back into its inputs, by its merge record.
+
+    Each part holds the cells of one input of :func:`merge_datasets` (as
+    processed since: obs, var, obsm, obsp, layers, X and uns as
+    ``adata[cells].copy()`` gives them, as :func:`subset_obs` subsets) with
+    the obs names that input gave them: the merge's ``"-<name>"`` suffix
+    removed. The label column is dropped, and so is ``"original_barcode"``
+    unless the input had it (it was merged itself): its obs are restored.
+
+    Each part gets a new lineage id (activity ``"split"``) with a
+    ``derived_from`` entry ``"split_of"`` the merged dataset (``cells``: the
+    label, the input's name, its suffix and the part's barcode set). When
+    the part's barcodes (before the suffix) are exactly the input's at the
+    merge, as recorded in its ``barcode_set`` (no cell of it removed since),
+    a second entry ``"processed"`` links the input's own id and signature,
+    with ``steps``: the merged dataset's steps after the merge.
+
+    Parameters
+    ----------
+    adata : AnnData
+        A dataset made by :func:`merge_datasets` (its lineage record, or its
+        step history's merge entry, names the inputs).
+    label : str, optional
+        The obs column naming each cell's input. Default None: the merge's.
+
+    Returns
+    -------
+    dict of str to AnnData
+        The parts by input name, in merge order; an input with no cell left
+        has none.
+
+    Raises
+    ------
+    ValueError
+        Without a merge record, or if an obs name lacks its input's suffix.
+    KeyError
+        If the label column is not in ``adata.obs``.
+    """
+    record = lineage.read(adata) or {}
+    inputs = [
+        d for d in record.get("derived_from", []) if d.get("relation") == "merge_input"
+    ]
+    history = _history.loads_uns(adata)
+    at = next((i for i, e in enumerate(history) if e["step"] == "merge"), None)
+    if not inputs and at is None:
+        raise ValueError(
+            "No merge record: split_by_input splits a dataset made by merge_datasets "
+            "(its lineage record or step history names the inputs)"
+        )
+    if inputs:
+        names = [d["cells"]["value"] if d.get("cells") else d["name"] for d in inputs]
+        recorded = (inputs[0].get("cells") or {}).get("label")
+    else:
+        names, recorded = history[at]["params"]["keys"], history[at]["params"]["label"]
+    by_name = {n: d for n, d in zip(names, inputs)}
+    label = label or recorded
+    if label not in adata.obs:
+        raise KeyError(f"No column {label!r} in adata.obs")
+    merged_id, merged_cs = lineage._signed(adata, record or None)
+    steps = None
+    if at is not None and len(history) - 1 > at:
+        steps = {"from": at + 1, "to": len(history) - 1}
+        steps["history_hash"] = _history.history_hash(history)
+    values = adata.obs[label].astype(str).to_numpy()
+    parts = {}
+    for name in map(str, names):
+        mask = values == name
+        if not mask.any():
+            continue
+        part = adata[mask].copy()
+        suffix = f"{INDEX_UNIQUE}{name}"
+        obs_names = part.obs_names.astype(str).tolist()
+        if bad := [n for n in obs_names if not n.endswith(suffix)]:
+            raise ValueError(
+                f"{len(bad)} obs names of {name!r} do not end with {suffix!r}, "
+                f"e.g. {bad[0]!r}"
+            )
+        restored = [n[: -len(suffix)] for n in obs_names]
+        original = part.obs.get(ORIGINAL_BARCODE)
+        barcodes = restored if original is None else original.astype(str).tolist()
+        part.obs_names = restored
+        drop = [label]
+        if original is not None and barcodes == restored:  # the merge added it
+            drop.append(ORIGINAL_BARCODE)
+        part.obs = part.obs.drop(columns=drop)
+        barcode_set = lineage._barcode_set(barcodes)
+        cells = {"label": label, "value": name, "barcode": {"suffix": suffix}}
+        derived = [
+            {
+                "id": merged_id,
+                "content_signature": merged_cs,
+                "name": None,
+                "relation": "split_of",
+                "steps": None,
+                "cells": {**cells, "barcode_set": barcode_set},
+            }
+        ]
+        source = by_name.get(name)
+        if source and (source.get("cells") or {}).get("barcode_set") == barcode_set:
+            derived.append(
+                {
+                    "id": source["id"],
+                    "content_signature": source["content_signature"],
+                    "name": source.get("name"),
+                    "relation": "processed",
+                    "steps": steps,
+                    "cells": None,
+                }
+            )
+        lineage._write(part, lineage._new_record(part, "split", derived_from=derived))
+        parts[name] = part
+    return parts

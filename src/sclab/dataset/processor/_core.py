@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any, Callable, Literal
 import numpy as np
 import pandas as pd
 
+from ... import lineage as _lineage
 from ..._methods_registry import LazyStep, get_sclab_methods
 from ...event import EventClient
 from ...utils import layer_keys
@@ -472,6 +473,10 @@ class ProcessorCore(EventClient):
             step = self.steps.get(step_description)
             index = len(self.step_history) - 1
             _results.register(self.dataset.adata, step, entry, index, self.steps)
+            # the content signature again if the step changed the cells, genes or counts
+            _lineage._after_step(
+                self.dataset.adata, step, entry, shape_before, self.step_history
+            )
         self._sync_step_history()
         if status == "success" and slot is not None:
             self._apply_plot(slot.plot)

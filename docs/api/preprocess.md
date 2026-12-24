@@ -101,6 +101,10 @@ lists it in `columns_partial`.
 
 ---
 
+::: sclab.preprocess.split_by_input
+
+---
+
 ## Utilities
 
 ::: sclab.preprocess.pool_neighbors

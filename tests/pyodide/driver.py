@@ -342,6 +342,34 @@ assert got.shape == (40, 25), got.shape
 assert (got.X != mtx.T.tocsr()).nnz == 0
 ok("read_adata of a prefixed 10x mtx folder", f"{got.shape}")
 
+# dataset lineage: records on read, peek without the matrix, merge / split, PROV
+import json  # noqa: E402
+
+from sclab import lineage  # noqa: E402
+from sclab.io import peek_sclab  # noqa: E402
+
+record = lineage.read(got)
+assert record["activity"]["type"] == "load" and record["sources"][0]["file_sha256"], record
+assert lineage.validate(record) == [], lineage.validate(record)
+back = read_adata(f"{base}/srv/web.zarr")  # a URL: no file hash, still signed
+assert lineage.read(back)["sources"][0]["file_sha256"] is None
+assert lineage.read(back)["content_signature"] == lineage.content_signature(web)
+saved = read_adata("/srv/gz.h5ad")
+write_web_zarr(saved, "/srv/lineage.zarr")
+for src in ["/srv/lineage.zarr", f"{base}/srv/lineage.zarr"]:
+    peek = peek_sclab(src)
+    assert peek["lineage"] == lineage.read(saved) and peek["shape"] == saved.shape, src
+ok("lineage on read, peek_sclab from a path and a URL")
+first, second = read_adata("/srv/mtx"), read_adata("/srv/mtx")
+for x in (first, second):
+    x.layers["counts"] = x.X.copy()
+merged = sclab.preprocess.merge_datasets({"A": first, "B": second})
+parts = sclab.preprocess.split_by_input(merged)
+assert [d["relation"] for d in lineage.read(parts["B"])["derived_from"]] == ["split_of", "processed"]
+assert parts["A"].obs_names.tolist() == first.obs_names.tolist()
+json.dumps(lineage.to_prov(parts["A"]))
+ok("lineage merge, split_by_input, to_prov")
+
 lognorm = adata.copy()
 lognorm.X = lognorm.X.log1p()
 for method in ["wilcoxon", "t-test", "logreg"]:

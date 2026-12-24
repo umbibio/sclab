@@ -195,3 +195,8 @@ API being added now. Update this list as items land or change.
 - Enrichment: `sclab.tools.enrichment` (`ora`, `gsea`, `COLUMNS`, the
   result table's columns) and the step `Enrichment` ("Enrichment",
   `enrichment`)
+- Dataset lineage: `sclab.lineage` (`content_signature`, `file_signature`,
+  `read`, `refresh`, `save_as`, `to_prov`, `validate`, `SCHEMA`), the record
+  `sclab.lineage/1` in `uns["sclab"]["lineage"]`; `read_adata(...,
+  file_sha256=, file_name=)`; `sclab.io.peek_sclab(path)`;
+  `sclab.preprocess.split_by_input(adata, label=None)`

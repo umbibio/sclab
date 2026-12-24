@@ -2,7 +2,9 @@
 optionally lazy with ``load_x``), ``write_web_zarr``, ``open_zarr`` and
 ``gene_values`` (a Zarr store served over HTTP); ``mtx_missing`` says what a
 10x mtx folder lacks to be read, ``peek_shape`` a file's shape without reading
-it; ``zarr_store``: the store a lazily read AnnData is still in.
+it, ``peek_sclab`` what sclab recorded in a saved dataset (its lineage, dataset
+info, history hash, columns and keys) without reading its data;
+``zarr_store``: the store a lazily read AnnData is still in.
 ``register_reader``: a plugin's reader of another file type
 (``unregister_reader`` forgets it; ``readers`` lists sclab's and the
 registered ones). ``read_table``: a
@@ -22,6 +24,7 @@ if TYPE_CHECKING:  # for type checkers and the API docs; loaded on first access
         load_x,
         mtx_missing,
         open_zarr,
+        peek_sclab,
         peek_shape,
         read_adata,
         write_web_zarr,
@@ -35,6 +38,7 @@ __all__ = [
     "load_x",
     "mtx_missing",
     "open_zarr",
+    "peek_sclab",
     "peek_shape",
     "read_adata",
     "read_gene_annotation",

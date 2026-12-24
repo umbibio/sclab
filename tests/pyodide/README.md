@@ -19,7 +19,9 @@ if micropip cannot install it), scrublet doublet detection (installed
 without annoy, umap-learn and numba), scDblFinder doublet detection
 (pyscdblfinder with Pyodide's own xgboost build), `read_adata` of a prefixed 10x mtx folder, and `read_adata` /
 `write_web_zarr` / `gene_values` on a path and on URLs that smoke.mjs serves from
-a local HTTP server (needs JSPI, on by default in recent node).
+a local HTTP server (needs JSPI, on by default in recent node), and dataset
+lineage (records on read, `peek_sclab` on a path and a URL, merge,
+`split_by_input`, `to_prov`).
 
 It is not part of the pytest run. It needs node, [uv](https://docs.astral.sh/uv/)
 (to build the wheel) and network access to the Pyodide CDN (cdn.jsdelivr.net)
