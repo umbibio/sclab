@@ -110,6 +110,10 @@ The built-in ids start with `builtin:` and never change.
   `builtin:H`, `builtin:ME49`, `builtin:GT1`, `builtin:Friedlin` and
   `builtin:TREU927`.
 
+Every built-in organism has its NCBI Taxonomy id (the species; the S288C
+strain of yeast has its own, and NCBI ranks the dog a subspecies). The
+*P. falciparum* 3D7 id, 36329, is also recognized as *P. falciparum*.
+
 ## Reading an annotation's head
 
 `genomes.sniff_annotation(path_or_buffer)` reads only the header and the

@@ -62,35 +62,38 @@ GUARD = "(?<![A-Za-z0-9])"
 
 # -- built-in entries ---------------------------------------------------------
 
-# (slug, name, NCBI taxon id or None, strain or None); the taxon ids are those
-# guess_genomes has always known (others: None, so its output is unchanged)
+# (slug, name, NCBI taxon id, strain or None). Ids: NCBI Taxonomy, verified on
+# 2026-12-24 (https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=taxonomy&id=<id>).
+# Species rank, except S288C (strain) and the dog (NCBI ranks it a subspecies)
 _ORGANISMS = [
     ("homo-sapiens", "Homo sapiens", "9606", None),
     ("mus-musculus", "Mus musculus", "10090", None),
     ("rattus-norvegicus", "Rattus norvegicus", "10116", None),
     ("danio-rerio", "Danio rerio", "7955", None),
     ("gallus-gallus", "Gallus gallus", "9031", None),
-    ("sus-scrofa", "Sus scrofa", None, None),
-    ("bos-taurus", "Bos taurus", None, None),
-    ("macaca-mulatta", "Macaca mulatta", None, None),
-    ("macaca-fascicularis", "Macaca fascicularis", None, None),
-    ("pan-troglodytes", "Pan troglodytes", None, None),
-    ("canis-lupus-familiaris", "Canis lupus familiaris", None, None),
-    ("xenopus-tropicalis", "Xenopus tropicalis", None, None),
+    ("sus-scrofa", "Sus scrofa", "9823", None),
+    ("bos-taurus", "Bos taurus", "9913", None),
+    ("macaca-mulatta", "Macaca mulatta", "9544", None),
+    ("macaca-fascicularis", "Macaca fascicularis", "9541", None),
+    ("pan-troglodytes", "Pan troglodytes", "9598", None),
+    ("canis-lupus-familiaris", "Canis lupus familiaris", "9615", None),
+    ("xenopus-tropicalis", "Xenopus tropicalis", "8364", None),
     ("drosophila-melanogaster", "Drosophila melanogaster", "7227", None),
     ("caenorhabditis-elegans", "Caenorhabditis elegans", "6239", None),
     ("arabidopsis-thaliana", "Arabidopsis thaliana", "3702", None),
     ("saccharomyces-cerevisiae", "Saccharomyces cerevisiae", "4932", None),
     ("saccharomyces-cerevisiae-s288c", "Saccharomyces cerevisiae", "559292", "S288C"),
-    ("plasmodium-falciparum", "Plasmodium falciparum", "36329", None),
-    ("plasmodium-berghei", "Plasmodium berghei", None, None),
-    ("plasmodium-yoelii", "Plasmodium yoelii", None, None),
-    ("plasmodium-vivax", "Plasmodium vivax", None, None),
-    ("plasmodium-knowlesi", "Plasmodium knowlesi", None, None),
+    ("plasmodium-falciparum", "Plasmodium falciparum", "5833", None),
+    ("plasmodium-berghei", "Plasmodium berghei", "5821", None),
+    ("plasmodium-yoelii", "Plasmodium yoelii", "5861", None),
+    ("plasmodium-vivax", "Plasmodium vivax", "5855", None),
+    ("plasmodium-knowlesi", "Plasmodium knowlesi", "5850", None),
     ("toxoplasma-gondii", "Toxoplasma gondii", "5811", None),
-    ("leishmania-major", "Leishmania major", None, None),
-    ("trypanosoma-brucei", "Trypanosoma brucei", None, None),
+    ("leishmania-major", "Leishmania major", "5664", None),
+    ("trypanosoma-brucei", "Trypanosoma brucei", "5691", None),
 ]
+# other taxon ids found in annotation headers: id -> the organism's id above
+_TAXON_ALIASES = {"36329": "5833"}  # P. falciparum 3D7 (isolate), e.g. PlasmoDB
 # named assemblies: (name, organism slug, aliases); their build_regex is the
 # name or an alias (each a subset of the organism-level entry's below)
 _ASSEMBLIES = [
@@ -471,8 +474,12 @@ def _build_genome(registry: Registry, build: str) -> dict | None:
 
 
 def _taxon_organism(registry: Registry, taxon_id: str) -> dict | None:
-    """The first organism with ``taxon_id``."""
-    return next((o for o in registry.organisms if o["taxon_id"] == taxon_id), None)
+    """The first organism with ``taxon_id``, else with the id it is an alias
+    of (``_TAXON_ALIASES``)."""
+    ids = (taxon_id, _TAXON_ALIASES.get(taxon_id, taxon_id))
+    return next(
+        (o for i in ids for o in registry.organisms if o["taxon_id"] == i), None
+    )
 
 
 def count_matches(genome_entry_or_patterns, var_names) -> dict:

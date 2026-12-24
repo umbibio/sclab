@@ -210,6 +210,7 @@ def regression_inputs(tmp_path):
         "ensembl gtf": read_gene_annotation(write(tmp_path / "e.gtf", ENSEMBL_GTF)),
         "toxo gff": read_gene_annotation(write(tmp_path / "t.gff", TOXO_GFF3)),
         "species yeast": var_frame(["YAL001C"], {"species": "x?id=559292"}),
+        "species 3D7": var_frame(["x"], {"species": "x?id=36329"}),
         "species unknown": var_frame(["x"], {"species": "x?id=1"}),
         "unknown build": var_frame(["x"], {"genome-build": "ASM123 v2"}),
         "builds": var_frame(
@@ -237,6 +238,57 @@ def test_guess_genomes_unchanged_without_registry(tmp_path):
     for name, data in regression_inputs(tmp_path).items():
         old, new = old_guess_genomes(data), guess_genomes(data)
         assert json.dumps(new) == json.dumps(old), name
+
+
+# ##species ids that resolved to nothing before every built-in had a taxon id
+_NEW_TAXIDS = {
+    "9823": "Sus scrofa",
+    "9913": "Bos taurus",
+    "9544": "Macaca mulatta",
+    "9541": "Macaca fascicularis",
+    "9598": "Pan troglodytes",
+    "9615": "Canis lupus familiaris",
+    "8364": "Xenopus tropicalis",
+    "5821": "Plasmodium berghei",
+    "5861": "Plasmodium yoelii",
+    "5855": "Plasmodium vivax",
+    "5850": "Plasmodium knowlesi",
+    "5664": "Leishmania major",
+    "5691": "Trypanosoma brucei",
+    "5833": "Plasmodium falciparum",
+}
+
+
+@pytest.mark.parametrize("taxon_id, organism", _NEW_TAXIDS.items())
+def test_guess_genomes_new_taxon_ids(taxon_id, organism):
+    data = var_frame(["x"], {"species": f"x?id={taxon_id}"})
+    assert old_guess_genomes(data) == []
+    assert guess_genomes(data) == [
+        {
+            "organism": organism,
+            "genome": None,
+            "evidence": "##species",
+            "confidence": "high",
+        }
+    ]
+
+
+def test_guess_genomes_new_taxon_id_outranks_prefix():
+    data = var_frame(["ENSSSCG00000000001"], {"species": "x?id=9823"})
+    assert old_guess_genomes(data)[0]["evidence"] == "ENSSSCG prefix"
+    (rec,) = guess_genomes(data, {})
+    assert (rec["evidence"], rec["genome_id"]) == ("##species", None)
+
+
+def test_taxon_alias_yields_to_exact_id():
+    data = var_frame(["x"], {"species": "x?id=36329"})
+    mine = {"organisms": [{"id": "o", "name": "Mine", "taxon_id": "36329"}]}
+    assert guess_genomes(data, mine)[0]["organism"] == "Mine"
+
+
+def test_presets_have_taxon_ids():
+    for o in genomes.presets().organisms:
+        assert o["taxon_id"] and o["taxon_id"].isdigit(), o["id"]
 
 
 def test_guess_with_presets_registry_adds_genome_id(tmp_path):
