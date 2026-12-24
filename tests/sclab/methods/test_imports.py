@@ -55,5 +55,6 @@ def test_sclabs_steps_declare_params():
 
     for attr in sclab.methods.__all__:  # so they all run headless
         obj = getattr(sclab.methods, attr)
-        if isinstance(obj, type):  # __all__ also lists register_step/unregister_step
+        # __all__ also lists register_step/unregister_step and LazyStep
+        if isinstance(obj, type) and obj is not sclab.methods.LazyStep:
             assert obj.params, attr
