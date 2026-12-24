@@ -631,9 +631,13 @@ def test_session_dataset_info_registry():
             {"assembly": "ME49", "annotation": None, "organism": "Toxoplasma gondii",
              "accession": "GCA_000006565.2"}
         ],
+        "organisms": [{"organism": "Toxoplasma gondii"}],  # no registry: names
         "organism_ontology_term_id": "NCBITaxon:5811",
     }  # fmt: skip
     out = session.dataset_info(COPY_ME49)
+    assert out["suggested"]["organisms"] == [
+        {"organism": "builtin:toxoplasma-gondii"}  # never the genome's strain
+    ]
     assert out["suggested"]["genome"] == [
         {
             "assembly": "ME49 (copy)",
@@ -794,3 +798,294 @@ def test_import_is_light():
         "loaded = [m for m in heavy if m in sys.modules]; assert not loaded, loaded"
     )
     subprocess.run([sys.executable, "-I", "-c", code], check=True)
+
+
+# -- references (the alignment reference library) ----------------------------
+
+LIBRARY = {
+    "annotations": [
+        {"id": "ensembl-115", "genome": "builtin:GRCh38", "release": "Ensembl 115"}
+    ],
+    "references": [
+        {
+            "id": "lab:hs-tg-gfp",
+            "name": "Human + T. gondii ME49 + GFP",
+            "components": [
+                {"genome": "builtin:GRCh38", "annotation": "ensembl-115"},
+                {"genome": "builtin:ME49", "annotation": None},
+            ],
+            "extras": [
+                {"id": "gfp", "name": "eGFP", "flag": "marker", "genes": ["eGFP"]},
+                {"id": "dhfr-ts", "name": "DHFR-TS*", "flag": "construct",
+                 "genes": ["DHFR-TS-M2M3"]},
+            ],
+        },
+        {"id": "lab:me49", "name": "ME49 only",
+         "components": [{"genome": "builtin:ME49"}]},
+    ],
+}  # fmt: skip
+MIXED = [
+    "ENSG00000141510",
+    "ENSG00000141511.5",  # versioned: matched as count_matches does
+    "GRCh38_ENSG00000000003",  # barnyard-style id
+    "TGME49_200010",
+    "TGME49_200020",
+    "eGFP",
+    "DHFR-TS-M2M3",
+    "Gapdh",
+]
+
+
+def test_references_load_and_normalize():
+    reg = genomes.load(LIBRARY)
+    hs, me49 = reg.references
+    assert hs == {
+        **LIBRARY["references"][0],
+        "source_kind": "user",
+        "organisms": ["builtin:homo-sapiens", "builtin:toxoplasma-gondii"],
+        "strains": ["builtin:toxoplasma-gondii-me49"],
+        "accessions": ["GCA_000001405.15", "GCA_000006565.2"],
+    }
+    assert me49["components"] == [{"genome": "builtin:ME49", "annotation": None}]
+    assert me49["extras"] == []
+    assert me49["strains"] == ["builtin:toxoplasma-gondii-me49"]
+    # an extra's optional keys; an organism-level genome has no accession
+    reg = genomes.load({"references": [{
+        "id": "r", "name": "R",
+        "components": [{"genome": "builtin:homo-sapiens-ensembl"}],
+        "extras": [{"id": "x"}],
+    }]})  # fmt: skip
+    (r,) = reg.references
+    assert r["extras"] == [{"id": "x", "name": None, "flag": None, "genes": []}]
+    assert r["accessions"] == [None] and r["strains"] == []
+    # round trips (derived keys ignored on input); v2 without the section
+    reg = genomes.load(LIBRARY)
+    assert genomes.load(reg.to_dict()) == reg == genomes.load(reg.to_json())
+    assert reg.to_dict()["version"] == 2
+    assert genomes.presets().references == ()
+    assert genomes.presets().to_dict()["references"] == []
+    assert genomes.load(genomes.presets().to_dict()) == genomes.presets()
+    v2 = {k: v for k, v in genomes.presets().to_dict().items() if k != "references"}
+    assert genomes.load(v2) == genomes.presets()
+
+
+def test_references_user_override():
+    first = genomes.load(LIBRARY)
+    renamed = {**LIBRARY["references"][1], "name": "Renamed"}
+    # the same id again over a stored registry: the user entry replaces it
+    data = first.to_dict()
+    data["references"] = [renamed] + data["references"][:1]
+    reg = genomes.load(data)
+    assert [r["id"] for r in reg.references] == ["lab:me49", "lab:hs-tg-gfp"]
+    assert reg.references[0]["name"] == "Renamed"
+    with pytest.raises(ValueError, match="listed twice"):
+        genomes.load({"references": [renamed, renamed]})
+
+
+def _ref(**changes):
+    return {"references": [{**LIBRARY["references"][0], **changes}],
+            "annotations": LIBRARY["annotations"]}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "data, match",
+    [
+        (_ref(components=[]), "at least one component"),
+        (_ref(components=[{"genome": "nope"}]), "unknown genome id 'nope'"),
+        (_ref(components=[{"genome": "builtin:ME49"}] * 2), "listed twice"),
+        (_ref(components=[{"genome": "builtin:ME49", "annotation": "ensembl-115"}]),
+         "annotation 'ensembl-115' is of genome 'builtin:GRCh38'"),
+        (_ref(components=[{"genome": "builtin:ME49", "annotation": "x"}]),
+         "unknown annotation id 'x'"),
+        (_ref(components=[{"genome": "builtin:ME49", "x": 1}]), "unknown keys"),
+        (_ref(extras=[{"id": "a"}, {"id": "a"}]), "extra ids must be unique"),
+        (_ref(extras=[{"id": "builtin:ME49"}]), "extra ids must be unique"),
+        (_ref(extras=[{"id": "a", "genes": ["g"]}, {"id": "b", "genes": ["g"]}]),
+         "gene id is listed twice"),
+        (_ref(extras=[{"id": "a", "flag": "gfp"}]), "flag must be one of"),
+        (_ref(extras=[{"id": "a", "genes": [""]}]), "genes must be non-empty"),
+        (_ref(extras=[{"name": "a"}]), "'id' must be str"),
+        (_ref(components="builtin:ME49"), "'components' must be"),
+        (_ref(name=None), "'name' must be"),
+    ],
+)  # fmt: skip
+def test_references_errors(data, match):
+    with pytest.raises(ValueError, match=match):
+        genomes.load(data)
+
+
+GFP_GTF = (
+    f'GFP{T}construct{T}exon{T}1{T}720{T}.{T}+{T}.{T}gene_id "eGFP"; transcript_id "t1";\n'
+    f'GFP{T}construct{T}CDS{T}1{T}717{T}.{T}+{T}.{T}gene_id "eGFP"; transcript_id "t1";\n'
+    f'DHFR{T}construct{T}exon{T}1{T}900{T}.{T}+{T}.{T}gene_id "DHFR-TS-M2M3";\n'
+)
+
+
+@pytest.mark.parametrize("gz", [False, True])
+def test_gtf_gene_ids(tmp_path, gz):
+    ext = ".gz" if gz else ""
+    expected = ["eGFP", "DHFR-TS-M2M3"]
+    gtf = write(tmp_path / f"c.gtf{ext}", GFP_GTF, gz=gz)
+    assert genomes.gtf_gene_ids(gtf) == expected
+    assert genomes.gtf_gene_ids(str(gtf)) == expected
+    assert genomes.gtf_gene_ids(gtf.read_bytes()) == expected
+    buffer = io.BytesIO(gtf.read_bytes())
+    assert genomes.gtf_gene_ids(buffer) == expected
+    assert not buffer.closed and buffer.tell() == 0
+    assert genomes.gtf_gene_ids(io.StringIO(GFP_GTF)) == expected
+    # GFF3: gene features' ID= (FASTA section ignored)
+    gff = write(tmp_path / f"t.gff{ext}", TOXO_GFF3, gz=gz)
+    assert genomes.gtf_gene_ids(gff) == [
+        "TGME49_200010", "TGME49_200020", "TGME49_201130"
+    ]  # fmt: skip
+    # Ensembl / NCBI GFF3: ID=gene:… / gene-… stripped; gene_id= of any feature
+    gff3 = (
+        f"##gff-version 3\n"
+        f"1{T}e{T}gene{T}1{T}9{T}.{T}+{T}.{T}ID=gene:ENSG00000223972;gene_id=ENSG00000223972\n"
+        f"1{T}n{T}gene{T}1{T}9{T}.{T}+{T}.{T}ID=gene-TP53;Name=TP53\n"
+        f"1{T}c{T}exon{T}1{T}9{T}.{T}+{T}.{T}ID=e1;gene_id=mCherry\n"
+        f"1{T}c{T}exon{T}1{T}9{T}.{T}+{T}.{T}ID=e2;Parent=t\n"
+    )
+    assert genomes.gtf_gene_ids(gff3.encode()) == ["ENSG00000223972", "TP53", "mCherry"]
+
+
+def test_assign_components():
+    reg = genomes.load(LIBRARY)
+    s = genomes.assign_components(pd.Index(MIXED), "lab:hs-tg-gfp", reg)
+    assert list(s.index) == MIXED and str(s.dtype) == "category"
+    categories = ["builtin:GRCh38", "builtin:ME49", "gfp", "dhfr-ts"]
+    assert list(s.cat.categories) == categories
+    assert s.astype(object).where(s.notna(), None).tolist() == [
+        "builtin:GRCh38", "builtin:GRCh38", "builtin:GRCh38",
+        "builtin:ME49", "builtin:ME49", "gfp", "dhfr-ts", None,
+    ]  # fmt: skip
+    # a normalized dict works as the id; components restrict the matching
+    only = genomes.assign_components(MIXED, reg.references[1], reg)
+    assert only.notna().tolist() == [False] * 3 + [True] * 2 + [False] * 3
+    with pytest.raises(ValueError, match="Unknown reference id"):
+        genomes.assign_components(MIXED, "nope", reg)
+    with pytest.raises(ValueError, match="Unknown reference id"):
+        genomes.assign_components(MIXED, "lab:me49")  # built-ins: no references
+
+
+def test_assign_summary():
+    reg = genomes.load(LIBRARY)
+    rows = genomes.assign_summary(MIXED, "lab:hs-tg-gfp", reg)
+    n = len(MIXED)
+    assert rows == [
+        {"component": "builtin:GRCh38", "kind": "genome", "n_genes": 3, "fraction": 3 / n},
+        {"component": "builtin:ME49", "kind": "genome", "n_genes": 2, "fraction": 2 / n},
+        {"component": "gfp", "kind": "extra", "n_genes": 1, "fraction": 1 / n},
+        {"component": "dhfr-ts", "kind": "extra", "n_genes": 1, "fraction": 1 / n},
+        {"component": None, "kind": None, "n_genes": 1, "fraction": 1 / n},
+    ]  # fmt: skip
+    empty = genomes.assign_summary([], "lab:me49", reg)
+    assert empty == [
+        {"component": "builtin:ME49", "kind": "genome", "n_genes": 0, "fraction": 0.0},
+        {"component": None, "kind": None, "n_genes": 0, "fraction": 0.0},
+    ]  # fmt: skip
+    assert json.loads(json.dumps(rows)) == rows
+
+
+def test_session_suggests_reference():
+    adata = anndata.AnnData(
+        np.ones((2, len(MIXED)), dtype=np.float32), var=var_frame(MIXED)
+    )
+    session = Session(adata, workflow="")
+    suggested = session.dataset_info(LIBRARY)["suggested"]
+    assert suggested["reference"] == "lab:hs-tg-gfp"  # GRCh38 for the ENSG guess
+    assert suggested["organisms"] == [
+        {"organism": "builtin:homo-sapiens"},
+        {"organism": "builtin:toxoplasma-gondii"},
+    ]
+    assert "organism_ontology_term_id" not in suggested  # two organisms
+    assert "reference" not in session.dataset_info()["suggested"]  # no registry
+    me49 = Session(
+        anndata.AnnData(np.ones((2, 2), dtype=np.float32),
+                        var=var_frame(["TGME49_1", "TGME49_2"])),
+        workflow="",
+    )  # fmt: skip
+    assert me49.dataset_info(LIBRARY)["suggested"]["reference"] == "lab:me49"
+    gt1 = Session(
+        anndata.AnnData(np.ones((2, 1), dtype=np.float32), var=var_frame(["TGGT1_1"])),
+        workflow="",
+    )
+    assert "reference" not in gt1.dataset_info(LIBRARY)["suggested"]
+
+
+def test_dataset_info_organisms_and_reference():
+    adata = anndata.AnnData(np.ones((2, 2), dtype=np.float32))
+    reg = genomes.load(LIBRARY)
+
+    def item(field, registry=reg):
+        return next(i for i in di.check(adata, registry) if i["field"] == field)
+
+    assert item("organisms")["status"] == item("reference")["status"] == "missing"
+    di.write(adata, {
+        "organisms": [{"organism": "builtin:homo-sapiens"},
+                      {"organism": "Toxoplasma gondii", "strain": "ME49"}],
+        "reference": "lab:hs-tg-gfp",
+    })  # fmt: skip
+    assert di.read(adata)["reference"] == "lab:hs-tg-gfp"
+    assert item("organisms") | {} == {
+        "field": "organisms", "location": "sclab", "status": "present", "message": ""
+    }  # fmt: skip
+    assert item("reference")["status"] == "present"
+    assert item("reference")["message"] == (
+        "accessions GCA_000001405.15, GCA_000006565.2 (from the reference)"
+    )
+    # a sample strain other than the reference's is fine: RH cells on ME49
+    rh = {"version": 2, **LIBRARY, "strains": [{
+        "id": "rh", "name": "RH", "organism": "builtin:toxoplasma-gondii"}]}  # fmt: skip
+    di.write(adata, {"organisms": [{"organism": "Toxoplasma gondii", "strain": "RH"}]})
+    assert item("organisms", rh)["status"] == "present"
+    # barnyard: the reference has a species the sample lacks: a hint only
+    reference = item("reference", rh)
+    assert reference["status"] == "present"
+    assert reference["message"].endswith(
+        "organisms does not list Homo sapiens of the reference "
+        "(fine if the sample has none, e.g. with a barnyard reference)"
+    )
+    # unknown ids: invalid, with a hint
+    assert item("organisms")["status"] == "invalid"  # RH not in this registry
+    assert "unknown strain 'RH' of Toxoplasma gondii" in item("organisms")["message"]
+    di.write(adata, {"organisms": [{"organism": "Nope"}], "reference": "lab:nope"})
+    assert item("organisms")["message"] == (
+        "unknown organism 'Nope': add it to the genome registry"
+    )
+    assert item("reference")["status"] == "invalid"
+    assert "unknown reference id 'lab:nope'" in item("reference")["message"]
+    # no registry: shape only
+    assert item("organisms", None)["status"] == item("reference", None)["status"]
+    assert item("reference", None)["status"] == "present"
+    di.write(adata, {"organisms": [{"strain": "ME49"}]})
+    assert item("organisms", None)["status"] == "invalid"
+
+
+def test_cellxgene_organisms():
+    adata = anndata.AnnData(np.ones((2, 2), dtype=np.float32))
+
+    def problem():
+        return [p for p in di.cellxgene_check(adata) if p["field"] == "organisms"]
+
+    assert problem() == []
+    di.write(adata, {"organisms": [{"organism": "Homo sapiens"},
+                                   {"organism": "Toxoplasma gondii"}]})  # fmt: skip
+    (p,) = problem()
+    assert p["status"] == "invalid"
+    assert p["message"].startswith("CELLxGENE allows one organism per dataset")
+    # one species: none, and organism_ontology_term_id derives from it
+    di.write(adata, {"organisms": [{"organism": "Toxoplasma gondii", "strain": "RH"}]})
+    assert problem() == []
+    adata.var_names = ["ENSG00000141510", "ENSG00000141511"]  # guessed: human
+    session = Session(adata, workflow="")
+    assert session.dataset_info()["suggested"]["organism_ontology_term_id"] == (
+        "NCBITaxon:5811"
+    )
+    di.write(session.adata, {"organisms": [{"organism": "Homo sapiens"},
+                                           {"organism": "Mus musculus"}]})  # fmt: skip
+    assert "organism_ontology_term_id" not in session.dataset_info()["suggested"]
+    di.write(session.adata, {"organisms": None})  # without it: as before
+    assert session.dataset_info()["suggested"]["organism_ontology_term_id"] == (
+        "NCBITaxon:9606"
+    )

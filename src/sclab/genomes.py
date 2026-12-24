@@ -26,7 +26,12 @@ references between entries use ids, ``name`` is only for display)::
                                        each with an optional "label"],
                       "organism_level"?: bool, "source"?: str}],
      "annotations": [{"id", "genome": <genome id>, "release", "date"?,
-                      "source"?, "url"?, "table"?}]}
+                      "source"?, "url"?, "table"?}],
+     "references":  [{"id", "name",
+                      "components": [{"genome": <genome id>,
+                                      "annotation"?: <annotation id> | None}],
+                      "extras"?: [{"id", "name"?, "flag"?: "marker" |
+                                   "construct" | None, "genes"?: [str]}]}]}
 
 - ``taxon_id``: NCBI Taxonomy, as text: the species for an organism, the
   strain (or isolate) for a strain, where NCBI has one.
@@ -45,6 +50,12 @@ references between entries use ids, ``name`` is only for display)::
   organism without a genome. Such entries have no ``strain`` or
   ``accession``. Strain-specific gene ids (``ME49``: ``TGME49_…``) belong to
   one assembly, and guessing reports its name as the genome.
+- ``references``: what reads were aligned to, a library entry: one or more
+  genome components (distinct genomes, each with an optional annotation of
+  that genome) and optional extra sequences (transgenes, selection markers,
+  GFP), listed by their gene ids only (the registry stores no files). An
+  extra's ``flag`` marks it as a ``"marker"`` or a ``"construct"``. The
+  section is optional (still version 2); there are no built-in references.
 
 Format v1 (no ``strains``, no ``strain`` / ``accession`` /
 ``refseq_accession`` in genomes; an organism could carry a ``strain`` name)
@@ -67,7 +78,10 @@ from pathlib import Path
 
 __all__ = [
     "Registry",
+    "assign_components",
+    "assign_summary",
     "count_matches",
+    "gtf_gene_ids",
     "load",
     "presets",
     "sniff_annotation",
@@ -278,7 +292,7 @@ def _preset_data() -> dict:
 
 # -- validation and normalization ---------------------------------------------
 
-_SECTIONS = ("organisms", "strains", "genomes", "annotations")
+_SECTIONS = ("organisms", "strains", "genomes", "annotations", "references")
 # section: {key: (type, required)}; values may also be None unless required
 _KEYS = {
     "organisms": {
@@ -315,7 +329,14 @@ _KEYS = {
         "url": (str, False),
         "table": (str, False),
     },
+    "references": {
+        "id": (str, True),
+        "name": (str, True),
+        "components": (list, True),
+        "extras": (list, False),
+    },
 }
+_FLAGS = ("marker", "construct")
 # keys load() adds; dropped from its input (to_dict() output reloads as is)
 _DERIVED = {
     "organisms": ("source_kind",),
@@ -334,6 +355,7 @@ _DERIVED = {
         "accession",
         "source_kind",
     ),
+    "references": ("organisms", "strains", "accessions", "source_kind"),
 }
 # NCBI assembly accessions, versioned: GenBank (GCA_) or RefSeq (GCF_)
 _ACCESSION = re.compile(r"GC[AF]_\d{9}\.\d+")
@@ -428,6 +450,52 @@ def _entry(section: str, e, ids: set) -> dict:
             raise ValueError(
                 f"{where}: an organism_level genome has no strain or accession"
             )
+    if section == "references":
+        out["components"] = [_component(c, where) for c in out["components"]]
+        out["extras"] = [_extra(x, where) for x in out["extras"] or []]
+        if not out["components"]:
+            raise ValueError(f"{where}: a reference needs at least one component")
+        genomes = [c["genome"] for c in out["components"]]
+        if len(set(genomes)) < len(genomes):
+            raise ValueError(f"{where}: a genome is listed twice in components")
+        extras = [x["id"] for x in out["extras"]]
+        # one id space: assign_components labels genes with either
+        if len(set(extras)) < len(extras) or set(extras) & set(genomes):
+            raise ValueError(f"{where}: extra ids must be unique (and not genome ids)")
+        genes = [g for x in out["extras"] for g in x["genes"]]
+        if len(set(genes)) < len(genes):
+            raise ValueError(f"{where}: a gene id is listed twice in extras")
+    return out
+
+
+def _parts(item, keys: dict, where: str) -> dict:
+    """A component / extra dict checked: ``keys`` ``{key: (type, required)}``."""
+    if not isinstance(item, dict):
+        raise ValueError(f"{where}: components and extras are dicts, got {item!r}")
+    if unknown := set(item) - set(keys):
+        raise ValueError(f"{where}: unknown keys {sorted(unknown)}")
+    for k, (kind, required) in keys.items():
+        v = item.get(k)
+        if (v is None and required) or not (v is None or isinstance(v, kind)):
+            raise ValueError(f"{where}: {k!r} must be {kind.__name__}, got {v!r}")
+        if kind is str and v == "":
+            raise ValueError(f"{where}: {k!r} must be non-empty text")
+    return {k: item.get(k) for k in keys}
+
+
+def _component(c, where: str) -> dict:
+    return _parts(c, {"genome": (str, True), "annotation": (str, False)}, where)
+
+
+def _extra(x, where: str) -> dict:
+    keys = {"id": (str, True), "name": (str, False), "flag": (str, False),
+            "genes": (list, False)}  # fmt: skip
+    out = _parts(x, keys, where)
+    if out["flag"] not in (None, *_FLAGS):
+        raise ValueError(f"{where}: flag must be one of {_FLAGS} or None")
+    out["genes"] = list(out["genes"] or [])
+    if not all(isinstance(g, str) and g for g in out["genes"]):
+        raise ValueError(f"{where}: extra {out['id']!r}: genes must be non-empty text")
     return out
 
 
@@ -537,6 +605,7 @@ class Registry:
     strains: tuple
     genomes: tuple
     annotations: tuple
+    references: tuple = ()
 
     def to_dict(self) -> dict:
         """The v2 dict of every entry, normalized (``load`` reads it back
@@ -597,12 +666,30 @@ def _registry(user: dict, preset: dict) -> Registry:
         g = resolve(genomes, a["genome"], a, "annotations", "genome")
         a["genome_name"], a["organism_id"] = g["name"], g["organism"]
         a["taxon_id"], a["accession"] = g["taxon_id"], g["accession"]
+    annotations = {a["id"]: a for a in out["annotations"]}
+    for r in out["references"]:
+        parts = []
+        for c in r["components"]:
+            g = resolve(genomes, c["genome"], r, "references", "genome")
+            a = c["annotation"] and resolve(
+                annotations, c["annotation"], r, "references", "annotation"
+            )
+            if a and a["genome"] != g["id"]:
+                raise ValueError(
+                    f"references entry {r['id']!r}: annotation {a['id']!r} is of "
+                    f"genome {a['genome']!r}, not {g['id']!r}"
+                )
+            parts.append(g)
+        r["organisms"] = list(dict.fromkeys(g["organism"] for g in parts))
+        r["strains"] = list(dict.fromkeys(g["strain"] for g in parts if g["strain"]))
+        r["accessions"] = [g["accession"] for g in parts]
     return Registry(**{s: tuple(out[s]) for s in _SECTIONS})
 
 
 def presets() -> Registry:
     """The built-in organisms, genomes and annotations, normalized as
-    :func:`load` returns them (a new object each call)."""
+    :func:`load` returns them (a new object each call). There are no
+    built-in references."""
     return load({})
 
 
@@ -637,7 +724,12 @@ def load(obj, *, presets=True) -> Registry:
     ``organism_name``; genomes ``organism_name``, ``taxon_id`` (the
     organism's), ``strain_name`` and ``strain_taxon_id``; annotations
     ``genome_name``, ``organism_id``, ``taxon_id`` and ``accession`` (the
-    genome's). These derived keys are ignored on input. Output is always v2.
+    genome's); references ``organisms`` (their components' distinct organism
+    ids, in order), ``strains`` (the distinct strain ids) and ``accessions``
+    (one per component, None where unknown), with every component's
+    ``annotation`` and every extra's ``name``, ``flag`` (None if absent) and
+    ``genes`` (``[]``). These derived keys are ignored on input. Output is
+    always v2.
 
     Raises
     ------
@@ -646,7 +738,10 @@ def load(obj, *, presets=True) -> Registry:
         section, a regex that does not compile (naming the entry), a
         malformed accession, an organism-level genome with a strain or an
         accession, a reference to an unknown id, or a genome whose strain is
-        of another organism.
+        of another organism. For a reference: no components, a genome listed
+        twice, an annotation of another genome, an extra id listed twice (or
+        equal to a component's genome id), a gene id listed twice in its
+        extras or a ``flag`` other than ``"marker"`` / ``"construct"``.
     """
     base = _entries(_preset_data()) if presets else dict.fromkeys(_SECTIONS, [])
     user = _entries(_migrate(_read(obj), base))
@@ -717,6 +812,111 @@ def count_matches(genome_entry_or_patterns, var_names) -> dict:
         return {"matched": 0, "total": len(names)}
     search = re.compile(_id_regex(patterns)).search
     return {"matched": sum(1 for n in names if search(n)), "total": len(names)}
+
+
+def _reference(registry: Registry, reference) -> dict:
+    """A normalized reference: ``reference`` itself, or the one of its id."""
+    if not isinstance(reference, str):
+        return reference
+    if r := next((r for r in registry.references if r["id"] == reference), None):
+        return r
+    raise ValueError(f"Unknown reference id {reference!r}")
+
+
+def _component_patterns(registry: Registry, genome_id: str) -> list:
+    """A component genome's id patterns; a genome without its own (a named
+    assembly: GRCh38) has its organism's organism-level ones (``ENSG``)."""
+    genome = next((g for g in registry.genomes if g["id"] == genome_id), None)
+    if genome is None:
+        raise ValueError(f"Unknown genome id {genome_id!r}")
+    if genome["id_patterns"]:
+        return genome["id_patterns"]
+    return [
+        p
+        for g in registry.genomes
+        if g["organism_level"] and g["organism"] == genome["organism"]
+        for p in g["id_patterns"]
+    ]
+
+
+def assign_components(var_names, reference, registry=None):
+    """The reference component each gene belongs to.
+
+    Parameters
+    ----------
+    var_names
+        The gene names or ids (any iterable; values are read as text).
+    reference
+        A reference id of ``registry`` or a normalized reference dict (one of
+        ``registry.references``).
+    registry
+        None for the built-ins (which have no references), or anything
+        :func:`load` takes.
+
+    Returns
+    -------
+    A categorical ``pandas.Series`` indexed like ``var_names``, its
+    categories the component genome ids then the extra ids (in the
+    reference's order), NaN for a gene of none. A gene listed in an extra's
+    ``genes`` (exactly) is that extra's; any other goes to the first
+    component whose id patterns match it, as :func:`count_matches` matches
+    them (searched, no version stripping: ``ENSG00000141510.5`` and
+    ``GRCh38_ENSG…`` match ``ENSG``). A component genome without id patterns
+    (a named assembly such as ``builtin:GRCh38``) uses those of its
+    organism's organism-level genomes (``builtin:homo-sapiens-ensembl``).
+    Raises ``ValueError`` for an unknown reference or genome id.
+    """
+    import pandas as pd
+
+    reg = _as_registry(registry)
+    ref = _reference(reg, reference)
+    index = pd.Index(var_names)
+    names = pd.Series(index.astype(str), dtype=object)
+    extras = ref.get("extras") or []
+    out = names.map({g: x["id"] for x in extras for g in x["genes"]}).astype(object)
+    patterns = [
+        (c["genome"], p)
+        for c in ref["components"]
+        for p in _component_patterns(reg, c["genome"])
+    ]
+    rest = out.isna()
+    if patterns and rest.any():
+        hit = names[rest].str.extract(_id_regex([p for _, p in patterns])).notna()
+        group = {f"p{i}": genome_id for i, (genome_id, _) in enumerate(patterns)}
+        out[rest] = hit.idxmax(axis=1).map(group).where(hit.any(axis=1))
+    categories = [c["genome"] for c in ref["components"]] + [x["id"] for x in extras]
+    return pd.Series(
+        pd.Categorical(out, categories=categories), index=index, name="component"
+    )
+
+
+def assign_summary(var_names, reference, registry=None) -> list[dict]:
+    """How many genes each component of a reference has (see
+    :func:`assign_components`, same parameters), e.g. to warn when a
+    reference matches the data poorly.
+
+    Returns
+    -------
+    One ``{"component", "kind", "n_genes", "fraction"}`` per component, in
+    the reference's order: ``component`` a genome id (``kind`` ``"genome"``)
+    or an extra id (``"extra"``), then ``{"component": None, "kind": None,
+    ...}`` for the genes of none; ``fraction`` is ``n_genes / len(var_names)``
+    (0.0 without genes).
+    """
+    reg = _as_registry(registry)
+    ref = _reference(reg, reference)
+    s = assign_components(var_names, ref, reg)
+    counts = s.value_counts().reindex(s.cat.categories, fill_value=0)
+    genomes = {c["genome"] for c in ref["components"]}
+    rows = [
+        (c, "genome" if c in genomes else "extra", int(n)) for c, n in counts.items()
+    ]
+    rows.append((None, None, int(s.isna().sum())))
+    return [
+        {"component": c, "kind": kind, "n_genes": n,
+         "fraction": n / len(s) if len(s) else 0.0}
+        for c, kind, n in rows
+    ]  # fmt: skip
 
 
 # -- annotation files ---------------------------------------------------------
@@ -831,3 +1031,57 @@ def sniff_annotation(path_or_buffer, *, registry=None) -> dict:
     elif build and (genome := _build_genome(reg, build)):
         out["organism"] = genome["organism_name"]
     return out
+
+
+def gtf_gene_ids(src) -> list[str]:
+    """The distinct gene ids of a GTF or GFF3 file, in file order: e.g. to
+    fill a reference extra's ``genes`` from a construct's GTF.
+
+    Parameters
+    ----------
+    src
+        A path, bytes, or an open file / buffer (text or binary; gzip is
+        detected, in a binary buffer if it is seekable). A buffer is left
+        open, at its position.
+
+    Returns
+    -------
+    A GTF's ``gene_id "…"`` values (every row's: a construct GTF may list only
+    exons); a GFF3's gene ids: the ``ID=`` of gene-type features (without
+    ``gene:`` / ``gene-``), else a ``gene_id=`` attribute of any feature.
+    """
+    from urllib.parse import unquote
+
+    from ._gene_annotation import (
+        _header_item,
+        _is_gene,
+        _parse_gff3_attrs,
+        _parse_gtf_attrs,
+    )
+
+    if isinstance(src, (bytes, bytearray)):
+        src = io.BytesIO(src)
+    ids = []
+    with _lines(src) as lines:
+        for line in lines:
+            if line.startswith("#"):
+                if (item := _header_item(line)) and item[0] == "FASTA":
+                    break
+                continue
+            cols = line.rstrip("\r\n").split("\t")
+            if len(cols) < 9:
+                continue
+            if "=" in cols[8].split(";", 1)[0]:  # GFF3
+                attrs = _parse_gff3_attrs(cols[8])
+                gene_id = attrs.get("ID") if _is_gene(cols[2]) else None
+                if gene_id:
+                    gene_id = unquote(gene_id)
+                    if gene_id.startswith(("gene:", "gene-")):
+                        gene_id = gene_id[5:]
+                else:
+                    gene_id = attrs.get("gene_id") and unquote(attrs["gene_id"])
+            else:
+                gene_id = _parse_gtf_attrs(cols[8]).get("gene_id")
+            if gene_id:
+                ids.append(gene_id)
+    return list(dict.fromkeys(ids))

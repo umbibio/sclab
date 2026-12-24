@@ -731,11 +731,18 @@ class Session:
         (``[{"assembly", "annotation": None, "organism"}]``, with
         ``"accession"`` when the assembly is a registry genome's name or alias
         and the genome has one, and with a ``registry`` also ``"id"`` when the
-        guess matched a genome entry that is not organism-level) and
-        ``organism_ontology_term_id``, each only if
-        found. ``registry``: the genomes known (see :mod:`sclab.genomes`;
-        None: the built-ins). Edit with ``run("dataset_info", {"info":
-        {...}})``."""
+        guess matched a genome entry that is not organism-level),
+        ``organisms`` (``[{"organism"}]``, the guessed genomes' organisms:
+        their ids with a ``registry``, else their names; never a strain, as a
+        genome's strain is not the cells'), ``reference`` (with a
+        ``registry`` that has references: the first whose components are the
+        guessed genomes, a named assembly such as GRCh38 standing for its
+        organism's organism-level guess) and ``organism_ontology_term_id``,
+        each only if found. ``organism_ontology_term_id`` comes from the
+        ``organisms`` field when it is set: only if it names exactly one
+        species (every item a registry organism) and that one has a taxon id.
+        ``registry``: the genomes known (see :mod:`sclab.genomes`; None: the
+        built-ins). Edit with ``run("dataset_info", {"info": {...}})``."""
         from . import dataset_info as di
         from ._gene_annotation import guess_genomes
         from .genomes import _as_registry
@@ -769,10 +776,50 @@ class Session:
             f"NCBITaxon:{taxa[g['organism']]}" for g in guessed if g["organism"] in taxa
         ]
         suggested = {"genome": genomes} if genomes else {}
+        info = di.read(self.adata)
+        listed = info.get("organisms")
+        if di._organisms_ok(listed) and listed:  # the given species, not guesses
+            found, _ = di._organism_entries(reg, listed)
+            species = {o["id"]: o for o in found}
+            if len(found) == len(listed) and len(species) == 1:
+                (o,) = species.values()
+                organisms = [f"NCBITaxon:{o['taxon_id']}"] if o["taxon_id"] else []
+            else:
+                organisms = []
         if len(set(organisms)) == 1:  # one organism: a dataset-level value
             suggested["organism_ontology_term_id"] = organisms[0]
+        # the organism of each guess (an id), and the genome when not
+        # organism-level: what a reference's components must be
+        organism_ids = {}
+        for o in reg.organisms:
+            organism_ids.setdefault(o["name"], o["id"])
+        keys = set()
+        for g in guessed:
+            entry = by_id.get(g["genome_id"])
+            organism = entry["organism"] if entry else organism_ids.get(g["organism"])
+            if organism is None:
+                continue
+            name = organism if given is not None else g["organism"]
+            if {"organism": name} not in suggested.setdefault("organisms", []):
+                suggested["organisms"].append({"organism": name})
+            specific = entry and not entry["organism_level"]
+            keys.add(entry["id"] if specific else ("organism", organism))
+        concrete = {k for k in keys if isinstance(k, str)}
+
+        def components(r):
+            return {
+                c["genome"] if c["genome"] in concrete
+                else ("organism", by_id[c["genome"]]["organism"])
+                for c in r["components"]
+            }  # fmt: skip
+
+        if given is not None and keys:
+            for r in reg.references:
+                if len(r["components"]) == len(keys) and components(r) == keys:
+                    suggested["reference"] = r["id"]
+                    break
         return {
-            "info": di.read(self.adata),
+            "info": info,
             "checklist": di.check(self.adata, given),
             "cellxgene": di.cellxgene_check(self.adata),
             "fields": di.fields(),

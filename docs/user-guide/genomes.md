@@ -79,6 +79,7 @@ section. Entries refer to each other by id. `name` is only for display.
 | `strains` | `id`, `name`, `organism` (an organism id), `taxon_id?` (the NCBI strain or isolate, where there is one), `aliases?` |
 | `genomes` | `id`, `name`, `organism` (an organism id), `strain?` (a strain id: the strain the assembly was built from), `accession?`, `refseq_accession?`, `aliases?`, `build_regex?`, `id_patterns?`, `organism_level?`, `source?` |
 | `annotations` | `id`, `genome` (a genome id), `release`, `date?`, `source?`, `url?`, `table?` |
+| `references` | `id`, `name`, `components` (`[{"genome", "annotation?"}]`), `extras?` (`[{"id", "name?", "flag?", "genes?"}]`): see [References](#references) |
 
 - `accession`: the NCBI assembly accession with its version, such as
   `GCA_000001405.15`. It must match `GC[AF]_` and 9 digits, a dot and a
@@ -195,3 +196,62 @@ these keys:
 - `strain`, only when the taxon id is a known strain's (`508771`: ME49).
 
 Use it to pre-fill a new genome entry.
+
+## References
+
+A reference is what the reads were aligned to: one or more genome
+components, each with an optional annotation, plus optional extra
+sequences such as transgenes, selection markers or GFP. The `references`
+section is the library of them. It is optional, so a version 2 registry
+without it still loads. There are no built-in references.
+
+```json
+{"version": 2,
+ "references": [{
+   "id": "lab:hs-tg-gfp", "name": "Human + T. gondii ME49 + GFP",
+   "components": [{"genome": "builtin:GRCh38", "annotation": "ensembl-115"},
+                  {"genome": "builtin:ME49", "annotation": null}],
+   "extras": [{"id": "gfp", "name": "eGFP", "flag": "marker", "genes": ["eGFP"]},
+              {"id": "dhfr-ts", "name": "DHFR-TS*", "flag": "construct",
+               "genes": ["DHFR-TS-M2M3"]}]}]}
+```
+
+- `components`: at least one, each a different genome of the registry.
+  `annotation` is an annotation id of that genome, or `null`.
+- `extras`: each `id` is unique within the reference and is not one of its
+  genome ids. `flag` is `"marker"`, `"construct"` or `null`. `genes` lists
+  the extra's gene ids; a gene id appears in one extra only. The registry
+  stores no files.
+
+`load` raises `ValueError` when one of these rules is broken. Each loaded
+reference also gets `organisms` (its components' distinct organism ids, in
+order), `strains` (their distinct strain ids), `accessions` (one per
+component, `None` where unknown) and `source_kind`. An entry with the id of
+another one replaces it, as in the other sections.
+
+`genomes.gtf_gene_ids(src)` lists the gene ids of a construct's GTF or GFF3
+(a path, bytes or a buffer, plain or gzip), to fill an extra's `genes`.
+
+`genomes.assign_components(var_names, reference, registry)` tells which
+component each gene belongs to. It returns a categorical Series indexed like
+`var_names`: a component genome id, an extra id, or NaN. An extra's genes
+match exactly. Any other gene goes to the first component whose id patterns
+match it, as in `count_matches`. A named assembly such as `builtin:GRCh38`
+has no id patterns of its own, so it uses its organism's (`ENSG`).
+
+`genomes.assign_summary(var_names, reference, registry)` counts them:
+
+```python
+genomes.assign_summary(adata.var_names, "lab:hs-tg-gfp", registry)
+# [{"component": "builtin:GRCh38", "kind": "genome", "n_genes": 36601, "fraction": 0.81},
+#  {"component": "builtin:ME49", "kind": "genome", "n_genes": 8322, "fraction": 0.18},
+#  {"component": "gfp", "kind": "extra", "n_genes": 1, "fraction": 0.00002},
+#  ...,
+#  {"component": None, "kind": None, "n_genes": 12, "fraction": 0.0003}]
+```
+
+`fraction` is relative to all the genes. A component with few genes means
+that the reference matches the data poorly.
+
+The dataset info records the reference used with the field `reference`, and
+the species in the sample with `organisms` (see [Dataset Info](dataset-info.md)).

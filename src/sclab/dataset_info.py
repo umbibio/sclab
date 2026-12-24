@@ -11,9 +11,10 @@ where it has them, at the place it puts them:
   ``feature_reference``, ``feature_is_filtered``;
 - top-level ``uns`` keys: ``title``, ``batch_condition``,
   ``default_embedding``, ``organism_ontology_term_id``, ``organism``;
-- sclab's own fields (``description``, ``genome``, ``pipeline``,
-  ``accessions``, ...) in ``adata.uns["sclab"]["dataset_info"]``, a JSON
-  string (h5ad stores no nested mixed-type values).
+- sclab's own fields (``description``, ``genome``, ``organisms``,
+  ``reference``, ``pipeline``, ``accessions``, ...) in
+  ``adata.uns["sclab"]["dataset_info"]``, a JSON string (h5ad stores no
+  nested mixed-type values).
 
 Every field is optional: :func:`check` lists what is present, missing,
 partial or invalid; :func:`cellxgene_check` what a CELLxGENE submission
@@ -280,6 +281,22 @@ FIELDS: tuple[Field, ...] = (
         'assembly accession with its version, e.g. GCA_000001405.15, and "id", '
         "a genome registry id: see sclab.genomes)",
         type="dict|list[dict]",
+    ),
+    Field(
+        "organisms",
+        "sclab",
+        "Organisms",
+        'The species in the sample: [{"organism": <organism id or name>, '
+        '"strain": <strain id or name, optional>}] (see sclab.genomes); the '
+        "cells' strain, not the reference's",
+        type="list[dict]",
+    ),
+    Field(
+        "reference",
+        "sclab",
+        "Reference",
+        "The reference the reads were aligned to: a reference id of the "
+        "genome registry's library (see sclab.genomes)",
     ),
     Field(
         "pipeline",
@@ -688,6 +705,58 @@ def _genome_hints(genomes: list[dict], registry) -> str:
     return "; ".join(hints)
 
 
+def _organism_entries(registry, items: list[dict]) -> tuple[list, list[str]]:
+    """The registry organisms of ``organisms`` items (by id or name, in
+    order), and the problems: an unknown organism, or a strain (by id, name
+    or alias) that is not one of its organism's."""
+    found, problems = [], []
+    for item in items:
+        name, strain = item["organism"], item.get("strain")
+        o = next((o for o in registry.organisms if name in (o["id"], o["name"])), None)
+        if o is None:
+            problems.append(f"unknown organism {name!r}: add it to the genome registry")
+            continue
+        found.append(o)
+        if strain and not any(
+            s["organism"] == o["id"] and strain in (s["id"], s["name"], *s["aliases"])
+            for s in registry.strains
+        ):
+            problems.append(
+                f"unknown strain {strain!r} of {o['name']}: add it to the genome "
+                "registry's strains, or leave it out"
+            )
+    return found, problems
+
+
+def _organisms_ok(value) -> bool:
+    return isinstance(value, list) and all(
+        isinstance(o, dict)
+        and isinstance(o.get("organism"), str)
+        and o["organism"]
+        and isinstance(o.get("strain", ""), str)
+        for o in value
+    )
+
+
+def _reference_hints(adata, reference: dict, registry) -> str:
+    """The reference's accessions, and the organisms it has that the
+    ``organisms`` field does not list (a hint only: a barnyard reference
+    may have a species the sample lacks). Sample strains are never compared
+    with the reference's: cells are often aligned to another strain."""
+    accessions = ", ".join(a or "unknown" for a in reference["accessions"])
+    hints = [f"accessions {accessions} (from the reference)"]
+    organisms = _get(adata, BY_NAME["organisms"])
+    if _organisms_ok(organisms) and organisms:
+        listed = {o["id"] for o in _organism_entries(registry, organisms)[0]}
+        names = {o["id"]: o["name"] for o in registry.organisms}
+        if missing := [names[i] for i in reference["organisms"] if i not in listed]:
+            hints.append(
+                f"organisms does not list {', '.join(missing)} of the reference "
+                "(fine if the sample has none, e.g. with a barnyard reference)"
+            )
+    return "; ".join(hints)
+
+
 def _check_field_value(adata, field: Field, value, registry=None) -> dict:
     if value is None:
         return _item(field, "missing")
@@ -724,6 +793,24 @@ def _check_field_value(adata, field: Field, value, registry=None) -> dict:
                 )
         if registry is not None:  # hints only: still present
             return _item(field, "present", _genome_hints(genomes, registry))
+    elif field.name == "organisms":
+        if not _organisms_ok(value):
+            return _item(
+                field, "invalid", 'each needs an "organism" (text; "strain" text)'
+            )
+        if registry is not None:
+            if problems := _organism_entries(registry, value)[1]:
+                return _item(field, "invalid", "; ".join(problems))
+    elif field.name == "reference" and registry is not None:
+        reference = next((r for r in registry.references if r["id"] == value), None)
+        if reference is None:
+            return _item(
+                field,
+                "invalid",
+                f"unknown reference id {value!r}: add it to the genome "
+                "registry's references",
+            )
+        return _item(field, "present", _reference_hints(adata, reference, registry))
     elif field.name == "accessions":
         if not all(a.get("db") and a.get("id") for a in value):
             return _item(field, "invalid", 'each accession needs a "db" and an "id"')
@@ -757,9 +844,18 @@ def check(adata, registry=None) -> list[dict]:
     takes). With one, a ``genome`` whose ``"id"`` is not a registry genome,
     whose ``"assembly"`` is not a genome's name or alias (any case), or whose
     ``"accession"`` is not that registry genome's, gets a hint in its
-    message; its status stays ``"present"``. The cells' ``strain`` is never
-    compared with the genome's: cells of one strain are often aligned to
-    another strain's genome.
+    message; its status stays ``"present"``. ``organisms`` items must have
+    an ``"organism"`` (and an optional ``"strain"``) of text; with a
+    registry, an organism that is no registry organism's id or name, or a
+    strain that is not one of its organism's strains (id, name or alias),
+    makes it ``"invalid"``. A ``reference`` that is no registry reference's
+    id is ``"invalid"``; else its message gives the accessions the reference
+    derives (``"unknown"`` where its genome has none) and hints at the
+    reference's organisms that ``organisms`` does not list (status still
+    ``"present"``: a barnyard reference may have a species the sample has
+    not). The cells' ``strain`` (and an ``organisms`` strain) is never
+    compared with the genome's or the reference's: cells of one strain are
+    often aligned to another strain's genome.
 
     Raises ``ValueError`` only for a malformed ``registry``.
     """
@@ -867,7 +963,9 @@ def cellxgene_check(adata) -> list[dict]:
     ``feature_name``, ``uns["organism"]``: to drop before submitting), the raw
     counts (``raw.X``, or X without a normalized matrix), the ``X_<name>``
     embeddings, Ensembl gene ids as ``var_names`` and personal information in
-    sclab's ``contributors`` / ``contact``. Not covered: the cross-field rules
+    sclab's ``contributors`` / ``contact``, and more than one species
+    (distinct ``"organism"`` values) in ``organisms``: CELLxGENE allows one
+    organism per dataset. Not covered: the cross-field rules
     (e.g. a cell line's "na" values, the assay's suspension type) and whether
     terms exist. Never raises; changes nothing.
     """
@@ -900,6 +998,17 @@ def cellxgene_check(adata) -> list[dict]:
                     "* and their descendants)",
                 )
             )
+    organisms = _get(adata, BY_NAME["organisms"])
+    if _organisms_ok(organisms) and len({o["organism"] for o in organisms}) > 1:
+        out.append(
+            _problem(
+                "organisms",
+                "sclab",
+                "invalid",
+                "CELLxGENE allows one organism per dataset: submit each "
+                "species' cells as a dataset of its own",
+            )
+        )
     for location, names in CELLXGENE_RESERVED.items():
         keys = adata.uns if location == "uns" else _frame(adata, location).columns
         for name, why in names.items():

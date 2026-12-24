@@ -184,3 +184,7 @@ API being added now. Update this list as items land or change.
   `strain_name`, `strain_taxon_id` and annotation `accession`;
   `sniff_annotation`'s `"strain"`; dataset info `strain` and the genome
   `accession`; `accession` in `Session.dataset_info()["suggested"]["genome"]`
+- Reference library: the registry `references` section (`Registry.references`),
+  `sclab.genomes.gtf_gene_ids`, `assign_components`, `assign_summary`; dataset
+  info `organisms` and `reference`; `organisms` and `reference` in
+  `Session.dataset_info()["suggested"]`

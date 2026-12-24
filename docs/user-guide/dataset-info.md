@@ -49,7 +49,7 @@ is written.
 | `obs` (sclab) | `sample_id`, `strain`, `condition`, `timepoint`, `replicate` |
 | `var` (per gene) | `feature_is_filtered`, `feature_name`, `feature_biotype`, `feature_reference` |
 | `uns` | `organism_ontology_term_id`, `organism`, `title`, `batch_condition`, `default_embedding` |
-| `uns["sclab"]["dataset_info"]` | `description`, `genome`, `pipeline`, `accessions`, `publication_doi`, `license`, `contributors`, `contact` |
+| `uns["sclab"]["dataset_info"]` | `description`, `genome`, `organisms`, `reference`, `pipeline`, `accessions`, `publication_doi`, `license`, `contributors`, `contact` |
 
 `di.FIELDS` lists each field's label, help text, ontology prefixes and
 allowed values; `di.fields()` gives the same as JSON. A few rules from the
@@ -75,6 +75,16 @@ schema:
   field `invalid`. `di.check(adata, registry)` hints at an unknown id, an
   assembly that is no genome's name or alias, or an accession that is not
   the registry genome's; the status stays `present`.
+- `organisms`: the species in the sample, `[{"organism", "strain"}]`, each
+  a [registry](genomes.md) organism id or name and an optional strain id or
+  name (the cells' strain). `reference`: the id of a
+  [reference](genomes.md#references) from the registry's library. Use
+  `genome` instead for single-genome data without a library entry. With a
+  registry, `di.check` marks an unknown organism, strain or reference
+  `invalid`. The `reference` message lists the accessions of its genomes,
+  and hints when `organisms` does not list one of its species. The status
+  stays `present`, because a barnyard reference can include a species that
+  the sample lacks.
 - `strain` and `genome` are separate facts. RH-strain cells aligned to the
   ME49 genome have `strain` RH and `genome` ME49, and nothing is flagged.
 - `pipeline`: `{"name", "version", "reference"}`. `accessions`: a list of
@@ -102,7 +112,8 @@ The `status` is one of the following:
 submission would still have:
 
 - required fields that are missing, partial or invalid;
-- an organism that CELLxGENE does not host;
+- an organism that CELLxGENE does not host, or more than one species in
+  `organisms` (CELLxGENE allows one organism per dataset);
 - raw counts that are missing (`adata.raw.X`, or `X` when there is no
   normalized matrix; CELLxGENE reads no layers) or not stored as float32;
 - no `X_<name>` embedding with at least 2 dimensions;
@@ -132,8 +143,12 @@ session.dataset_info()
 #  "suggested": {"genome": [{"assembly": "GRCh38", ...}], ...}}
 ```
 
-`suggested` holds the genome and organism guessed from the genes (see
-[Gene Annotation](gene-annotation.md)). A suggested genome carries the
+`suggested` holds the genome and organisms guessed from the genes (see
+[Gene Annotation](gene-annotation.md)). `organisms` lists the species only,
+because the genome's strain is not the cells'. With a registry that has
+references, `reference` is the first one whose genomes are the guessed
+genomes. When `organisms` is set and names one species with a taxon id,
+`organism_ontology_term_id` comes from it. A suggested genome carries the
 registry's `accession` when its assembly is a registry genome's name or
 alias. They are suggestions: nothing is
 written until you save them.
