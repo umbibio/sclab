@@ -97,6 +97,20 @@ without counts gets NaN.
   genome and extra of the reference, for example % host and % parasite.
   `gene_tables` (`{component genome id: gene table}`) matches a
   component's genes by its annotation's table instead of its id patterns.
+- **Gene tables in the History:** a table is recorded by reference, not
+  inlined: `{"source": <path or URL or null>, "n": <rows>, "sha":
+  "sha256:<hex>"}` (`sha`: `sclab.genomes.gene_table_sha`, see
+  [Genomes](genomes.md)). `source` is the file given in
+  `gene_table_sources` (`{component genome id: path or URL}`), else the
+  `table` of the component's annotation in the registry, else null. The run
+  itself uses the table you pass.
+- **Replay and code with gene tables:** a replay reads `source` again with
+  `sclab.genomes.gtf_genes` and checks `sha`, and the generated code does
+  the same before it calls `gene_set_scores`. A replay refuses, before it
+  applies any step, when the source is null, when it cannot be read, or
+  when its sha differs. It never falls back to the id patterns. A table
+  recorded without a source must be supplied again: run the step with the
+  table, and with its file in `gene_table_sources` so that it is recorded.
 - **Recomputing:** running the step again overwrites the same columns.
 - **Filtering:** the columns are ordinary obs columns, so the Keep / Drop
   filters can use them.

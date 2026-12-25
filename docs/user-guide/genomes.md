@@ -234,7 +234,8 @@ another one replaces it, as in the other sections.
 
 `genomes.gtf_genes(src)` reads the same files into a gene table: a
 DataFrame with `gene_id` and `gene_name` (a GTF's `gene_name`, a GFF3
-gene's `Name=`).
+gene's `Name=`). Both also take an http(s) URL, downloaded to a temporary
+file first.
 
 `genomes.assign_components(var_names, reference, registry, gene_tables=None)`
 tells which component each gene belongs to. It returns a categorical Series
@@ -261,6 +262,14 @@ the reference's order, that has it:
 sclab does not read files here. An annotation's `table` field holds a path
 or URL as text; load it yourself (for example with `gtf_genes`) and pass the
 result in `gene_tables`.
+
+`genomes.gene_table_sha(table)` identifies a table by what matching reads
+of it, as `"sha256:<hex>"`. Each row is its id and name values (the columns
+picked as above; a list of ids: the id) as text, with a missing value as an
+empty string, joined by a tab. The rows are sorted and joined by newlines,
+and the sha256 is taken of that text in UTF-8. The row order, other columns
+and the column names do not change it. The Gene Set Scores step records
+tables by it (see [Gene Sets](gene-sets.md)).
 
 `genomes.assign_summary(var_names, reference, registry, gene_tables=None)`
 counts them:

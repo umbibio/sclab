@@ -1320,3 +1320,41 @@ def test_cellxgene_organisms():
     assert session.dataset_info()["suggested"]["organism_ontology_term_id"] == (
         "NCBITaxon:9606"
     )
+
+
+def test_gene_table_sha_definition():
+    import hashlib
+
+    table = pd.DataFrame({"gene_id": ["B.2", "A", "C"],
+                          "gene_name": ["b", None, np.nan], "other": [1, 2, 3]})  # fmt: skip
+    text = "A\t\nB.2\tb\nC\t"  # id and name per row, None/NaN empty, sorted
+    expected = "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+    assert genomes.gene_table_sha(table) == expected
+    # the row order, other columns and column names do not matter
+    same = table.iloc[::-1].rename(columns={"gene_id": "id"}).drop(columns="other")
+    assert genomes.gene_table_sha(same) == expected
+    assert genomes.gene_table_sha(same.to_dict("list")) == expected
+    ids = "sha256:" + hashlib.sha256(b"A\nB.2").hexdigest()
+    assert genomes.gene_table_sha(["B.2", "A"]) == ids
+    assert genomes.gene_table_sha(pd.DataFrame({"gene_id": ["A", "B.2"]})) == ids
+    with pytest.raises(ValueError, match="not text"):
+        genomes.gene_table_sha("genes.gtf")
+
+
+def test_gtf_genes_of_a_url(tmp_path, monkeypatch):
+    import shutil
+
+    import sclab._io
+
+    gtf = write(tmp_path / "e.gtf.gz", ENSEMBL_GTF, gz=True)
+    fetched = []
+
+    def download(url, dest_dir):
+        fetched.append(url)
+        return Path(shutil.copy(gtf, Path(dest_dir) / "e.gtf.gz"))
+
+    monkeypatch.setattr(sclab._io, "_download_url", download)
+    url = "https://example.org/e.gtf.gz"
+    pd.testing.assert_frame_equal(genomes.gtf_genes(url), genomes.gtf_genes(gtf))
+    assert genomes.gtf_gene_ids(url) == ["ENSG00000223972", "ENSG00000186092"]
+    assert fetched == [url, url]

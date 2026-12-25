@@ -561,7 +561,9 @@ def test_per_component_scores_with_gene_tables():
     np.testing.assert_allclose(adata.obs["pct_counts_gfp"], manual_pct(adata, ["GFP"]))
 
 
-def test_step_records_gene_tables():
+def test_step_records_gene_tables_by_reference():
+    from sclab import genomes
+
     big = pd.DataFrame({"gene_id": [f"TGME49_{i}" for i in range(200000, 200100)],
                         "gene_name": ["Actb"] + [None] * 99})  # fmt: skip
     params = {"sets": [], "reference": "tg-hs", "registry": REGISTRY,
@@ -569,26 +571,141 @@ def test_step_records_gene_tables():
     session = Session(make_adata(), workflow="")
     entry = session.run(STEP, params)
     assert entry["status"] == "success"
-    recorded = entry["params"]["gene_tables"]
-    assert recorded == {"builtin:ME49": big.astype(object).where(big.notna(), None)
-                        .to_dict("list")}  # fmt: skip
+    # no source known: recorded as its size and sha only, never inlined
+    sha = genomes.gene_table_sha(big)
+    ref = {"source": None, "n": 100, "sha": sha}
+    assert entry["params"]["gene_tables"] == {"builtin:ME49": ref}
+    assert "gene_table_sources" not in entry["params"]
     me49 = ["TGME49_200010", "TGME49_200020", "TGME49_200030.1", "Actb"]
-    expected = manual_pct(session.adata, me49)
     obs = session.adata.obs["pct_counts_builtin_ME49"]
-    np.testing.assert_allclose(obs, expected)
-    # in uns, the long columns are summarized as other long Data params
-    stored = json.loads(session.adata.uns["sclab"]["history"])[-1]["params"]
-    assert stored["gene_tables"]["builtin:ME49"]["gene_id"]["__summary__"] == "list"
+    np.testing.assert_allclose(obs, manual_pct(session.adata, me49))
+    uns = session.adata.uns["sclab"]
+    stored = json.loads(uns["history"])[-1]["params"]
+    assert stored["gene_tables"] == {"builtin:ME49": ref}
+    assert "TGME49_200050" not in uns["history"]
+    assert json.loads(uns["gene_set_scores"]) == entry["params"]["columns"]
+
+    # the table cannot be read again: replay and the code refuse
+    target = Session(make_adata(), workflow="")
+    with pytest.raises(ValueError, match="recorded without its source"):
+        target.replay(session.history())
+    assert target.history() == []
+    code = session.to_code()
+    assert "supply it as gene_tables['builtin:ME49']" in code
+    namespace = {"input_adata": make_adata()}
+    with pytest.raises(ValueError, match="without its source"):
+        exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+
+
+GTF_ROWS = [("TGME49_200010", "SAG1"), ("TGME49_200030.2", "Actb")]
+
+
+def write_gtf(path, rows=GTF_ROWS):
+    path.write_text("".join(
+        f'chr1\tsrc\tgene\t1\t9\t.\t+\t.\tgene_id "{g}"; gene_name "{n}";\n'
+        for g, n in rows
+    ))  # fmt: skip
+    return path
+
+
+def registry_with_table(table):
+    reference = REGISTRY["references"][0]
+    return {
+        **REGISTRY,
+        "annotations": [{"id": "me49-68", "genome": "builtin:ME49",
+                         "release": "68", "table": table}],
+        "references": [{**reference, "components": [
+            {"genome": "builtin:ME49", "annotation": "me49-68"},
+            *reference["components"][1:],
+        ]}],
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize("given", ["sources", "registry"])
+def test_gene_table_source_code_and_replay(tmp_path, given):
+    from sclab import genomes
+
+    gtf = write_gtf(tmp_path / "me49.gtf")
+    table = genomes.gtf_genes(gtf)
+    params = {"sets": [], "reference": "tg-hs", "registry": REGISTRY,
+              "gene_tables": {"builtin:ME49": table}}  # fmt: skip
+    if given == "sources":
+        params["gene_table_sources"] = {"builtin:ME49": str(gtf)}
+    else:
+        params["registry"] = registry_with_table(str(gtf))
+    session = Session(make_adata(), workflow="")
+    entry = session.run(STEP, params)
+    assert entry["status"] == "success"
+    ref = {"source": str(gtf), "n": 2, "sha": genomes.gene_table_sha(table)}
+    assert entry["params"]["gene_tables"] == {"builtin:ME49": ref}
+    columns = list(entry["params"]["columns"])
+    obs = session.adata.obs[columns].copy()
+    # results as the live call with the table
+    direct = make_adata()
+    gene_set_scores(direct, [], reference="tg-hs", registry=REGISTRY,
+                    gene_tables={"builtin:ME49": table})  # fmt: skip
+    pd.testing.assert_frame_equal(direct.obs[columns], obs)
 
     code = session.to_code()
-    assert "gene_tables=" in code
+    assert "sclab.genomes.gtf_genes(" in code and "gene_table_sha(" in code
     namespace = {"input_adata": make_adata()}
     exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
-    np.testing.assert_allclose(namespace["adata"].obs["pct_counts_builtin_ME49"], obs)
+    pd.testing.assert_frame_equal(namespace["adata"].obs[columns], obs)
+
     target = Session(make_adata(), workflow="")
     (new,) = target.replay(session.history())
-    assert new["params"]["gene_tables"] == recorded
-    np.testing.assert_allclose(target.adata.obs["pct_counts_builtin_ME49"], obs)
+    assert new["params"] == entry["params"]
+    pd.testing.assert_frame_equal(target.adata.obs[columns], obs)
+
+
+def test_history_with_an_inlined_table_replays_as_before():
+    table = {"gene_id": ["TGME49_200010", "TGME49_200030.2"],
+             "gene_name": ["SAG1", "Actb"]}  # fmt: skip
+    session = Session(make_adata(), workflow="")
+    params = {"sets": [], "reference": "tg-hs", "registry": REGISTRY,
+              "gene_tables": {"builtin:ME49": table}}  # fmt: skip
+    entry = session.run(STEP, params)
+    columns = list(entry["params"]["columns"])
+    inlined = {**entry["params"], "gene_tables": {"builtin:ME49": table}}
+    old = {**entry, "params": inlined}
+    target = Session(make_adata(), workflow="")
+    (new,) = target.replay([old])  # as an older sclab recorded it
+    assert new["params"] == old["params"]
+    pd.testing.assert_frame_equal(target.adata.obs[columns], session.adata.obs[columns])
+
+
+def recorded_with_source(tmp_path):
+    from sclab import genomes
+
+    gtf = write_gtf(tmp_path / "me49.gtf")
+    params = {"sets": [], "reference": "tg-hs", "registry": REGISTRY,
+              "gene_tables": {"builtin:ME49": genomes.gtf_genes(gtf)},
+              "gene_table_sources": {"builtin:ME49": str(gtf)}}  # fmt: skip
+    session = Session(make_adata(), workflow="")
+    assert session.run(STEP, params)["status"] == "success"
+    return gtf, session
+
+
+def test_replay_refuses_a_missing_gene_table_source(tmp_path):
+    gtf, session = recorded_with_source(tmp_path)
+    gtf.unlink()
+    target = Session(make_adata(), workflow="")
+    with pytest.raises(ValueError, match=r"gene table of 'builtin:ME49' .*cannot be"):
+        target.replay(session.history())
+    assert target.history() == []  # nothing applied, no pattern fallback
+
+
+def test_replay_refuses_a_changed_gene_table(tmp_path):
+    gtf, session = recorded_with_source(tmp_path)
+    write_gtf(gtf, [*GTF_ROWS, ("TGME49_200020", "X")])
+    target = Session(make_adata(), workflow="")
+    with pytest.raises(ValueError, match=r"gene table of 'builtin:ME49' .*changed"):
+        target.replay(session.history())
+    assert target.history() == []
+    code = session.to_code()
+    namespace = {"input_adata": make_adata()}
+    with pytest.raises(ValueError, match="changed"):
+        exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
 
 
 def test_per_component_scores_skipped_without_assign_components(monkeypatch):

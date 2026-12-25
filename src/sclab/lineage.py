@@ -32,7 +32,12 @@ entry, None before any) and ``content_signature`` updated. The signature is
 recomputed after the steps that change the cells or genes (the shape) or
 write the signature layer (as their ``Step.outputs`` declare), and by
 :func:`refresh`. ``content_history`` starts with the signature the record
-was created with.
+was created with. A signature is None where it is not computed yet (lazy
+data over HTTP until :func:`sclab.io.load_x`; ``read_adata(...,
+sign=False)`` until :func:`refresh`).
+
+A ``save_as`` entry's ``steps``: the step history entries run under the
+previous id (see :func:`save_as`).
 
 ``sources`` lists the raw files the content came from: the read file, carried
 over by :func:`save_as` and gathered from the inputs by a merge (a split
@@ -345,9 +350,12 @@ def _signed(adata, record: dict | None) -> tuple[str | None, str]:
     return record["id"], record.get("content_signature") or content_signature(adata)
 
 
-def _on_load(adata, path, file_sha256=None, file_name=None, *, signature=True) -> None:
+def _on_load(
+    adata, path, file_sha256=None, file_name=None, *, signature=True, file_hash=True
+) -> None:
     """:func:`sclab.io.read_adata`'s hook: a record for data read from a raw
-    file; a record already there is kept (a re-open)."""
+    file; a record already there is kept (a re-open). ``file_hash=False``:
+    the file is not hashed (``file_sha256`` None unless given)."""
     if read(adata) is not None:
         return
     if file_sha256 is not None and not (
@@ -355,7 +363,7 @@ def _on_load(adata, path, file_sha256=None, file_name=None, *, signature=True) -
     ):
         raise ValueError(f"file_sha256 must be 64 hex digits, not {file_sha256!r}")
     local = not (isinstance(path, str) and path.startswith(("http://", "https://")))
-    if file_sha256 is None and local:
+    if file_sha256 is None and local and file_hash:
         sig = file_signature(path)
     else:
         sig = {"file_sha256": file_sha256, "size": None, "file_name": None}
@@ -382,6 +390,12 @@ def _on_load_x(adata) -> None:
     record = read(adata)
     if record is None or record.get("content_signature"):
         return
+    _fill_signature(adata, record)
+
+
+def _fill_signature(adata, record: dict) -> None:
+    """Sign an unsigned record in place: its signature, the first
+    ``content_history`` entry's and a load's source's, where None."""
     cs = content_signature(adata)
     record["content_signature"] = cs
     record["signature_layer"] = _signature_layer(adata)
@@ -431,10 +445,15 @@ def _writes_signature_layer(step, params: dict, adata, layer: str) -> bool:
 def _after_step(adata, step, entry: dict, shape_before, history: list[dict]) -> None:
     """The processor's hook after a successful step: the signature again if
     the step changed the shape or wrote the signature layer (an unknown step,
-    e.g. a host's own entry, may have: always)."""
+    e.g. a host's own entry, may have: always). Lazy data without a signature
+    keeps none (signing would read the whole store)."""
+    from ._io import _lazy_store
+
     record = read(adata)
     if record is None:
         return
+    if record.get("content_signature") is None and _lazy_store(adata) is not None:
+        return  # unsigned lazy data (read_adata(sign=False)): no full read here
     changed = (
         shape_before is None
         or tuple(shape_before) != tuple(adata.shape)
@@ -465,11 +484,16 @@ def _shift_steps(adata, n: int) -> None:
 def refresh(adata) -> dict | None:
     """Recompute the content signature of ``adata`` now (e.g. after changing
     it outside sclab's steps). If it changed, a ``content_history`` entry is
-    appended (``step``: the last step history entry). Returns the record;
-    None (nothing written) if ``adata`` has none."""
+    appended (``step``: the last step history entry). A record without a
+    signature (``read_adata(..., sign=False)``) gets it in place: also its
+    first ``content_history`` entry's and, for a load, its source's, where
+    None. Lazily read data is read from its store in one chunked pass.
+    Returns the record; None (nothing written) if ``adata`` has none."""
     record = read(adata)
     if record is None:
         return None
+    if record.get("content_signature") is None:
+        _fill_signature(adata, record)
     return _update(adata, record, _history(adata))
 
 
@@ -479,19 +503,30 @@ def save_as(adata, name: str | None = None) -> dict:
     ``"processed"``) to the previous id and its signature (refreshed first).
     ``name``: the display name of the dataset it is saved from, recorded in
     that entry. The sources are carried over. Without a record, the new one
-    derives from nothing. Returns the new record."""
-    old = read(adata)
-    if old is not None:
-        old = _update(adata, old, _history(adata))
+    derives from nothing. Returns the new record.
+
+    The entry's ``steps`` are the step history entries run under the
+    previous id: ``from`` the first entry after the one its id was made at
+    (its first ``content_history`` entry's ``step`` + 1; 0 if that is None:
+    the start of the history), ``to`` the last entry, and ``history_hash``
+    the hash of the whole history (as ``content_history`` entries have it).
+    None if no entry was run under the previous id."""
+    old = refresh(adata)
     derived = []
     if old is not None:
+        history = _history(adata)
+        made_at = (old.get("content_history") or [{}])[0].get("step")
+        first, last = 0 if made_at is None else made_at + 1, len(history) - 1
+        steps = None
+        if first <= last:
+            steps = {"from": first, "to": last, "history_hash": _history_hash(history)}
         derived.append(
             {
                 "id": old["id"],
                 "content_signature": old["content_signature"],
                 "name": name,
                 "relation": "processed",
-                "steps": None,
+                "steps": steps,
                 "cells": None,
             }
         )

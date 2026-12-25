@@ -72,6 +72,7 @@ Pure Python (stdlib only at import), so it loads fast and runs in Pyodide.
 
 import copy
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -85,6 +86,7 @@ __all__ = [
     "assign_components",
     "assign_summary",
     "count_matches",
+    "gene_table_sha",
     "gtf_gene_ids",
     "gtf_genes",
     "load",
@@ -898,17 +900,26 @@ def _table_keys(table) -> tuple[set, int]:
     return set(_strip_version(pd.Index(values))), len(values) if size is None else size
 
 
-def _table_json(table):
-    """A gene table as JSON types: a list of ids, or ``{column: [values]}``
-    of its id and name columns (missing values None); text as is (refused
-    when used)."""
+def gene_table_sha(table) -> str:
+    """``"sha256:<hex>"`` of a gene table (as :func:`assign_components`
+    takes it) over what matching reads of it: the id and name columns (the
+    first found of each, as there; a sequence of ids: the ids).
+
+    Each row is its values as text, None / NaN as ``""``, joined by
+    ``"\t"``; the rows are sorted (as Python sorts str) and joined by
+    ``"\n"``; the sha256 is of that text in UTF-8. So it does not change
+    with the row order, other columns or the column names (``gene_id`` or
+    ``id``). The Gene Set Scores step records a table by it.
+    """
+    import pandas as pd
+
     if isinstance(table, (str, bytes)):
-        return table
+        _table_keys(table)  # raises: text is not a table
     frame = _table_frame(table)
-    if frame is None:
-        return [str(g) for g in table]
-    frame = frame.astype(object)
-    return frame.where(frame.notna(), None).to_dict("list")
+    columns = [list(table)] if frame is None else [frame[c] for c in frame.columns]
+    cells = [["" if pd.isna(v) else str(v) for v in col] for col in columns]
+    rows = sorted("\t".join(row) for row in zip(*cells))
+    return "sha256:" + hashlib.sha256("\n".join(rows).encode()).hexdigest()
 
 
 def _assign(var_names, ref: dict, reg: Registry, gene_tables):
@@ -1177,6 +1188,14 @@ def _gtf_rows(src):
         _parse_gtf_attrs,
     )
 
+    if isinstance(src, str) and src.startswith(("http://", "https://")):
+        import tempfile
+
+        from ._io import _download_url
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            yield from _gtf_rows(_download_url(src, tmpdir))
+        return
     if isinstance(src, (bytes, bytearray)):
         src = io.BytesIO(src)
     with _lines(src) as lines:
@@ -1213,9 +1232,10 @@ def gtf_gene_ids(src) -> list[str]:
     Parameters
     ----------
     src
-        A path, bytes, or an open file / buffer (text or binary; gzip is
-        detected, in a binary buffer if it is seekable). A buffer is left
-        open, at its position.
+        A path, an http(s) URL (downloaded to a temporary file first), bytes,
+        or an open file / buffer (text or binary; gzip is detected, in a
+        binary buffer if it is seekable). A buffer is left open, at its
+        position.
 
     Returns
     -------

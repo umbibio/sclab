@@ -44,6 +44,7 @@ def read_adata(
     genome: str | None = None,
     file_sha256: str | None = None,
     file_name: str | None = None,
+    sign: bool = True,
 ) -> AnnData:
     """Read an AnnData object from a local file or an http(s) URL.
 
@@ -132,6 +133,14 @@ def read_adata(
     file_name : str, optional
         The file's name for that record, for display only. Default None:
         the name of ``path``.
+    sign : bool, optional
+        False: do not sign the data on load: neither its content signature
+        (which reads all of X or the counts layer, also from the store of a
+        ``lazy`` read) nor the file's sha256 is computed. The new record
+        still gets an id and ``sources`` (``file_sha256`` None unless
+        ``file_sha256`` is given); its ``content_signature`` stays None
+        until :func:`sclab.lineage.refresh` computes it (:func:`load_x`
+        does not; steps on lazy data leave it None). Default True.
 
     Returns
     -------
@@ -199,6 +208,7 @@ def read_adata(
                     genome=genome,
                     file_sha256=file_sha256,
                     file_name=file_name,
+                    sign=sign,
                 )
         if suffix != ".zarr":
             supported = ", ".join((*_URL_SUFFIXES, ".zarr", *_readers["adata"]))
@@ -259,7 +269,10 @@ def read_adata(
     from .lineage import _on_load
 
     # lazy over HTTP: signed by load_x, reading X here would defeat lazy
-    _on_load(adata, path, file_sha256, file_name, signature=not (lazy and _is_http(path)))
+    signature = sign and not (lazy and _is_http(path))
+    _on_load(adata, path, file_sha256, file_name, signature=signature, file_hash=sign)
+    if lazy and not sign:  # load_x leaves it unsigned too
+        setattr(adata, _UNSIGNED_ATTR, True)
     return adata
 
 
@@ -542,6 +555,8 @@ _PREFETCH_BYTES = 1_000_000
 # the store (zarr group or open h5py.File) a lazy read_adata left X and the
 # layers in (gone once loaded; copies and views of the AnnData do not carry it)
 _LAZY_ATTR = "_sclab_zarr"
+# set on a lazy read_adata(sign=False): load_x does not sign it
+_UNSIGNED_ATTR = "_sclab_unsigned"
 # why a step cannot run on such an AnnData before load_x (a validate reason)
 LOAD_FIRST = "Load the data into memory first"
 
@@ -675,7 +690,8 @@ def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -
         group.close()
     from .lineage import _on_load_x
 
-    _on_load_x(adata)
+    if not vars(adata).pop(_UNSIGNED_ATTR, False):
+        _on_load_x(adata)
 
 
 _PARTS = ("data", "indices", "indptr")  # of a csr/csc group; X/csc is not read

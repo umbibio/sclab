@@ -185,7 +185,7 @@ API being added now. Update this list as items land or change.
   `sniff_annotation`'s `"strain"`; dataset info `strain` and the genome
   `accession`; `accession` in `Session.dataset_info()["suggested"]["genome"]`
 - Reference library: the registry `references` section (`Registry.references`),
-  `sclab.genomes.gtf_gene_ids`, `gtf_genes`, `assign_components`,
+  `sclab.genomes.gtf_gene_ids`, `gtf_genes`, `gene_table_sha`, `assign_components`,
   `assign_summary` (and their `gene_tables`); dataset
   info `organisms` and `reference`; `organisms` and `reference` in
   `Session.dataset_info()["suggested"]`
@@ -199,5 +199,6 @@ API being added now. Update this list as items land or change.
 - Dataset lineage: `sclab.lineage` (`content_signature`, `file_signature`,
   `read`, `refresh`, `save_as`, `to_prov`, `validate`, `SCHEMA`), the record
   `sclab.lineage/1` in `uns["sclab"]["lineage"]`; `read_adata(...,
-  file_sha256=, file_name=)`; `sclab.io.peek_sclab(path)`;
+  file_sha256=, file_name=, sign=)`; `merge_datasets(..., lineage_ids=)`;
+  `sclab.io.peek_sclab(path)`;
   `sclab.preprocess.split_by_input(adata, label=None)`

@@ -37,7 +37,8 @@ filter cells, subsample or normalize. A new id is made only when:
 - a file without a record is read (`sclab.io.read_adata`): activity `"load"`,
   with the file in `sources`;
 - you call `lineage.save_as(adata, name=None)`: activity `"save_as"`, with a
-  `derived_from` entry (relation `"processed"`) to the previous id;
+  `derived_from` entry (relation `"processed"`) to the previous id (see
+  [Save as](#save-as));
 - datasets are merged (`sclab.preprocess.merge_datasets`): activity
   `"merge"`;
 - a merged dataset is split (`sclab.preprocess.split_by_input`): activity
@@ -46,6 +47,22 @@ filter cells, subsample or normalize. A new id is made only when:
 Reading a file that already has a record keeps its id: that is the same
 dataset opened again. Saving (`write_h5ad`, `write_zarr`,
 `sclab.io.write_web_zarr`) keeps it too.
+
+## Save as
+
+`save_as`'s `derived_from` entry records the steps run under the previous
+id in `steps`:
+
+- `from`: the first step history entry after the one at which the previous
+  id was made (the `step` of its first `content_history` entry, plus 1), or
+  0 when that is `null` (the id was made before any step, as when a file is
+  read);
+- `to`: the last step history entry;
+- `history_hash`: the hash of the whole step history, as in
+  `content_history`.
+
+`steps` is `null` when no step ran under the previous id. After a merge,
+for example, `from` is 1: entry 0 is the merge itself.
 
 ## Content signatures
 
@@ -64,6 +81,26 @@ After a step that changes the cells or genes, or writes the counts layer,
 sclab computes the signature again. If it changed, an entry is added to
 `content_history` with the step's index in the step history. After changes
 made outside sclab's steps, call `lineage.refresh(adata)`.
+
+### Reading without signing
+
+Signing reads all the counts. For data read with `lazy=True` that means the
+whole matrix, before you asked for it. `read_adata(path, sign=False)` skips
+the content signature and the file's sha256:
+
+```python
+adata = sclab.io.read_adata("big.zarr", lazy=True, sign=False)
+lineage.read(adata)["content_signature"]  # None
+lineage.refresh(adata)                    # now signed, read in chunks
+```
+
+The new record still gets an id and `sources`, with `file_sha256` `null`
+unless you pass `file_sha256`. `content_signature` (also in the first
+`content_history` entry and the source) stays `null` until
+`lineage.refresh(adata)` computes it. `load_x` does not sign it, and steps
+run on lazy data leave it `null`. On data in memory, a step that changes the
+cells, genes or counts signs it as usual. `lineage.validate` accepts a
+`null` signature.
 
 ## Raw files
 
@@ -93,6 +130,24 @@ the input's original cell names.
 ```python
 parts = sclab.preprocess.split_by_input(merged)  # {"A": AnnData, "B": AnnData}
 ```
+
+An input re-read from a file without a record gets a new id, so its record
+no longer names the dataset it was saved from. Pass the right ids with
+`lineage_ids`:
+
+```python
+merged = sclab.preprocess.merge_datasets(
+    {"A": a, "B": b},
+    lineage_ids={"A": {"id": "urn:uuid:…", "name": "A (QC)"}},
+)
+```
+
+Each entry's `id` (required, `urn:uuid:<uuid>`), `content_signature`
+(optional, `cs1:<64 hex>`; default the input's own) and `name` (optional;
+default the input's name in the merge) replace the input's own in its
+`merge_input` entry. A malformed id or signature, or a name not being
+merged, raises `ValueError`. The merge itself and the inputs are not
+changed.
 
 Each part holds one input's cells with their original names, as processed
 since the merge. It gets a new id with a `"split_of"` entry to the merged

@@ -5,6 +5,7 @@ import io
 from importlib.util import find_spec
 import json
 import math
+import re
 
 import anndata as ad
 import h5py
@@ -320,6 +321,38 @@ def test_save_as_mints_a_processed_id(tmp_path):
     )
 
 
+def test_save_as_records_the_steps_since_the_previous_id(tmp_path):
+    s = Session(read_adata(write(counts(), tmp_path / "raw.h5ad")))
+    s.run("QC", {"min_genes": 5, "min_cells": 0, "min_counts": 10})
+    s.run("Preprocess")
+    n = len(s.history())
+    first = lineage.save_as(s.adata, name="raw")
+    (d,) = first["derived_from"]
+    assert d["steps"] == {"from": 0, "to": n - 1, "history_hash": s.history_hash()}
+    assert lineage.validate(first) == []
+    mask = np.arange(s.adata.n_obs) % 2 == 0
+    s.run("filter_rows", {"mask": s.store_selection(mask)})
+    second = lineage.save_as(s.adata)
+    (d,) = second["derived_from"]
+    assert d["id"] == first["id"]
+    assert d["steps"] == {"from": n, "to": n, "history_hash": s.history_hash()}
+    (d,) = lineage.save_as(s.adata)["derived_from"]  # no step since: none
+    assert d["id"] == second["id"] and d["steps"] is None
+
+
+def test_save_as_after_a_merge(tmp_path):
+    s = Session(merge_datasets(dict(zip("AB", two_inputs(tmp_path)))))
+    merged = lineage.read(s.adata)
+    s.run("filter_rows", {"mask": s.store_selection(np.arange(s.adata.n_obs) > 3)})
+    s.run("filter_rows", {"mask": s.store_selection(np.arange(s.adata.n_obs) > 5)})
+    record = lineage.save_as(s.adata, name="merged")
+    (d,) = record["derived_from"]
+    assert d["id"] == merged["id"] and lineage.validate(record) == []
+    last = len(s.history()) - 1
+    assert s.history()[0]["step"] == "merge" and last == 2
+    assert d["steps"] == {"from": 1, "to": last, "history_hash": s.history_hash()}
+
+
 # ---------------------------------------------------------------- merge and split
 
 
@@ -370,6 +403,55 @@ def test_merge_of_inputs_without_records():
     ]
     assert all(d["id"].startswith("urn:uuid:") for d in record["derived_from"])
     assert "lineage" not in a.uns.get("sclab", {})  # the parents are not modified
+
+
+def test_merge_with_given_lineage_ids(tmp_path):
+    import uuid
+
+    a, b = two_inputs(tmp_path)
+    before = lineage.read(a), lineage.read(b)
+    ids = {
+        "A": {"id": f"urn:uuid:{uuid.uuid4()}", "name": "A (processed)"},
+        "B": {"id": f"urn:uuid:{uuid.uuid4()}", "content_signature": "cs1:" + "0" * 64},
+    }
+    merged = merge_datasets({"A": a, "B": b}, lineage_ids=ids)
+    record = lineage.read(merged)
+    assert lineage.validate(record) == []
+    da, db = record["derived_from"]
+    assert da["id"] == ids["A"]["id"] and da["name"] == "A (processed)"
+    assert da["content_signature"] == before[0]["content_signature"]
+    assert db["id"] == ids["B"]["id"] and db["name"] == "B"
+    assert db["content_signature"] == ids["B"]["content_signature"]
+    assert (lineage.read(a), lineage.read(b)) == before  # parents unchanged
+    plain = merge_datasets({"A": a, "B": b})  # the same merge otherwise
+    assert (merged.X != plain.X).nnz == 0
+    pd.testing.assert_frame_equal(merged.obs, plain.obs)
+    assert merged.uns["sclab"]["history"] == plain.uns["sclab"]["history"]
+    assert [d["cells"] for d in record["derived_from"]] == [
+        d["cells"] for d in lineage.read(plain)["derived_from"]
+    ]
+    assert list(split_by_input(merged)) == ["A", "B"]
+
+
+@pytest.mark.parametrize(
+    "given, message",
+    [
+        ({"A": {"id": "1234"}}, "id must be 'urn:uuid:<uuid>'"),
+        ({"A": {}}, "id must be"),
+        ({"A": {"id": "urn:uuid:x", "content_signature": None}}, "id must be"),
+        (
+            {"A": {"id": "urn:uuid:00000000-0000-4000-8000-000000000000",
+                   "content_signature": "cs1:zz"}},
+            "content_signature must be",
+        ),
+        ({"C": {"id": "urn:uuid:00000000-0000-4000-8000-000000000000"}},
+         "not datasets being merged"),
+    ],
+)  # fmt: skip
+def test_merge_refuses_bad_lineage_ids(tmp_path, given, message):
+    a, b = two_inputs(tmp_path)
+    with pytest.raises(ValueError, match=re.escape(message)):
+        merge_datasets({"A": a, "B": b}, lineage_ids=given)
 
 
 def test_split_restores_inputs_and_links_them(tmp_path):
@@ -523,6 +605,60 @@ def test_peek_sclab_missing_records(tmp_path):
     got = peek_sclab(tmp_path / "plain.h5ad")
     assert got["lineage"] is got["dataset_info"] is got["history_hash"] is None
     assert got["shape"] == (60, 40)
+
+
+@pytest.mark.parametrize("kind", ["h5ad", pytest.param("zarr", marks=ZARR)])
+def test_lazy_read_without_signing(tmp_path, kind, no_matrix_reads, monkeypatch):
+    a = counts()
+    path = save(a, tmp_path / "a", kind)
+
+    def no_hash(*args, **kwargs):
+        raise AssertionError("the file was hashed")
+
+    monkeypatch.setattr(lineage, "file_signature", no_hash)
+    read = no_matrix_reads()  # fails on any X / layers read
+    lazy = read_adata(path, lazy=True, sign=False)
+    record = lineage.read(lazy)
+    assert lineage.validate(record) == []
+    assert record["content_signature"] is None
+    assert record["content_history"][0]["content_signature"] is None
+    (source,) = record["sources"]
+    assert source["file_sha256"] is None and source["id"] is None
+    assert source["content_signature"] is None and source["file_name"] == path.name
+    assert record["id"].startswith("urn:uuid:")
+    # the step hook leaves lazy data unsigned (an unknown step: would sign)
+    lineage._after_step(lazy, None, {"params": {}}, None, [])
+    assert lineage.read(lazy) == record
+    assert read and not any(n.startswith(("X", "layers")) for n in read)
+    monkeypatch.undo()  # reads allowed again
+
+    record = lineage.refresh(lazy)  # chunked from the store
+    cs = lineage.content_signature(a)
+    assert record["content_signature"] == cs
+    assert record["content_history"] == [
+        {**record["content_history"][0], "content_signature": cs}
+    ]
+    assert record["sources"][0]["content_signature"] == cs
+    assert lazy.X is None and lineage.validate(record) == []
+    load_x(lazy)
+    eager = read_adata(path)
+    assert (lazy.layers["counts"] != eager.layers["counts"]).nnz == 0
+    assert lineage.read(eager)["content_signature"] == cs
+
+
+def test_load_x_leaves_an_unsigned_read_unsigned(tmp_path):
+    path = write(counts(), tmp_path / "a.h5ad")
+    sha = "ab" * 32
+    lazy = read_adata(path, lazy=True, sign=False, file_sha256=sha)
+    assert lineage.read(lazy)["sources"][0]["file_sha256"] == sha
+    load_x(lazy)
+    assert lineage.read(lazy)["content_signature"] is None
+    eager = read_adata(path, sign=False)  # not lazy: unsigned as well
+    assert lineage.read(eager)["content_signature"] is None
+    assert lineage.read(eager)["sources"][0]["file_sha256"] is None
+    assert (lazy.X != eager.X).nnz == 0
+    cs = lineage.content_signature(counts())
+    assert lineage.refresh(lazy)["content_signature"] == cs
 
 
 # ---------------------------------------------------------------- PROV

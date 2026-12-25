@@ -316,6 +316,7 @@ def merge_datasets(
     counts_layer: str = "counts",
     equalize_depth: bool = False,
     random_state: int = 0,
+    lineage_ids: Mapping[str, Mapping] | None = None,
 ) -> AnnData:
     """Concatenate datasets' cells into a new AnnData of raw counts.
 
@@ -357,11 +358,21 @@ def merge_datasets(
         median total counts per cell to its own, over the genes kept.
     random_state
         Seed of the thinning.
+    lineage_ids
+        ``{name: {"id", "content_signature"?, "name"?}}``: the lineage id
+        (``"urn:uuid:<uuid>"``) of inputs whose own record is not theirs,
+        e.g. re-read from a file without one (a fresh id). Each given
+        ``id``, ``content_signature`` (``"cs1:<64 hex>"``; default the
+        input's own) and ``name`` (display name; default the input's name
+        in ``adatas``) is recorded in the input's ``merge_input`` entry
+        instead of its own. Lineage only: the merge and the parents are the
+        same. Default None: the inputs' own records.
 
     Raises
     ------
     ValueError
-        If :func:`merge_preview` reports blocking errors.
+        If :func:`merge_preview` reports blocking errors, or ``lineage_ids``
+        names a dataset not in ``adatas`` or has a malformed id or signature.
     """
     preview = merge_preview(
         adatas,
@@ -372,6 +383,8 @@ def merge_datasets(
     )
     if preview["errors"]:
         raise ValueError("Cannot merge: " + " ".join(preview["errors"]))
+    lineage_ids = dict(lineage_ids or {})
+    _check_lineage_ids(lineage_ids, adatas)
     names = list(adatas)
     parts = [
         AnnData(
@@ -432,19 +445,47 @@ def merge_datasets(
     }
     entry = _history.make_entry("merge", params, "success", None, None, merged.shape)
     merged.uns[_history.UNS_KEY] = {"history": _history.dumps_uns([entry])}
-    _record_merge(merged, adatas, label)
+    _record_merge(merged, adatas, label, lineage_ids)
     return merged
 
 
-def _record_merge(merged: AnnData, adatas: Mapping[str, AnnData], label: str) -> None:
+def _check_lineage_ids(lineage_ids: dict, adatas: Mapping[str, AnnData]) -> None:
+    """``merge_datasets``' ``lineage_ids``: known names, valid ids and
+    signatures (as :func:`sclab.lineage.validate` checks them)."""
+    if unknown := [n for n in lineage_ids if n not in adatas]:
+        raise ValueError(f"lineage_ids: {unknown} are not datasets being merged")
+    for name, given in lineage_ids.items():
+        id_ = given.get("id") if isinstance(given, Mapping) else None
+        if not (isinstance(id_, str) and lineage._UUID_URN.match(id_)):
+            raise ValueError(
+                f"lineage_ids[{name!r}]: id must be 'urn:uuid:<uuid>', not {id_!r}"
+            )
+        cs = given.get("content_signature")
+        signed = isinstance(cs, str) and cs.startswith("cs1:")
+        if cs is not None and not (signed and lineage._HEX64.match(cs[4:])):
+            raise ValueError(
+                f"lineage_ids[{name!r}]: content_signature must be 'cs1:<64 hex>', "
+                f"not {cs!r}"
+            )
+
+
+def _record_merge(
+    merged: AnnData, adatas: Mapping[str, AnnData], label: str, lineage_ids=None
+) -> None:
     """The merged dataset's lineage record: a new id, one ``merge_input``
-    entry per parent (its id and signature, computed if it has no record;
-    its barcodes before the suffix, as ``original_barcode`` keeps them)."""
+    entry per parent (its id and signature, computed if it has no record,
+    or those ``lineage_ids`` gives; its barcodes before the suffix, as
+    ``original_barcode`` keeps them)."""
     inputs, records = [], []
     for name, adata in adatas.items():
         record = lineage.read(adata)
         records.append(record)
-        id_, cs = lineage._signed(adata, record)
+        given = (lineage_ids or {}).get(name) or {}
+        if given.get("content_signature"):  # no need to sign the input
+            id_, cs = given["id"], given["content_signature"]
+        else:
+            id_, cs = lineage._signed(adata, record)
+            id_ = given.get("id", id_)
         barcodes = adata.obs.get(ORIGINAL_BARCODE, adata.obs_names)
         cells = {
             "label": label,
@@ -456,7 +497,7 @@ def _record_merge(merged: AnnData, adatas: Mapping[str, AnnData], label: str) ->
             {
                 "id": id_,
                 "content_signature": cs,
-                "name": name,
+                "name": given.get("name", name),
                 "relation": "merge_input",
                 "steps": None,
                 "cells": cells,
