@@ -97,7 +97,11 @@ lineage.refresh(adata)                    # now signed, read in chunks
 The new record still gets an id and `sources`, with `file_sha256` `null`
 unless you pass `file_sha256`. `content_signature` (also in the first
 `content_history` entry and the source) stays `null` until
-`lineage.refresh(adata)` computes it. `load_x` does not sign it, and steps
+`lineage.refresh(adata)` computes it. `refresh()` fills the content
+signature only, never `file_sha256`: the file may no longer be at hand.
+To record it, pass `file_sha256` yourself, for example
+`read_adata(path, sign=False, file_sha256=sha)` with the sha from
+`lineage.file_signature(path)`. `load_x` does not sign it, and steps
 run on lazy data leave it `null`. On data in memory, a step that changes the
 cells, genes or counts signs it as usual. `lineage.validate` accepts a
 `null` signature.

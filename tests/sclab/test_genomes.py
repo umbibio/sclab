@@ -1189,26 +1189,30 @@ def test_gtf_genes(tmp_path, gz):
     gtf = write(tmp_path / f"e.gtf{ext}", ENSEMBL_GTF, gz=gz)
     expected = pd.DataFrame(
         {"gene_id": ["ENSG00000223972", "ENSG00000186092"],
-         "gene_name": ["DDX11L1", "OR4F5"]}, dtype=object
+         "gene_name": ["DDX11L1", "OR4F5"], "description": [None, None]},
+        dtype=object,
     )  # fmt: skip
     for src in (gtf, str(gtf), gtf.read_bytes(), io.BytesIO(gtf.read_bytes())):
         pd.testing.assert_frame_equal(genomes.gtf_genes(src), expected)
     # a construct GTF without gene_name: None
     genes = genomes.gtf_genes(io.StringIO(GFP_GTF))
     assert genes.to_dict("list") == {"gene_id": ["eGFP", "DHFR-TS-M2M3"],
-                                     "gene_name": [None, None]}  # fmt: skip
+                                     "gene_name": [None, None],
+                                     "description": [None, None]}  # fmt: skip
     # GFF3: Name= of gene features
     gff = write(tmp_path / f"t.gff{ext}", TOXO_GFF3, gz=gz)
     assert genomes.gtf_genes(gff).to_dict("list") == {
         "gene_id": ["TGME49_200010", "TGME49_200020", "TGME49_201130"],
         "gene_name": [None, "SRS29B", None],
+        "description": ["hypothetical protein", None, None],
     }
     gff3 = (
         f"1{T}n{T}gene{T}1{T}9{T}.{T}+{T}.{T}ID=gene-TP53;Name=TP53%2A\n"
         f"1{T}c{T}exon{T}1{T}9{T}.{T}+{T}.{T}ID=e1;Name=exon1;gene_id=mCherry\n"
     )
     assert genomes.gtf_genes(gff3.encode()).to_dict("list") == {
-        "gene_id": ["TP53", "mCherry"], "gene_name": ["TP53*", None]
+        "gene_id": ["TP53", "mCherry"], "gene_name": ["TP53*", None],
+        "description": [None, None],
     }  # fmt: skip
     # a loaded GFF / GTF is a gene table with symbols
     reg = genomes.load(LIBRARY)
@@ -1358,3 +1362,224 @@ def test_gtf_genes_of_a_url(tmp_path, monkeypatch):
     pd.testing.assert_frame_equal(genomes.gtf_genes(url), genomes.gtf_genes(gtf))
     assert genomes.gtf_gene_ids(url) == ["ENSG00000223972", "ENSG00000186092"]
     assert fetched == [url, url]
+
+
+# -- gene id prefixes, descriptions, table sources -----------------------------
+
+ENSEMBL_GFF3 = f"""##gff-version 3
+#!genome-build GRCh38.p14
+1{T}ensembl_havana{T}gene{T}1{T}9{T}.{T}-{T}.{T}ID=gene:ENSG00000141510;Name=TP53;biotype=protein_coding;description=tumor protein p53 [Source:HGNC Symbol%3BAcc:HGNC:11998];gene_id=ENSG00000141510;logic_name=ensembl_havana_gene_homo_sapiens;version=19
+1{T}ensembl_havana{T}mRNA{T}1{T}9{T}.{T}-{T}.{T}ID=transcript:ENST00000269305;Parent=gene:ENSG00000141510;Name=TP53-201;biotype=protein_coding;transcript_id=ENST00000269305
+1{T}ensembl_havana{T}exon{T}1{T}9{T}.{T}-{T}.{T}Parent=transcript:ENST00000269305;Name=ENSE00001146308;exon_id=ENSE00001146308
+1{T}havana{T}ncRNA_gene{T}20{T}29{T}.{T}+{T}.{T}ID=gene:ENSG00000243485;Name=MIR1302-2HG;biotype=lncRNA;description=MIR1302-2 host gene [Source:HGNC Symbol%3BAcc:HGNC:52482];gene_id=ENSG00000243485
+1{T}havana{T}lnc_RNA{T}20{T}29{T}.{T}+{T}.{T}ID=transcript:ENST00000473358;Parent=gene:ENSG00000243485;biotype=lncRNA
+1{T}havana{T}pseudogene{T}40{T}49{T}.{T}+{T}.{T}ID=gene:ENSG00000223972;Name=DDX11L1;biotype=transcribed_unprocessed_pseudogene;description=DEAD/H-box helicase 11 like 1 (pseudogene) [Source:HGNC Symbol%3BAcc:HGNC:37102];gene_id=ENSG00000223972
+1{T}havana{T}pseudogenic_transcript{T}40{T}49{T}.{T}+{T}.{T}ID=transcript:ENST00000450305;Parent=gene:ENSG00000223972;biotype=transcribed_unprocessed_pseudogene
+"""
+NCBI_GFF3 = f"""##gff-version 3
+#!genome-build GRCh38.p14
+NC_000017.11{T}BestRefSeq{T}gene{T}7661779{T}7687538{T}.{T}-{T}.{T}ID=gene-TP53;Dbxref=GeneID:7157,HGNC:HGNC:11998;Name=TP53;description=tumor protein p53;gbkey=Gene;gene=TP53;gene_biotype=protein_coding
+NC_000017.11{T}BestRefSeq{T}mRNA{T}7661779{T}7687538{T}.{T}-{T}.{T}ID=rna-NM_000546.6;Parent=gene-TP53;Dbxref=GeneID:7157;Name=NM_000546.6;gbkey=mRNA;gene=TP53;product=tumor protein p53%2C transcript variant 1;transcript_id=NM_000546.6
+NC_000017.11{T}BestRefSeq{T}CDS{T}7661779{T}7661822{T}.{T}-{T}0{T}ID=cds-NP_000537.3;Parent=rna-NM_000546.6;Dbxref=GeneID:7157;Name=NP_000537.3;gbkey=CDS;gene=TP53;product=cellular tumor antigen p53;protein_id=NP_000537.3
+NC_000001.11{T}BestRefSeq{T}gene{T}14362{T}29370{T}.{T}-{T}.{T}ID=gene-WASH7P;Dbxref=GeneID:653635,HGNC:HGNC:38034;Name=WASH7P;gbkey=Gene;gene=WASH7P;gene_biotype=transcribed_pseudogene;pseudo=true
+NC_000001.11{T}BestRefSeq{T}transcript{T}14362{T}29370{T}.{T}-{T}.{T}ID=rna-NR_024540.1;Parent=gene-WASH7P;Dbxref=GeneID:653635;gbkey=misc_RNA;gene=WASH7P;product=WASP family homolog 7%2C pseudogene;pseudo=true
+NC_000001.11{T}BestRefSeq{T}exon{T}29321{T}29370{T}.{T}-{T}.{T}ID=exon-NR_024540.1-1;Parent=rna-NR_024540.1;gbkey=misc_RNA;product=other
+"""
+VEUPATH_GFF3 = f"""##gff-version 3
+TGME49_chrIa{T}VEuPathDB{T}protein_coding_gene{T}9583{T}12001{T}.{T}-{T}.{T}ID=TGME49_200010;description=hypothetical protein;ebi_biotype=protein_coding
+TGME49_chrIa{T}VEuPathDB{T}mRNA{T}9583{T}12001{T}.{T}-{T}.{T}ID=TGME49_200010-t26_1;Parent=TGME49_200010;description=hypothetical protein;gene_ebi_biotype=protein_coding
+TGME49_chrIa{T}VEuPathDB{T}exon{T}9583{T}12001{T}.{T}-{T}.{T}ID=exon_TGME49_200010-E1;Parent=TGME49_200010-t26_1
+TGME49_chrIa{T}VEuPathDB{T}ncRNA_gene{T}20000{T}20100{T}.{T}+{T}.{T}ID=TGME49_412270;description=unspecified product;ebi_biotype=snRNA
+TGME49_chrIa{T}VEuPathDB{T}snRNA{T}20000{T}20100{T}.{T}+{T}.{T}ID=TGME49_412270-t26_1;Parent=TGME49_412270;description=unspecified product
+TGME49_chrIa{T}VEuPathDB{T}protein_coding_gene{T}30000{T}35000{T}.{T}+{T}.{T}ID=TGME49_200020;Name=SRS29B;description=SAG-related sequence SRS29B%2C putative
+"""
+
+
+def test_gtf_genes_of_ensembl_ncbi_and_veupathdb_gff3():
+    ens = genomes.gtf_genes(ENSEMBL_GFF3.encode())
+    assert ens.to_dict("list") == {
+        "gene_id": ["ENSG00000141510", "ENSG00000243485", "ENSG00000223972"],
+        "gene_name": ["TP53", "MIR1302-2HG", "DDX11L1"],
+        "description": [
+            "tumor protein p53 [Source:HGNC Symbol;Acc:HGNC:11998]",
+            "MIR1302-2 host gene [Source:HGNC Symbol;Acc:HGNC:52482]",
+            "DEAD/H-box helicase 11 like 1 (pseudogene) "
+            "[Source:HGNC Symbol;Acc:HGNC:37102]",
+        ],
+    }  # fmt: skip
+    # NCBI: the gene's description=, else the product= of its first child
+    ncbi = genomes.gtf_genes(io.StringIO(NCBI_GFF3))
+    assert ncbi.to_dict("list") == {
+        "gene_id": ["TP53", "WASH7P"],
+        "gene_name": ["TP53", "WASH7P"],
+        "description": ["tumor protein p53", "WASP family homolog 7, pseudogene"],
+    }
+    assert genomes.gtf_gene_ids(NCBI_GFF3.encode()) == ["TP53", "WASH7P"]
+    veu = genomes.gtf_genes(VEUPATH_GFF3.encode())
+    assert veu.to_dict("list") == {
+        "gene_id": ["TGME49_200010", "TGME49_412270", "TGME49_200020"],
+        "gene_name": [None, None, "SRS29B"],
+        "description": ["hypothetical protein", "unspecified product",
+                        "SAG-related sequence SRS29B, putative"],
+    }  # fmt: skip
+    # GTF: gene_description / description
+    gtf = (
+        f'1{T}e{T}gene{T}1{T}9{T}.{T}+{T}.{T}gene_id "A"; gene_description "alpha";\n'
+        f'1{T}e{T}exon{T}1{T}9{T}.{T}+{T}.{T}gene_id "B"; description "beta";\n'
+    )
+    assert genomes.gtf_genes(gtf.encode())["description"].tolist() == ["alpha", "beta"]
+
+
+def test_gene_ids_lose_their_prefix_everywhere():
+    # the gene_id= fallback (any feature) kept its prefix up to 0.5.0.dev97
+    gff3 = (
+        f"##gff-version 3\n"
+        f"1{T}c{T}exon{T}1{T}9{T}.{T}+{T}.{T}ID=e1;gene_id=gene:mCherry\n"
+        f"1{T}c{T}exon{T}1{T}9{T}.{T}+{T}.{T}ID=e2;gene_id=transcript-GFP\n"
+    )
+    assert genomes.gtf_gene_ids(gff3.encode()) == ["mCherry", "GFP"]
+    # GTF too; one prefix only
+    gtf = f'1{T}e{T}exon{T}1{T}9{T}.{T}+{T}.{T}gene_id "rna-gene:X";\n'
+    assert genomes.gtf_gene_ids(gtf.encode()) == ["gene:X"]
+
+
+REPRO_GFF3 = f"""##gff-version 3
+1{T}lab{T}gene{T}1{T}100{T}.{T}+{T}.{T}ID=gene:X1;Name=gene3;gene_id=X1
+1{T}lab{T}gene{T}200{T}300{T}.{T}+{T}.{T}ID=gene:X2;Name=gene4;gene_id=X2
+"""
+
+
+def test_read_gene_annotation_id_attr_loses_the_prefix(tmp_path):
+    gff = write(tmp_path / "x.gff3", REPRO_GFF3)
+    assert genomes.gtf_gene_ids(gff) == ["X1", "X2"]
+    assert genomes.gtf_genes(gff)["gene_id"].tolist() == ["X1", "X2"]
+    for id_attr in (None, "ID", "gene_id"):
+        df = read_gene_annotation(gff, feature="gene", id_attr=id_attr)
+        assert df.index.tolist() == ["X1", "X2"], id_attr
+    # var names that still carry it match on the retry (prefixes stripped)
+    adata = anndata.AnnData(np.ones((1, 2)), var=var_frame(["gene:X1", "gene:X2"]))
+    table = read_gene_annotation(gff, id_attr="ID")
+    summary = attach(adata, table)
+    assert summary["matched"] == 2 and summary["strip_version"] is True
+    assert adata.var["symbol"].tolist() == ["gene3", "gene4"]
+
+
+def attach(adata, table):
+    from sclab._gene_annotation import attach_gene_info
+
+    return attach_gene_info(adata, table, columns=["symbol"])
+
+
+def test_gene_table_sha_normalizes_ids_only():
+    plain = pd.DataFrame({"gene_id": ["ENSG1", "TP53"], "gene_name": ["gene-a", "b"]})
+    prefixed = plain.assign(gene_id=["gene:ENSG1", "gene-TP53"])
+    sha = genomes.gene_table_sha(plain)
+    assert genomes.gene_table_sha(prefixed) == sha
+    assert genomes.gene_table_sha(["rna-ENSG1", "TP53"]) == genomes.gene_table_sha(
+        ["ENSG1", "TP53"]
+    )
+    # names are not ids: kept
+    assert genomes.gene_table_sha(plain.assign(gene_name=["a", "b"])) != sha
+    # descriptions are not read
+    described = plain.assign(description=["one", "two"])
+    assert genomes.gene_table_sha(described) == sha
+    # as 0.5.0.dev97 hashed it: ids as they are
+    assert genomes._table_sha(prefixed, normalize_ids=False) != sha
+    assert genomes._table_sha(plain, normalize_ids=False) == sha
+
+
+def test_assign_components_strips_id_prefixes():
+    reg = genomes.load(LIBRARY)
+    names = ["gene:TGME49_200010", "TGME49_200020.1", "SRS29B", "gene-TGME49_9"]
+    table = ["TGME49_200010", "rna-TGME49_200020"]
+    s = genomes.assign_components(names, "lab:hs-tg-gfp", reg,
+                                  {"builtin:ME49": table})  # fmt: skip
+    assert s.notna().tolist() == [True, True, False, False]
+    frame = pd.DataFrame({"gene_id": ["gene:TGME49_200010"], "gene_name": ["SRS29B"]})
+    s = genomes.assign_components(names, "lab:hs-tg-gfp", reg,
+                                  {"builtin:ME49": frame})  # fmt: skip
+    assert s.notna().tolist() == [True, False, True, False]
+
+
+def test_read_gene_table(tmp_path):
+    tsv = ("gene_id\tgene_name\tdescription\tother\n"
+           "gene:A1\tsym1\tfirst gene\tx\nB2\t\t\ty\n")  # fmt: skip
+    expected = {"gene_id": ["A1", "B2"], "gene_name": ["sym1", None],
+                "description": ["first gene", None]}  # fmt: skip
+    path = write(tmp_path / "genes.tsv", tsv)
+    gz = write(tmp_path / "genes.txt.gz", tsv, gz=True)
+    for src in (path, str(path), gz, tsv.encode(), io.BytesIO(gz.read_bytes()),
+                io.StringIO(tsv)):  # fmt: skip
+        assert genomes.read_gene_table(src).to_dict("list") == expected
+    # a CSV: by its extension, or a header with commas and no tab; aliases
+    csv = "\ufeffID,symbol,product\nA1,\"sym,1\",p\n"
+    got = {"gene_id": ["A1"], "gene_name": ["sym,1"], "description": ["p"]}
+    path = write(tmp_path / "g.csv", csv)
+    assert genomes.read_gene_table(path).to_dict("list") == got
+    assert genomes.read_gene_table(csv.encode()).to_dict("list") == got
+    # the columns found only
+    ids = genomes.read_gene_table(b"id\nA1\nA2\n")
+    assert ids.to_dict("list") == {"gene_id": ["A1", "A2"]}
+    assert genomes.gene_table_sha(ids) == genomes.gene_table_sha(["A1", "A2"])
+    with pytest.raises(ValueError, match="needs a gene id column"):
+        genomes.read_gene_table(b"foo\tbar\n1\t2\n")
+
+
+def test_read_gene_source_dispatch(tmp_path, monkeypatch):
+    import shutil
+
+    import sclab._io
+
+    tsv = "gene_id\tgene_name\nENSG00000141510\tTP53\n"
+    table = {"gene_id": ["ENSG00000141510"], "gene_name": ["TP53"]}
+    for name in ("t.tsv", "t.txt", "t.tsv.gz", "t.unknown", "t"):
+        p = write(tmp_path / name, tsv, gz=name.endswith(".gz"))
+        assert genomes.read_gene_source(p).to_dict("list") == table, name
+    gff = write(tmp_path / "e.gff3.gz", ENSEMBL_GFF3, gz=True)
+    genes = genomes.gtf_genes(gff)
+    for src in (gff, str(gff), ENSEMBL_GFF3.encode(), io.StringIO(ENSEMBL_GFF3),
+                write(tmp_path / "e.dat", ENSEMBL_GFF3)):  # fmt: skip
+        pd.testing.assert_frame_equal(genomes.read_gene_source(src), genes)
+    # a GTF without a header, by its content
+    gtf = genomes.read_gene_source(ENSEMBL_GTF.split("\n", 2)[2].encode())
+    assert gtf["gene_id"].tolist() == ["ENSG00000223972", "ENSG00000186092"]
+
+    class Stream(io.RawIOBase):  # not seekable
+        def __init__(self, data):
+            self.data = io.BytesIO(data)
+
+        def readable(self):
+            return True
+
+        def readinto(self, b):
+            return self.data.readinto(b)
+
+    stream = io.BufferedReader(Stream(gzip.compress(tsv.encode())))
+    got = genomes.read_gene_source(stream)
+    assert got.to_dict("list") == table
+    # a prefix-stripped table of the same annotation: the same sha
+    stripped = genomes.read_gene_table(
+        genes[["gene_id", "gene_name"]].to_csv(sep="\t", index=False).encode()
+    )
+    prefixed = genomes.read_gene_table(  # an id column as the GFF3 has it: gene:…
+        b"gene_id\tgene_name\ngene:ENSG00000141510\tTP53\n"
+        b"gene:ENSG00000243485\tMIR1302-2HG\ngene:ENSG00000223972\tDDX11L1\n"
+    )
+    assert genomes.gene_table_sha(stripped) == genomes.gene_table_sha(genes)
+    assert genomes.gene_table_sha(prefixed) == genomes.gene_table_sha(genes)
+
+    # URLs: downloaded once, the extension of the URL's path decides
+    fetched = []
+
+    def download(url, dest_dir):
+        fetched.append(url)
+        src = tmp_path / ("t.tsv" if ".tsv" in url else "e.gff3.gz")
+        return Path(shutil.copy(src, Path(dest_dir) / Path(url.split("?")[0]).name))
+
+    monkeypatch.setattr(sclab._io, "_download_url", download)
+    url = "https://example.org/data/t.tsv?download=1"
+    assert genomes.read_gene_source(url).to_dict("list") == table
+    assert genomes.read_gene_table(url).to_dict("list") == table
+    gff_url = "https://example.org/e.gff3.gz"
+    pd.testing.assert_frame_equal(genomes.read_gene_source(gff_url), genes)
+    assert fetched == [url, url, gff_url]

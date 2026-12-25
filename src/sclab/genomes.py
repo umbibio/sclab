@@ -57,9 +57,9 @@ references between entries use ids, ``name`` is only for display)::
   extra's ``flag`` marks it as a ``"marker"`` or a ``"construct"``. The
   section is optional (still version 2); there are no built-in references.
 - ``table`` (an annotation's): where its gene table is, as text (a path or
-  URL). sclab never reads it: the caller loads the table (e.g. with
-  :func:`gtf_genes`) and passes it to :func:`assign_components`'
-  ``gene_tables``.
+  URL of a GTF / GFF3 or a TSV / CSV table). :func:`assign_components`
+  never reads it: the caller loads the table (e.g. with
+  :func:`read_gene_source`) and passes it as ``gene_tables``.
 
 Format v1 (no ``strains``, no ``strain`` / ``accession`` /
 ``refseq_accession`` in genomes; an organism could carry a ``strain`` name)
@@ -74,6 +74,7 @@ import copy
 import gzip
 import hashlib
 import io
+import itertools
 import json
 import os
 import re
@@ -91,6 +92,8 @@ __all__ = [
     "gtf_genes",
     "load",
     "presets",
+    "read_gene_source",
+    "read_gene_table",
     "sniff_annotation",
 ]
 
@@ -849,6 +852,13 @@ def _component_patterns(registry: Registry, genome_id: str) -> list:
 # gene table columns read, first found of each (a table's index too, if so named)
 _TABLE_ID_COLUMNS = ("gene_id", "id", "ID")
 _TABLE_NAME_COLUMNS = ("gene_name", "name", "symbol", "Name")
+# read by read_gene_table only: matching and checksums ignore descriptions
+_TABLE_DESCRIPTION_COLUMNS = ("description", "desc", "product")
+
+
+def _pick(table, names) -> str | None:
+    """The first of ``names`` that is a column of ``table``."""
+    return next((n for n in names if n in table.columns), None)
 
 
 def _table_frame(table):
@@ -868,7 +878,7 @@ def _table_frame(table):
     columns = [
         c
         for names in (_TABLE_ID_COLUMNS, _TABLE_NAME_COLUMNS)
-        if (c := next((n for n in names if n in table.columns), None)) is not None
+        if (c := _pick(table, names)) is not None
     ]
     if not columns:
         raise ValueError(
@@ -880,10 +890,11 @@ def _table_frame(table):
 
 
 def _table_keys(table) -> tuple[set, int]:
-    """A gene table's ids and names, versions stripped, and its size."""
+    """A gene table's ids (id prefixes stripped) and names, versions
+    stripped, and its size."""
     import pandas as pd
 
-    from ._gene_annotation import _strip_version
+    from ._gene_annotation import _strip_id_prefixes, _strip_version
 
     if isinstance(table, (str, bytes)):
         raise ValueError(
@@ -891,13 +902,20 @@ def _table_keys(table) -> tuple[set, int]:
             "(sclab does not read files here: load the table first)"
         )
     frame = _table_frame(table)
-    if frame is None:
-        values, size = pd.Series(list(table), dtype=object), None
+    if frame is None:  # a sequence: ids
+        ids, names = pd.Series(list(table), dtype=object), None
     else:
-        values = pd.concat([frame[c] for c in frame.columns], ignore_index=True)
-        size = len(frame)
-    values = values[values.notna()].astype(str)
-    return set(_strip_version(pd.Index(values))), len(values) if size is None else size
+        id_column, name_column = _pick(frame, _TABLE_ID_COLUMNS), _pick(
+            frame, _TABLE_NAME_COLUMNS
+        )
+        ids = frame[id_column] if id_column else None
+        names = frame[name_column] if name_column else None
+    keys = pd.Index([], dtype=object)
+    for values, is_id in ((ids, True), (names, False)):
+        if values is not None:
+            values = pd.Index(values[values.notna()].astype(str))
+            keys = keys.append(_strip_id_prefixes(values) if is_id else values)
+    return set(_strip_version(keys)), len(keys) if frame is None else len(frame)
 
 
 def gene_table_sha(table) -> str:
@@ -905,19 +923,32 @@ def gene_table_sha(table) -> str:
     takes it) over what matching reads of it: the id and name columns (the
     first found of each, as there; a sequence of ids: the ids).
 
-    Each row is its values as text, None / NaN as ``""``, joined by
-    ``"\t"``; the rows are sorted (as Python sorts str) and joined by
-    ``"\n"``; the sha256 is of that text in UTF-8. So it does not change
-    with the row order, other columns or the column names (``gene_id`` or
-    ``id``). The Gene Set Scores step records a table by it.
+    Each row is its values as text, None / NaN as ``""``, ids without a
+    leading id prefix (``gene:``, ``gene-``, ``transcript:``,
+    ``transcript-``, ``rna-``, ``cds-``; one), joined by ``"\t"``; the rows
+    are sorted (as Python sorts str) and joined by ``"\n"``; the sha256 is
+    of that text in UTF-8. So it does not change with the row order, other
+    columns (descriptions), the column names (``gene_id`` or ``id``) or id
+    prefixes (``gene:ENSG…`` or ``ENSG…``). The Gene Set Scores step records
+    a table by it.
     """
+    return _table_sha(table, normalize_ids=True)
+
+
+def _table_sha(table, normalize_ids: bool) -> str:
+    """:func:`gene_table_sha`; ``normalize_ids=False``: ids as they are, as
+    sclab 0.5.0.dev97 and earlier hashed them."""
     import pandas as pd
+
+    from ._gene_annotation import _strip_id_prefix
 
     if isinstance(table, (str, bytes)):
         _table_keys(table)  # raises: text is not a table
     frame = _table_frame(table)
     columns = [list(table)] if frame is None else [frame[c] for c in frame.columns]
     cells = [["" if pd.isna(v) else str(v) for v in col] for col in columns]
+    if normalize_ids and (frame is None or frame.columns[0] in _TABLE_ID_COLUMNS):
+        cells[0] = [_strip_id_prefix(v) for v in cells[0]]
     rows = sorted("\t".join(row) for row in zip(*cells))
     return "sha256:" + hashlib.sha256("\n".join(rows).encode()).hexdigest()
 
@@ -927,7 +958,7 @@ def _assign(var_names, ref: dict, reg: Registry, gene_tables):
     "n_table", "ambiguous"}}``."""
     import pandas as pd
 
-    from ._gene_annotation import _strip_version
+    from ._gene_annotation import _strip_id_prefixes, _strip_version
 
     index = pd.Index(var_names)
     names = pd.Series(index.astype(str), dtype=object)
@@ -955,10 +986,11 @@ def _assign(var_names, ref: dict, reg: Registry, gene_tables):
         for g in {g for g, _ in patterns}:
             hits[g] = (winner == g).to_numpy()
     stripped = _strip_version(pd.Index(names[rest]))
+    unprefixed = _strip_id_prefixes(stripped)  # gene:ENSG… is in a table of ENSG…
     sizes = {}
     for g, table in tables.items():
         keys, sizes[g] = _table_keys(table)
-        hits[g] = stripped.isin(keys)
+        hits[g] = stripped.isin(keys) | unprefixed.isin(keys)
     if rest.any():
         out[rest] = hits.idxmax(axis=1).where(hits.any(axis=1))
     # in several tables: the first component's (reference order), counted
@@ -998,9 +1030,9 @@ def assign_components(var_names, reference, registry=None, gene_tables=None):
         gene id column (the first of ``gene_id``, ``id``, ``ID``; also its
         index, if so named) and / or a name column (the first of
         ``gene_name``, ``name``, ``symbol``, ``Name``), e.g. from
-        :func:`gtf_genes` or :func:`sclab.io.read_gene_annotation`. sclab
-        reads no files here: an annotation's ``table`` (a path or URL) is
-        for the caller to load.
+        :func:`read_gene_source` or :func:`sclab.io.read_gene_annotation`.
+        sclab reads no files here: an annotation's ``table`` (a path or URL)
+        is for the caller to load.
 
     Returns
     -------
@@ -1012,7 +1044,9 @@ def assign_components(var_names, reference, registry=None, gene_tables=None):
 
     - a component with a gene table has the genes whose name, versions
       stripped on both sides as :func:`sclab.gene_sets.match` strips them,
-      is one of the table's ids or names;
+      is one of the table's ids or names; ids are also compared without a
+      leading id prefix (``gene:``, ``gene-``, ``transcript:``,
+      ``transcript-``, ``rna-``, ``cds-``) on both sides;
     - a component without one has the genes its id patterns match, as
       :func:`count_matches` matches them (searched, no version stripping:
       ``ENSG00000141510.5`` and ``GRCh38_ENSG…`` match ``ENSG``). A
@@ -1176,9 +1210,36 @@ def sniff_annotation(path_or_buffer, *, registry=None) -> dict:
     return out
 
 
-def _gtf_rows(src):
-    """``(gene id, gene name or None)`` of each row of a GTF or GFF3 that
-    names a gene (see :func:`gtf_gene_ids`, :func:`gtf_genes`)."""
+@contextmanager
+def _source(src):
+    """``src`` as :func:`_lines` reads it: an http(s) URL downloaded to a
+    temporary file (removed after), bytes as a buffer."""
+    if isinstance(src, str) and src.startswith(("http://", "https://")):
+        import tempfile
+
+        from ._io import _download_url
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            yield _download_url(src, tmpdir)
+        return
+    yield io.BytesIO(src) if isinstance(src, (bytes, bytearray)) else src
+
+
+def _dev97_id(gene_id, gene_feature: bool):
+    """A gene id as sclab 0.5.0.dev97 read it: ``gene:`` / ``gene-`` stripped
+    from a GFF3 gene feature's ``ID=`` only."""
+    if gene_feature and gene_id and gene_id.startswith(("gene:", "gene-")):
+        return gene_id[5:]
+    return gene_id
+
+
+def _gtf_rows(src, dev97: bool = False):
+    """``(gene id, gene name, description)`` (None if missing) of each row of
+    a GTF or GFF3 that names a gene (see :func:`gtf_gene_ids`,
+    :func:`gtf_genes`), ids without a leading id prefix (``dev97``: ids as
+    sclab 0.5.0.dev97 read them, to check a sha it recorded). A GFF3 feature
+    under a gene listed before (``Parent=``, e.g. NCBI's mRNA) gives that
+    gene with its own ``description=`` or ``product=``."""
     from urllib.parse import unquote
 
     from ._gene_annotation import (
@@ -1186,19 +1247,11 @@ def _gtf_rows(src):
         _is_gene,
         _parse_gff3_attrs,
         _parse_gtf_attrs,
+        _strip_id_prefix,
     )
 
-    if isinstance(src, str) and src.startswith(("http://", "https://")):
-        import tempfile
-
-        from ._io import _download_url
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            yield from _gtf_rows(_download_url(src, tmpdir))
-        return
-    if isinstance(src, (bytes, bytearray)):
-        src = io.BytesIO(src)
-    with _lines(src) as lines:
+    seen = set()
+    with _source(src) as src, _lines(src) as lines:
         for line in lines:
             if line.startswith("#"):
                 if (item := _header_item(line)) and item[0] == "FASTA":
@@ -1207,22 +1260,33 @@ def _gtf_rows(src):
             cols = line.rstrip("\r\n").split("\t")
             if len(cols) < 9:
                 continue
-            name = None
+            name, gene_feature = None, False
             if "=" in cols[8].split(";", 1)[0]:  # GFF3
                 attrs = _parse_gff3_attrs(cols[8])
+                description = attrs.get("description")
                 gene_id = attrs.get("ID") if _is_gene(cols[2]) else None
                 if gene_id:
-                    gene_id = unquote(gene_id)
-                    if gene_id.startswith(("gene:", "gene-")):
-                        gene_id = gene_id[5:]
-                    name = attrs.get("Name") and unquote(attrs["Name"])
+                    name, gene_feature = attrs.get("Name"), True
                 else:
-                    gene_id = attrs.get("gene_id") and unquote(attrs["gene_id"])
+                    description = description or attrs.get("product")
+                    gene_id = attrs.get("gene_id")
+                    if not gene_id and (parents := attrs.get("Parent")):
+                        ids = (_strip_id_prefix(unquote(p)) for p in parents.split(","))
+                        gene_id = next((p for p in ids if p in seen), None)
+                gene_id, name, description = (
+                    x and unquote(x) for x in (gene_id, name, description)
+                )
             else:
                 attrs = _parse_gtf_attrs(cols[8])
                 gene_id, name = attrs.get("gene_id"), attrs.get("gene_name")
+                description = attrs.get("gene_description") or attrs.get("description")
+            if dev97:
+                gene_id = _dev97_id(gene_id, gene_feature)
+            elif gene_id:
+                gene_id = _strip_id_prefix(gene_id)
             if gene_id:
-                yield gene_id, name or None
+                seen.add(gene_id)
+                yield gene_id, name or None, description or None
 
 
 def gtf_gene_ids(src) -> list[str]:
@@ -1240,15 +1304,18 @@ def gtf_gene_ids(src) -> list[str]:
     Returns
     -------
     A GTF's ``gene_id "…"`` values (every row's: a construct GTF may list only
-    exons); a GFF3's gene ids: the ``ID=`` of gene-type features (without
-    ``gene:`` / ``gene-``), else a ``gene_id=`` attribute of any feature.
+    exons); a GFF3's gene ids: the ``ID=`` of gene-type features, else a
+    ``gene_id=`` attribute of any feature. Without a leading id prefix
+    (``gene:``, ``gene-``, ``transcript:``, ``transcript-``, ``rna-``,
+    ``cds-``; one).
     """
-    return list(dict.fromkeys(gene_id for gene_id, _ in _gtf_rows(src)))
+    return list(dict.fromkeys(gene_id for gene_id, _, _ in _gtf_rows(src)))
 
 
 def gtf_genes(src):
-    """The distinct genes of a GTF or GFF3 file, with their names: e.g. a
-    component's gene table for :func:`assign_components`.
+    """The distinct genes of a GTF or GFF3 file, with their names and
+    descriptions: e.g. a component's gene table for
+    :func:`assign_components`.
 
     Parameters
     ----------
@@ -1258,16 +1325,153 @@ def gtf_genes(src):
     Returns
     -------
     A ``pandas.DataFrame`` with columns ``gene_id`` (as
-    :func:`gtf_gene_ids`, in file order) and ``gene_name``: a GTF's
+    :func:`gtf_gene_ids`, in file order), ``gene_name``: a GTF's
     ``gene_name "…"`` (of any row of the gene), a GFF3's ``Name=`` of the
-    gene feature; the first found, None if none.
+    gene feature; and ``description``: a GTF's ``gene_description "…"`` or
+    ``description "…"``, a GFF3's ``description=`` (URL-decoded) of the gene
+    feature, else the ``description=`` or ``product=`` of a feature under it
+    (``Parent=``: NCBI's mRNA, ncRNA or CDS). Of each, the first non-empty
+    value found, None if none.
+    """
+    return _gtf_genes(src)
+
+
+def _gtf_genes(src, dev97: bool = False):
+    import pandas as pd
+
+    genes = {}
+    for gene_id, name, description in _gtf_rows(src, dev97):
+        old_name, old_description = genes.get(gene_id, (None, None))
+        genes[gene_id] = (old_name or name, old_description or description)
+    names, descriptions = zip(*genes.values()) if genes else ((), ())
+    return pd.DataFrame(
+        {"gene_id": list(genes), "gene_name": list(names),
+         "description": list(descriptions)},
+        dtype=object,
+    )  # fmt: skip
+
+
+def _suffix(src) -> str:
+    """The extension of a path, URL or named buffer, lower-case, a ``.gz``
+    skipped; "" if none."""
+    name = src if isinstance(src, (str, os.PathLike)) else getattr(src, "name", None)
+    if not isinstance(name, (str, os.PathLike)):
+        return ""
+    name = str(name)
+    if name.startswith(("http://", "https://")):
+        from urllib.parse import urlparse
+
+        name = urlparse(name).path
+    path = Path(name)
+    if path.suffix.lower() == ".gz":
+        path = Path(path.stem)
+    return path.suffix.lower()
+
+
+def read_gene_table(src):
+    """A gene table from a delimited text file (TSV, or CSV), e.g. a
+    component's gene table for :func:`assign_components`.
+
+    Parameters
+    ----------
+    src
+        As :func:`gtf_gene_ids`. Tab-separated, or comma-separated for a
+        ``.csv`` (``.csv.gz``) or when the header has commas and no tab.
+        The first line is the header: an id column (the first of
+        ``gene_id``, ``id``, ``ID``) and / or a name column (``gene_name``,
+        ``name``, ``symbol``, ``Name``), as :func:`assign_components` reads
+        them, and optionally a description column (``description``,
+        ``desc``, ``product``).
+
+    Returns
+    -------
+    A ``pandas.DataFrame`` of the columns found, renamed ``gene_id``,
+    ``gene_name`` and ``description`` (in that order), every row as in the
+    file, values as text (None if empty), ids without a leading id prefix
+    (``gene:``, ``gene-``, ``transcript:``, ``transcript-``, ``rna-``,
+    ``cds-``). ``ValueError`` without an id or name column.
     """
     import pandas as pd
 
-    names = {}
-    for gene_id, name in _gtf_rows(src):
-        if names.get(gene_id) is None:
-            names[gene_id] = name
-    return pd.DataFrame(
-        {"gene_id": list(names), "gene_name": list(names.values())}, dtype=object
-    )
+    from ._gene_annotation import _strip_id_prefix
+
+    with _source(src) as local, _lines(local) as lines:
+        text = lines.read().removeprefix("\ufeff")  # Excel's CSV starts with a BOM
+    header = text.split("\n", 1)[0]
+    csv = _suffix(src) == ".csv" or ("\t" not in header and "," in header)
+    table = pd.read_csv(io.StringIO(text), sep="," if csv else "\t", dtype=str)
+    _table_frame(table)  # raises without an id or name column
+    picked = {
+        _pick(table, names): column
+        for names, column in (
+            (_TABLE_ID_COLUMNS, "gene_id"),
+            (_TABLE_NAME_COLUMNS, "gene_name"),
+            (_TABLE_DESCRIPTION_COLUMNS, "description"),
+        )
+    }
+    picked.pop(None, None)
+    out = table[list(picked)].rename(columns=picked).astype(object)
+    out = out.where(out.notna(), None)
+    if "gene_id" in out:
+        out["gene_id"] = out["gene_id"].map(_strip_id_prefix).astype(object)
+    return out
+
+
+_ANNOTATION_SUFFIXES = (".gtf", ".gff", ".gff3")
+_TABLE_SUFFIXES = (".tsv", ".txt", ".csv")
+# a GTF / GFF3 attribute column starts with a key and "=" (GFF3) or a space (GTF)
+_ATTRIBUTES = re.compile(r"\s*[^\s=;\"]+(=|\s)")
+_SNIFF_SOURCE_LINES = 1000  # comment lines skipped at most
+
+
+def _is_annotation(src) -> bool:
+    """The head of a path or seekable buffer is a GTF / GFF3: a
+    ``##gff-version`` line, or a first data line of 9 tab-separated columns,
+    start and end numbers, with attributes."""
+    with _lines(src) as lines:
+        for line in itertools.islice(lines, _SNIFF_SOURCE_LINES):
+            if line.startswith("##gff-version"):
+                return True
+            if line.startswith("#") or not line.strip():
+                continue
+            cols = line.rstrip("\r\n").split("\t")
+            return (
+                len(cols) >= 9
+                and cols[3].isdigit()
+                and cols[4].isdigit()
+                and bool(_ATTRIBUTES.match(cols[8]))
+            )
+    return False
+
+
+def read_gene_source(src):
+    """A gene table from a GTF / GFF3 annotation (:func:`gtf_genes`) or a
+    delimited table (:func:`read_gene_table`), whichever ``src`` is: e.g.
+    an annotation's ``table`` in the registry, or a ``source`` the Gene Set
+    Scores step recorded.
+
+    Parameters
+    ----------
+    src
+        As :func:`gtf_gene_ids` (a buffer that is not seekable is read into
+        memory first). Its extension decides (``.gtf``, ``.gff``, ``.gff3``:
+        annotation; ``.tsv``, ``.txt``, ``.csv``: table; each also
+        ``.gz``), else its content: a ``##gff-version`` line, or a first
+        data line of 9 tab-separated columns with GTF / GFF3 attributes, is
+        an annotation; anything else a table.
+
+    Returns
+    -------
+    The reader's DataFrame: ``gene_id``, ``gene_name`` and ``description``
+    (a table: those of its columns found).
+    """
+    with _source(src) as local:
+        if hasattr(local, "read") and not local.seekable():
+            data = local.read()
+            local = io.StringIO(data) if isinstance(data, str) else io.BytesIO(data)
+        suffix = _suffix(src)
+        if suffix in _ANNOTATION_SUFFIXES or (
+            suffix not in _TABLE_SUFFIXES and _is_annotation(local)
+        ):
+            return gtf_genes(local)
+        return read_gene_table(local)

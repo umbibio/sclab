@@ -19,13 +19,16 @@ The file is read line by line, keeping only the genes, so a 1.5 GB GTF needs
 little memory. `attach_gene_info` adds `symbol`, `biotype` and `description`
 (when the file has them) to `adata.var`. It matches the gene names (or a
 `var` column, `key=`) to the file's ids or symbols, with or without version
-suffixes (`.12`), whichever matches more genes. To name genes by symbol
+suffixes (`.12`) and id prefixes (`gene:`), whichever matches more genes. To name genes by symbol
 instead, pass `use_symbols=True`: repeated symbols get `-1`, `-2`, ... and the
 ids are kept in `var["gene_id"]`. Pass `inplace=False` to see the match
 without changing the data.
 
 Any attribute can be the id (`id_attr="locus_tag"`) or a column
-(`fields=["gene_version"]`), for any feature type (`feature="mRNA"`);
+(`fields=["gene_version"]`), for any feature type (`feature="mRNA"`).
+Whichever attribute is the id, a leading `gene:`, `gene-`, `transcript:`,
+`transcript-`, `rna-` or `cds-` is stripped from it (`ID=gene:ENSG…` gives
+`ENSG…`; see [Genomes](genomes.md#gene-tables));
 `location=False` leaves out `seqid`, `start`, `end` and `strand`. The
 reader's `genes.attrs["stats"]` says what the file holds:
 

@@ -20,12 +20,26 @@ _BIOTYPE = ("gene_biotype", "gene_type", "biotype", "ebi_biotype")
 _GTF_ATTR = re.compile(r'\s*([^\s;]+)\s+(?:"([^"]*)"|([^;]*?))\s*(?:;|$)')
 _VERSION = re.compile(r"\.\d+(_PAR_Y)?$")  # GENCODE: ENSG….15_PAR_Y
 _SKIP_HEADERS = {"sequence-region", "FASTA"}
+# leading id prefixes GFF3 writers add (Ensembl: gene:, transcript:; NCBI: gene-,
+# rna-, cds-): one is stripped from every gene id read, and before comparing ids
+GENE_ID_PREFIXES = ("gene:", "gene-", "transcript:", "transcript-", "rna-", "cds-")
+_ID_PREFIX = re.compile("^(?:" + "|".join(map(re.escape, GENE_ID_PREFIXES)) + ")")
 LOCATION = ("seqid", "start", "end", "strand")
 ON_CONFLICT = ("error", "replace", "keep_both", "skip")
 
 
 def _strip_version(ids: pd.Index) -> pd.Index:
     return pd.Index(ids.astype(str).str.replace(_VERSION, r"\1", regex=True))
+
+
+def _strip_id_prefix(gene_id):
+    """``gene_id`` without a leading :data:`GENE_ID_PREFIXES` entry (one);
+    anything but text (None) as is."""
+    return _ID_PREFIX.sub("", gene_id, count=1) if isinstance(gene_id, str) else gene_id
+
+
+def _strip_id_prefixes(ids: pd.Index) -> pd.Index:
+    return pd.Index(ids.astype(str).str.replace(_ID_PREFIX, "", n=1, regex=True))
 
 
 def _open_text(path):
@@ -57,12 +71,9 @@ def _gene_id(attrs: dict) -> str | None:
     for xref in (attrs.get("Dbxref") or attrs.get("db_xref") or "").split(","):
         if xref.startswith("GeneID:"):  # NCBI RefSeq
             return xref[len("GeneID:") :]
-    if gene_id := attrs.get("gene_id"):
-        return unquote(gene_id)
-    if gene_id := attrs.get("ID"):  # Ensembl GFF3: gene:ENSG…; NCBI: gene-TP53
-        gene_id = unquote(gene_id)
-        return gene_id[5:] if gene_id.startswith(("gene:", "gene-")) else gene_id
-    return None
+    # Ensembl GFF3: ID=gene:ENSG…; NCBI: ID=gene-TP53
+    gene_id = attrs.get("gene_id") or attrs.get("ID")
+    return _strip_id_prefix(unquote(gene_id)) if gene_id else None
 
 
 def _header_item(line: str) -> tuple[str, str] | None:
@@ -115,8 +126,10 @@ def read_gene_annotation(
         ``ENSG00000141510``), keeping the original in ``gene_id_version``.
     id_attr
         The attribute whose value is the id (e.g. ``"locus_tag"``, ``"ID"``,
-        ``"gene_name"``), taken as is; rows without it get a missing id.
-        None: the dialect's id (above).
+        ``"gene_name"``), URL-decoded; rows without it get a missing id.
+        None: the dialect's id (above). Either way a leading ``gene:``,
+        ``gene-``, ``transcript:``, ``transcript-``, ``rna-`` or ``cds-``
+        (``GENE_ID_PREFIXES``) is stripped from the id.
     location
         False: leave out the ``seqid``, ``start``, ``end`` and ``strand``
         columns.
@@ -174,7 +187,9 @@ def read_gene_annotation(
             loc = (cols[0], int(cols[3]), int(cols[4]), cols[6]) if location else ()
             rows.append(
                 (
-                    _first(attrs, (id_attr,)) if id_attr else _gene_id(attrs),
+                    _strip_id_prefix(_first(attrs, (id_attr,)))
+                    if id_attr
+                    else _gene_id(attrs),
                     _first(attrs, _SYMBOL),
                     _first(attrs, _BIOTYPE),
                     _first(attrs, ("description",)),
@@ -249,7 +264,8 @@ def attach_gene_info(
     The genes (``var_names``, or the ``var`` column ``key``) are matched to the
     table's ``id_column``; by default to its ``gene_id`` (its index) or its
     ``symbol`` column, whichever covers more genes (ties: ``gene_id``). Ids
-    are compared as given and with versions (``.12``) stripped from both
+    are compared as given and with versions (``.12``) and id prefixes
+    (``gene:``, ``rna-``, ...: ``GENE_ID_PREFIXES``) stripped from both
     sides (not for the default's ``symbol``); stripping is used only when it
     matches more genes, so it is the retry when nothing matches as given. A
     key listed twice in the table takes its first row; missing keys match
@@ -340,9 +356,11 @@ def attach_gene_info(
     for on, keys in lookups.items():
         strips = (False,) if id_column is None and on == "symbol" else (False, True)
         for strip in strips:
-            k, n = (_strip_version(keys), _strip_version(names)) if strip else (
-                pd.Index(keys).astype(str), names
-            )
+            if strip:  # id prefixes too (gene:X1 in var, X1 in the table)
+                k = _strip_version(_strip_id_prefixes(pd.Index(keys)))
+                n = _strip_version(_strip_id_prefixes(names))
+            else:
+                k, n = pd.Index(keys).astype(str), names
             first = ~k.duplicated() & pd.notna(keys)
             if not first.any():
                 continue

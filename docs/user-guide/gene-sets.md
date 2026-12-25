@@ -103,10 +103,24 @@ without counts gets NaN.
   [Genomes](genomes.md)). `source` is the file given in
   `gene_table_sources` (`{component genome id: path or URL}`), else the
   `table` of the component's annotation in the registry, else null. The run
-  itself uses the table you pass.
+  itself uses the table you pass. Descriptions are not recorded.
+- **Checking the source when it is recorded:** before it runs, the step
+  reads the source with `sclab.genomes.read_gene_source` (a GTF / GFF3 or a
+  TSV / CSV table) and compares its `gene_table_sha` with the table you
+  pass. A file in `gene_table_sources` that does not hold that table, or
+  cannot be read, raises `ValueError` naming the component, the source and
+  both row counts and shas; nothing runs or is recorded. The annotation's
+  `table` from the registry applies without being asked for, so when it
+  does not hold the table the step warns, records `source` as null and
+  runs. A table recorded without a source is not checked. A local file is
+  read once while its path, modification time and size stay the same; a URL
+  is downloaded each time.
 - **Replay and code with gene tables:** a replay reads `source` again with
-  `sclab.genomes.gtf_genes` and checks `sha`, and the generated code does
-  the same before it calls `gene_set_scores`. A replay refuses, before it
+  `sclab.genomes.read_gene_source` and checks `sha`, and the generated code
+  does the same before it calls `gene_set_scores`. A replay also accepts the
+  sha sclab 0.5.0.dev97 and earlier recorded for a GTF / GFF3 whose ids it
+  read with a prefix (`gene_id=gene:X1`); the generated code accepts only
+  today's. A replay refuses, before it
   applies any step, when the source is null, when it cannot be read, or
   when its sha differs. It never falls back to the id patterns. A table
   recorded without a source must be supplied again: run the step with the

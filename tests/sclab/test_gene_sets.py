@@ -647,7 +647,7 @@ def test_gene_table_source_code_and_replay(tmp_path, given):
     pd.testing.assert_frame_equal(direct.obs[columns], obs)
 
     code = session.to_code()
-    assert "sclab.genomes.gtf_genes(" in code and "gene_table_sha(" in code
+    assert "sclab.genomes.read_gene_source(" in code and "gene_table_sha(" in code
     namespace = {"input_adata": make_adata()}
     exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
     pd.testing.assert_frame_equal(namespace["adata"].obs[columns], obs)
@@ -706,6 +706,126 @@ def test_replay_refuses_a_changed_gene_table(tmp_path):
     namespace = {"input_adata": make_adata()}
     with pytest.raises(ValueError, match="changed"):
         exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+
+
+def test_explicit_gene_table_source_must_hold_the_table(tmp_path):
+    from sclab import genomes
+
+    gtf = write_gtf(tmp_path / "me49.gtf")
+    other = pd.DataFrame({"gene_id": ["TGME49_200010"], "gene_name": ["SAG1"]})
+    params = {"sets": [], "reference": "tg-hs", "registry": REGISTRY,
+              "gene_tables": {"builtin:ME49": other},
+              "gene_table_sources": {"builtin:ME49": str(gtf)}}  # fmt: skip
+    session = Session(make_adata(), workflow="")
+    before = session.adata.obs.copy()
+    sha = genomes.gene_table_sha(genomes.gtf_genes(gtf))
+    message = (
+        f"The gene table source of 'builtin:ME49' ('{gtf}') does not hold the "
+        f"table given: it has 2 rows, sha {sha}; the table given has 1 rows, "
+        f"sha {genomes.gene_table_sha(other)}"
+    )
+    with pytest.raises(ValueError) as e:
+        session.run(STEP, params)
+    assert str(e.value) == message
+    assert session.history() == []  # raised before anything ran or was recorded
+    pd.testing.assert_frame_equal(session.adata.obs, before)
+    # a source that cannot be read
+    params["gene_table_sources"] = {"builtin:ME49": str(tmp_path / "missing.gtf")}
+    with pytest.raises(ValueError, match=r"source of 'builtin:ME49' .* cannot be read"):
+        session.run(STEP, params)
+    assert session.history() == []
+
+
+def test_registry_gene_table_that_differs_is_not_recorded(tmp_path):
+    from sclab import genomes
+
+    gtf = write_gtf(tmp_path / "me49.gtf")
+    other = pd.DataFrame({"gene_id": ["TGME49_200010"], "gene_name": ["SAG1"]})
+    params = {"sets": [], "reference": "tg-hs",
+              "registry": registry_with_table(str(gtf)),
+              "gene_tables": {"builtin:ME49": other}}  # fmt: skip
+    session = Session(make_adata(), workflow="")
+    with pytest.warns(UserWarning, match=r"does not hold the table given.*recorded "
+                      "without a source"):  # fmt: skip
+        entry = session.run(STEP, params)
+    assert entry["status"] == "success"
+    ref = {"source": None, "n": 1, "sha": genomes.gene_table_sha(other)}
+    assert entry["params"]["gene_tables"] == {"builtin:ME49": ref}
+    # the run used the table given
+    direct = make_adata()
+    gene_set_scores(direct, [], reference="tg-hs", registry=REGISTRY,
+                    gene_tables={"builtin:ME49": other})  # fmt: skip
+    column = "pct_counts_builtin_ME49"
+    pd.testing.assert_series_equal(session.adata.obs[column], direct.obs[column])
+
+
+def test_gene_table_source_of_a_tsv(tmp_path):
+    from sclab import genomes
+
+    tsv = tmp_path / "me49.tsv"
+    tsv.write_text("gene_id\tgene_name\tdescription\ngene:TGME49_200010\tSAG1\t"
+                   "surface antigen\nTGME49_200030.2\tActb\t\n")  # fmt: skip
+    table = genomes.read_gene_source(tsv)
+    params = {"sets": [], "reference": "tg-hs", "registry": REGISTRY,
+              "gene_tables": {"builtin:ME49": table},
+              "gene_table_sources": {"builtin:ME49": str(tsv)}}  # fmt: skip
+    session = Session(make_adata(), workflow="")
+    entry = session.run(STEP, params)
+    assert entry["status"] == "success"
+    # the GTF of the same genes has the same sha (ids without gene:)
+    sha = genomes.gene_table_sha(genomes.gtf_genes(write_gtf(tmp_path / "m.gtf")))
+    assert entry["params"]["gene_tables"] == {
+        "builtin:ME49": {"source": str(tsv), "n": 2, "sha": sha}
+    }
+    columns = list(entry["params"]["columns"])
+    obs = session.adata.obs[columns].copy()
+    code = session.to_code()
+    assert "sclab.genomes.read_gene_source(" in code and "me49.tsv" in code
+    namespace = {"input_adata": make_adata()}
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    pd.testing.assert_frame_equal(namespace["adata"].obs[columns], obs)
+    target = Session(make_adata(), workflow="")
+    (new,) = target.replay(session.history())
+    assert new["params"] == entry["params"]
+    pd.testing.assert_frame_equal(target.adata.obs[columns], obs)
+
+
+def test_replay_accepts_a_dev97_sha_of_prefixed_ids(tmp_path):
+    from sclab import genomes
+
+    # 0.5.0.dev97 read gene_id=gene:… as is, and hashed the prefixed ids
+    T = "\t"
+    gff = tmp_path / "me49.gff3"
+    gff.write_text("##gff-version 3\n" + "".join(
+        f"c{T}s{T}exon{T}1{T}9{T}.{T}+{T}.{T}ID=e{i};gene_id=gene:{g}\n"
+        for i, (g, _) in enumerate(GTF_ROWS)
+    ))  # fmt: skip
+    dev97 = pd.DataFrame({"gene_id": [f"gene:{g}" for g, _ in GTF_ROWS],
+                          "gene_name": [None, None]}, dtype=object)  # fmt: skip
+    old_sha = genomes._table_sha(dev97, normalize_ids=False)
+    assert old_sha != genomes.gene_table_sha(genomes.gtf_genes(gff))
+    session = Session(make_adata(), workflow="")
+    params = {"sets": [], "reference": "tg-hs", "registry": REGISTRY,
+              "gene_tables": {"builtin:ME49": genomes.gtf_genes(gff)},
+              "gene_table_sources": {"builtin:ME49": str(gff)}}  # fmt: skip
+    entry = session.run(STEP, params)
+    history = session.history()
+    history[-1]["params"]["gene_tables"]["builtin:ME49"]["sha"] = old_sha
+    target = Session(make_adata(), workflow="")
+    (new,) = target.replay(history)
+    assert new["status"] == "success"
+    columns = list(entry["params"]["columns"])
+    pd.testing.assert_frame_equal(target.adata.obs[columns], session.adata.obs[columns])
+    # the generated code checks today's sha only
+    code = target.to_code()
+    assert old_sha in code
+    namespace = {"input_adata": make_adata()}
+    with pytest.raises(ValueError, match="changed"):
+        exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    # another prefixed sha is still refused
+    history[-1]["params"]["gene_tables"]["builtin:ME49"]["sha"] = "sha256:" + "0" * 64
+    with pytest.raises(ValueError, match="changed"):
+        Session(make_adata(), workflow="").replay(history)
 
 
 def test_per_component_scores_skipped_without_assign_components(monkeypatch):

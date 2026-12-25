@@ -229,13 +229,44 @@ order), `strains` (their distinct strain ids), `accessions` (one per
 component, `None` where unknown) and `source_kind`. An entry with the id of
 another one replaces it, as in the other sections.
 
-`genomes.gtf_gene_ids(src)` lists the gene ids of a construct's GTF or GFF3
-(a path, bytes or a buffer, plain or gzip), to fill an extra's `genes`.
+### Gene tables
 
-`genomes.gtf_genes(src)` reads the same files into a gene table: a
-DataFrame with `gene_id` and `gene_name` (a GTF's `gene_name`, a GFF3
-gene's `Name=`). Both also take an http(s) URL, downloaded to a temporary
-file first.
+A gene table lists the genes of a component's annotation. sclab reads one
+from a GTF / GFF3 annotation or from a delimited table. Every reader takes a
+path, an http(s) URL (downloaded to a temporary file first), bytes or a
+buffer, plain or gzip.
+
+- `genomes.gtf_gene_ids(src)` lists the gene ids of a GTF or GFF3, for
+  example a construct's, to fill an extra's `genes`.
+- `genomes.gtf_genes(src)` reads a GTF or GFF3 into a DataFrame with
+  `gene_id`, `gene_name` and `description`, one row per gene. The name is a
+  GTF's `gene_name` or a GFF3 gene's `Name=`. The description is a GTF's
+  `gene_description` or `description`, or a GFF3 gene's `description=`
+  (URL-decoded; Ensembl and VEuPathDB have it). An NCBI gene feature often
+  has none: then it is the `product=` of the first feature under the gene
+  (`Parent=`, its mRNA, ncRNA or CDS). Of each, the first non-empty value
+  wins.
+- `genomes.read_gene_table(src)` reads a TSV, or a CSV (a `.csv` file, or a
+  header with commas and no tab). Its header names the columns, as
+  `assign_components` reads them: the id is the first of `gene_id`, `id`,
+  `ID`; the name the first of `gene_name`, `name`, `symbol`, `Name`; the
+  description the first of `description`, `desc`, `product`. It returns
+  those it finds, as `gene_id`, `gene_name` and `description`, every row
+  of the file.
+- `genomes.read_gene_source(src)` reads either kind. The extension decides:
+  `.gtf`, `.gff`, `.gff3` are annotations; `.tsv`, `.txt`, `.csv` are
+  tables (each also `.gz`). Otherwise the content decides: a
+  `##gff-version` line, or a first data line of 9 tab-separated columns
+  with GTF / GFF3 attributes, is an annotation; anything else is a table.
+
+**Gene id prefixes.** GFF3 files often prefix ids: Ensembl writes
+`ID=gene:ENSG…` and `transcript:ENST…`, NCBI `gene-TP53`, `rna-NM_…` and
+`cds-NP_…`. Every reader strips one leading `gene:`, `gene-`,
+`transcript:`, `transcript-`, `rna-` or `cds-` from the ids it returns
+(`sclab._gene_annotation.GENE_ID_PREFIXES`), whichever attribute holds the
+id. `sclab.io.read_gene_annotation` does the same, also with `id_attr`.
+Matching and `gene_table_sha` strip them too, so `gene:ENSG…` and `ENSG…`
+are the same gene.
 
 `genomes.assign_components(var_names, reference, registry, gene_tables=None)`
 tells which component each gene belongs to. It returns a categorical Series
@@ -259,17 +290,24 @@ the reference's order, that has it:
   the annotation has the gene: every `ENSG…` id matches, and gene symbols
   match none.
 
+Ids are also compared without a leading id prefix (see above) on both
+sides, so a gene named `gene:ENSG…` is in a table of `ENSG…` and the other
+way round. Descriptions are not read.
+
 sclab does not read files here. An annotation's `table` field holds a path
-or URL as text; load it yourself (for example with `gtf_genes`) and pass the
-result in `gene_tables`.
+or URL as text (a GTF / GFF3 or a TSV / CSV table); load it yourself (for
+example with `read_gene_source`) and pass the result in `gene_tables`.
 
 `genomes.gene_table_sha(table)` identifies a table by what matching reads
 of it, as `"sha256:<hex>"`. Each row is its id and name values (the columns
 picked as above; a list of ids: the id) as text, with a missing value as an
-empty string, joined by a tab. The rows are sorted and joined by newlines,
-and the sha256 is taken of that text in UTF-8. The row order, other columns
-and the column names do not change it. The Gene Set Scores step records
-tables by it (see [Gene Sets](gene-sets.md)).
+empty string and the id without a leading id prefix, joined by a tab. The
+rows are sorted and joined by newlines, and the sha256 is taken of that
+text in UTF-8. The row order, other columns, the column names and id
+prefixes do not change it. Descriptions are other columns: adding or
+editing them never changes the sha, so a recorded table still replays. The
+Gene Set Scores step records tables by it (see [Gene Sets](gene-sets.md)).
+sclab 0.5.0.dev97 and earlier hashed ids as they were, prefixes included.
 
 `genomes.assign_summary(var_names, reference, registry, gene_tables=None)`
 counts them:

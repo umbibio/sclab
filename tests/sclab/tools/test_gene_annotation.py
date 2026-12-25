@@ -146,9 +146,9 @@ def test_ensembl_gff3(tmp_path):
         "genome-build": "GRCh38.p14",
         "genome-version": "GRCh38",
     }
-    # another feature type: matched exactly; only a gene: prefix is stripped
+    # another feature type: matched exactly; its transcript: prefix stripped too
     rna = read_gene_annotation(tmp_path / "e.gff3", feature="lnc_RNA")
-    assert list(rna.index) == ["transcript:ENST00000473358"]
+    assert list(rna.index) == ["ENST00000473358"]
 
 
 def test_ncbi(tmp_path):
@@ -294,12 +294,12 @@ def test_stats(tmp_path):
 
 def test_id_attr_fields_and_location(tmp_path):
     path = write(tmp_path, "e.gff3", ENSEMBL_GFF3)
-    df = read_gene_annotation(path, id_attr="ID")  # as is: no prefix stripped
-    assert df.index.name == "gene_id" and df.index[0] == "gene:ENSG00000223972"
+    df = read_gene_annotation(path, id_attr="ID")  # its gene: prefix stripped
+    assert df.index.name == "gene_id" and df.index[0] == "ENSG00000223972"
     rna = read_gene_annotation(
         path, feature="lnc_RNA", id_attr="Parent", fields=["Name"], location=False
     )
-    assert list(rna.index) == ["gene:ENSG00000243485"]
+    assert list(rna.index) == ["ENSG00000243485"]
     assert list(rna.columns) == ["symbol", "biotype", "Name"]
     assert rna["Name"].tolist() == ["MIR1302-2HG-202"]
     assert rna.attrs["stats"]["features"]["lnc_RNA"] == 1

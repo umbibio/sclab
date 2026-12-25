@@ -1,5 +1,6 @@
 import functools
 import os
+import warnings
 from collections.abc import Mapping
 
 from sclab import gene_sets
@@ -9,10 +10,12 @@ from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.dataset.processor.step._step import NEEDS_COUNTS, declare, layer_slot
 from sclab.genomes import (
     _as_registry,
+    _gtf_genes,
     _reference,
     _table_frame,
+    _table_sha,
     gene_table_sha,
-    gtf_genes,
+    read_gene_source,
 )
 from sclab.preprocess import gene_set_scores
 from sclab.preprocess._gene_set_scores import MAP_KEY, UNS_KEY, score_columns
@@ -40,10 +43,15 @@ its table in ``gene_tables`` (``{genome id: table}``, see
     ``source`` its file (a path or URL: ``gene_table_sources[genome id]``,
     else the ``table`` of the component's annotation in the registry, else
     None), ``n`` its rows and ``sha`` :func:`sclab.genomes.gene_table_sha`.
-    The run uses the table given. A replay, and the generated code, read
-    ``source`` with :func:`sclab.genomes.gtf_genes` and check ``sha``; a
-    replay refuses (nothing applied) if the source is None, cannot be read
-    or its sha differs. Such a reference is also accepted as a table.
+    The run uses the table given, after reading the source with
+    :func:`sclab.genomes.read_gene_source` and checking that it holds that
+    table (the same sha): a ``gene_table_sources`` file that does not, or
+    cannot be read, raises ``ValueError`` before anything runs; an
+    annotation's ``table`` that does not is recorded as None, with a
+    warning. A replay, and the generated code, read ``source`` with
+    :func:`sclab.genomes.read_gene_source` and check ``sha``; a replay
+    refuses (nothing applied) if the source is None, cannot be read or its
+    sha differs. Such a reference is also accepted as a table.
     """
 
     parent: ProcessorCore
@@ -73,7 +81,7 @@ its table in ``gene_tables`` (``{genome id: table}``, see
         schema.Data(
             "gene_table_sources",
             "Gene table sources",
-            help="{component genome id: the table's GTF / GFF3 path or URL}",
+            help="{component genome id: the table's GTF / GFF3 / TSV path or URL}",
         ),
     ]
 
@@ -107,13 +115,36 @@ its table in ``gene_tables`` (``{genome id: table}``, see
             known = _annotation_tables(
                 resolved.get("reference"), resolved.get("registry")
             )
-            resolved["gene_tables"] = {
-                g: _table_ref(t, sources.get(g) or known.get(g))
-                for g, t in tables.items()
-            }
+            refs = {g: _table_ref(t, sources.get(g) or known.get(g))
+                    for g, t in tables.items()}  # fmt: skip
+            for g, ref in refs.items():
+                # an annotation's table applies unasked: one that does not hold
+                # the table given is not recorded (gene_table_sources: _check)
+                if self._running and not sources.get(g) and _is_ref(ref) and (
+                    ref["source"] and tables[g] is not ref
+                ):
+                    if problem := _source_problem(g, ref):
+                        warnings.warn(
+                            f"{problem}. It is the registry annotation's 'table', "
+                            "not given in 'gene_table_sources': the table is "
+                            "recorded without a source (a replay needs it again)",
+                            stacklevel=2,
+                        )
+                        refs[g] = {**ref, "source": None}
+            resolved["gene_tables"] = refs
         # the run adds "columns", the column -> id map it wrote
         self._recorded = resolved
         return resolved
+
+    def _check(self, params: dict):
+        super()._check(params)
+        # a gene_table_sources file must hold the table given (raised, not run)
+        tables = params.get("gene_tables") or {}
+        for g, source in (params.get("gene_table_sources") or {}).items():
+            ref = _table_ref(tables.get(g), source)
+            if source and _is_ref(ref) and ref is not tables.get(g):
+                if problem := _source_problem(g, ref):
+                    raise ValueError(problem)
 
     def file_problem(self, params: dict) -> str | None:
         """Why a recorded gene table cannot be replayed: no source, the
@@ -217,8 +248,48 @@ def _annotation_tables(reference, registry) -> dict:
 
 @functools.lru_cache(maxsize=4)
 def _read_file(path: str, mtime_ns: int, size: int):
-    """A replay reads a table twice (checked, then run): once per file version."""
-    return gtf_genes(path)
+    """A run and a replay read a table twice (checked, then run): once per
+    file version."""
+    return read_gene_source(path)
+
+
+def _read_source(source: str):
+    try:
+        st = os.stat(source)
+    except (OSError, ValueError):  # a URL, or missing: read_gene_source says
+        return read_gene_source(source)
+    return _read_file(os.path.abspath(source), st.st_mtime_ns, st.st_size)
+
+
+def _source_problem(component: str, ref: dict) -> str | None:
+    """Why a reference's source does not hold the table it was made from
+    (cannot be read, or another sha); None if it does."""
+    source, n, sha = ref["source"], ref["n"], ref["sha"]
+    try:
+        table = _read_source(source)
+    except Exception as e:
+        return (
+            f"The gene table source of {component!r} ({source!r}) cannot be "
+            f"read: {type(e).__name__}: {e}"
+        )
+    if (got := gene_table_sha(table)) != sha:
+        return (
+            f"The gene table source of {component!r} ({source!r}) does not hold "
+            f"the table given: it has {len(table)} rows, sha {got}; the table "
+            f"given has {n} rows, sha {sha}"
+        )
+    return None
+
+
+def _dev97_sha(source: str, sha: str) -> bool:
+    """``sha`` is the one sclab 0.5.0.dev97 and earlier recorded for the
+    GTF / GFF3 at ``source``: of its ids as that version read them (a
+    ``gene_id=gene:X1`` kept its prefix), not normalized. Such a record
+    replays, with today's table (X1)."""
+    try:
+        return _table_sha(_gtf_genes(source, dev97=True), normalize_ids=False) == sha
+    except Exception:
+        return False
 
 
 def _load_table(component: str, ref: dict):
@@ -233,17 +304,12 @@ def _load_table(component: str, ref: dict):
             "'gene_table_sources' to record it)"
         )
     try:
-        try:
-            st = os.stat(source)
-        except (OSError, ValueError):  # a URL, or missing: gtf_genes says
-            table = gtf_genes(source)
-        else:
-            table = _read_file(os.path.abspath(source), st.st_mtime_ns, st.st_size)
+        table = _read_source(source)
     except Exception as e:
         raise ValueError(
             f"The {what} cannot be read from {source!r}: {type(e).__name__}: {e}"
         ) from e
-    if (got := gene_table_sha(table)) != sha:
+    if (got := gene_table_sha(table)) != sha and not _dev97_sha(source, sha):
         raise ValueError(
             f"The {what} at {source!r} changed: it has {len(table)} rows, "
             f"sha {got}"
@@ -253,7 +319,7 @@ def _load_table(component: str, ref: dict):
 
 def _tables_code(tables: dict) -> str:
     """Code setting ``gene_tables``: recorded references read with
-    ``gtf_genes`` and checked; one without a source raises."""
+    ``read_gene_source`` and checked; one without a source raises."""
     values, shas, lines = {}, {}, []
     for g, t in tables.items():
         if not _is_ref(t):  # None, or a table inlined by an older sclab
@@ -266,7 +332,7 @@ def _tables_code(tables: dict) -> str:
             lines.append(f"raise ValueError({literal(reason)})")
             values[g] = None
         else:
-            values[g] = Name(call("sclab.genomes.gtf_genes", t["source"]))
+            values[g] = Name(call("sclab.genomes.read_gene_source", t["source"]))
             shas[g] = t["sha"]
     lines.append(f"gene_tables = {literal(values)}")
     if shas:
