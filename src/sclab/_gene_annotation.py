@@ -67,13 +67,26 @@ def _parse_gff3_attrs(text: str) -> dict:
     return attrs
 
 
-def _gene_id(attrs: dict) -> str | None:
+def _gene_id(attrs: dict, strip: bool = True) -> str | None:
     for xref in (attrs.get("Dbxref") or attrs.get("db_xref") or "").split(","):
         if xref.startswith("GeneID:"):  # NCBI RefSeq
             return xref[len("GeneID:") :]
     # Ensembl GFF3: ID=gene:ENSG…; NCBI: ID=gene-TP53
     gene_id = attrs.get("gene_id") or attrs.get("ID")
-    return _strip_id_prefix(unquote(gene_id)) if gene_id else None
+    if not gene_id:
+        return None
+    return _strip_id_prefix(unquote(gene_id)) if strip else unquote(gene_id)
+
+
+def _id_like(attr: str) -> bool:
+    """An attribute holding ids: ``ID``, ``Parent`` or ``*_id`` (``gene_id``,
+    ``transcript_id``), any case; its values may carry an id prefix."""
+    attr = attr.lower()
+    return attr in ("id", "parent") or attr.endswith("_id")
+
+
+# a GFF3 row's Parent= value, found without parsing the row's attributes
+_PARENT = re.compile(r"[\t;]Parent=([^;\t\r\n]*)")
 
 
 def _header_item(line: str) -> tuple[str, str] | None:
@@ -99,6 +112,8 @@ def read_gene_annotation(
     strip_version=False,
     id_attr=None,
     location=True,
+    strip_prefix: bool | None = None,
+    description_source=False,
 ) -> pd.DataFrame:
     """Read the genes of a GTF or GFF3 file (plain or gzip-compressed).
 
@@ -107,6 +122,8 @@ def read_gene_annotation(
     GFF3, ``ID=gene:ENSG…``), GENCODE, NCBI RefSeq (``GeneID`` from
     ``Dbxref`` / ``db_xref`` as the id, the ``gene`` attribute as the symbol)
     and VEuPathDB-style GFF3 (``ID``, optional ``Name`` and ``description``).
+    A GFF3 gene without ``description=`` (NCBI's) takes the ``product=`` of
+    the first feature under it (``Parent=``, e.g. its mRNA) that has one.
     The format is detected from the attribute column, not the file name.
 
     Parameters
@@ -127,19 +144,29 @@ def read_gene_annotation(
     id_attr
         The attribute whose value is the id (e.g. ``"locus_tag"``, ``"ID"``,
         ``"gene_name"``), URL-decoded; rows without it get a missing id.
-        None: the dialect's id (above). Either way a leading ``gene:``,
-        ``gene-``, ``transcript:``, ``transcript-``, ``rna-`` or ``cds-``
-        (``GENE_ID_PREFIXES``) is stripped from the id.
+        None: the dialect's id (above).
     location
         False: leave out the ``seqid``, ``start``, ``end`` and ``strand``
         columns.
+    strip_prefix
+        Strip a leading ``gene:``, ``gene-``, ``transcript:``,
+        ``transcript-``, ``rna-`` or ``cds-`` (``GENE_ID_PREFIXES``) from
+        the ids. None: when the id attribute holds ids (the dialect's id;
+        an ``id_attr`` ``ID``, ``Parent`` or ending in ``_id``, any case),
+        not for another ``id_attr`` (``Name``, ``locus_tag``).
+    description_source
+        True: add a ``description_source`` column after ``description``:
+        ``"description"`` (the feature's own), ``"product (<type>)"`` (the
+        ``product=`` of a feature of that type under it, e.g.
+        ``"product (mRNA)"``), None if none.
 
     Returns
     -------
     DataFrame indexed by ``gene_id`` (also with ``id_attr``) with ``symbol``
     (``gene_name``, ``Name`` or ``gene``), ``biotype`` (``gene_biotype``,
     ``gene_type``, ``biotype`` or ``ebi_biotype``), ``description`` (if any
-    gene has one, URL-decoded), ``seqid``, ``start``, ``end``, ``strand``,
+    gene has one, URL-decoded; with ``description_source``, then it),
+    ``seqid``, ``start``, ``end``, ``strand``,
     then ``fields``. Missing values are None; every ``feature`` row is kept
     (a repeated id too: :func:`attach_gene_info` uses its first row).
     ``df.attrs`` holds the header's metadata lines (``#!genome-build``,
@@ -158,6 +185,11 @@ def read_gene_annotation(
     """
     fields = list(fields or [])
     rows, header, gff3, features, filled = [], {}, None, {}, {}
+    if strip_prefix is None:
+        strip_prefix = _id_like(id_attr) if id_attr else True
+    # GFF3 rows without a description, by their ID (no prefix): a feature
+    # under one gives its product= (NCBI genes have none; their mRNAs do)
+    need, sources = {}, []
     is_gene = _is_gene if feature == "gene" else feature.__eq__
     with _open_text(path) as lines:
         for line in lines:
@@ -174,6 +206,8 @@ def read_gene_annotation(
                 continue
             features[cols[2]] = features.get(cols[2], 0) + 1
             if not is_gene(cols[2]):
+                if need and (m := _PARENT.search(line)):
+                    _take_product(line, m.group(1), need, rows, sources)
                 continue
             cols = line.rstrip("\r\n").split("\t")
             if len(cols) < 9:
@@ -185,17 +219,24 @@ def read_gene_annotation(
                 if v:
                     filled[k] = filled.get(k, 0) + 1
             loc = (cols[0], int(cols[3]), int(cols[4]), cols[6]) if location else ()
+            if id_attr:
+                gene_id = _first(attrs, (id_attr,))
+                gene_id = _strip_id_prefix(gene_id) if strip_prefix else gene_id
+            else:
+                gene_id = _gene_id(attrs, strip_prefix)
+            description = _first(attrs, ("description",))
+            sources.append(description and "description")
+            if gff3 and not description and attrs.get("ID"):
+                need.setdefault(_strip_id_prefix(unquote(attrs["ID"])), len(rows))
             rows.append(
-                (
-                    _strip_id_prefix(_first(attrs, (id_attr,)))
-                    if id_attr
-                    else _gene_id(attrs),
+                [
+                    gene_id,
                     _first(attrs, _SYMBOL),
                     _first(attrs, _BIOTYPE),
-                    _first(attrs, ("description",)),
+                    description,
                     *loc,
                     *(_first(attrs, (f,)) for f in fields),
-                )
+                ]
             )
     if not rows:
         raise ValueError(
@@ -206,6 +247,8 @@ def read_gene_annotation(
     df = pd.DataFrame.from_records(rows, columns=columns).set_index("gene_id")
     if df["description"].isna().all():
         df = df.drop(columns="description")
+    elif description_source:
+        df.insert(df.columns.get_loc("description") + 1, "description_source", sources)
     if strip_version:
         ids = df.index
         df.insert(0, "gene_id_version", ids)
@@ -220,6 +263,21 @@ def read_gene_annotation(
         "repeated_ids": int(df.index[has_id].duplicated().sum()),
     }
     return df
+
+
+def _take_product(line: str, parents: str, need: dict, rows: list, sources: list):
+    """A GFF3 row under a row in ``need`` (``parents``: its ``Parent=``) with
+    a ``product=``: that row's description (and source); taken from need."""
+    keys = [_strip_id_prefix(unquote(p)) for p in parents.split(",")]
+    if not any(k in need for k in keys):
+        return
+    cols = line.rstrip("\r\n").split("\t")
+    attrs = _parse_gff3_attrs(cols[8]) if len(cols) >= 9 else {}
+    if not (product := _first(attrs, ("product",))):
+        return
+    for k in keys:
+        if (i := need.pop(k, None)) is not None:
+            rows[i][3], sources[i] = product, f"product ({cols[2]})"
 
 
 def _targets(existing, columns, on_conflict) -> list[tuple[str, str]]:

@@ -1,5 +1,3 @@
-import functools
-import os
 import warnings
 from collections.abc import Mapping
 
@@ -11,11 +9,12 @@ from sclab.dataset.processor.step._step import NEEDS_COUNTS, declare, layer_slot
 from sclab.genomes import (
     _as_registry,
     _gtf_genes,
+    _read_source,
     _reference,
     _table_frame,
     _table_sha,
     gene_table_sha,
-    read_gene_source,
+    source_holds,
 )
 from sclab.preprocess import gene_set_scores
 from sclab.preprocess._gene_set_scores import MAP_KEY, UNS_KEY, score_columns
@@ -45,10 +44,12 @@ its table in ``gene_tables`` (``{genome id: table}``, see
     None), ``n`` its rows and ``sha`` :func:`sclab.genomes.gene_table_sha`.
     The run uses the table given, after reading the source with
     :func:`sclab.genomes.read_gene_source` and checking that it holds that
-    table (the same sha): a ``gene_table_sources`` file that does not, or
-    cannot be read, raises ``ValueError`` before anything runs; an
-    annotation's ``table`` that does not is recorded as None, with a
-    warning. A replay, and the generated code, read ``source`` with
+    table (the same sha, :func:`sclab.genomes.source_holds`): a
+    ``gene_table_sources`` file that does not, or cannot be read, raises
+    ``ValueError`` before anything runs (``gene_table_source_mismatch=
+    "record_null"``: is recorded as None, with a warning); an annotation's
+    ``table`` that does not is recorded as None, with a warning. A replay,
+    and the generated code, read ``source`` with
     :func:`sclab.genomes.read_gene_source` and check ``sha``; a replay
     refuses (nothing applied) if the source is None, cannot be read or its
     sha differs. Such a reference is also accepted as a table.
@@ -83,6 +84,15 @@ its table in ``gene_tables`` (``{genome id: table}``, see
             "Gene table sources",
             help="{component genome id: the table's GTF / GFF3 / TSV path or URL}",
         ),
+        schema.Choice(
+            "gene_table_source_mismatch",
+            "If a source differs",
+            [("Raise", "raise"), ("Record without source", "record_null")],
+            "raise",
+            help="A gene table source that does not hold the table given: "
+            "raise, or record the table without a source",
+            visible=lambda step, params: bool(params.get("gene_table_sources")),
+        ),
     ]
 
     def validate(self, params: dict) -> str | None:
@@ -110,6 +120,7 @@ its table in ``gene_tables`` (``{genome id: table}``, see
             resolved["layer"] = self.parent.dataset.counts_layer
         resolved["sets"] = list(resolved.get("sets") or ())
         sources = resolved.pop("gene_table_sources", None) or {}
+        record_null = resolved.pop("gene_table_source_mismatch", None) == "record_null"
         tables = resolved.get("gene_tables")
         if tables and self.parent._replaying is None:  # by reference, not inlined
             known = _annotation_tables(
@@ -119,15 +130,22 @@ its table in ``gene_tables`` (``{genome id: table}``, see
                     for g, t in tables.items()}  # fmt: skip
             for g, ref in refs.items():
                 # an annotation's table applies unasked: one that does not hold
-                # the table given is not recorded (gene_table_sources: _check)
-                if self._running and not sources.get(g) and _is_ref(ref) and (
-                    ref["source"] and tables[g] is not ref
+                # the table given is not recorded (gene_table_sources: _check
+                # raises, unless record_null)
+                explicit = bool(sources.get(g))
+                if self._running and (record_null or not explicit) and (
+                    _is_ref(ref) and ref["source"] and tables[g] is not ref
                 ):
-                    if problem := _source_problem(g, ref):
+                    if problem := _source_problem(g, ref["source"], tables[g]):
+                        why = (
+                            "gene_table_source_mismatch='record_null'"
+                            if explicit
+                            else "It is the registry annotation's 'table', not "
+                            "given in 'gene_table_sources'"
+                        )
                         warnings.warn(
-                            f"{problem}. It is the registry annotation's 'table', "
-                            "not given in 'gene_table_sources': the table is "
-                            "recorded without a source (a replay needs it again)",
+                            f"{problem}. {why}: the table is recorded without "
+                            "a source (a replay needs it again)",
                             stacklevel=2,
                         )
                         refs[g] = {**ref, "source": None}
@@ -138,12 +156,15 @@ its table in ``gene_tables`` (``{genome id: table}``, see
 
     def _check(self, params: dict):
         super()._check(params)
-        # a gene_table_sources file must hold the table given (raised, not run)
+        # a gene_table_sources file must hold the table given (raised, not run;
+        # record_null: resolved_params records it without its source)
+        if params.get("gene_table_source_mismatch") == "record_null":
+            return
         tables = params.get("gene_tables") or {}
         for g, source in (params.get("gene_table_sources") or {}).items():
             ref = _table_ref(tables.get(g), source)
             if source and _is_ref(ref) and ref is not tables.get(g):
-                if problem := _source_problem(g, ref):
+                if problem := _source_problem(g, ref["source"], tables[g]):
                     raise ValueError(problem)
 
     def file_problem(self, params: dict) -> str | None:
@@ -190,6 +211,7 @@ its table in ``gene_tables`` (``{genome id: table}``, see
         registry=None,
         gene_tables=None,
         gene_table_sources=None,
+        gene_table_source_mismatch="raise",
     ):
         dataset = self.parent.dataset
         if gene_tables:  # recorded references: read and checked
@@ -246,37 +268,21 @@ def _annotation_tables(reference, registry) -> dict:
     }
 
 
-@functools.lru_cache(maxsize=4)
-def _read_file(path: str, mtime_ns: int, size: int):
-    """A run and a replay read a table twice (checked, then run): once per
-    file version."""
-    return read_gene_source(path)
-
-
-def _read_source(source: str):
-    try:
-        st = os.stat(source)
-    except (OSError, ValueError):  # a URL, or missing: read_gene_source says
-        return read_gene_source(source)
-    return _read_file(os.path.abspath(source), st.st_mtime_ns, st.st_size)
-
-
-def _source_problem(component: str, ref: dict) -> str | None:
-    """Why a reference's source does not hold the table it was made from
-    (cannot be read, or another sha); None if it does."""
-    source, n, sha = ref["source"], ref["n"], ref["sha"]
-    try:
-        table = _read_source(source)
-    except Exception as e:
+def _source_problem(component: str, source, table) -> str | None:
+    """Why ``source`` does not hold the gene ``table`` given (cannot be
+    read, or another sha); None if it does."""
+    r = source_holds(source, table)
+    if r["error"]:
         return (
             f"The gene table source of {component!r} ({source!r}) cannot be "
-            f"read: {type(e).__name__}: {e}"
+            f"read: {r['error']}"
         )
-    if (got := gene_table_sha(table)) != sha:
+    if not r["ok"]:
         return (
             f"The gene table source of {component!r} ({source!r}) does not hold "
-            f"the table given: it has {len(table)} rows, sha {got}; the table "
-            f"given has {n} rows, sha {sha}"
+            f"the table given: it has {r['source_n']} rows, sha "
+            f"{r['source_sha']}; the table given has {r['table_n']} rows, sha "
+            f"{r['table_sha']}"
         )
     return None
 

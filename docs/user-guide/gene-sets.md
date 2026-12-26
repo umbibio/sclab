@@ -107,9 +107,12 @@ without counts gets NaN.
 - **Checking the source when it is recorded:** before it runs, the step
   reads the source with `sclab.genomes.read_gene_source` (a GTF / GFF3 or a
   TSV / CSV table) and compares its `gene_table_sha` with the table you
-  pass. A file in `gene_table_sources` that does not hold that table, or
-  cannot be read, raises `ValueError` naming the component, the source and
-  both row counts and shas; nothing runs or is recorded. The annotation's
+  pass (`sclab.genomes.source_holds`). A file in `gene_table_sources` that
+  does not hold that table, or cannot be read, raises `ValueError` naming
+  the component, the source and both row counts and shas; nothing runs or
+  is recorded. With `gene_table_source_mismatch="record_null"` (default
+  `"raise"`) the step warns instead, records that table's `source` as null
+  and runs. The annotation's
   `table` from the registry applies without being asked for, so when it
   does not hold the table the step warns, records `source` as null and
   runs. A table recorded without a source is not checked. A local file is

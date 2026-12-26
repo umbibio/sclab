@@ -26,9 +26,16 @@ without changing the data.
 
 Any attribute can be the id (`id_attr="locus_tag"`) or a column
 (`fields=["gene_version"]`), for any feature type (`feature="mRNA"`).
-Whichever attribute is the id, a leading `gene:`, `gene-`, `transcript:`,
-`transcript-`, `rna-` or `cds-` is stripped from it (`ID=gene:ENSG…` gives
-`ENSG…`; see [Genomes](genomes.md#gene-tables));
+When the id attribute holds ids (the default id, or an `id_attr` of `ID`,
+`Parent` or a name ending in `_id`), a leading `gene:`, `gene-`,
+`transcript:`, `transcript-`, `rna-` or `cds-` is stripped from it
+(`ID=gene:ENSG…` gives `ENSG…`; see [Genomes](genomes.md#gene-tables)).
+Other attributes (`Name`, `locus_tag`) are kept whole; `strip_prefix=True`
+or `False` decides instead. An NCBI GFF3 gene often has no
+`description=`: it then takes the `product=` of the first feature under
+it (its mRNA, ncRNA, ...). `description_source=True` adds a
+`description_source` column saying where each came from (`"description"`
+or `"product (mRNA)"`);
 `location=False` leaves out `seqid`, `start`, `end` and `strand`. The
 reader's `genes.attrs["stats"]` says what the file holds:
 

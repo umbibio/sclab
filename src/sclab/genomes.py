@@ -71,6 +71,7 @@ Pure Python (stdlib only at import), so it loads fast and runs in Pyodide.
 """
 
 import copy
+import functools
 import gzip
 import hashlib
 import io
@@ -95,6 +96,7 @@ __all__ = [
     "read_gene_source",
     "read_gene_table",
     "sniff_annotation",
+    "source_holds",
 ]
 
 VERSION = 2
@@ -849,16 +851,31 @@ def _component_patterns(registry: Registry, genome_id: str) -> list:
     ]
 
 
-# gene table columns read, first found of each (a table's index too, if so named)
-_TABLE_ID_COLUMNS = ("gene_id", "id", "ID")
-_TABLE_NAME_COLUMNS = ("gene_name", "name", "symbol", "Name")
+# gene table columns read, first found of each (a table's index too, if so
+# named), compared ignoring case, spaces and underscores (BioMart's headers)
+_TABLE_ID_COLUMNS = ("gene_id", "id", "ID", "Gene stable ID")
+_TABLE_NAME_COLUMNS = (
+    "gene_name", "name", "symbol", "Name", "gene_symbol", "Gene name"
+)  # fmt: skip
 # read by read_gene_table only: matching and checksums ignore descriptions
-_TABLE_DESCRIPTION_COLUMNS = ("description", "desc", "product")
+_TABLE_DESCRIPTION_COLUMNS = ("description", "desc", "product", "Gene description")
+
+
+def _column_key(name) -> str:
+    return str(name).lower().replace(" ", "").replace("_", "")
 
 
 def _pick(table, names) -> str | None:
-    """The first of ``names`` that is a column of ``table``."""
-    return next((n for n in names if n in table.columns), None)
+    """The first of ``names`` that is a column of ``table``; else the first
+    of them that one is, ignoring case, spaces and underscores (exact names
+    first: a table with ``id`` and ``GENE_ID`` keeps ``id``, as before)."""
+    columns = list(table.columns)
+    if (exact := next((n for n in names if n in columns), None)) is not None:
+        return exact
+    keys = {}
+    for c in columns:
+        keys.setdefault(_column_key(c), c)
+    return next((keys[k] for k in map(_column_key, names) if k in keys), None)
 
 
 def _table_frame(table):
@@ -873,7 +890,10 @@ def _table_frame(table):
         table = pd.DataFrame(dict(table))
     if not isinstance(table, pd.DataFrame):
         return None
-    if table.index.name in _TABLE_ID_COLUMNS and table.index.name not in table:
+    index = table.index.name
+    if index is not None and index not in table and (
+        _column_key(index) in map(_column_key, _TABLE_ID_COLUMNS)
+    ):
         table = table.reset_index()  # read_gene_annotation: indexed by gene_id
     columns = [
         c
@@ -884,7 +904,8 @@ def _table_frame(table):
         raise ValueError(
             "A gene table needs a gene id column (one of "
             f"{list(_TABLE_ID_COLUMNS)}) or a name column (one of "
-            f"{list(_TABLE_NAME_COLUMNS)}); got {list(table.columns)}"
+            f"{list(_TABLE_NAME_COLUMNS)}; case, spaces and underscores "
+            f"ignored); got {list(table.columns)}"
         )
     return table[columns]
 
@@ -947,7 +968,9 @@ def _table_sha(table, normalize_ids: bool) -> str:
     frame = _table_frame(table)
     columns = [list(table)] if frame is None else [frame[c] for c in frame.columns]
     cells = [["" if pd.isna(v) else str(v) for v in col] for col in columns]
-    if normalize_ids and (frame is None or frame.columns[0] in _TABLE_ID_COLUMNS):
+    if normalize_ids and (
+        frame is None or _pick(frame, _TABLE_ID_COLUMNS) == frame.columns[0]
+    ):
         cells[0] = [_strip_id_prefix(v) for v in cells[0]]
     rows = sorted("\t".join(row) for row in zip(*cells))
     return "sha256:" + hashlib.sha256("\n".join(rows).encode()).hexdigest()
@@ -1027,9 +1050,11 @@ def assign_components(var_names, reference, registry=None, gene_tables=None):
         ``{component genome id: table}`` (None: none), the genes of a
         component's annotation. A table is a sequence of gene ids (or
         names), or a DataFrame (or a ``{column: [values]}`` mapping) with a
-        gene id column (the first of ``gene_id``, ``id``, ``ID``; also its
-        index, if so named) and / or a name column (the first of
-        ``gene_name``, ``name``, ``symbol``, ``Name``), e.g. from
+        gene id column (the first of ``gene_id``, ``id``, ``ID``,
+        ``Gene stable ID``; also its index, if so named) and / or a name
+        column (the first of ``gene_name``, ``name``, ``symbol``, ``Name``,
+        ``gene_symbol``, ``Gene name``), found as named, else ignoring
+        case, spaces and underscores (as :func:`read_gene_table`), e.g. from
         :func:`read_gene_source` or :func:`sclab.io.read_gene_annotation`.
         sclab reads no files here: an annotation's ``table`` (a path or URL)
         is for the caller to load.
@@ -1368,7 +1393,7 @@ def _suffix(src) -> str:
     return path.suffix.lower()
 
 
-def read_gene_table(src):
+def read_gene_table(src, *, id_column=None, name_column=None, description_column=None):
     """A gene table from a delimited text file (TSV, or CSV), e.g. a
     component's gene table for :func:`assign_components`.
 
@@ -1378,10 +1403,16 @@ def read_gene_table(src):
         As :func:`gtf_gene_ids`. Tab-separated, or comma-separated for a
         ``.csv`` (``.csv.gz``) or when the header has commas and no tab.
         The first line is the header: an id column (the first of
-        ``gene_id``, ``id``, ``ID``) and / or a name column (``gene_name``,
-        ``name``, ``symbol``, ``Name``), as :func:`assign_components` reads
+        ``gene_id``, ``id``, ``ID``, ``Gene stable ID``) and / or a name
+        column (``gene_name``, ``name``, ``symbol``, ``Name``,
+        ``gene_symbol``, ``Gene name``), as :func:`assign_components` reads
         them, and optionally a description column (``description``,
-        ``desc``, ``product``).
+        ``desc``, ``product``, ``Gene description``). A name is found as
+        given, else ignoring case, spaces and underscores (``Gene_ID``,
+        ``GENE NAME``; BioMart's headers).
+    id_column, name_column, description_column
+        The header of the column to read as such instead (None: found as
+        above). ``ValueError`` if the file has no such column.
 
     Returns
     -------
@@ -1400,17 +1431,26 @@ def read_gene_table(src):
     header = text.split("\n", 1)[0]
     csv = _suffix(src) == ".csv" or ("\t" not in header and "," in header)
     table = pd.read_csv(io.StringIO(text), sep="," if csv else "\t", dtype=str)
-    _table_frame(table)  # raises without an id or name column
-    picked = {
-        _pick(table, names): column
-        for names, column in (
-            (_TABLE_ID_COLUMNS, "gene_id"),
-            (_TABLE_NAME_COLUMNS, "gene_name"),
-            (_TABLE_DESCRIPTION_COLUMNS, "description"),
+    given = {"gene_id": id_column, "gene_name": name_column,
+             "description": description_column}  # fmt: skip
+    if missing := [c for c in given.values() if c is not None and c not in table]:
+        raise ValueError(f"No column(s) {missing} in the gene table: it has "
+                         f"{list(table.columns)}")  # fmt: skip
+    aliases = {"gene_id": _TABLE_ID_COLUMNS, "gene_name": _TABLE_NAME_COLUMNS,
+               "description": _TABLE_DESCRIPTION_COLUMNS}  # fmt: skip
+    picked = {k: c if c is not None else _pick(table, aliases[k])
+              for k, c in given.items()}  # fmt: skip
+    if picked["gene_id"] is None and picked["gene_name"] is None:
+        raise ValueError(
+            "A gene table needs a gene id column (one of "
+            f"{list(_TABLE_ID_COLUMNS)}) or a name column (one of "
+            f"{list(_TABLE_NAME_COLUMNS)}; case, spaces and underscores "
+            f"ignored); got {list(table.columns)}. Pass id_column= (or "
+            "name_column=) to name it"
         )
-    }
-    picked.pop(None, None)
-    out = table[list(picked)].rename(columns=picked).astype(object)
+    out = pd.DataFrame(
+        {k: table[c] for k, c in picked.items() if c is not None}, dtype=object
+    )
     out = out.where(out.notna(), None)
     if "gene_id" in out:
         out["gene_id"] = out["gene_id"].map(_strip_id_prefix).astype(object)
@@ -1475,3 +1515,57 @@ def read_gene_source(src):
         ):
             return gtf_genes(local)
         return read_gene_table(local)
+
+
+@functools.lru_cache(maxsize=4)
+def _read_file(path: str, mtime_ns: int, size: int):
+    """A run and a replay read a table twice (checked, then run): once per
+    file version."""
+    return read_gene_source(path)
+
+
+def _read_source(source):
+    """:func:`read_gene_source` of a path or URL; a local file once while
+    its path, modification time and size stay the same."""
+    try:
+        st = os.stat(source)
+    except (OSError, ValueError):  # a URL, or missing: read_gene_source says
+        return read_gene_source(source)
+    return _read_file(os.path.abspath(source), st.st_mtime_ns, st.st_size)
+
+
+def source_holds(source, table) -> dict:
+    """Whether a gene table's source file holds that table: e.g. before
+    recording the table by its source (the Gene Set Scores step's check).
+
+    Parameters
+    ----------
+    source
+        As :func:`read_gene_source` takes it (a path or URL), read with it
+        (a local file once while its path, modification time and size stay
+        the same).
+    table
+        A gene table, as :func:`gene_table_sha` takes it.
+
+    Returns
+    -------
+    ``{"ok", "source_n", "source_sha", "table_n", "table_sha", "error"}``:
+    ``ok`` True if the source's table has the table's
+    :func:`gene_table_sha`; the rows and sha of each (the source's None if
+    it cannot be read); ``error`` why the source cannot be read
+    (``"<exception type>: <message>"``), else None. A source that cannot be
+    read is reported, not raised; a ``table`` that is not one raises
+    ``ValueError``.
+    """
+    table_sha = gene_table_sha(table)  # raises for text
+    frame = _table_frame(table)
+    table_n = len(list(table)) if frame is None else len(frame)
+    out = {"ok": False, "source_n": None, "source_sha": None,
+           "table_n": table_n, "table_sha": table_sha, "error": None}  # fmt: skip
+    try:
+        got = _read_source(source)
+    except Exception as e:
+        return {**out, "error": f"{type(e).__name__}: {e}"}
+    source_sha = gene_table_sha(got)
+    return {**out, "ok": source_sha == table_sha, "source_n": len(got),
+            "source_sha": source_sha}  # fmt: skip

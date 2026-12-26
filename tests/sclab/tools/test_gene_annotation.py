@@ -476,3 +476,57 @@ def test_imports_stay_light():
         "loaded = [m for m in heavy if m in sys.modules]; assert not loaded, loaded"
     )
     subprocess.run([sys.executable, "-I", "-c", code], check=True)
+
+
+def test_id_prefix_stripped_from_id_attributes_only(tmp_path):
+    gff = (
+        "##gff-version 3\n"
+        f"c{T}s{T}gene{T}1{T}9{T}.{T}+{T}.{T}ID=gene-A1;Name=gene-x;"
+        "description=gene-rich region;locus_tag=rna-L1\n"
+    )
+    path = write(tmp_path, "p.gff3", gff)
+    # not ID-like: kept as is (dev98 stripped them: "rich region", "x")
+    assert read_gene_annotation(path, id_attr="description").index[0] == (
+        "gene-rich region"
+    )
+    assert read_gene_annotation(path, id_attr="Name").index[0] == "gene-x"
+    assert read_gene_annotation(path, id_attr="locus_tag").index[0] == "rna-L1"
+    # ID-like (any case) and the dialect's id: stripped
+    assert read_gene_annotation(path, id_attr="ID").index[0] == "A1"
+    assert read_gene_annotation(path).index[0] == "A1"
+    # forced either way
+    forced = read_gene_annotation(path, id_attr="locus_tag", strip_prefix=True)
+    assert forced.index[0] == "L1"
+    assert read_gene_annotation(path, id_attr="ID", strip_prefix=False).index[0] == (
+        "gene-A1"
+    )
+    assert read_gene_annotation(path, strip_prefix=False).index[0] == "gene-A1"
+
+
+def test_ncbi_description_falls_back_to_a_child_product(tmp_path):
+    gff = (
+        "##gff-version 3\n"
+        f"c{T}s{T}gene{T}1{T}90{T}.{T}+{T}.{T}ID=gene-A1;Dbxref=GeneID:1;gene=A1\n"
+        f"c{T}s{T}mRNA{T}1{T}90{T}.{T}+{T}.{T}ID=rna-NM_1;Parent=gene-A1;"
+        "product=alpha%2C one\n"
+        f"c{T}s{T}exon{T}1{T}90{T}.{T}+{T}.{T}ID=exon-1;Parent=rna-NM_1;product=x\n"
+        f"c{T}s{T}mRNA{T}1{T}90{T}.{T}+{T}.{T}ID=rna-NM_2;Parent=gene-A1;product=y\n"
+        f"c{T}s{T}gene{T}1{T}90{T}.{T}+{T}.{T}ID=gene-B2;Dbxref=GeneID:2;gene=B2;"
+        "description=own\n"
+        f"c{T}s{T}ncRNA{T}1{T}90{T}.{T}+{T}.{T}Parent=gene-B2;product=not used\n"
+        f"c{T}s{T}gene{T}1{T}90{T}.{T}+{T}.{T}ID=gene-C3;Dbxref=GeneID:3;gene=C3\n"
+    )
+    path = write(tmp_path, "n.gff3", gff)
+    df = read_gene_annotation(path)
+    # the first child with a product; the gene's own description wins
+    assert df["description"].tolist()[:2] == ["alpha, one", "own"]
+    assert pd.isna(df["description"].iloc[2])  # None (pandas 3: NaN)
+    assert "description_source" not in df  # the columns as before
+    assert df.attrs["stats"]["rows"] == 3
+    src = read_gene_annotation(path, description_source=True)
+    assert list(src.columns[:4]) == [
+        "symbol", "biotype", "description", "description_source"
+    ]
+    sources = src["description_source"]
+    assert sources.tolist()[:2] == ["product (mRNA)", "description"]
+    assert pd.isna(sources.iloc[2])

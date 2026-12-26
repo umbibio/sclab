@@ -1583,3 +1583,71 @@ def test_read_gene_source_dispatch(tmp_path, monkeypatch):
     gff_url = "https://example.org/e.gff3.gz"
     pd.testing.assert_frame_equal(genomes.read_gene_source(gff_url), genes)
     assert fetched == [url, url, gff_url]
+
+
+def test_read_gene_table_biomart_headers_and_overrides():
+    biomart = ("Gene stable ID\tGene name\tGene description\n"
+               "ENSG00000141510\tTP53\ttumor protein p53\n")  # fmt: skip
+    expected = {"gene_id": ["ENSG00000141510"], "gene_name": ["TP53"],
+                "description": ["tumor protein p53"]}  # fmt: skip
+    assert genomes.read_gene_table(biomart.encode()).to_dict("list") == expected
+    # case, spaces and underscores ignored; gene_symbol is a name
+    for header in ("GENE_ID\tGene Name\tDESC", "Gene_Id\tgene_symbol\tProduct"):
+        text = header + "\nENSG00000141510\tTP53\ttumor protein p53\n"
+        assert genomes.read_gene_table(text.encode()).to_dict("list") == expected
+    # the columns named instead
+    text = b"acc\tlabel\tnote\tName\ngene:A1\ts1\tn1\tother\n"
+    got = genomes.read_gene_table(
+        text, id_column="acc", name_column="label", description_column="note"
+    )
+    assert got.to_dict("list") == {
+        "gene_id": ["A1"], "gene_name": ["s1"], "description": ["n1"]
+    }
+    assert genomes.read_gene_table(text, id_column="acc").to_dict("list") == {
+        "gene_id": ["A1"], "gene_name": ["other"]
+    }
+    with pytest.raises(ValueError, match=r"No column\(s\) \['nope'\]"):
+        genomes.read_gene_table(text, name_column="nope")
+    with pytest.raises(ValueError, match="needs a gene id column.*id_column="):
+        genomes.read_gene_table(b"acc\tlabel\nA1\ts1\n")
+
+
+def test_table_column_picks_unchanged_for_exact_aliases():
+    # an exact alias wins over a case variant, in the aliases' order, as before
+    frame = pd.DataFrame({"GENE_ID": ["X1"], "id": ["A1"], "Name": ["n"],
+                          "SYMBOL": ["s"]})  # fmt: skip
+    assert list(genomes._table_frame(frame).columns) == ["id", "Name"]
+    frame = pd.DataFrame({"ID": ["A1"], "gene_id": ["B2"], "name": ["n"]})
+    assert list(genomes._table_frame(frame).columns) == ["gene_id", "name"]
+    # the same sha for the same picks, whatever the headers
+    a = pd.DataFrame({"gene_id": ["gene:A1", "B2"], "gene_name": ["a", None]})
+    b = pd.DataFrame({"Gene stable ID": ["B2", "A1"], "Gene name": [None, "a"]})
+    assert genomes.gene_table_sha(a) == genomes.gene_table_sha(b)
+    assert genomes.gene_table_sha(a) == genomes._table_sha(a, normalize_ids=True)
+    # assign_components reads the same aliases (also an index so named)
+    reg = genomes.load(LIBRARY)
+    names = ["TGME49_200010", "SRS29B", "TGME49_9"]
+    biomart = pd.DataFrame({"GENE NAME": ["SRS29B"]},
+                           index=pd.Index(["TGME49_200010"], name="Gene stable ID"))
+    s = genomes.assign_components(names, "lab:me49", reg, {"builtin:ME49": biomart})
+    assert s.notna().tolist() == [True, True, False]
+
+
+def test_source_holds(tmp_path):
+    tsv = write(tmp_path / "g.tsv", "gene_id\tgene_name\ngene:A1\ta\nB2\tb\n")
+    table = genomes.read_gene_source(tsv)
+    got = genomes.source_holds(tsv, table)
+    sha = genomes.gene_table_sha(table)
+    assert got == {"ok": True, "source_n": 2, "source_sha": sha, "table_n": 2,
+                   "table_sha": sha, "error": None}  # fmt: skip
+    other = ["A1"]
+    got = genomes.source_holds(str(tsv), other)
+    assert got["ok"] is False and got["error"] is None
+    assert (got["source_n"], got["table_n"]) == (2, 1)
+    assert got["table_sha"] == genomes.gene_table_sha(other) != got["source_sha"]
+    got = genomes.source_holds(tmp_path / "missing.tsv", table)
+    assert got["ok"] is False and got["error"].startswith("FileNotFoundError: ")
+    assert got["source_n"] is None and got["source_sha"] is None
+    assert (got["table_n"], got["table_sha"]) == (2, sha)
+    with pytest.raises(ValueError):  # not a table: the caller's error
+        genomes.source_holds(tsv, "A1")

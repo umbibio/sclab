@@ -736,6 +736,29 @@ def test_explicit_gene_table_source_must_hold_the_table(tmp_path):
     assert session.history() == []
 
 
+def test_explicit_gene_table_source_mismatch_record_null(tmp_path):
+    from sclab import genomes
+
+    gtf = write_gtf(tmp_path / "me49.gtf")
+    other = pd.DataFrame({"gene_id": ["TGME49_200010"], "gene_name": ["SAG1"]})
+    params = {"sets": [], "reference": "tg-hs", "registry": REGISTRY,
+              "gene_tables": {"builtin:ME49": other},
+              "gene_table_sources": {"builtin:ME49": str(gtf)},
+              "gene_table_source_mismatch": "record_null"}  # fmt: skip
+    session = Session(make_adata(), workflow="")
+    message = r"does not hold the table given.*'record_null': the table is recorded"
+    with pytest.warns(UserWarning, match=message):
+        entry = session.run(STEP, params)
+    assert entry["status"] == "success"
+    ref = {"source": None, "n": 1, "sha": genomes.gene_table_sha(other)}
+    assert entry["params"]["gene_tables"] == {"builtin:ME49": ref}
+    assert "gene_table_source_mismatch" not in entry["params"]
+    # a source that holds the table is still recorded
+    params["gene_tables"] = {"builtin:ME49": genomes.gtf_genes(gtf)}
+    entry = Session(make_adata(), workflow="").run(STEP, params)
+    assert entry["params"]["gene_tables"]["builtin:ME49"]["source"] == str(gtf)
+
+
 def test_registry_gene_table_that_differs_is_not_recorded(tmp_path):
     from sclab import genomes
 

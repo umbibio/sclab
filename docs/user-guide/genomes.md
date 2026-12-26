@@ -249,10 +249,15 @@ buffer, plain or gzip.
 - `genomes.read_gene_table(src)` reads a TSV, or a CSV (a `.csv` file, or a
   header with commas and no tab). Its header names the columns, as
   `assign_components` reads them: the id is the first of `gene_id`, `id`,
-  `ID`; the name the first of `gene_name`, `name`, `symbol`, `Name`; the
-  description the first of `description`, `desc`, `product`. It returns
-  those it finds, as `gene_id`, `gene_name` and `description`, every row
-  of the file.
+  `ID`, `Gene stable ID`; the name the first of `gene_name`, `name`,
+  `symbol`, `Name`, `gene_symbol`, `Gene name`; the description the first
+  of `description`, `desc`, `product`, `Gene description`. A header is
+  found as written, else ignoring case, spaces and underscores, so
+  `GENE_ID`, `Gene Name` and BioMart exports work. It returns those it
+  finds, as `gene_id`, `gene_name` and `description`, every row of the
+  file. `id_column=`, `name_column=` and `description_column=` name the
+  columns when the headers are something else; without an id or a name
+  column it raises `ValueError`.
 - `genomes.read_gene_source(src)` reads either kind. The extension decides:
   `.gtf`, `.gff`, `.gff3` are annotations; `.tsv`, `.txt`, `.csv` are
   tables (each also `.gz`). Otherwise the content decides: a
@@ -264,7 +269,10 @@ buffer, plain or gzip.
 `cds-NP_…`. Every reader strips one leading `gene:`, `gene-`,
 `transcript:`, `transcript-`, `rna-` or `cds-` from the ids it returns
 (`sclab._gene_annotation.GENE_ID_PREFIXES`), whichever attribute holds the
-id. `sclab.io.read_gene_annotation` does the same, also with `id_attr`.
+id. `sclab.io.read_gene_annotation` does the same, also with an `id_attr`
+that holds ids (`ID`, `Parent` or a name ending in `_id`); another
+attribute, such as `Name` or `locus_tag`, is kept whole unless
+`strip_prefix=True`.
 Matching and `gene_table_sha` strip them too, so `gene:ENSG…` and `ENSG…`
 are the same gene.
 
@@ -278,9 +286,11 @@ the reference's order, that has it:
   (`{component genome id: table}`): the gene is one of the table's ids or
   names. Versions are stripped on both sides, as in `gene_sets.match`
   (`ENSG00000141510.5` matches `ENSG00000141510`). A table is a list of gene
-  ids, or a DataFrame with a gene id column (`gene_id`, `id` or `ID`, also
-  its index if so named) and/or a name column (`gene_name`, `name`,
-  `symbol` or `Name`), such as the result of `gtf_genes` or
+  ids, or a DataFrame with a gene id column (`gene_id`, `id`, `ID` or
+  `Gene stable ID`, also its index if so named) and/or a name column
+  (`gene_name`, `name`, `symbol`, `Name`, `gene_symbol` or `Gene name`;
+  headers compared as in `read_gene_table`), such as the result of
+  `gtf_genes` or
   `sclab.io.read_gene_annotation`. A `{column: [values]}` dict works as a
   DataFrame.
 - **By pattern**, for a component without a table: its id patterns match
@@ -307,6 +317,10 @@ text in UTF-8. The row order, other columns, the column names and id
 prefixes do not change it. Descriptions are other columns: adding or
 editing them never changes the sha, so a recorded table still replays. The
 Gene Set Scores step records tables by it (see [Gene Sets](gene-sets.md)).
+`genomes.source_holds(source, table)` says whether a file holds a table:
+it reads `source` with `read_gene_source` and returns `{"ok", "source_n",
+"source_sha", "table_n", "table_sha", "error"}`. A source that cannot be
+read gives `ok` False and the reason in `error`; it does not raise.
 sclab 0.5.0.dev97 and earlier hashed ids as they were, prefixes included.
 
 `genomes.assign_summary(var_names, reference, registry, gene_tables=None)`

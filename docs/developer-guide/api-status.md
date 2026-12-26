@@ -186,7 +186,7 @@ API being added now. Update this list as items land or change.
   `accession`; `accession` in `Session.dataset_info()["suggested"]["genome"]`
 - Reference library: the registry `references` section (`Registry.references`),
   `sclab.genomes.gtf_gene_ids`, `gtf_genes`, `read_gene_table`,
-  `read_gene_source`, `gene_table_sha`, `assign_components`,
+  `read_gene_source`, `gene_table_sha`, `source_holds`, `assign_components`,
   `assign_summary` (and their `gene_tables`); dataset
   info `organisms` and `reference`; `organisms` and `reference` in
   `Session.dataset_info()["suggested"]`
