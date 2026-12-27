@@ -31,7 +31,8 @@ When the id attribute holds ids (the default id, or an `id_attr` of `ID`,
 `transcript:`, `transcript-`, `rna-` or `cds-` is stripped from it
 (`ID=gene:ENSG…` gives `ENSG…`; see [Genomes](genomes.md#gene-tables)).
 Other attributes (`Name`, `locus_tag`) are kept whole; `strip_prefix=True`
-or `False` decides instead. An NCBI GFF3 gene often has no
+or `False` decides instead. This applies to the id column only: attributes
+requested as `fields` are kept as written (a field `ID` keeps its `gene-`). An NCBI GFF3 gene often has no
 `description=`: it then takes the `product=` of the first feature under
 it (its mRNA, ncRNA, ...). `description_source=True` adds a
 `description_source` column saying where each came from (`"description"`
