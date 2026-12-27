@@ -14,7 +14,13 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from sclab._io import _PARTS, gene_values, read_adata, write_web_zarr
+from sclab._io import (
+    _PARTS,
+    _lazy_gene_columns,
+    gene_values,
+    read_adata,
+    write_web_zarr,
+)
 
 zarr = pytest.importorskip("zarr")  # not a dependency of old anndata
 
@@ -370,6 +376,12 @@ def test_write_web_zarr_default_csc_layer_and_raw(tmp_path):
 # --------------------------------------------------------------------------
 # write_web_zarr previews (x="csc" / "none")
 # --------------------------------------------------------------------------
+NO_X_PREVIEW = (
+    "No expression matrix · preview written without one (write_web_zarr x='none')"
+)
+NO_X = "No expression matrix · the file has no X and no layers"
+
+
 def preview_adata() -> ad.AnnData:
     """make_adata with everything a preview drops."""
     adata = make_adata(n_vars=40)
@@ -426,8 +438,9 @@ def test_write_web_zarr_preview(tmp_path, x):
     if x == "none":
         assert back.X is None and "X" not in group
         assert not any(k.startswith("X/") for k in files)
-        with pytest.raises(KeyError, match="unless x='none'"):
+        with pytest.raises(KeyError) as error:
             gene_values(group, 0)
+        assert error.value.args == (NO_X_PREVIEW,)
         return
     # X is the full store's X/csc, object for object; no CSR, no X/csc
     x_files = {k: v for k, v in files.items() if k.startswith("X/")}
@@ -465,6 +478,12 @@ def test_read_adata_of_a_preview(tmp_path, x):
     np.testing.assert_array_equal(eager.X.toarray(), dense)
     np.testing.assert_array_equal(load.X.toarray(), dense)
     np.testing.assert_array_equal(adata_gene_values(lazy, "ENSG7", "X"), dense[:, 7])
+    pieces = read_adata(path, progress=lambda *a: None)
+    for back in (eager, load, pieces):  # cell-major again, int32 indices
+        assert back.X.format == "csr"
+        assert back.X.indices.dtype == back.X.indptr.dtype == np.int32
+        np.testing.assert_array_equal(back.X.toarray(), dense)
+    np.testing.assert_array_equal(gene_values(path, 7), dense[:, 7])  # on disk: CSC
 
 
 def test_peek_sclab_of_a_preview(tmp_path):
@@ -476,6 +495,60 @@ def test_peek_sclab_of_a_preview(tmp_path):
         peek = peek_sclab(tmp_path / f"{x}.zarr")
         assert peek["shape"] == adata.shape
         assert peek["layers"] is None and peek["obsm"] == ["X_pca", "X_umap"]
+
+
+@pytest.mark.parametrize(
+    "x, kind, gene_major, reason",
+    [
+        ("both", "csr", True, None),
+        ("csc", "csc", True, None),
+        ("none", "none", False, NO_X_PREVIEW),
+    ],
+)
+def test_peek_sclab_x_and_open_group(tmp_path, x, kind, gene_major, reason):
+    from sclab.io import peek_sclab
+
+    path = tmp_path / "w.zarr"
+    write_web_zarr(preview_adata(), path, x=x)
+    peek = peek_sclab(path)
+    assert peek["x"] == {"kind": kind, "gene_major": gene_major, "reason": reason}
+    assert peek_sclab(zarr.open_group(path, mode="r")) == peek
+
+
+@pytest.mark.parametrize("suffix", [".zarr", ".h5ad"])
+def test_no_x_and_no_layers(tmp_path, suffix):
+    import h5py
+
+    from sclab.io import peek_sclab
+
+    adata = make_adata()
+    path = tmp_path / f"x{suffix}"
+    empty = ad.AnnData(obs=adata.obs, var=adata.var)
+    write(empty, path, suffix[1:])
+    peek = peek_sclab(path)
+    assert peek["x"] == {"kind": "none", "gene_major": False, "reason": NO_X}
+    if suffix == ".zarr":
+        assert peek_sclab(zarr.open_group(path, mode="r")) == peek
+    else:
+        with h5py.File(path, "r") as f:
+            assert peek_sclab(f) == peek
+            assert "obs" in f  # left open
+    lazy = read_adata(path, lazy=True)
+    with pytest.raises(KeyError) as error:
+        _lazy_gene_columns(lazy, [0], None)
+    assert error.value.args == (NO_X,)
+
+    # a dense X; no X but a layer (not "no matrix")
+    path = tmp_path / f"y{suffix}"  # lazy holds the .h5ad open
+    write(ad.AnnData(np.ones((3, 2), dtype=np.float32)), path, suffix[1:])
+    assert peek_sclab(path)["x"] == {
+        "kind": "dense", "gene_major": False, "reason": None,
+    }
+    empty.layers["counts"] = adata.X
+    write(empty, path, suffix[1:])
+    assert peek_sclab(path)["x"] == {
+        "kind": "none", "gene_major": False, "reason": None,
+    }
 
 
 def test_write_web_zarr_subsets(tmp_path):

@@ -17,6 +17,8 @@ from anndata import AnnData, read_h5ad
 from ._readers import _readers, reader_for
 
 if TYPE_CHECKING:
+    import h5py
+    import zarr
     from zarr.abc.store import Store
     from zarr.storage import StoreLike
 
@@ -61,6 +63,10 @@ def read_adata(
     (needs ``fsspec`` and ``aiohttp``), or in Pyodide through
     :class:`sclab._fetchstore.FetchStore` (needs consolidated metadata). URLs
     in Pyodide need JSPI (``pyodide.ffi.can_run_sync()``).
+
+    The CSC X of an ``x="csc"`` preview (:func:`write_web_zarr`) is returned
+    as CSR, as every other store's X (also by :func:`load_x`): the conversion
+    holds X twice for a moment.
 
     Parameters
     ----------
@@ -245,7 +251,10 @@ def read_adata(
             group = open_zarr(path)
             adata = _read_in_parts(group, progress, lazy, lambda: read_zarr(group))
         case ".zarr":
-            adata = read_zarr(_prefetched(open_zarr(path)))
+            group = open_zarr(path)
+            adata = read_zarr(_prefetched(group))
+            if _preview_x(group) == "csc":  # as load_x: CSR, int32 indices
+                adata.X = _upcast_indices(adata.X).tocsr()
         case "":
             assert path.is_dir()
             if sys.platform == "emscripten":
@@ -559,6 +568,24 @@ _LAZY_ATTR = "_sclab_zarr"
 _UNSIGNED_ATTR = "_sclab_unsigned"
 # why a step cannot run on such an AnnData before load_x (a validate reason)
 LOAD_FIRST = "Load the data into memory first"
+# why a store has no expression matrix: peek_sclab's x["reason"] and the
+# KeyError of the gene-major reads
+_NO_X_PREVIEW = (
+    "No expression matrix · preview written without one (write_web_zarr x='none')"
+)
+_NO_X = "No expression matrix · the file has no X and no layers"
+
+
+def _preview_x(group) -> str | None:
+    """``"csc"`` or ``"none"`` for a :func:`write_web_zarr` preview, else None."""
+    return group.attrs.get(UNS_KEY, {}).get("x")
+
+
+def _no_matrix_reason(group) -> str | None:
+    """Why the zarr/h5py group has no expression matrix; None if it has one."""
+    if "X" in group or ("layers" in group and len(group["layers"])):
+        return None
+    return _NO_X_PREVIEW if _preview_x(group) == "none" else _NO_X
 
 
 def _lazy_store(adata: AnnData):
@@ -651,7 +678,8 @@ def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -
     Reads them from the ``.zarr`` store or ``.h5ad`` file the AnnData was read
     from, in place, in pieces of about 32 MB, then closes an ``.h5ad`` file.
     Afterwards ``adata`` is what :func:`read_adata` without ``lazy`` returns
-    (with the obs, var and uns changes made meanwhile).
+    (with the obs, var and uns changes made meanwhile): the CSC X of an
+    ``x="csc"`` preview becomes CSR, holding X twice for a moment.
 
     Parameters
     ----------
@@ -681,6 +709,8 @@ def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -
         )
     arrays = _read_x_and_layers(group, progress)
     X = arrays.pop("X", None)
+    if X is not None and _preview_x(group) == "csc":
+        X = X.tocsr()  # cell-major, as from every other store: one transient copy
     for name, layer in arrays.items():  # raises if adata's shape changed
         adata.layers[name.removeprefix("layers/")] = layer
     if X is not None:  # after the layers: anndata >= 0.13 lists X as layers[None]
@@ -966,7 +996,18 @@ def _peek_shape(group) -> tuple[int, int] | None:
     return tuple(sizes)
 
 
-def peek_sclab(path: str | Path) -> dict:
+def _peek_x(group) -> dict:
+    """:func:`peek_sclab`'s ``x`` entry of a zarr/h5py group."""
+    X = group.get("X")
+    kind = "none"
+    if X is not None:
+        sparse = {"csr_matrix": "csr", "csc_matrix": "csc"}
+        kind = sparse.get(X.attrs.get("encoding-type"), "dense")
+    gene_major = kind == "csc" or (kind == "csr" and "csc" in X)  # as _gene_major
+    return {"kind": kind, "gene_major": gene_major, "reason": _no_matrix_reason(group)}
+
+
+def peek_sclab(path: "str | Path | zarr.Group | h5py.Group") -> dict:
     """What sclab recorded in a saved dataset, from its metadata only.
 
     Reads an ``.h5ad`` (h5py) or a ``.zarr`` store (a local folder or an
@@ -974,6 +1015,13 @@ def peek_sclab(path: str | Path) -> dict:
     stores too) without reading X or any layer's data: the attributes, the
     shapes and dtypes, and the small ``uns["sclab"]`` strings. Works in
     Pyodide.
+
+    Parameters
+    ----------
+    path : str, Path, zarr.Group or h5py.Group
+        The file, store or URL; or an already open one (a zarr group, e.g.
+        from :func:`open_zarr`, so a URL is not opened twice, or an
+        ``h5py.File``/group), which is left open.
 
     Returns
     -------
@@ -987,23 +1035,37 @@ def peek_sclab(path: str | Path) -> dict:
         column names), ``layers`` and ``obsm`` (the keys). A record or
         element that is not there is None. Another file type (10x ``.h5``,
         mtx folder): only ``shape`` (:func:`peek_shape`), the rest None.
+
+        ``x`` describes the stored X: ``{"kind", "gene_major", "reason"}``.
+        ``kind``: ``"csr"``, ``"csc"``, ``"dense"`` or ``"none"`` (no X).
+        ``gene_major``: the file has a gene-major copy of X for
+        :func:`gene_values` and lazy reads (``X/csc`` of a
+        :func:`write_web_zarr` store, or a CSC X itself, as in an ``x="csc"``
+        preview). ``reason``: None if there is an expression matrix (X or a
+        layer), else why not: ``"No expression matrix · preview written
+        without one (write_web_zarr x='none')"`` or ``"No expression matrix ·
+        the file has no X and no layers"``. :func:`gene_values` and lazy reads
+        raise a ``KeyError`` with the same text (``error.args[0]``).
     """
     from .dataset.processor import _history
 
     empty = dict.fromkeys(
-        ("lineage", "dataset_info", "history_hash", "shape", "obs", "var", "layers", "obsm")
+        ("lineage", "dataset_info", "history_hash", "shape", "obs", "var", "layers", "obsm", "x")
     )
-    suffix = Path(urlparse(str(path)).path).suffix
-    if suffix not in (".h5ad", ".zarr"):
-        shape = peek_shape(path)
-        return {**empty, "shape": tuple(shape) if shape else None}
-    if suffix == ".h5ad":
-        import h5py
-
-        handle = h5py.File(path, "r")
-        group = handle
+    handle = None  # what is opened here, to close
+    if hasattr(path, "attrs"):  # an open zarr group or h5py file/group
+        group = path
     else:
-        handle, group = None, open_zarr(path)
+        suffix = Path(urlparse(str(path)).path).suffix
+        if suffix not in (".h5ad", ".zarr"):
+            shape = peek_shape(path)
+            return {**empty, "shape": tuple(shape) if shape else None}
+        if suffix == ".h5ad":
+            import h5py
+
+            handle = group = h5py.File(path, "r")
+        else:
+            group = open_zarr(path)
     try:
         history = _peek_json(group, f"uns/{UNS_KEY}/history")
         history = [_history.normalize_entry(e) for e in history or []]
@@ -1019,6 +1081,7 @@ def peek_sclab(path: str | Path) -> dict:
             else None,
             "layers": sorted(group["layers"]) if "layers" in group else None,
             "obsm": sorted(group["obsm"]) if "obsm" in group else None,
+            "x": _peek_x(group),
         }
     finally:
         if handle is not None:
@@ -1331,13 +1394,18 @@ def write_web_zarr(
     attributes declare it: ``"sclab": {"preview": true, "x": "csc"}`` (or
     ``"none"``); a full store has no ``"sclab"`` attribute.
 
+    **Previews keep only** ``uns["sclab"]``'s ``dataset_info`` and
+    ``lineage`` (and, for ``x="csc"``, the ``X``/``X_scaled`` notes above):
+    **no History and no layer roles.**
+
     - ``x="csc"``: ``X`` itself is the gene-major matrix, an anndata
       ``csc_matrix`` group with exactly the arrays (and chunks) a full
       store's ``X/csc`` has; there is no ``X/csc`` and no CSR copy.
       ``anndata.read_zarr`` reads X as a ``csc_matrix``: a ``csc`` group
       under an ``X`` that is not a matrix fails it (anndata reads ``X`` as a
       dict), and so does any extra top-level group. :func:`gene_values`
-      reads such an X.
+      reads such an X; :func:`read_adata` and :func:`load_x` return it as
+      CSR.
     - ``x="none"``: no ``X``; ``anndata.read_zarr`` gives ``X=None``.
 
     X is never densified; building a CSC copy holds about one more X (or
@@ -1506,7 +1574,9 @@ def gene_values(
     ------
     KeyError
         If ``gene`` is in neither the var index nor the column
-        ``var_names``, or the store has no gene-major copy of ``layer``.
+        ``var_names``, or the store has no gene-major copy of ``layer``
+        (no expression matrix at all: with :func:`peek_sclab`'s
+        ``x["reason"]`` as the message).
 
     Examples
     --------
@@ -1539,6 +1609,8 @@ def _gene_major(group, layer: str | None):
         if group["X"].attrs.get("encoding-type") == "csc_matrix":
             key = "X"
     if key not in group:
+        if reason := _no_matrix_reason(group):
+            raise KeyError(reason)
         hint = f"; write_web_zarr(csc_layers=[{layer!r}])"
         if key == "X/csc":
             hint = " (write_web_zarr writes it unless x='none')"
