@@ -7,7 +7,7 @@ import warnings
 from collections.abc import Callable, Sequence
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import unquote, urlparse
 
 import numpy as np
@@ -959,7 +959,10 @@ def _peek_shape(group) -> tuple[int, int] | None:
         frame = group.get(axis)
         if frame is None or "_index" not in frame.attrs:
             return None
-        sizes.append(int(frame[frame.attrs["_index"]].shape[0]))
+        index = frame[frame.attrs["_index"]]
+        if not hasattr(index, "shape"):  # a group: pandas 3's nullable strings
+            index = index["codes" if "codes" in index else "values"]
+        sizes.append(int(index.shape[0]))
     return tuple(sizes)
 
 
@@ -1277,12 +1280,18 @@ def get_file_hash(file_path, algorithm="sha256") -> str:
 # ~64 MB shards: in the web data-path spike a 1 GB shard request (anndata's
 # default) aborted in Pyodide.
 _WEB_SHARD_BYTES = 64_000_000
+# the uns["sclab"] entries a write_web_zarr preview keeps (X/X_scaled: x="csc")
+_PREVIEW_UNS = ("dataset_info", "lineage", "X", "X_scaled")
 
 
 def write_web_zarr(
     adata: AnnData,
     path: "str | Path | Store | StoreLike",
     csc_layers: Sequence[str] | None = None,
+    *,
+    x: Literal["both", "csc", "none"] = "both",
+    obs_columns: Sequence[str] | None = None,
+    obsm_keys: Sequence[str] | None = None,
 ) -> None:
     """Write ``adata`` to a ``.zarr`` store laid out for reading over HTTP.
 
@@ -1314,6 +1323,23 @@ def write_web_zarr(
     - obs, var, obsm and the rest are written as ``anndata.write_zarr``
       writes them.
 
+    A preview (``x="csc"`` or ``"none"``) is a small copy for a viewer that
+    reads only obs, var, obsm and the gene-major matrix. It has no layers,
+    varm, obsp, varp or raw, and its ``uns`` holds only
+    ``uns["sclab"]``'s ``dataset_info`` and ``lineage`` (and, with
+    ``x="csc"``, ``X`` and ``X_scaled``: what X holds). The root group's
+    attributes declare it: ``"sclab": {"preview": true, "x": "csc"}`` (or
+    ``"none"``); a full store has no ``"sclab"`` attribute.
+
+    - ``x="csc"``: ``X`` itself is the gene-major matrix, an anndata
+      ``csc_matrix`` group with exactly the arrays (and chunks) a full
+      store's ``X/csc`` has; there is no ``X/csc`` and no CSR copy.
+      ``anndata.read_zarr`` reads X as a ``csc_matrix``: a ``csc`` group
+      under an ``X`` that is not a matrix fails it (anndata reads ``X`` as a
+      dict), and so does any extra top-level group. :func:`gene_values`
+      reads such an X.
+    - ``x="none"``: no ``X``; ``anndata.read_zarr`` gives ``X=None``.
+
     X is never densified; building a CSC copy holds about one more X (or
     layer) in memory while it is written. A CSC copy takes more space than
     its CSR matrix, as its small chunks compress less: on synthetic data
@@ -1335,12 +1361,22 @@ def write_web_zarr(
         dashboard's Gene Expression step plots by default
         (:func:`sclab.utils.unscaled_layer`: the log-normalized layer kept
         when X is scaled), if that is a layer and not X; else none. ``[]``:
-        none.
+        none. A preview has no layers: ignored if None, else must be empty.
+    x : {"both", "csc", "none"}, optional
+        ``"both"``: X as CSR plus its gene-major copy ``X/csc`` (a full
+        store). ``"csc"``: a preview with only the gene-major X. ``"none"``:
+        a preview without X. Default ``"both"``.
+    obs_columns : sequence of str, optional
+        The obs columns to write (any mode). Default None: all.
+    obsm_keys : sequence of str, optional
+        The obsm keys to write (any mode). Default None: all.
 
     Raises
     ------
     ValueError
-        If ``adata.X`` is None.
+        If ``adata.X`` is None (unless ``x="none"``); if ``x`` is not one of
+        the above, or ``csc_layers`` is not empty for a preview; if a name in
+        ``obs_columns`` or ``obsm_keys`` is not in ``adata``.
     KeyError
         If a name in ``csc_layers`` is not a layer.
 
@@ -1370,23 +1406,50 @@ def write_web_zarr(
 
     from .utils import unscaled_layer
 
-    if adata.X is None:
-        raise ValueError("write_web_zarr needs adata.X")
-    if csc_layers is None:
+    if x not in ("both", "csc", "none"):
+        raise ValueError(f"x must be 'both', 'csc' or 'none', not {x!r}")
+    preview = x != "both"
+    if adata.X is None and x != "none":
+        raise ValueError("write_web_zarr needs adata.X (or x='none')")
+    for names, keys, what in (
+        (obs_columns, adata.obs.columns, "obs_columns"),
+        (obsm_keys, adata.obsm.keys(), "obsm_keys"),
+    ):
+        if names is not None and (missing := [k for k in names if k not in keys]):
+            raise ValueError(f"{what} not in adata: {missing}")
+    if preview and csc_layers:
+        raise ValueError("A preview (x='csc' or 'none') has no layers: csc_layers")
+    if csc_layers is None and not preview:
         default = unscaled_layer(adata)
         csc_layers = [] if default == "X" else [default]
-    if missing := [k for k in csc_layers if k not in adata.layers]:
+    if missing := [k for k in csc_layers or [] if k not in adata.layers]:
         raise KeyError(f"csc_layers not in adata.layers: {missing}")
-    gene_major = {"/X", *(f"/layers/{k}" for k in csc_layers)}
+    gene_major = {"/X", *(f"/layers/{k}" for k in csc_layers or [])}
+    skipped = {"/layers", "/varm", "/obsp", "/varp", "/raw"} if preview else set()
+    if x == "none":
+        skipped.add("/X")
+    kept_uns = _PREVIEW_UNS if x == "csc" else _PREVIEW_UNS[:2]
 
     def callback(write, group, key, elem, *, dataset_kwargs, iospec):
-        if f"{group.name.rstrip('/')}/{key}" not in gene_major:
+        name = f"{group.name.rstrip('/')}/{key}"
+        if name in skipped:
+            return
+        if name == "/obs" and obs_columns is not None:
+            elem = elem[list(obs_columns)]
+        elif name == "/obsm" and obsm_keys is not None:
+            elem = {k: elem[k] for k in obsm_keys}
+        elif name == "/uns" and preview:
+            sclab = elem.get(UNS_KEY, {})
+            elem = {UNS_KEY: {k: sclab[k] for k in kept_uns if k in sclab}}
+        if name not in gene_major:
             return write(group, key, elem, dataset_kwargs=dataset_kwargs)
         M = elem if sp.issparse(elem) and elem.format == "csr" else sp.csr_matrix(elem)
         per_gene = max(M.nnz / max(M.shape[1], 1), 1)
         chunk = int(np.clip(2 ** np.ceil(np.log2(per_gene)), 4096, 1 << 20))
-        ad.io.write_elem(group, key, M, dataset_kwargs=dataset_kwargs)
         csc_kwargs = {**dataset_kwargs, "chunks": (chunk,)}
+        if x == "csc":  # X is the gene-major copy itself (see above)
+            return ad.io.write_elem(group, key, M.tocsc(), dataset_kwargs=csc_kwargs)
+        ad.io.write_elem(group, key, M, dataset_kwargs=dataset_kwargs)
         ad.io.write_elem(group[key], "csc", M.tocsc(), dataset_kwargs=csc_kwargs)
 
     config = {"array.target_shard_size_bytes": _WEB_SHARD_BYTES}
@@ -1398,6 +1461,9 @@ def write_web_zarr(
     ):
         root = zarr.open_group(path, mode="w", zarr_format=3)
         write_dispatched(root, "/", adata, callback=callback)
+        if preview:  # JSON, in the root zarr.json: one GET for a JS reader
+            root = zarr.open_group(root.store, mode="r+")  # anndata's attributes too
+            root.attrs[UNS_KEY] = {"preview": True, "x": x}
         with warnings.catch_warnings():  # as anndata.write_zarr: not in the v3 spec
             warnings.filterwarnings("ignore", r".*[Cc]onsolidated metadata.*")
             zarr.consolidate_metadata(root.store)
@@ -1464,14 +1530,18 @@ def gene_values(
 
 def _gene_major(group, layer: str | None):
     """The gene-major (CSC) copy of X or ``layer`` in a :func:`write_web_zarr`
-    store, as an ``anndata`` sparse dataset (nothing read yet)."""
+    store (X itself if it is CSC, as in an ``x="csc"`` preview), as an
+    ``anndata`` sparse dataset (nothing read yet)."""
     from anndata.io import sparse_dataset
 
     key = "X/csc" if layer in (None, "X") else f"layers/{layer}/csc"
+    if key == "X/csc" and "X" in group:
+        if group["X"].attrs.get("encoding-type") == "csc_matrix":
+            key = "X"
     if key not in group:
         hint = f"; write_web_zarr(csc_layers=[{layer!r}])"
         if key == "X/csc":
-            hint = " (stores written by write_web_zarr have it)"
+            hint = " (write_web_zarr writes it unless x='none')"
         raise KeyError(f"No gene-major copy {key!r} in the store{hint}")
     return sparse_dataset(group[key])
 

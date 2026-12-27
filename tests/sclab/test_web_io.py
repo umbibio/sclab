@@ -368,6 +368,157 @@ def test_write_web_zarr_default_csc_layer_and_raw(tmp_path):
 
 
 # --------------------------------------------------------------------------
+# write_web_zarr previews (x="csc" / "none")
+# --------------------------------------------------------------------------
+def preview_adata() -> ad.AnnData:
+    """make_adata with everything a preview drops."""
+    adata = make_adata(n_vars=40)
+    adata.raw = adata
+    adata.obs["n"] = np.arange(adata.n_obs)
+    adata.obsm["X_pca"] = np.ones((adata.n_obs, 3), dtype=np.float32)
+    adata.layers["counts"] = adata.X.copy()
+    adata.obsp["connectivities"] = sp.identity(adata.n_obs, format="csr")
+    adata.varp["corr"] = sp.identity(adata.n_vars, format="csr")
+    adata.varm["PCs"] = np.ones((adata.n_vars, 3))
+    adata.uns["sclab"] = {
+        "dataset_info": "{}", "lineage": "{}", "X": "counts", "X_scaled": False,
+        "history": "[]",
+    }
+    adata.uns["other"] = {"a": 1}
+    return adata
+
+
+def files_of(path) -> dict:
+    return {
+        p.relative_to(path).as_posix(): p.read_bytes()
+        for p in Path(path).rglob("*")
+        if p.is_file()
+    }
+
+
+@pytest.mark.parametrize("x", ["csc", "none"])
+def test_write_web_zarr_preview(tmp_path, x):
+    adata = preview_adata()
+    write_web_zarr(adata, tmp_path / "full.zarr")
+    path = tmp_path / "preview.zarr"
+    write_web_zarr(adata, path, x=x)
+
+    back = ad.read_zarr(path)
+    pd.testing.assert_frame_equal(back.obs, adata.obs)
+    pd.testing.assert_frame_equal(back.var, adata.var)
+    assert set(back.obsm) == {"X_umap", "X_pca"}
+    np.testing.assert_array_equal(back.obsm["X_umap"], adata.obsm["X_umap"])
+    assert back.raw is None
+    assert not back.layers and not back.obsp and not back.varp and not back.varm
+    sclab = {"dataset_info": "{}", "lineage": "{}"}
+    if x == "csc":
+        sclab |= {"X": "counts", "X_scaled": False}
+    assert set(back.uns) == {"sclab"} and back.uns["sclab"] == sclab
+
+    group = zarr.open_group(path, mode="r")
+    assert group.attrs["sclab"] == {"preview": True, "x": x}
+    assert group.attrs["encoding-type"] == "anndata"  # anndata's, kept
+    assert "sclab" not in zarr.open_group(tmp_path / "full.zarr", mode="r").attrs
+    full = files_of(tmp_path / "full.zarr")
+    files = files_of(path)
+    dropped = ("layers", "raw", "obsp", "varp", "varm")
+    assert not any(k.startswith(dropped) for k in files)
+    if x == "none":
+        assert back.X is None and "X" not in group
+        assert not any(k.startswith("X/") for k in files)
+        with pytest.raises(KeyError, match="unless x='none'"):
+            gene_values(group, 0)
+        return
+    # X is the full store's X/csc, object for object; no CSR, no X/csc
+    x_files = {k: v for k, v in files.items() if k.startswith("X/")}
+    assert x_files == {
+        k.replace("X/csc/", "X/"): v for k, v in full.items() if k.startswith("X/csc/")
+    }
+    assert group["X"].attrs["encoding-type"] == "csc_matrix" and "csc" not in group["X"]
+    assert sp.issparse(back.X) and back.X.format == "csc"
+    np.testing.assert_array_equal(back.X.toarray(), adata.X.toarray())
+    dense = adata.X.toarray()
+    for j in (0, 7, adata.n_vars - 1):
+        np.testing.assert_array_equal(gene_values(group, j), dense[:, j])
+
+
+@pytest.mark.parametrize("x", ["csc", "none"])
+def test_read_adata_of_a_preview(tmp_path, x):
+    from sclab.io import load_x
+    from sclab.utils import gene_values as adata_gene_values
+
+    adata = preview_adata()
+    del adata.uns["sclab"]  # read_adata signs it: X or nothing
+    path = tmp_path / "preview.zarr"
+    write_web_zarr(adata, path, x=x)
+    eager = read_adata(path)
+    lazy = read_adata(path, lazy=True)
+    load = read_adata(path, lazy=True)
+    load_x(load)
+    for back in (eager, lazy, load):
+        assert back.shape == adata.shape
+        assert list(back.obs.columns) == list(adata.obs.columns)
+    if x == "none":
+        assert eager.X is None and load.X is None
+        return
+    dense = adata.X.toarray()
+    np.testing.assert_array_equal(eager.X.toarray(), dense)
+    np.testing.assert_array_equal(load.X.toarray(), dense)
+    np.testing.assert_array_equal(adata_gene_values(lazy, "ENSG7", "X"), dense[:, 7])
+
+
+def test_peek_sclab_of_a_preview(tmp_path):
+    from sclab.io import peek_sclab
+
+    adata = preview_adata()
+    for x in ("csc", "none"):
+        write_web_zarr(adata, tmp_path / f"{x}.zarr", x=x)
+        peek = peek_sclab(tmp_path / f"{x}.zarr")
+        assert peek["shape"] == adata.shape
+        assert peek["layers"] is None and peek["obsm"] == ["X_pca", "X_umap"]
+
+
+def test_write_web_zarr_subsets(tmp_path):
+    adata = preview_adata()
+    for x in ("both", "csc", "none"):
+        path = tmp_path / f"{x}.zarr"
+        write_web_zarr(adata, path, x=x, obs_columns=["n"], obsm_keys=["X_umap"])
+        back = ad.read_zarr(path)
+        assert list(back.obs.columns) == ["n"] and list(back.obsm) == ["X_umap"]
+    assert "counts" in ad.read_zarr(tmp_path / "both.zarr").layers  # kept
+    empty = tmp_path / "empty.zarr"
+    write_web_zarr(adata, empty, x="none", obs_columns=[], obsm_keys=[])
+    back = ad.read_zarr(empty)
+    assert back.shape == adata.shape and not len(back.obs.columns) and not back.obsm
+    # all names: the same objects as no subset
+    write_web_zarr(
+        adata, tmp_path / "all.zarr", obs_columns=list(adata.obs),
+        obsm_keys=list(adata.obsm),
+    )
+    write_web_zarr(adata, tmp_path / "default.zarr")
+    assert files_of(tmp_path / "all.zarr") == files_of(tmp_path / "default.zarr")
+
+
+def test_write_web_zarr_preview_bad_arguments(tmp_path):
+    adata = preview_adata()
+    path = tmp_path / "w.zarr"
+    with pytest.raises(ValueError, match=r"obs_columns not in adata: \['nope'\]"):
+        write_web_zarr(adata, path, obs_columns=["group", "nope"])
+    with pytest.raises(ValueError, match=r"obsm_keys not in adata: \['X_tsne'\]"):
+        write_web_zarr(adata, path, x="csc", obsm_keys=["X_tsne"])
+    with pytest.raises(ValueError, match="x must be"):
+        write_web_zarr(adata, path, x="csr")
+    with pytest.raises(ValueError, match="no layers"):
+        write_web_zarr(adata, path, x="csc", csc_layers=["counts"])
+    write_web_zarr(adata, path, x="csc", csc_layers=[])  # empty is fine
+    no_x = ad.AnnData(obs=adata.obs, var=adata.var)
+    with pytest.raises(ValueError, match="adata.X"):
+        write_web_zarr(no_x, path, x="csc")
+    write_web_zarr(no_x, path, x="none")
+    assert ad.read_zarr(path).X is None
+
+
+# --------------------------------------------------------------------------
 # read_adata: local .zarr and URLs
 # --------------------------------------------------------------------------
 @pytest.mark.parametrize("web", [False, True])
