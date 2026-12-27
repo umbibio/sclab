@@ -14,6 +14,7 @@ from sclab.genomes import (
     _table_frame,
     _table_sha,
     gene_table_sha,
+    read_gene_source,
     source_holds,
 )
 from sclab.preprocess import gene_set_scores
@@ -52,7 +53,8 @@ its table in ``gene_tables`` (``{genome id: table}``, see
     and the generated code, read ``source`` with
     :func:`sclab.genomes.read_gene_source` and check ``sha``; a replay
     refuses (nothing applied) if the source is None, cannot be read or its
-    sha differs. Such a reference is also accepted as a table.
+    sha differs (also as an older sclab read it, see :func:`_load_table`).
+    Such a reference is also accepted as a table.
     """
 
     parent: ProcessorCore
@@ -173,7 +175,7 @@ its table in ``gene_tables`` (``{genome id: table}``, see
         for g, t in (params.get("gene_tables") or {}).items():
             if _is_ref(t):
                 try:
-                    _load_table(g, t)
+                    _load_table(g, t, self.parent._replay_version)
                 except ValueError as e:
                     return str(e)
         return super().file_problem(params)
@@ -215,8 +217,9 @@ its table in ``gene_tables`` (``{genome id: table}``, see
     ):
         dataset = self.parent.dataset
         if gene_tables:  # recorded references: read and checked
+            version = self.parent._replay_version
             gene_tables = {
-                g: _load_table(g, t) if _is_ref(t) else t
+                g: _load_table(g, t, version) if _is_ref(t) else t
                 for g, t in gene_tables.items()
             }
         columns = gene_set_scores(
@@ -298,9 +301,23 @@ def _dev97_sha(source: str, sha: str) -> bool:
         return False
 
 
-def _load_table(component: str, ref: dict):
+def _dev98_sha(source: str, sha: str) -> bool:
+    """``sha`` is the one sclab 0.5.0.dev98 recorded for the TSV / CSV at
+    ``source``: of its columns found by that version's aliases, as named
+    only (a ``Gene name`` or ``GENE_ID`` column was not read). Such a record
+    replays, with today's table."""
+    try:
+        table = read_gene_source(source, _dev98=True)
+        return table is not None and gene_table_sha(table) == sha
+    except Exception:
+        return False
+
+
+def _load_table(component: str, ref: dict, version: str | None = None):
     """The table of a recorded reference, read from its source and checked
-    against its sha; ``ValueError`` with the reason it cannot be."""
+    against its sha (also as sclab 0.5.0.dev97 and dev98 read the file:
+    then today's table); ``ValueError`` with the reason it cannot be.
+    ``version``: the sclab that recorded it, if known (for the message)."""
     source, n, sha = ref["source"], ref["n"], ref["sha"]
     what = f"gene table of {component!r} ({n} rows, {sha})"
     if not source:
@@ -315,10 +332,13 @@ def _load_table(component: str, ref: dict):
         raise ValueError(
             f"The {what} cannot be read from {source!r}: {type(e).__name__}: {e}"
         ) from e
-    if (got := gene_table_sha(table)) != sha and not _dev97_sha(source, sha):
+    got = gene_table_sha(table)
+    if got != sha and not _dev97_sha(source, sha) and not _dev98_sha(source, sha):
+        recorded = f" (recorded with sclab {version})" if version else ""
         raise ValueError(
-            f"The {what} at {source!r} changed: it has {len(table)} rows, "
-            f"sha {got}"
+            f"The {what} at {source!r} does not match the recorded table: it "
+            f"has {len(table)} rows, sha {got}. The file changed, or this "
+            f"sclab version reads it differently{recorded}"
         )
     return table
 
@@ -326,7 +346,7 @@ def _load_table(component: str, ref: dict):
 def _tables_code(tables: dict) -> str:
     """Code setting ``gene_tables``: recorded references read with
     ``read_gene_source`` and checked; one without a source raises."""
-    values, shas, lines = {}, {}, []
+    values, recorded, lines = {}, {}, []
     for g, t in tables.items():
         if not _is_ref(t):  # None, or a table inlined by an older sclab
             values[g] = t
@@ -339,12 +359,18 @@ def _tables_code(tables: dict) -> str:
             values[g] = None
         else:
             values[g] = Name(call("sclab.genomes.read_gene_source", t["source"]))
-            shas[g] = t["sha"]
+            recorded[g] = (t["source"], t["sha"])
     lines.append(f"gene_tables = {literal(values)}")
-    if shas:
+    if recorded:  # today's sha only (a replay also accepts older readings)
         lines += [
-            f"for component, sha in {literal(shas)}.items():",
-            "    if sclab.genomes.gene_table_sha(gene_tables[component]) != sha:",
-            '        raise ValueError(f"gene table of {component!r} changed")',
+            f"for component, (source, sha) in {literal(recorded)}.items():",
+            "    got = sclab.genomes.gene_table_sha(gene_tables[component])",
+            "    if got != sha:",
+            "        raise ValueError(",
+            '            f"The gene table of {component!r} at {source!r} does not "',
+            '            f"match the recorded table: it has "',
+            '            f"{len(gene_tables[component])} rows, sha {got}. The file "',
+            '            "changed, or this sclab version reads it differently"',
+            "        )",
         ]
     return "\n".join(lines) + "\n"

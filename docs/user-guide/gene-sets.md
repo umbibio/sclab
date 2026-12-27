@@ -122,10 +122,17 @@ without counts gets NaN.
   `sclab.genomes.read_gene_source` and checks `sha`, and the generated code
   does the same before it calls `gene_set_scores`. A replay also accepts the
   sha sclab 0.5.0.dev97 and earlier recorded for a GTF / GFF3 whose ids it
-  read with a prefix (`gene_id=gene:X1`); the generated code accepts only
-  today's. A replay refuses, before it
+  read with a prefix (`gene_id=gene:X1`), and the sha sclab 0.5.0.dev98
+  recorded for a TSV / CSV with a column only later versions read (such as
+  `Gene name` or `GENE_ID`), and then runs with today's table; the
+  generated code accepts only today's sha. A replay refuses, before it
   applies any step, when the source is null, when it cannot be read, or
-  when its sha differs. It never falls back to the id patterns. A table
+  when its sha differs under every reading: "… at '<source>' does not
+  match the recorded table: it has M rows, sha …. The file changed, or
+  this sclab version reads it differently (recorded with sclab
+  <version>)", the version left out when the History entry does not
+  record it (the generated code's message never has it). It never falls
+  back to the id patterns. A table
   recorded without a source must be supplied again: run the step with the
   table, and with its file in `gene_table_sources` so that it is recorded.
 - **Recomputing:** running the step again overwrites the same columns.

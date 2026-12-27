@@ -136,6 +136,8 @@ class ProcessorCore(EventClient):
     step_history: list[dict[str, str | tuple | dict]]
     _loaded_step_history: list[dict[str, str | tuple | dict]] | None = None
     _replaying: str | None = None  # "step i/N (name)" while apply_step_history runs it
+    # the sclab version of the entry apply_step_history checks or runs, if recorded
+    _replay_version: str | None = None
     # replaces history_to_code in generate_code, e.g. a Workspace's merge script
     code_generator: Callable[[], str] | None = None
     workflow = None  # the active sclab.workflows.Workflow, see set_workflow
@@ -630,11 +632,15 @@ class ProcessorCore(EventClient):
                 reason = "summarized params (from adata.uns) cannot be replayed"
             elif hasattr(step, "unavailable"):  # not BasicProcessorStep
                 params = step.replay_params(entry["params"])
-                reason = (
-                    step.unavailable(params)
-                    or step.replay_problem(params)
-                    or step.file_problem(params)
-                )
+                self._replay_version = (entry.get("versions") or {}).get("sclab")
+                try:
+                    reason = (
+                        step.unavailable(params)
+                        or step.replay_problem(params)
+                        or step.file_problem(params)
+                    )
+                finally:
+                    self._replay_version = None
             else:
                 reason = None
             if reason:
@@ -653,6 +659,7 @@ class ProcessorCore(EventClient):
             step = self.steps[step_description]
             n_recorded = len(self.step_history)
             self._replaying = f"step {i}/{N} ({step_description})"
+            self._replay_version = (entry.get("versions") or {}).get("sclab")
             self._slot = entry.get("slot")  # recorded again, as slot_label
             self._slot_label = entry.get("slot_label")
             ran = False  # recorded a success: stays applied even if params differ
@@ -670,6 +677,7 @@ class ProcessorCore(EventClient):
                 )
             finally:
                 self._replaying = self._slot = self._slot_label = None
+                self._replay_version = None
             if reason:
                 applied = (
                     f"Steps 1-{i} stay applied (step {i} ran with other params)"

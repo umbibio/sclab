@@ -696,16 +696,34 @@ def test_replay_refuses_a_missing_gene_table_source(tmp_path):
 
 
 def test_replay_refuses_a_changed_gene_table(tmp_path):
+    from sclab import __version__, genomes
+
     gtf, session = recorded_with_source(tmp_path)
+    sha = genomes.gene_table_sha(genomes.gtf_genes(gtf))
     write_gtf(gtf, [*GTF_ROWS, ("TGME49_200020", "X")])
+    got = genomes.gene_table_sha(genomes.gtf_genes(gtf))
+    message = (
+        f"The gene table of 'builtin:ME49' (2 rows, {sha}) at '{gtf}' does not "
+        f"match the recorded table: it has 3 rows, sha {got}. The file changed, "
+        "or this sclab version reads it differently"
+    )
+    history = session.history()
     target = Session(make_adata(), workflow="")
-    with pytest.raises(ValueError, match=r"gene table of 'builtin:ME49' .*changed"):
-        target.replay(session.history())
+    with pytest.raises(ValueError) as e:
+        target.replay(history)
+    assert f"step 1 (Gene Set Scores): {message} (recorded with sclab " \
+        f"{__version__})" in str(e.value)  # fmt: skip
     assert target.history() == []
+    # an entry without its versions: no parenthesis
+    del history[-1]["versions"]
+    with pytest.raises(ValueError) as e:
+        target.replay(history)
+    assert str(e.value).endswith(f"step 1 (Gene Set Scores): {message}")
     code = session.to_code()
     namespace = {"input_adata": make_adata()}
-    with pytest.raises(ValueError, match="changed"):
+    with pytest.raises(ValueError) as e:
         exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    assert str(e.value) == message.replace(f" (2 rows, {sha})", "")
 
 
 def test_explicit_gene_table_source_must_hold_the_table(tmp_path):
@@ -843,11 +861,50 @@ def test_replay_accepts_a_dev97_sha_of_prefixed_ids(tmp_path):
     code = target.to_code()
     assert old_sha in code
     namespace = {"input_adata": make_adata()}
-    with pytest.raises(ValueError, match="changed"):
+    with pytest.raises(ValueError, match="does not match the recorded table"):
         exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
     # another prefixed sha is still refused
     history[-1]["params"]["gene_tables"]["builtin:ME49"]["sha"] = "sha256:" + "0" * 64
-    with pytest.raises(ValueError, match="changed"):
+    with pytest.raises(ValueError, match="does not match the recorded table"):
+        Session(make_adata(), workflow="").replay(history)
+
+
+def test_replay_accepts_a_dev98_sha_of_a_tsv(tmp_path):
+    from sclab import genomes
+
+    # 0.5.0.dev98 read only exact aliases: of this TSV, gene_id and not
+    # "Gene name"; its sha, computed with that code (as in test_genomes.py)
+    tsv = tmp_path / "me49.tsv"
+    tsv.write_text("gene_id\tGene name\ngene:TGME49_200010\tSAG1\n"
+                   "TGME49_200030.2\tActb\n")  # fmt: skip
+    dev98_sha = ("sha256:f0a09e822a52319609adced151f084887fcca3f593417f21b883c39"
+                 "968ee9a98")  # fmt: skip
+    table = genomes.read_gene_source(tsv)
+    assert list(table.columns) == ["gene_id", "gene_name"]
+    assert genomes.gene_table_sha(table) != dev98_sha
+    session = Session(make_adata(), workflow="")
+    params = {"sets": [], "reference": "tg-hs", "registry": REGISTRY,
+              "gene_tables": {"builtin:ME49": table},
+              "gene_table_sources": {"builtin:ME49": str(tsv)}}  # fmt: skip
+    entry = session.run(STEP, params)
+    history = session.history()  # as dev98 recorded it
+    history[-1]["params"]["gene_tables"]["builtin:ME49"]["sha"] = dev98_sha
+    history[-1]["versions"]["sclab"] = "0.5.0.dev98"
+    target = Session(make_adata(), workflow="")
+    (new,) = target.replay(history)
+    assert new["status"] == "success"
+    assert new["params"]["gene_tables"]["builtin:ME49"]["sha"] == dev98_sha
+    columns = list(entry["params"]["columns"])  # run with today's table
+    pd.testing.assert_frame_equal(target.adata.obs[columns], session.adata.obs[columns])
+    # the generated code checks today's sha only
+    code = target.to_code()
+    namespace = {"input_adata": make_adata()}
+    with pytest.raises(ValueError, match="does not match the recorded table"):
+        exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    # another sha is still refused, naming the version that recorded it
+    history[-1]["params"]["gene_tables"]["builtin:ME49"]["sha"] = "sha256:" + "0" * 64
+    with pytest.raises(ValueError, match=r"reads it differently \(recorded with "
+                       r"sclab 0\.5\.0\.dev98\)"):  # fmt: skip
         Session(make_adata(), workflow="").replay(history)
 
 

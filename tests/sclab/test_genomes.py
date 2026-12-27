@@ -1633,6 +1633,38 @@ def test_table_column_picks_unchanged_for_exact_aliases():
     assert s.notna().tolist() == [True, True, False]
 
 
+# tables and the gene_table_sha sclab 0.5.0.dev98 (3b6d401) gave of its
+# read_gene_source of each: exact aliases only (computed with that code)
+DEV98_TABLES = {
+    "a.tsv": ("gene_id\tGene name\ngene:TGME49_200010\tSAG1\nTGME49_200030.2\t"
+              "Actb\n", "sha256:f0a09e822a52319609adced151f084887fcca3f593417f21b8"
+              "83c39968ee9a98"),
+    "b.tsv": ("GENE_ID\tName\tdescription\nTGME49_200010\tSAG1\tsurface antigen\n"
+              "TGME49_200030.2\tActb\t\n", "sha256:6d836c66b885098c45f3dfb68df385"
+              "5e0ee07aa1dfec87af70d9243472671060"),
+    "c.csv": ("Gene stable ID,symbol,Gene description\nTGME49_200010,SAG1,x\n"
+              "TGME49_200030.2,,y\n", "sha256:ecd1a7720b0044a2f4583a612344ef347c"
+              "9055493fbec52e0a10f87a73b48185"),
+    "d.tsv": ("gene_id\tgene_name\ngene:TGME49_200010\tSAG1\nTGME49_200030.2\t"
+              "Actb\n", "sha256:0810b96e28434af9007cade3d6473fd62430e8ce2986d62f"
+              "7609d90291447429"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", list(DEV98_TABLES))
+def test_dev98_table_reading_reproduces_its_sha(tmp_path, name):
+    text, dev98_sha = DEV98_TABLES[name]
+    path = write(tmp_path / name, text)
+    old = genomes.read_gene_source(path, _dev98=True)
+    assert genomes.gene_table_sha(old) == dev98_sha
+    today = genomes.gene_table_sha(genomes.read_gene_source(path))
+    # only the exact aliases read the same as today
+    assert (today == dev98_sha) is (name == "d.tsv")
+    # an annotation was read as today: no dev98 reading
+    gtf = write(tmp_path / "g.gtf", 'c\ts\tgene\t1\t9\t.\t+\t.\tgene_id "A1";\n')
+    assert genomes.read_gene_source(gtf, _dev98=True) is None
+
+
 def test_source_holds(tmp_path):
     tsv = write(tmp_path / "g.tsv", "gene_id\tgene_name\ngene:A1\ta\nB2\tb\n")
     table = genomes.read_gene_source(tsv)

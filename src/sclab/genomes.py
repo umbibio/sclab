@@ -859,18 +859,24 @@ _TABLE_NAME_COLUMNS = (
 )  # fmt: skip
 # read by read_gene_table only: matching and checksums ignore descriptions
 _TABLE_DESCRIPTION_COLUMNS = ("description", "desc", "product", "Gene description")
+# the headers sclab 0.5.0.dev98 read, as named only (read_gene_table _dev98)
+_DEV98_COLUMNS = {"gene_id": ("gene_id", "id", "ID"),
+                  "gene_name": ("gene_name", "name", "symbol", "Name"),
+                  "description": ("description", "desc", "product")}  # fmt: skip
 
 
 def _column_key(name) -> str:
     return str(name).lower().replace(" ", "").replace("_", "")
 
 
-def _pick(table, names) -> str | None:
-    """The first of ``names`` that is a column of ``table``; else the first
-    of them that one is, ignoring case, spaces and underscores (exact names
-    first: a table with ``id`` and ``GENE_ID`` keeps ``id``, as before)."""
+def _pick(table, names, fuzzy: bool = True) -> str | None:
+    """The first of ``names`` that is a column of ``table``; else (``fuzzy``)
+    the first of them that one is, ignoring case, spaces and underscores
+    (exact names first: a table with ``id`` and ``GENE_ID`` keeps ``id``, as
+    before)."""
     columns = list(table.columns)
-    if (exact := next((n for n in names if n in columns), None)) is not None:
+    exact = next((n for n in names if n in columns), None)
+    if exact is not None or not fuzzy:
         return exact
     keys = {}
     for c in columns:
@@ -1393,7 +1399,9 @@ def _suffix(src) -> str:
     return path.suffix.lower()
 
 
-def read_gene_table(src, *, id_column=None, name_column=None, description_column=None):
+def read_gene_table(
+    src, *, id_column=None, name_column=None, description_column=None, _dev98=False
+):
     """A gene table from a delimited text file (TSV, or CSV), e.g. a
     component's gene table for :func:`assign_components`.
 
@@ -1413,6 +1421,9 @@ def read_gene_table(src, *, id_column=None, name_column=None, description_column
     id_column, name_column, description_column
         The header of the column to read as such instead (None: found as
         above). ``ValueError`` if the file has no such column.
+    _dev98
+        Private: find the columns as sclab 0.5.0.dev98 did (its aliases, as
+        named only), to check a sha it recorded.
 
     Returns
     -------
@@ -1436,9 +1447,10 @@ def read_gene_table(src, *, id_column=None, name_column=None, description_column
     if missing := [c for c in given.values() if c is not None and c not in table]:
         raise ValueError(f"No column(s) {missing} in the gene table: it has "
                          f"{list(table.columns)}")  # fmt: skip
-    aliases = {"gene_id": _TABLE_ID_COLUMNS, "gene_name": _TABLE_NAME_COLUMNS,
-               "description": _TABLE_DESCRIPTION_COLUMNS}  # fmt: skip
-    picked = {k: c if c is not None else _pick(table, aliases[k])
+    aliases = _DEV98_COLUMNS if _dev98 else {
+        "gene_id": _TABLE_ID_COLUMNS, "gene_name": _TABLE_NAME_COLUMNS,
+        "description": _TABLE_DESCRIPTION_COLUMNS}  # fmt: skip
+    picked = {k: c if c is not None else _pick(table, aliases[k], not _dev98)
               for k, c in given.items()}  # fmt: skip
     if picked["gene_id"] is None and picked["gene_name"] is None:
         raise ValueError(
@@ -1484,7 +1496,7 @@ def _is_annotation(src) -> bool:
     return False
 
 
-def read_gene_source(src):
+def read_gene_source(src, *, _dev98=False):
     """A gene table from a GTF / GFF3 annotation (:func:`gtf_genes`) or a
     delimited table (:func:`read_gene_table`), whichever ``src`` is: e.g.
     an annotation's ``table`` in the registry, or a ``source`` the Gene Set
@@ -1503,7 +1515,9 @@ def read_gene_source(src):
     Returns
     -------
     The reader's DataFrame: ``gene_id``, ``gene_name`` and ``description``
-    (a table: those of its columns found).
+    (a table: those of its columns found). Private ``_dev98``: a table as
+    sclab 0.5.0.dev98 read it (``read_gene_table``'s ``_dev98``), None for
+    an annotation.
     """
     with _source(src) as local:
         if hasattr(local, "read") and not local.seekable():
@@ -1513,8 +1527,8 @@ def read_gene_source(src):
         if suffix in _ANNOTATION_SUFFIXES or (
             suffix not in _TABLE_SUFFIXES and _is_annotation(local)
         ):
-            return gtf_genes(local)
-        return read_gene_table(local)
+            return None if _dev98 else gtf_genes(local)
+        return read_gene_table(local, _dev98=_dev98)
 
 
 @functools.lru_cache(maxsize=4)
