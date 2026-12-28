@@ -71,7 +71,7 @@ def _range_header(byte_range: ByteRequest | None) -> dict:
 
 
 class FetchStore(Store):
-    """A read-only zarr store at ``url`` (a ``.zarr`` folder over HTTP(S))."""
+    """A read-only zarr store at ``url`` (a zarr folder over HTTP(S), any name)."""
 
     supports_writes = False
     supports_deletes = False

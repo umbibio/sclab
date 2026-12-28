@@ -668,6 +668,158 @@ def test_open_zarr_path_and_url(tmp_path, server):
 
 
 # --------------------------------------------------------------------------
+# format=: what a path or URL is, whatever its name
+# --------------------------------------------------------------------------
+def test_format_zarr_local_folder_without_suffix(tmp_path):
+    from sclab.io import load_x, peek_sclab
+
+    adata = make_adata()
+    path = tmp_path / "atlas-v2"
+    write_web_zarr(adata, path)
+    eager = read_adata(path, format="zarr", var_names="none")
+    assert_same(adata, eager)
+    pieces = read_adata(
+        path, format="zarr", var_names="none", progress=lambda *a: None
+    )
+    assert_same(adata, pieces)
+    lazy = read_adata(path, format="zarr", var_names="none", lazy=True)
+    assert lazy.X is None
+    load_x(lazy)
+    assert_same(adata, lazy)
+    assert peek_sclab(path, format="zarr")["shape"] == adata.shape
+    with pytest.raises(FileNotFoundError):  # as before: taken for an mtx folder
+        read_adata(path)
+    assert peek_sclab(path)["shape"] is None
+
+
+@pytest.mark.parametrize("url_path", ["atlas-v2", "atlas-v2/", "atlas.v2/"])
+def test_format_zarr_url_without_suffix(server, url_path):
+    pytest.importorskip("aiohttp")  # zarr's fsspec HTTP store
+    from sclab.io import load_x, peek_sclab
+    from sclab.lineage import read
+
+    folder, base = server
+    adata = make_adata()
+    write_web_zarr(adata, folder / url_path)
+    url = f"{base}/{url_path}"
+    eager = read_adata(url, format="zarr", var_names="none")
+    assert_same(adata, eager)
+    source = read(eager)["sources"][0]
+    assert source["file_sha256"] is None
+    assert source["file_name"] == url_path.rstrip("/")
+    lazy = read_adata(url, format="zarr", var_names="none", lazy=True)
+    load_x(lazy)
+    assert_same(adata, lazy)
+    assert peek_sclab(url, format="zarr")["shape"] == adata.shape
+    with pytest.raises(ValueError, match="Unsupported file type"):
+        read_adata(url)
+
+
+@pytest.mark.parametrize("name", ["renamed.bin", "content"])
+def test_format_h5ad_path_and_url(server, name):
+    from sclab.io import peek_sclab
+
+    folder, base = server
+    adata = make_adata()
+    adata.write_h5ad(folder / name)
+    assert_same(adata, read_adata(folder / name, format="h5ad", var_names="none"))
+    assert peek_sclab(folder / name, format="h5ad")["shape"] == adata.shape
+    url = f"{base}/{name}"
+    back = read_adata(url, format="h5ad", var_names="none", progress=lambda *a: None)
+    assert_same(adata, back)
+
+
+def test_format_h5_url_and_max_barcodes(server):
+    import h5py
+
+    from sclab.io import peek_sclab
+
+    folder, base = server
+    X = sp.csc_matrix(np.arange(1, 13).reshape(3, 4))  # genes x barcodes
+    with h5py.File(folder / "content", "w") as f:
+        g = f.create_group("matrix")
+        g["barcodes"] = np.array([b"a", b"b", b"c", b"d"])
+        g["data"], g["indices"], g["indptr"] = X.data, X.indices, X.indptr
+        g["shape"] = np.array(X.shape)
+        features = g.create_group("features")
+        features["id"] = features["name"] = np.array([b"g1", b"g2", b"g3"])
+        features["feature_type"] = np.array([b"Gene Expression"] * 3)
+        features["genome"] = np.array([b"x"] * 3)
+    for path in (folder / "content", f"{base}/content"):
+        back = read_adata(path, format="h5", max_barcodes=2)
+        assert list(back.obs_names) == ["c", "d"]
+    assert peek_sclab(folder / "content", format="h5")["shape"] == (4, 3)
+
+
+def test_format_plugin_reader(tmp_path, server):
+    from sclab.io import register_reader, unregister_reader
+
+    folder, base = server
+    (folder / "content").write_text("x")
+    register_reader(".foo", lambda path: make_adata(n_obs=5), plugin="t")
+    try:
+        for path in (folder / "content", f"{base}/content"):
+            assert read_adata(path, format="foo").n_obs == 5
+    finally:
+        unregister_reader(".foo")
+
+
+def test_format_bad_value(tmp_path):
+    from sclab.io import peek_sclab
+
+    for read in (read_adata, peek_sclab):
+        with pytest.raises(ValueError, match="'zarr', 'h5ad'.*not 'parquet'"):
+            read(tmp_path / "x.zarr", format="parquet")
+    with pytest.raises(ValueError, match="local folders"):
+        read_adata("https://example.org/data", format="mtx")
+    (tmp_path / "f").write_text("x")
+    with pytest.raises(ValueError, match="needs a folder"):
+        read_adata(tmp_path / "f", format="mtx")
+
+
+def test_fetchstore_keys_under_a_url_without_suffix(tmp_path, monkeypatch):
+    """Pyodide's store, with pyfetch serving a local folder: base + "/" + key."""
+    import sys
+    import types
+
+    adata = make_adata()
+    write_web_zarr(adata, tmp_path / "atlas-v2")
+    base = "https://host/datasets/atlas-v2"
+    requested = []
+
+    async def pyfetch(url, headers=None, method="GET"):
+        requested.append(url)
+        file = tmp_path / "atlas-v2" / url.removeprefix(base + "/")
+        data = file.read_bytes() if file.is_file() else None
+        rng = (headers or {}).get("Range")
+        if rng and data is not None:
+            start, end = rng.removeprefix("bytes=").split("-")
+            if not start:
+                data = data[-int(end) :]
+            else:
+                data = data[int(start) : int(end) + 1 if end else None]
+
+        async def body():
+            return data
+
+        status = 404 if data is None else 200
+        return types.SimpleNamespace(status=status, ok=data is not None, bytes=body)
+
+    http = types.ModuleType("pyodide.http")
+    http.pyfetch = pyfetch
+    monkeypatch.setitem(sys.modules, "pyodide", types.ModuleType("pyodide"))
+    monkeypatch.setitem(sys.modules, "pyodide.http", http)
+    monkeypatch.setitem(sys.modules, "sclab._fetchstore", None)  # restored after
+    del sys.modules["sclab._fetchstore"]
+    from sclab._fetchstore import FetchStore
+
+    group = zarr.open_group(FetchStore(base + "/"), mode="r")
+    assert_same(adata, ad.read_zarr(group))
+    assert requested and all(u.startswith(base + "/") for u in requested)
+    assert not any("//" in u.removeprefix("https://") for u in requested)
+
+
+# --------------------------------------------------------------------------
 # read_adata(progress=..., lazy=True), load_x
 # --------------------------------------------------------------------------
 def rich_adata() -> ad.AnnData:

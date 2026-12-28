@@ -47,6 +47,7 @@ def read_adata(
     file_sha256: str | None = None,
     file_name: str | None = None,
     sign: bool = True,
+    format: str | None = None,
 ) -> AnnData:
     """Read an AnnData object from a local file or an http(s) URL.
 
@@ -59,7 +60,7 @@ def read_adata(
     A URL to a ``.h5``/``.h5ad`` file is downloaded to a temporary file, read
     and the file removed. In Pyodide the download goes through JavaScript's
     ``fetch`` into the in-memory file system, so the bytes stay outside wasm
-    memory. A ``.zarr`` URL is read in place: through zarr's fsspec support
+    memory. A Zarr URL is read in place: through zarr's fsspec support
     (needs ``fsspec`` and ``aiohttp``), or in Pyodide through
     :class:`sclab._fetchstore.FetchStore` (needs consolidated metadata). URLs
     in Pyodide need JSPI (``pyodide.ffi.can_run_sync()``).
@@ -77,7 +78,7 @@ def read_adata(
         ``matrix.mtx``, ``genes.tsv``, ``barcodes.tsv``), optionally all with
         one prefix, as in GEO's ``GSM123_matrix.mtx.gz`` (see
         :func:`mtx_missing`); or an ``http://``/``https://``
-        URL to a ``.h5``, ``.h5ad`` or ``.zarr``.
+        URL to a ``.h5``, ``.h5ad`` or ``.zarr`` (any name with ``format``).
     var_names : str, optional
         Column in ``adata.var`` to use as the variable index. Default is
         ``"gene_ids"``.
@@ -147,6 +148,13 @@ def read_adata(
         ``file_sha256`` is given); its ``content_signature`` stays None
         until :func:`sclab.lineage.refresh` computes it (:func:`load_x`
         does not; steps on lazy data leave it None). Default True.
+    format : str, optional
+        What ``path`` is, whatever its name: ``"zarr"``, ``"h5ad"``, ``"h5"``
+        (10x HDF5), ``"mtx"`` (a local 10x mtx folder) or a plugin reader's
+        suffix without the dot (e.g. ``"loom"``). E.g. ``format="zarr"`` for
+        a store at ``https://host/datasets/atlas-v2/``. The other parameters
+        then apply as to a file of that type. Default None: by the suffix
+        (an mtx folder by its files).
 
     Returns
     -------
@@ -157,7 +165,8 @@ def read_adata(
     ------
     ValueError
         If the file extension is not ``.h5``, ``.h5ad``, ``.zarr``, or an
-        empty string (directory); if ``max_barcodes`` is not a positive
+        empty string (directory) and ``format`` is None; if ``format`` is not
+        one of the values above; if ``max_barcodes`` is not a positive
         integer, or it or ``genome`` is set for a file other than a 10x
         ``.h5``; if ``genome`` is not in the file; if ``lazy``
         is set for anything but a ``.zarr`` store or a local ``.h5ad`` file
@@ -188,8 +197,11 @@ def read_adata(
         raise ValueError(
             f"max_barcodes must be a positive integer, not {max_barcodes!r}"
         )
+    forced = None if format is None else _format_suffix(format)
     if lazy:
-        lazy_suffix = Path(urlparse(str(path)).path).suffix
+        lazy_suffix = (
+            Path(urlparse(str(path)).path).suffix if forced is None else forced
+        )
         if lazy_suffix not in (".zarr", ".h5ad"):
             raise ValueError(
                 f"lazy=True is for .zarr stores and .h5ad files only, not {str(path)!r}"
@@ -201,11 +213,18 @@ def read_adata(
             )
 
     if _is_http(path):
-        suffix = Path(urlparse(path).path).suffix
+        if format == "mtx":
+            raise ValueError(f"format='mtx' is for local folders, not {path!r}")
+        url_path = urlparse(path).path
+        suffix = Path(url_path).suffix if forced is None else forced
         # download to a temporary file and read that
-        if suffix in _URL_SUFFIXES or reader_for(urlparse(path).path, "adata"):
+        name = url_path if forced is None else forced  # picks a plugin's reader
+        if suffix in _URL_SUFFIXES or reader_for(name, "adata"):
             with tempfile.TemporaryDirectory() as tmpdir:
-                path = _download_url(path, tmpdir)
+                if forced is None:
+                    path = _download_url(path, tmpdir)
+                else:
+                    path = _download_url(path, tmpdir, any_suffix=True)
                 return read_adata(
                     path,
                     var_names,
@@ -215,6 +234,7 @@ def read_adata(
                     file_sha256=file_sha256,
                     file_name=file_name,
                     sign=sign,
+                    format=format,
                 )
         if suffix != ".zarr":
             supported = ", ".join((*_URL_SUFFIXES, ".zarr", *_readers["adata"]))
@@ -223,8 +243,10 @@ def read_adata(
             )
     else:
         path = Path(path)
-        # an mtx folder, whatever its name
-        suffix = "" if is_mtx_dir(path) else path.suffix
+        if forced is not None:
+            suffix = forced
+        else:  # an mtx folder, whatever its name
+            suffix = "" if is_mtx_dir(path) else path.suffix
 
     if max_barcodes is not None and suffix != ".h5":
         raise ValueError(f"max_barcodes is for 10x .h5 files only, not {str(path)!r}")
@@ -256,13 +278,17 @@ def read_adata(
             if _preview_x(group) == "csc":  # as load_x: CSR, int32 indices
                 adata.X = _upcast_indices(adata.X).tocsr()
         case "":
+            if format == "mtx" and not path.is_dir():
+                raise ValueError(f"format='mtx' needs a folder, not {str(path)!r}")
             assert path.is_dir()
             if sys.platform == "emscripten":
                 _pyodide_serial_mmread()
             from .scanpy.readwrite import read_10x_mtx  # imports matplotlib
 
             adata = read_10x_mtx(path, prefix=_mtx_names(path)[0])
-        case _ if (reader := reader_for(path.name, "adata")) is not None:
+        case _ if (
+            reader := reader_for(path.name if forced is None else forced, "adata")
+        ) is not None:
             adata = reader.fn(path)  # a plugin's (sclab.io.register_reader)
         case _:
             plugins = ", ".join(_readers["adata"])
@@ -283,6 +309,16 @@ def read_adata(
     if lazy and not sign:  # load_x leaves it unsigned too
         setattr(adata, _UNSIGNED_ATTR, True)
     return adata
+
+
+def _format_suffix(format: str) -> str:
+    """The suffix :func:`read_adata` reads as ``format``; "" for mtx folders."""
+    suffixes = {s[1:]: s for s in _readers["adata"]}  # plugins'
+    suffixes |= {"zarr": ".zarr", "h5ad": ".h5ad", "h5": ".h5", "mtx": ""}
+    if format not in suffixes:
+        accepted = ", ".join(map(repr, suffixes))
+        raise ValueError(f"format must be None or one of {accepted}, not {format!r}")
+    return suffixes[format]
 
 
 def _upcast_dtype(indices_dtype, indptr_dtype, nnz: int, shape):
@@ -339,7 +375,7 @@ def _read_10x_h5(path: Path, max_barcodes: int | None, genome: str | None) -> An
 
     if (genomes := _legacy_genomes(path)) is not None and len(genomes) > 1:
         return _read_legacy_genomes(path, genomes, max_barcodes, genome)
-    shape = None if max_barcodes is None else peek_shape(path)
+    shape = None if max_barcodes is None else _file_shape(path, ".h5")
     if shape is None or shape[0] <= max_barcodes:  # unreadable: read_10x_h5 says why
         return read_10x_h5(path, genome=genome)
     keep, top = _top_barcodes(barcode_totals(path), max_barcodes)
@@ -447,13 +483,15 @@ def _require_run_sync() -> None:
         )
 
 
-def _download_url(url: str, dest_dir: str | Path) -> Path:
+def _download_url(url: str, dest_dir: str | Path, any_suffix: bool = False) -> Path:
     """Download ``url`` into ``dest_dir``; in Pyodide via JS ``fetch`` into MEMFS.
 
     In Pyodide the file's bytes stay in the JavaScript heap (MEMFS) rather than
     being copied into wasm memory, as ``pyfetch().bytes()`` would.
     """
     if sys.platform != "emscripten":
+        if any_suffix:
+            return download(url, dest_dir, any_suffix=True)
         return download(url, dest_dir)
     from js import Uint8Array, fetch
     from pyodide.ffi import run_sync
@@ -467,9 +505,15 @@ def _download_url(url: str, dest_dir: str | Path) -> Path:
             raise OSError(f"GET {url}: HTTP {response.status}")
         return await response.arrayBuffer()
 
-    path = Path(dest_dir) / Path(unquote(urlparse(url).path)).name
+    path = Path(dest_dir) / _url_file_name(url)
     FS.writeFile(str(path), Uint8Array.new(run_sync(get())))
     return path
+
+
+def _url_file_name(url: str) -> str:
+    """The URL's last path component, to save it as; "data" if it has none."""
+    name = Path(unquote(urlparse(url).path)).name
+    return "data" if name in ("", "..") else name
 
 
 def open_zarr(path: str | Path):
@@ -485,7 +529,8 @@ def open_zarr(path: str | Path):
     Parameters
     ----------
     path : str or Path
-        A ``.zarr`` folder, or an ``http://``/``https://`` URL to one.
+        A zarr folder, or an ``http://``/``https://`` URL to one (any name;
+        a trailing slash is fine).
 
     Returns
     -------
@@ -894,9 +939,14 @@ def peek_shape(path: str | Path) -> tuple[int, int] | None:
     file order, e.g. ``["hg19", "mm10"]`` (None if a Cell Ranger >= 3 file
     names none); ``getattr(shape, "genomes", None)`` for any file.
     """
+    path = Path(path)
+    return _file_shape(path, path.suffix)
+
+
+def _file_shape(path: Path, suffix: str) -> tuple[int, int] | None:
+    """:func:`peek_shape` of ``path`` read as a ``suffix`` file."""
     import h5py
 
-    path = Path(path)
     try:
         if is_mtx_dir(path):
             _, (matrix, features, _) = _mtx_names(path)
@@ -910,7 +960,7 @@ def peek_shape(path: str | Path) -> tuple[int, int] | None:
                     types = [line.rstrip("\n").split("\t")[2] for line in f]
                 n_vars = types.count("Gene Expression")
             return n_obs, n_vars
-        if path.suffix == ".h5ad":
+        if suffix == ".h5ad":
             with h5py.File(path, "r") as f:
                 X = f.get("X")
                 if isinstance(X, h5py.Dataset):
@@ -918,7 +968,7 @@ def peek_shape(path: str | Path) -> tuple[int, int] | None:
                 if X is None:
                     return None
                 return tuple(int(n) for n in X.attrs["shape"])  # sparse group
-        if path.suffix == ".h5":
+        if suffix == ".h5":
             with h5py.File(path, "r") as f:
                 if "matrix" in f:  # Cell Ranger >= 3
                     types = f["matrix/features/feature_type"][:].astype(str)
@@ -1007,7 +1057,9 @@ def _peek_x(group) -> dict:
     return {"kind": kind, "gene_major": gene_major, "reason": _no_matrix_reason(group)}
 
 
-def peek_sclab(path: "str | Path | zarr.Group | h5py.Group") -> dict:
+def peek_sclab(
+    path: "str | Path | zarr.Group | h5py.Group", *, format: str | None = None
+) -> dict:
     """What sclab recorded in a saved dataset, from its metadata only.
 
     Reads an ``.h5ad`` (h5py) or a ``.zarr`` store (a local folder or an
@@ -1022,6 +1074,10 @@ def peek_sclab(path: "str | Path | zarr.Group | h5py.Group") -> dict:
         The file, store or URL; or an already open one (a zarr group, e.g.
         from :func:`open_zarr`, so a URL is not opened twice, or an
         ``h5py.File``/group), which is left open.
+    format : str, optional
+        What ``path`` is, whatever its name, as in :func:`read_adata`
+        (``"zarr"``, ``"h5ad"``, ...); not used for an open group. Default
+        None: by the suffix.
 
     Returns
     -------
@@ -1046,19 +1102,28 @@ def peek_sclab(path: "str | Path | zarr.Group | h5py.Group") -> dict:
         without one (write_web_zarr x='none')"`` or ``"No expression matrix ·
         the file has no X and no layers"``. :func:`gene_values` and lazy reads
         raise a ``KeyError`` with the same text (``error.args[0]``).
+
+    Raises
+    ------
+    ValueError
+        If ``format`` is not a value :func:`read_adata` accepts.
     """
     from .dataset.processor import _history
 
     empty = dict.fromkeys(
         ("lineage", "dataset_info", "history_hash", "shape", "obs", "var", "layers", "obsm", "x")
     )
+    forced = None if format is None else _format_suffix(format)
     handle = None  # what is opened here, to close
     if hasattr(path, "attrs"):  # an open zarr group or h5py file/group
         group = path
     else:
-        suffix = Path(urlparse(str(path)).path).suffix
+        suffix = Path(urlparse(str(path)).path).suffix if forced is None else forced
         if suffix not in (".h5ad", ".zarr"):
-            shape = peek_shape(path)
+            if forced is None:
+                shape = peek_shape(path)
+            else:
+                shape = _file_shape(Path(path), forced)
             return {**empty, "shape": tuple(shape) if shape else None}
         if suffix == ".h5ad":
             import h5py
@@ -1103,6 +1168,8 @@ def download(
     dest_dir: str | Path,
     progress: Callable[[int, int | None], None] | None = None,
     suffixes: tuple[str, ...] | None = None,
+    *,
+    any_suffix: bool = False,
 ) -> Path:
     """Download a 10x .h5 or .h5ad file (or ``suffixes``) from ``url`` to ``dest_dir``.
 
@@ -1121,6 +1188,9 @@ def download(
         ``bytes_total`` is None if the server does not send a length.
     suffixes : tuple of str, optional
         The file types accepted, e.g. ``(".csv",)``. Default: ``.h5``, ``.h5ad``.
+    any_suffix : bool, optional
+        Accept any name (``suffixes`` is not checked): the caller knows the
+        type. Default False.
 
     Returns
     -------
@@ -1137,8 +1207,8 @@ def download(
     suffixes = suffixes or _URL_SUFFIXES
     if not is_valid_url(url):
         raise ValueError(f"URL is not valid: {url!r}")
-    name = Path(unquote(urlparse(url).path)).name
-    if suffix_of(name) not in suffixes:
+    name = _url_file_name(url)
+    if not any_suffix and suffix_of(name) not in suffixes:
         supported = ", ".join(suffixes)
         raise ValueError(
             f"Unsupported file type {suffix_of(name)!r} in URL; "
