@@ -565,6 +565,7 @@ def test_source_format_is_validated():
 
 
 def test_session_load_line_reads_zarr_without_suffix(tmp_path):
+    pytest.importorskip("zarr")
     path = tmp_path / "atlas-v2"
     make_adata().write_zarr(path)
     session = Session(
