@@ -114,8 +114,12 @@ class Session:
         there is such a column; "": none.
     copy : bool
         Work on a copy of ``adata``. Default is False.
-    source, max_barcodes :
+    source, max_barcodes, source_format :
         Where the data was read from, and how (for :meth:`to_code`).
+        ``source_format``: ``read_adata``'s ``format``, e.g. "zarr" for a
+        store without a suffix; the script's load line has ``format=`` only if
+        the name does not already say so. ``ValueError`` if not one
+        ``read_adata`` accepts.
     workflow : Workflow, str, Path or None
         The active workflow (see :mod:`sclab.workflows` and
         :meth:`set_workflow`): a built-in's name (e.g. "standard"), a path,
@@ -141,6 +145,7 @@ class Session:
         copy: bool = False,
         source: str | None = None,
         max_barcodes: int | None = None,
+        source_format: str | None = None,
         workflow: "Workflow | str | Path | None" = None,
     ):
         # as SCLabDashboard: the arguments, else the stored settings, else defaults
@@ -163,6 +168,7 @@ class Session:
             batch_key=batch_key,
             source=source,
             max_barcodes=max_barcodes,
+            source_format=source_format,
             workflow=workflow,
         )
         self._slot_values: dict[str, tuple[dict, dict]] = {}  # see _in_slot

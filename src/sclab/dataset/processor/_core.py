@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from ... import lineage as _lineage
+from ..._io import _format_suffix
 from ..._methods_registry import LazyStep, get_sclab_methods
 from ...event import EventClient
 from ...utils import layer_keys
@@ -153,11 +154,15 @@ class ProcessorCore(EventClient):
         batch_key: str | None = None,
         source: str | None = None,
         max_barcodes: int | None = None,
+        source_format: str | None = None,
         workflow=None,
     ):
+        if source_format is not None:
+            _format_suffix(source_format)  # fail here, not at "Show code"
         self.dataset = dataset
         self.source = source  # path or URL the data was loaded from, for the script
         self.max_barcodes = max_barcodes  # what source was read with, ditto
+        self.source_format = source_format  # ditto, if its name does not say
         self.broker = self.dataset.broker
         # a dataset saved by sclab carries its history; summarized, display-only
         self.step_history = _history.loads_uns(self.dataset.adata)
@@ -520,6 +525,7 @@ class ProcessorCore(EventClient):
             counts_layer=self.dataset.counts_layer,
             batch_key=self.batch_key,
             max_barcodes=self.max_barcodes,
+            source_format=self.source_format,
         )
 
     def save_step_history(

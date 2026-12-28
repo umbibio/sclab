@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData, read_h5ad
 
-from ._readers import _readers, reader_for
+from ._readers import ADATA_SUFFIXES, _readers, reader_for
 
 if TYPE_CHECKING:
     import h5py
@@ -216,7 +216,7 @@ def read_adata(
         if format == "mtx":
             raise ValueError(f"format='mtx' is for local folders, not {path!r}")
         url_path = urlparse(path).path
-        suffix = Path(url_path).suffix if forced is None else forced
+        suffix = _detected_suffix(path) if forced is None else forced
         # download to a temporary file and read that
         name = url_path if forced is None else forced  # picks a plugin's reader
         if suffix in _URL_SUFFIXES or reader_for(name, "adata"):
@@ -243,10 +243,7 @@ def read_adata(
             )
     else:
         path = Path(path)
-        if forced is not None:
-            suffix = forced
-        else:  # an mtx folder, whatever its name
-            suffix = "" if is_mtx_dir(path) else path.suffix
+        suffix = _detected_suffix(path) if forced is None else forced
 
     if max_barcodes is not None and suffix != ".h5":
         raise ValueError(f"max_barcodes is for 10x .h5 files only, not {str(path)!r}")
@@ -319,6 +316,24 @@ def _format_suffix(format: str) -> str:
         accepted = ", ".join(map(repr, suffixes))
         raise ValueError(f"format must be None or one of {accepted}, not {format!r}")
     return suffixes[format]
+
+
+def _detected_suffix(path) -> str:
+    """The suffix :func:`read_adata` goes by without ``format``; "" for mtx folders."""
+    if _is_http(path):
+        return Path(urlparse(path).path).suffix
+    path = Path(path)  # an mtx folder, whatever its name
+    return "" if is_mtx_dir(path) else path.suffix
+
+
+def _format_implied(path: str, format: str) -> bool:
+    """Whether :func:`read_adata` reads ``path`` the same without ``format``."""
+    forced, found = _format_suffix(format), _detected_suffix(path)
+    if found in (*ADATA_SUFFIXES, ""):
+        return found == forced
+    name = urlparse(path).path if _is_http(path) else Path(path).name
+    reader = reader_for(name, "adata")  # a plugin's
+    return reader is not None and reader == reader_for(forced, "adata")
 
 
 def _upcast_dtype(indices_dtype, indptr_dtype, nnz: int, shape):
