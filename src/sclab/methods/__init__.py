@@ -19,6 +19,7 @@ from ..examples.processor_steps import (
     GeneSetScores,
     Integration,
     Neighbors,
+    PeriodicGenes,
     Preprocess,
     ScType,
     SubsampleCells,
@@ -53,6 +54,7 @@ __all__ = [
     "DifferentialExpression",
     "Enrichment",
     "ScType",
+    "PeriodicGenes",
     "GuidedPseudotime",
     "TransferMetadata",
     "AttachMetadata",
@@ -84,5 +86,7 @@ register_step("Analysis", short_label="Expression")(GeneExpression)
 register_step("Analysis", short_label="DE")(DifferentialExpression)
 register_step("Analysis", short_label="Enrichment")(Enrichment)
 register_step("Analysis", short_label="Pseudotime")(GuidedPseudotime)
+# not in the Standard workflow: listed under "More steps", as Pseudotime
+register_step("Analysis")(PeriodicGenes)
 
 register_step("Annotation", short_label="scType")(ScType)

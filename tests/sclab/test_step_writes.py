@@ -74,6 +74,7 @@ SLOTS = ("X", "obs", "var", "obsm", "varm", "obsp", "varp", "layers", "uns")
 RUNS = [  # (step, params), run in this order on one session
     ("QC", {}),
     ("Gene Set Scores", {"sets": [GENE_SET]}),
+    ("Periodic Genes", {"time_key": "time", "n": 6}),
     ("Preprocess", {}),
     ("PCA", {}),
     ("Integration", {"use_rep": "X_pca", "flavor": "cca"}),

@@ -16,6 +16,7 @@ __all__ = [
     "DifferentialExpression",
     "Enrichment",
     "ScType",
+    "PeriodicGenes",
 ]
 
 __getattr__, __dir__ = lazy_attrs(
@@ -31,6 +32,7 @@ __getattr__, __dir__ = lazy_attrs(
         "Integration": "._integration:Integration",
         "Neighbors": "._neighbors:Neighbors",
         "PCA": "._pca:PCA",
+        "PeriodicGenes": "._periodic_genes:PeriodicGenes",
         "Preprocess": "._preprocess:Preprocess",
         "QC": "._qc:QC",
         "ScType": "._sctype:ScType",
