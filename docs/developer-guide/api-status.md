@@ -197,6 +197,10 @@ API being added now. Update this list as items land or change.
 - Enrichment: `sclab.tools.enrichment` (`ora`, `gsea`, `COLUMNS`, the
   result table's columns) and the step `Enrichment` ("Enrichment",
   `enrichment`)
+- PCA helpers: `sclab.tools.pca` (`pc_top_genes`, `pc_obs_association`,
+  `pc_enrichment`, `select_pcs`, and the record `uns[key] = {source, pcs}`
+  that `select_pcs` writes); `sclab.preprocess.neighbors(dims=None)`: all the
+  columns of a `select_pcs` representation, else `(1, 10)` as before
 - Dataset lineage: `sclab.lineage` (`content_signature`, `file_signature`,
   `read`, `refresh`, `save_as`, `to_prov`, `validate`, `SCHEMA`), the record
   `sclab.lineage/1` in `uns["sclab"]["lineage"]`; `read_adata(...,

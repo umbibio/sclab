@@ -36,6 +36,26 @@ Advanced analysis functions available via `sclab.tools`.
 
 ---
 
+## PCA
+
+See the [user guide](../user-guide/standard-workflow.md#pca).
+
+::: sclab.tools.pca.pc_top_genes
+
+---
+
+::: sclab.tools.pca.pc_obs_association
+
+---
+
+::: sclab.tools.pca.pc_enrichment
+
+---
+
+::: sclab.tools.pca.select_pcs
+
+---
+
 ## Embedding
 
 ::: sclab.tools.embedding.umap

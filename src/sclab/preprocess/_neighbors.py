@@ -12,7 +12,7 @@ def neighbors(
     adata: AnnData,
     *,
     use_rep: str = "X_pca",
-    dims: tuple[int, int] = (1, 10),
+    dims: tuple[int, int] | None = None,
     n_neighbors: int = 20,
     metric: str = "euclidean",
     batch_key: str | None = None,
@@ -31,7 +31,8 @@ def neighbors(
         First and last dimension to use, 1-based and inclusive. If the first
         is not 1, the selected dimensions are stored as
         ``adata.obsm[f"{use_rep}_trimmed"]`` and the graph is built on them.
-        Default is ``(1, 10)``.
+        Default None: ``(1, 10)``, or all the columns of a representation
+        stored by :func:`sclab.tools.pca.select_pcs`.
     n_neighbors : int, optional
         Number of neighbors (per batch with ``batch_key``). Default is 20.
     metric : str, optional
@@ -87,6 +88,10 @@ def neighbors(
     https://doi.org/10.1093/bioinformatics/btz625 (bbknn, ported for
     ``backend="native"``)
     """
+    if dims is None:
+        picked = adata.uns.get(use_rep)
+        selected = isinstance(picked, dict) and {"source", "pcs"} <= set(picked)
+        dims = (1, adata.obsm[use_rep].shape[1]) if selected else (1, 10)
     min_dim, max_dim = dims
     min_dim = min_dim - 1
 

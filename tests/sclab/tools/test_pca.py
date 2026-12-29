@@ -1,0 +1,154 @@
+"""sclab.tools.pca: top genes per PC and sign, obs association (R² against a
+hand computation), pole-wise enrichment through ora, and select_pcs feeding
+neighbors."""
+
+import anndata
+import numpy as np
+import pandas as pd
+import pytest
+
+from sclab.preprocess import neighbors, pca
+from sclab.tools.pca import pc_enrichment, pc_obs_association, pc_top_genes, select_pcs
+
+N_HVG = 15
+
+
+@pytest.fixture
+def adata():
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(80, 25)).astype(np.float32)
+    X[:40, :3] += 3  # a program: g0-g2 up in the first half
+    a = anndata.AnnData(X)
+    a.var_names = [f"g{i}" for i in range(25)]
+    a.var["highly_variable"] = np.arange(25) < N_HVG
+    a.obs["half"] = pd.Categorical(np.where(np.arange(80) < 40, "a", "b"))
+    a.obs["grp"] = pd.Categorical(np.arange(80) % 3)
+    a.obs["t"] = np.arange(80, dtype=float)
+    a.obs["const"] = 1.0
+    a.obs["empty"] = np.nan
+    a.obs["ids"] = [f"c{i}" for i in range(80)]  # 80 levels: not a default key
+    pca(a, n_comps=6, mask_var="highly_variable")
+    return a
+
+
+def test_top_genes_split_signs_and_skip_zero_loadings(adata):
+    top = pc_top_genes(adata, n=4, pcs=[1, 2])
+    assert list(top.columns) == ["pc", "sign", "rank", "gene", "loading"]
+    assert set(top["pc"]) == {1, 2}
+    L = adata.varm["PCs"]
+    for (pc, sign), rows in top.groupby(["pc", "sign"]):
+        assert rows["rank"].tolist() == list(range(1, len(rows) + 1))
+        v = L[adata.var_names.get_indexer(rows["gene"]), pc - 1]
+        np.testing.assert_array_equal(rows["loading"], v)
+        assert (v > 0).all() if sign == "+" else (v < 0).all()
+        assert np.all(np.diff(np.abs(v)) <= 0)  # largest first
+    # 15 genes have non-zero loadings: asking for 20 per pole never yields a non-HVG
+    everything = pc_top_genes(adata, n=20)
+    assert set(everything["gene"]) <= set(adata.var_names[:N_HVG])
+    assert (everything["loading"] != 0).all()
+    assert everything.groupby("pc").size().max() <= N_HVG
+
+
+def test_top_genes_validates(adata):
+    with pytest.raises(ValueError, match="out of range"):
+        pc_top_genes(adata, pcs=[7])
+    with pytest.raises(ValueError, match="out of range"):
+        pc_top_genes(adata, pcs=0)
+    del adata.varm["PCs"]
+    with pytest.raises(ValueError, match="run sclab.preprocess.pca"):
+        pc_top_genes(adata)
+
+
+def test_obs_association_against_hand_computation(adata):
+    df = pc_obs_association(adata, pcs=[1, 2])
+    assert list(df.columns) == ["pc", "key", "kind", "stat", "value"]
+    assert set(df["key"]) == {"half", "grp", "t"}  # const, empty, ids skipped
+    S = adata.obsm["X_pca"][:, :2]
+    for pc in (1, 2):
+        s = S[:, pc - 1]
+        g = adata.obs["grp"].to_numpy()
+        between = sum((g == c).sum() * (s[g == c].mean() - s.mean()) ** 2 for c in set(g))
+        r2 = between / ((s - s.mean()) ** 2).sum()
+        got = df.query("pc == @pc and key == 'grp'")
+        assert got["kind"].item() == "categorical" and got["stat"].item() == "r2"
+        assert got["value"].item() == pytest.approx(r2)
+        t = adata.obs["t"].to_numpy()
+        rows = df.query("pc == @pc and key == 't'").set_index("stat")["value"]
+        assert rows["pearson"] == pytest.approx(np.corrcoef(t, s)[0, 1])
+        ranks = pd.Series(s).rank().to_numpy()
+        assert rows["spearman"] == pytest.approx(np.corrcoef(t, ranks)[0, 1])
+    # the planted program separates the halves on PC1
+    assert df.query("pc == 1 and key == 'half'")["value"].item() > 0.5
+
+
+def test_obs_association_validates(adata):
+    with pytest.raises(ValueError, match="Not in adata.obs"):
+        pc_obs_association(adata, keys=["nope"])
+    with pytest.raises(ValueError, match="out of range"):
+        pc_obs_association(adata, pcs=[1, 9])
+    adata.obs.loc[adata.obs_names[:5], "t"] = np.nan  # missing cells left out
+    assert pc_obs_association(adata, keys="t", pcs=1)["value"].notna().all()
+
+
+def test_enrichment_tests_poles_apart_within_the_pca_genes(adata):
+    up = pc_top_genes(adata, n=3, pcs=1).query("sign == '+'")["gene"].tolist()
+    sets = [
+        {
+            "id": "S",
+            "name": "S",
+            "kind": "enrichment",
+            "component": None,
+            "genes": up + ["g20", "g21"],
+            "source": {"kind": "custom"},
+        }
+    ]
+    coll = {"id": "c", "name": "c", "source": {"kind": "custom"}, "sets": sets}
+    df = pc_enrichment(adata, coll, n=3, pcs=[1], min_size=1)
+    assert list(df.columns[:2]) == ["pc", "sign"]
+    assert set(zip(df["pc"], df["sign"], df["list"].astype(str))) == {
+        (1, "+", "PC1+"),
+        (1, "-", "PC1-"),
+    }
+    plus = df.query("sign == '+'").iloc[0]
+    assert plus["N"] == N_HVG  # background: the genes PCA saw
+    assert plus["K"] == 3  # g20, g21 have zero loadings: outside it
+    assert plus["k"] == 3 and sorted(plus["genes"]) == sorted(up)
+    assert df.query("sign == '-'")["k"].item() == 0
+    assert "pc_enrichment" in adata.uns and "enrichment" not in adata.uns
+
+
+def test_select_pcs_feeds_neighbors(adata):
+    key = select_pcs(adata, [5, 1, 3])
+    assert key == "X_pca_sel"
+    np.testing.assert_array_equal(adata.obsm[key], adata.obsm["X_pca"][:, [4, 0, 2]])
+    assert adata.uns[key] == {"source": "X_pca", "pcs": [5, 1, 3]}
+    neighbors(adata, use_rep=key, dims=(1, 3), n_neighbors=5)
+    graph = adata.obsp["connectivities"].copy()
+    neighbors(adata, use_rep=key, n_neighbors=5)  # default dims: all 3 columns
+    assert (adata.obsp["connectivities"] != graph).nnz == 0
+    assert adata.uns["neighbors"]["params"]["use_rep"] == key
+
+
+def test_neighbors_default_dims_unchanged_for_x_pca():
+    rng = np.random.default_rng(1)
+    a = anndata.AnnData(rng.normal(size=(60, 30)).astype(np.float32))
+    pca(a, n_comps=15)
+    neighbors(a, n_neighbors=5)
+    ten = a.obsp["distances"].copy()
+    neighbors(a, dims=(1, 10), n_neighbors=5)
+    assert (a.obsp["distances"] != ten).nnz == 0
+    neighbors(a, dims=(1, 15), n_neighbors=5)
+    assert (a.obsp["distances"] != ten).nnz > 0
+
+
+def test_select_pcs_validates(adata):
+    with pytest.raises(ValueError, match="out of range"):
+        select_pcs(adata, [1, 7])
+    with pytest.raises(ValueError, match="repeated"):
+        select_pcs(adata, [1, 1])
+    with pytest.raises(ValueError, match="empty"):
+        select_pcs(adata, [])
+    with pytest.raises(ValueError, match="differ"):
+        select_pcs(adata, [1], key_added="X_pca")
+    with pytest.raises(ValueError, match="run sclab.preprocess.pca"):
+        select_pcs(adata, [1], key="X_nope")
