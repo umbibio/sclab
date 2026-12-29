@@ -31,3 +31,50 @@ prefixed `{time_key}_peaks` (`key_added` to change it).
 Every gene fitted is held as a dense matrix of cells × genes (2,000 genes on
 5,000 cells: about 2 s natively at the default settings). On large data, select
 genes with `gene_mask` or `genes`.
+
+## Periodic genes
+
+`sclab.tools.cellflow.periodic_genes` finds the genes that oscillate along a
+periodic (pseudo)time, such as a cell cycle pseudotime. Cells are binned by
+time into `n` bins, pseudobulked from the raw counts in `layer`, normalized
+and log-transformed. Bins with fewer than 30 cells are left out. The range
+comes from `adata.uns[time_key]["t_range"]` when the pseudotime step set it.
+
+```python
+from sclab.tools.cellflow import periodic_genes
+
+periodic_genes(adata, "pseudotime", n=12)  # cosinor, 1 harmonic, alpha 0.05
+
+periodic = adata.var.loc[adata.var["periodic"]]
+peak = adata.var["cosinor_curve_peak_time"]  # where the fitted curve peaks
+bins = adata.uns["periodic_genes"]["bins"]  # edges, labels, n_cells, dropped
+```
+
+`method="cosinor"` (the default) fits a harmonic regression per gene
+(`n_harmonics`) and calls a gene periodic when its adjusted p-value is at most
+`alpha`. It adds `cosinor_*` columns to `var`:
+
+- `cosinor_amplitude`, `cosinor_phase` and `cosinor_peak_time`: the first
+  harmonic's.
+- `cosinor_curve_peak_time` and `cosinor_curve_peak_value`: where the full
+  fitted curve (all harmonics) is highest, and its value there. With one
+  harmonic they match `cosinor_peak_time`, to within `period / 1000`.
+
+`method="periodogram"` flags the genes whose power is concentrated below
+`1 / period`. It needs every bin, so it fails if any bin is left out.
+
+`uns["periodic_genes"]["bins"]` records the bin `edges`, the bin `labels` (the
+columns of `varm["profile"]`), the cells per bin (`n_cells`) and the indices of
+the bins left out (`dropped`).
+
+The errors are `ValueError` subclasses, each with a stable `code`:
+
+| Error | `code` | When |
+|-------|--------|------|
+| `NotPeriodicError` | `not_periodic` | `adata.uns[time_key]["periodic"]` is False |
+| `TooFewCellsPerBinError` | `too_few_cells_per_bin` | no bin has 30 cells, or (periodogram) a bin was left out |
+| `TooFewBinsError` | `too_few_bins` | cosinor: fewer than `2 * n_harmonics + 2` bins kept |
+
+In the dashboard, the **Periodic Genes** step is listed under "More steps".
+To integrate batches on the periodic genes only, choose `periodic` under
+**Genes** in the Integration step.

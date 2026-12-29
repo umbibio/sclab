@@ -32,6 +32,22 @@ Advanced analysis functions available via `sclab.tools`.
 
 ---
 
+::: sclab.tools.cellflow.periodic_genes
+
+---
+
+::: sclab.tools.cellflow.NotPeriodicError
+
+---
+
+::: sclab.tools.cellflow.TooFewCellsPerBinError
+
+---
+
+::: sclab.tools.cellflow.TooFewBinsError
+
+---
+
 ::: sclab.tools.cellflow.real_time
 
 ---

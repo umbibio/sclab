@@ -121,7 +121,8 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - `select_box`, `select_polygon`
 - `cellflow` (pseudotime and periodic genes): `pseudotime`, `drawn_path`,
   `fit_path`, `fit_loop`, `periodic_genes`, `gene_peaks`, `principal_curve_order`,
-  and the other names in its `__all__`
+  `NotPeriodicError`, `TooFewCellsPerBinError`, `TooFewBinsError`, and the other
+  names in its `__all__`
 - `labeling` (`labeling.sctype`: `read_markers`, `describe_markers`,
   `classify_cells`)
 
@@ -194,6 +195,14 @@ API being added now. Update this list as items land or change.
   `match`, `read_obo`, `Ontology`, `read_gaf`, `go_collections`),
   `sclab.preprocess.gene_set_scores` and the step `GeneSetScores` ("Gene Set
   Scores", `gene_set_scores`)
+- Periodic genes: the step `PeriodicGenes` ("Periodic Genes",
+  `periodic_genes`); the errors of `sclab.tools.cellflow.periodic_genes`,
+  `NotPeriodicError`, `TooFewCellsPerBinError` and `TooFewBinsError`
+  (`ValueError` subclasses; `code` `"not_periodic"`, `"too_few_cells_per_bin"`,
+  `"too_few_bins"`); its record `uns["periodic_genes"]["bins"]` (`edges`,
+  `labels`, `n_cells`, `dropped`, `min_cells`) and the var columns
+  `cosinor_curve_peak_time`, `cosinor_curve_peak_value`; Integration's
+  `mask_var` takes any boolean var column
 - Enrichment: `sclab.tools.enrichment` (`ora`, `gsea`, `COLUMNS`, the
   result table's columns) and the step `Enrichment` ("Enrichment",
   `enrichment`)
