@@ -1,5 +1,5 @@
 [tool.bumpversion]
-current_version = "0.5.0.dev109"
+current_version = "0.5.0.dev110"
 parse = """(?x)
     (?P<major>\\d+)\\.
     (?P<minor>\\d+)\\.
