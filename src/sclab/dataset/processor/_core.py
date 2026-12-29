@@ -834,8 +834,10 @@ class ProcessorCore(EventClient):
 
     def _filter_controls(self, filters: dict | None, defaults: dict) -> list[dict]:
         """A control per column of ``filters`` (in order), to edit its values:
-        ``{"column", "op"`` (isin, not_in, between, ge or le), ``"value"`` (the
-        current one: a list, ``[lo, hi]`` or a bound), ``"default"`` (the
+        ``{"column", "op"`` (isin, not_in, between, ge, le, isna or notna),
+        ``"value"`` (the
+        current one: a list, ``[lo, hi]``, a bound, or True for isna / notna,
+        which have nothing to edit and no other keys), ``"default"`` (the
         slot's, None if it has none)``}`` plus, for isin / not_in,
         ``"options"``: the column's categories ([True, False] for a bool
         column; its sorted unique values if at most 100; else None), and for
@@ -851,7 +853,7 @@ class ProcessorCore(EventClient):
         out = []
         for column, f in (filters or {}).items():
             # the one selection_mask applies, if several
-            ops = ("between", "isin", "not_in", "ge", "le")
+            ops = ("between", "isin", "not_in", "ge", "le", "isna", "notna")
             if (op := next((o for o in ops if o in f), None)) is None:
                 continue  # a run says why
             control = {
@@ -860,6 +862,9 @@ class ProcessorCore(EventClient):
                 "value": f[op],
                 "default": (defaults.get(column) or {}).get(op),
             }
+            if op in ("isna", "notna"):
+                out.append(control)
+                continue
             try:
                 series = filter_values(adata, column)
             except KeyError:

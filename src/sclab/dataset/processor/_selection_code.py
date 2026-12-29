@@ -11,6 +11,8 @@ is the intersection of the active filter controls and the plot selection::
             "cluster": {"not_in": ["3", "7"]},   # the complement of isin
             "n_genes": {"ge": 200},              # one inclusive bound: >= 200
             "pct_mito": {"le": 10},              # one inclusive bound: <= 10
+            "leiden": {"isna": True},            # missing values only
+            "phase": {"notna": True},            # any value but missing
             "obsm:X_umap:0": {"between": [-2, 3]},  # obsm["X_umap"][:, 0]
         },                                       # one op per column
         "shape": {                            # box or lasso drawn on the plot
@@ -33,7 +35,10 @@ filters (x and y), a range on one axis one filter.
 
 Absent keys mean "not used". ``not_in``, ``ge`` and ``le`` are for other UIs
 (the dashboard records ``isin`` and ``between``); a missing value never passes
-``isin``, ``between``, ``ge`` or ``le``, and always passes ``not_in``. A UI
+``isin``, ``between``, ``ge`` or ``le``, and always passes ``not_in``.
+``isna`` and ``notna`` take no value: the dict holds ``True`` and anything else
+is a ``ValueError``. Missing is pandas' ``isna`` (NaN, None, ``pd.NA``); a
+category named "NA" or "nan" is not missing. A UI
 that lassos or boxes a plot should record the ``shape`` (it replays from the
 data); only arbitrary selections need a ``mask`` (``Session.store_selection``).
 When filters and shape do not reproduce the
@@ -147,6 +152,7 @@ def shape_mask(adata: AnnData, shape: dict) -> np.ndarray:
 
 
 OBSM_PREFIX = "obsm:"
+NA_OPS = ("isna", "notna")
 
 
 def obsm_filter_key(key: str) -> tuple[str, int] | None:
@@ -180,6 +186,14 @@ def filter_values(adata: AnnData, key: str):
     return pd.Series(X[:, dim], index=adata.obs_names)
 
 
+def _check_na(column: str, f: dict) -> None:
+    """``ValueError`` for a value on ``isna`` / ``notna``, e.g. a ``False`` that
+    would otherwise select the opposite of what it says."""
+    for op in NA_OPS:
+        if op in f and f[op] is not True:
+            raise ValueError(f"filter on {column!r}: {op} takes only true")
+
+
 def selection_mask(
     adata: AnnData,
     filters: dict | None = None,
@@ -194,6 +208,7 @@ def selection_mask(
         series = filter_values(adata, column)
         if obsm_filter_key(column) and ("isin" in f or "not_in" in f):
             raise ValueError(f"filter on {column!r}: use between, ge or le")
+        _check_na(column, f)
         if "between" in f:
             series = series.between(*f["between"])
         elif "isin" in f:
@@ -204,6 +219,10 @@ def selection_mask(
             series = series >= f["ge"]
         elif "le" in f:
             series = series <= f["le"]
+        elif "isna" in f:
+            series = series.isna()
+        elif "notna" in f:
+            series = series.notna()
         else:
             raise ValueError(f"filter on {column!r}: no op in {sorted(f)}")
         selected &= series.to_numpy(dtype=bool, na_value=False)
@@ -286,6 +305,7 @@ def _mask_lines(params: dict) -> list[str]:
     setup, terms = [], []
     for column, f in (params.get("filters") or {}).items():
         values = _values_term(column)
+        _check_na(column, f)
         if "between" in f:
             lo, hi = f["between"]
             terms.append(f"{values}.between({_lit(lo)}, {_lit(hi)})")
@@ -297,6 +317,10 @@ def _mask_lines(params: dict) -> list[str]:
             terms.append(f"{values} >= {_lit(f['ge'])}")
         elif "le" in f:
             terms.append(f"{values} <= {_lit(f['le'])}")
+        elif "isna" in f:
+            terms.append(f"{values}.isna()")
+        elif "notna" in f:
+            terms.append(f"{values}.notna()")
         else:
             raise ValueError(f"filter on {column!r}: no op in {sorted(f)}")
     if params.get("shape"):

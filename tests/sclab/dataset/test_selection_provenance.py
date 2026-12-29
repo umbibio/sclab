@@ -12,7 +12,7 @@ import pytest
 from matplotlib.path import Path
 
 import sclab
-from sclab import SCLabDashboard
+from sclab import SCLabDashboard, workflows
 from sclab._io import LOAD_FIRST
 from sclab.dataset.processor._selection_code import (
     MAX_INLINE_VERTICES,
@@ -681,3 +681,85 @@ def test_obsm_filters_record_replay_and_code(tmp_path):
     with pytest.raises(RuntimeError, match="Embedding 'X_umap' not found"):
         refused.processor.apply_step_history()
     assert refused.adata.n_obs == bare.n_obs
+
+
+def with_missing() -> anndata.AnnData:
+    adata = anndata.AnnData(np.zeros((5, 1)))
+    adata.obs_names = [f"c{i}" for i in range(5)]
+    # the labels "NA" and "nan" are values; only cells 3 and 4 are missing
+    text = ["NA", "nan", "x", None, None]
+    adata.obs["cat"] = pd.Categorical(text)
+    adata.obs["text"] = pd.Series(text, adata.obs_names, dtype=object)
+    adata.obs["flag"] = pd.array([True, False, True, None, None], dtype="boolean")
+    adata.obs["num"] = [0.0, 1.0, 2.0, np.nan, np.nan]
+    return adata
+
+
+MISSING = np.array([False, False, False, True, True])
+
+
+@pytest.mark.parametrize("column", ["cat", "text", "flag", "num"])
+@pytest.mark.parametrize("op", ["isna", "notna"])
+def test_na_filter_mask_and_code(column, op):
+    want = MISSING if op == "isna" else ~MISSING
+    f = {column: {op: True}}
+    np.testing.assert_array_equal(selection_mask(with_missing(), f), want)
+    code = filter_rows_code({"filters": f})
+    assert code.splitlines()[0] == f'mask = adata.obs["{column}"].{op}()'
+    namespace = {"adata": with_missing()}
+    exec(code, namespace)
+    assert namespace["adata"].obs_names.tolist() == with_missing().obs_names[want].tolist()
+
+
+@pytest.mark.parametrize("column", ["cat", "text"])
+@pytest.mark.parametrize("label", ["NA", "nan"])
+def test_a_category_named_na_is_not_missing(column, label):
+    adata = with_missing()
+    named = selection_mask(adata, {column: {"isin": [label]}})
+    np.testing.assert_array_equal(named, np.array(adata.obs["text"] == label))
+    assert named.sum() == 1
+    assert not (named & selection_mask(adata, {column: {"isna": True}})).any()
+    assert selection_mask(adata, {column: {"notna": True}})[named].all()
+
+
+@pytest.mark.parametrize("op", ["isna", "notna"])
+@pytest.mark.parametrize("value", [False, None, "x", []])
+def test_na_filter_takes_no_other_value(op, value):
+    f = {"num": {op: value}}
+    with pytest.raises(ValueError, match="takes only true"):
+        selection_mask(with_missing(), f)
+    with pytest.raises(ValueError, match="takes only true"):
+        filter_rows_code({"filters": f})
+
+
+def test_na_filters_record_h5ad_round_trip_and_replay(tmp_path):
+    session = Session(with_missing())
+    params = {"filters": {"cat": {"isna": True}, "num": {"isna": True}}, "n": 2}
+    entry = session.run("filter_rows", params)
+    assert entry["status"] == "success" and entry["params"] == params
+    assert session.adata.obs_names.tolist() == ["c3", "c4"]
+
+    path = tmp_path / "kept.h5ad"
+    del session.adata.obs["text"]  # h5ad cannot write None in an object column
+    session.adata.write_h5ad(path)
+    history = Session(anndata.read_h5ad(path)).history()
+    assert history[-1]["params"] == params
+
+    replayed = Session(with_missing())
+    replayed.replay(history)
+    assert replayed.adata.obs_names.tolist() == ["c3", "c4"]
+
+
+def test_na_filter_slot_of_a_workflow():
+    workflow = workflows.load(
+        'name = "na"\n[[steps]]\nstep = "filter_rows"\n'
+        "defaults = { filters = { cat = { isna = true } } }\n"
+    )
+    session = Session(with_missing(), workflow=workflow)
+    state = session.panel_state("filter_rows")
+    assert state["selected"] == 2
+    assert state["columns"] == [
+        {"column": "cat", "op": "isna", "value": True, "default": True}
+    ]
+    control = SCLabDashboard(with_missing()).processor._filter_column_control
+    assert control("filter_rows", state["columns"][0]).value == "cat is NA"

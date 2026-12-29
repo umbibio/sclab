@@ -35,6 +35,8 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - Panels and runs: `panel_state`, `unset`, `estimate`, `run`, `run_action`
 - Selections: `store_selection`, `selection_count`, `selection_mask`,
   `mask_lines`
+- Selection `filters`: `{column: {op: value}}`, one op per column, ANDed; ops
+  `isin`, `not_in`, `between`, `ge`, `le`, and `isna`, `notna` (value `true`)
 - Data: `load_x`
 - History and output: `replay`, `history`, `history_hash`, `results`,
   `result_views`, `to_code`

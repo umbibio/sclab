@@ -22,7 +22,8 @@ The file is data only, nothing in it is executed::
 A Keep / Drop slot: the built-in ``filter_rows`` step (``Session.steps()``
 lists it only as a slot), its ``defaults`` the selection, as Keep / Drop
 records it: ``filters`` (obs column = ``{ isin = [...] }`` or
-``{ between = [lo, hi] }``, also ``not_in``, ``ge``, ``le``; ANDed), an
+``{ between = [lo, hi] }``, also ``not_in``, ``ge``, ``le``,
+``{ isna = true }``, ``{ notna = true }``; ANDed), an
 optional ``shape`` (a box or lasso) and ``drop`` (true: Drop the selected
 cells; default Keep). Its panel shows how many cells the filters select on
 the current data; a column that earlier steps add is a reason until they
@@ -557,7 +558,8 @@ def _check_value(param: dict, value) -> str | None:
     return None
 
 
-FILTER_OPS = ("isin", "not_in", "between", "ge", "le")  # see _selection_code
+# see _selection_code
+FILTER_OPS = ("isin", "not_in", "between", "ge", "le", "isna", "notna")
 
 
 def _check_selection(name: str, value) -> str | None:
@@ -590,6 +592,8 @@ def _check_selection(name: str, value) -> str | None:
             return f"Filter on {column!r}: between must be [low, high]"
         if op in ("ge", "le") and not number:
             return f"Filter on {column!r}: {op} must be a number"
+        if op in ("isna", "notna") and arg is not True:
+            return f"Filter on {column!r}: {op} takes only true"
     return None
 
 

@@ -552,7 +552,8 @@ class FilterRows:
             "filters",
             "Filters",
             help="obs column = {isin = [...]} or {between = [lo, hi]} (also "
-            "not_in, ge, le), ANDed; \"obsm:X_umap:0\" = {between = [lo, hi]} "
+            "not_in, ge, le, isna = true, notna = true), ANDed; "
+            "\"obsm:X_umap:0\" = {between = [lo, hi]} "
             "(or ge, le) for an embedding's dim",
         ),
         Data("shape", "Shape", help="A box or lasso, as Keep / Drop records it"),

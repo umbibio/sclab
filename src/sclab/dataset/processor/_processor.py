@@ -16,6 +16,7 @@ from ipywidgets.widgets import (
     HBox,
     IntRangeSlider,
     IntSlider,
+    Label,
     Output,
     SelectMultiple,
     Tab,
@@ -452,6 +453,9 @@ class Processor(ProcessorCore):
         """The widget editing the filter ``c`` (see ``_filter_controls``) of the
         Keep / Drop slot ``sid``; None if the column has no options or range."""
         op, value = c["op"], c["value"]
+        if op in ("isna", "notna"):  # nothing to edit
+            words = "is NA" if op == "isna" else "is not NA"
+            return Label(f"{c['column']} {words}")
         if op in ("isin", "not_in"):
             if c["options"] is None:
                 return None
