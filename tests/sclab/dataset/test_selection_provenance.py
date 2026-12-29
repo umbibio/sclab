@@ -25,6 +25,8 @@ from sclab.session import Session
 
 from .test_processor import make_adata
 
+_OLD_ANNDATA = tuple(map(int, anndata.__version__.split(".")[:2])) < (0, 12)
+
 CODE = {"filter_rows": filter_rows_code, "apply_label": apply_label_code}
 LASSO = [[-1.0, -1.0], [1.5, -0.5], [1.0, 1.5], [-0.5, 1.0]]
 
@@ -779,6 +781,10 @@ def test_na_filter_slot_of_a_workflow():
     ],
 )
 def test_isin_na_mask_and_code(column, values, hits):
+    if column == "flag" and _OLD_ANNDATA:
+        # anndata < 0.12 can't index with a nullable-boolean mask, which
+        # isin on a nullable-boolean column gives (plain isin too)
+        pytest.skip("anndata < 0.12 rejects nullable-boolean masks")
     plain = np.isin(np.arange(5), hits)
     for na, want in [(True, plain | MISSING), (False, plain)]:
         f = {column: {"isin": values, "na": na}}
