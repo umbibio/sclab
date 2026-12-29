@@ -1,3 +1,6 @@
+import json
+
+import anndata
 import numpy as np
 import pandas as pd
 import pytest
@@ -5,6 +8,9 @@ from anndata import AnnData
 from scipy.sparse import csr_array, csr_matrix
 
 from sclab.tools.cellflow.utils.periodic_genes import (
+    NotPeriodicError,
+    TooFewBinsError,
+    TooFewCellsPerBinError,
     infer_dt_from_index,
     pct_power_below,
     periodic_genes,
@@ -695,3 +701,155 @@ class TestBinLabels:
 
     def test_normal_ranges_keep_two_decimals(self, fitted):
         assert fitted.varm["profile"].columns[:3].tolist() == ["0.00", "2.00", "4.00"]
+
+
+class TestBinBookkeeping:
+    def test_records_edges_cells_and_no_dropped_bins(self, fitted, times):
+        bins = fitted.uns["periodic_genes"]["bins"]
+
+        assert json.loads(json.dumps(bins)) == bins  # JSON-safe lists
+        np.testing.assert_allclose(bins["edges"], np.arange(N_BINS + 1) * 2.0 - 1.0)
+        assert bins["labels"] == list(fitted.varm["profile"].columns)
+        assert sum(bins["n_cells"]) == times.size and len(bins["n_cells"]) == N_BINS
+        wrapped = np.where(times >= PERIOD - 1, times - PERIOD, times)
+        expected = np.histogram(wrapped, bins=bins["edges"])[0]
+        np.testing.assert_array_equal(bins["n_cells"], expected)
+        assert bins["dropped"] == [] and bins["min_cells"] == 30
+
+    def test_records_dropped_bins(self, times):
+        keep = ~((times > 7) & (times < 11))  # bins 4 and 5 (8.00, 10.00)
+        adata = _make_adata(times[keep])
+
+        periodic_genes(adata, "t", tmin=0, tmax=PERIOD, n=N_BINS)
+
+        bins = adata.uns["periodic_genes"]["bins"]
+        assert bins["dropped"] == [4, 5]
+        assert all(bins["n_cells"][i] < 30 for i in bins["dropped"])
+        kept = [label for i, label in enumerate(bins["labels"]) if i not in (4, 5)]
+        assert kept == list(adata.varm["profile"].columns)
+
+    def test_writes_to_h5ad(self, fitted, tmp_path):
+        fitted.write_h5ad(tmp_path / "a.h5ad")
+        back = anndata.read_h5ad(tmp_path / "a.h5ad").uns["periodic_genes"]["bins"]
+        bins = fitted.uns["periodic_genes"]["bins"]
+
+        np.testing.assert_allclose(back["edges"], bins["edges"])
+        assert list(back["labels"]) == bins["labels"]
+        assert list(back["n_cells"]) == bins["n_cells"]
+        assert len(back["dropped"]) == 0
+
+
+class TestErrorTypes:
+    @pytest.mark.parametrize(
+        "error, code",
+        [
+            (NotPeriodicError, "not_periodic"),
+            (TooFewCellsPerBinError, "too_few_cells_per_bin"),
+            (TooFewBinsError, "too_few_bins"),
+        ],
+    )
+    def test_are_value_errors_with_stable_codes(self, error, code):
+        assert issubclass(error, ValueError) and error.code == code
+
+    def test_exported_from_cellflow(self):
+        from sclab.tools import cellflow
+
+        for name in ("NotPeriodicError", "TooFewCellsPerBinError", "TooFewBinsError"):
+            assert name in cellflow.__all__ and hasattr(cellflow, name)
+
+    def test_non_periodic_time_raises(self, adata):
+        adata.uns["t"] = {"t_range": [0.0, PERIOD], "periodic": False}
+
+        with pytest.raises(NotPeriodicError, match="not periodic") as e:
+            periodic_genes(adata, "t", n=N_BINS)
+        assert e.value.code == "not_periodic"
+        assert "periodic_genes" not in adata.uns and "periodic" not in adata.var
+
+    def test_periodic_time_and_no_record_run(self, adata):
+        adata.uns["t"] = {"t_range": [0.0, PERIOD], "periodic": np.True_}
+        periodic_genes(adata, "t", n=N_BINS)
+
+        assert adata.var["periodic"].any()
+
+    def test_no_bin_with_enough_cells(self, adata):
+        with pytest.raises(TooFewCellsPerBinError, match="No time bin") as e:
+            periodic_genes(adata, "t", tmin=0, tmax=PERIOD, n=500)
+        assert e.value.code == "too_few_cells_per_bin"
+
+    def test_periodogram_dropped_bins(self, times):
+        adata = _make_adata(times[~((times > 6) & (times < 12))])
+
+        with pytest.raises(TooFewCellsPerBinError, match="smaller `n`"):
+            periodic_genes(adata, "t", method="periodogram", tmin=0, tmax=PERIOD)
+
+    def test_too_few_bins_for_harmonics(self, adata):
+        with pytest.raises(TooFewBinsError, match="Not enough bins") as e:
+            periodic_genes(adata, "t", tmin=0, tmax=PERIOD, n=4, n_harmonics=2)
+        assert e.value.code == "too_few_bins"
+
+    def test_except_value_error_still_catches(self, adata):
+        try:
+            periodic_genes(adata, "t", tmin=0, tmax=PERIOD, n=4, n_harmonics=2)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("no error")
+
+
+class TestCurvePeak:
+    def test_one_harmonic_agrees_with_first_harmonic_peak(self, fitted):
+        v = fitted.var
+        d = _circ_dist(v["cosinor_curve_peak_time"], v["cosinor_peak_time"])
+
+        assert d.max() <= PERIOD / 1000
+        times = v["cosinor_curve_peak_time"]
+        assert ((times >= 0) & (times < PERIOD)).all()
+
+    def test_peak_value_is_the_curves_maximum(self, fitted):
+        v = fitted.var
+        # one harmonic: intercept + amplitude, up to the grid's step
+        np.testing.assert_allclose(
+            v["cosinor_curve_peak_value"],
+            v["cosinor_intercept"] + v["cosinor_amplitude"],
+            rtol=1e-4,
+        )
+        fit = fitted.varm["cosinor_fit"].values
+        assert (v["cosinor_curve_peak_value"].values >= fit.max(axis=1) - 1e-12).all()
+
+    def test_two_harmonics_peak_of_full_curve(self, times):
+        # the first harmonic alone peaks near 0 (log scale: about), the full
+        # curve near 2.6
+        def shape(t):
+            w = 2 * np.pi * t / PERIOD
+            return 1 + 0.3 * np.cos(w) + 0.5 * np.sin(2 * w)
+
+        grid = np.linspace(0, PERIOD, 24001)
+        true_peak = grid[shape(grid).argmax()]
+        adata = _make_adata(
+            times,
+            extra_cols=lambda rng, t: [rng.poisson(5 * shape(t))],
+            extra_names=["harm"],
+        )
+
+        periodic_genes(adata, "t", tmin=0, tmax=PERIOD, n=24, n_harmonics=2)
+
+        row = adata.var.loc["harm"]
+        assert _circ_dist(row["cosinor_peak_time"], 0.0) < 1.5
+        assert _circ_dist(row["cosinor_curve_peak_time"], true_peak) < 0.5
+        assert _circ_dist(row["cosinor_curve_peak_time"], row["cosinor_peak_time"]) > 2
+        fit = adata.varm["cosinor_fit"].loc["harm"]
+        assert row["cosinor_curve_peak_value"] >= fit.max() - 1e-12
+
+    def test_constant_gene_peaks_at_tmin(self, times):
+        adata = _make_adata(
+            times, extra_cols=lambda rng, t: [np.zeros(t.size)], extra_names=["z"]
+        )
+        periodic_genes(adata, "t", tmin=0, tmax=PERIOD, n=N_BINS)
+
+        assert adata.var.loc["z", "cosinor_curve_peak_time"] == 0.0
+        assert adata.var.loc["z", "cosinor_curve_peak_value"] == 0.0
+
+    def test_periodogram_adds_no_curve_columns(self, adata):
+        periodic_genes(adata, "t", method="periodogram", tmin=0, tmax=PERIOD, n=N_BINS)
+
+        assert "cosinor_curve_peak_time" not in adata.var

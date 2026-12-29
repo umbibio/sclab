@@ -10,6 +10,26 @@ from sclab.tools.utils import aggregate_and_filter
 from sclab.utils import check_raw_counts
 
 MIN_CELLS_PER_BIN = 30
+CURVE_GRID = 1000  # points per period where the full fitted curve's peak is sought
+
+
+class TooFewCellsPerBinError(ValueError):
+    """Too few cells per time bin: no bin has ``MIN_CELLS_PER_BIN`` cells, or
+    the periodogram lost bins below it."""
+
+    code = "too_few_cells_per_bin"
+
+
+class TooFewBinsError(ValueError):
+    """Too few surviving time bins for the cosinor's harmonics."""
+
+    code = "too_few_bins"
+
+
+class NotPeriodicError(ValueError):
+    """The time is not periodic (``adata.uns[time_key]["periodic"]`` is False)."""
+
+    code = "not_periodic"
 
 
 @cites("scanpy")
@@ -36,6 +56,10 @@ def periodic_genes(
     integers (use ``layer="X"`` for ``adata.X``). Bins with fewer than 30
     cells are dropped.
 
+    The time must be periodic: if ``adata.uns[time_key]["periodic"]`` is
+    False, :class:`NotPeriodicError` is raised (a time without that record is
+    taken as periodic).
+
     Parameters
     ----------
     adata : AnnData
@@ -47,7 +71,7 @@ def periodic_genes(
         it with an F-test (FDR-adjusted); it handles dropped bins.
         ``"periodogram"`` flags genes whose power spectrum is concentrated
         below ``1 / period``; it needs every bin, so dropped bins raise
-        ``ValueError``.
+        :class:`TooFewCellsPerBinError`.
     tmin, tmax : float, optional
         Time range. Defaults to ``adata.uns[time_key]["t_range"]`` if set,
         otherwise the data range rounded to 2 decimals.
@@ -70,11 +94,37 @@ def periodic_genes(
     -------
     None
         Both methods set ``adata.var["periodic"]`` and
-        ``adata.varm["profile"]`` and record the parameters used in
-        ``adata.uns["periodic_genes"]``. Cosinor also adds ``cosinor_*``
-        columns to ``adata.var`` and ``varm["cosinor_fit"]`` /
+        ``adata.varm["profile"]`` and record in ``adata.uns["periodic_genes"]``
+        the parameters used (``"params"``) and the bins (``"bins"``: lists
+        ``edges`` (``n + 1`` floats; bin ``i`` is ``(edges[i], edges[i + 1]]``,
+        times wrapped into ``[edges[0], edges[-1])``), ``labels`` (the
+        ``varm["profile"]`` columns), ``n_cells`` (cells per bin),
+        ``dropped`` (indices of the bins with fewer than ``min_cells`` cells,
+        left out of the profiles) and ``min_cells``). Cosinor also adds
+        ``cosinor_*`` columns to ``adata.var`` and ``varm["cosinor_fit"]`` /
         ``varm["harmonic_amplitudes"]``; the periodogram adds
         ``var["pct_power_below"]`` and ``varm["periodogram"]``.
+
+        ``cosinor_amplitude``, ``cosinor_phase`` and ``cosinor_peak_time`` are
+        those of the first harmonic; ``cosinor_curve_peak_time`` and
+        ``cosinor_curve_peak_value`` are the time and value of the maximum of
+        the full fitted curve (all harmonics, intercept included), sought on
+        a grid of 1000 points per period (they agree with the first
+        harmonic's within ``period / 1000`` when ``n_harmonics=1``).
+
+    Raises
+    ------
+    NotPeriodicError
+        The time is not periodic (``code="not_periodic"``).
+    TooFewCellsPerBinError
+        No bin has 30 cells, or (periodogram) a bin has fewer
+        (``code="too_few_cells_per_bin"``).
+    TooFewBinsError
+        Cosinor: fewer than ``2 * n_harmonics + 2`` bins have 30 cells
+        (``code="too_few_bins"``).
+
+    All three subclass ``ValueError``; other invalid input raises a plain
+    ``ValueError``.
     """
     if method == "cosinor":
         if min_pct_power_below is not None:
@@ -90,7 +140,14 @@ def periodic_genes(
     else:
         raise ValueError(f"method must be 'cosinor' or 'periodogram', got {method!r}")
 
-    t_range = adata.uns.get(time_key, {}).get("t_range")
+    stored = adata.uns.get(time_key, {})
+    if "periodic" in stored and not stored["periodic"]:
+        raise NotPeriodicError(
+            f"{time_key!r} is not periodic (adata.uns[{time_key!r}]['periodic'] "
+            "is False): periodic genes need a periodic time, e.g. a cell cycle "
+            "pseudotime."
+        )
+    t_range = stored.get("t_range")
     if tmin is None:
         tmin = t_range[0] if t_range is not None else adata.obs[time_key].min().round(2)
     if tmax is None:
@@ -99,12 +156,12 @@ def periodic_genes(
         period = tmax - tmin
 
     if method == "cosinor":
-        _cosinor_genes(
+        bins = _cosinor_genes(
             adata, time_key, tmin, tmax, n, period, n_harmonics, alpha, layer
         )
         method_params = {"n_harmonics": n_harmonics, "alpha": alpha}
     else:
-        _periodogram_genes(
+        bins = _periodogram_genes(
             adata, time_key, tmin, tmax, period, n, min_pct_power_below, layer
         )
         method_params = {"min_pct_power_below": min_pct_power_below}
@@ -119,7 +176,8 @@ def periodic_genes(
             "n": n,
             "layer": layer,
             **method_params,
-        }
+        },
+        "bins": bins,
     }
 
 
@@ -134,12 +192,11 @@ def _periodogram_genes(
     layer: str,
 ):
     """Periodogram method of :func:`periodic_genes` (needs equally spaced bins)."""
-    profiles, all_labels = _binned_log_profiles(adata, time_key, tmin, tmax, n, layer)
+    profiles, bins = _binned_log_profiles(adata, time_key, tmin, tmax, n, layer)
 
-    present = set(profiles.index)
-    missing = [label for label in all_labels if label not in present]
+    missing = [bins["labels"][i] for i in bins["dropped"]]
     if missing:
-        raise ValueError(
+        raise TooFewCellsPerBinError(
             f"Bins {missing} have fewer than {MIN_CELLS_PER_BIN} cells and were "
             "dropped, but the periodogram requires equally spaced bins. "
             "Try a smaller `n`."
@@ -152,6 +209,7 @@ def _periodogram_genes(
     adata.varm["periodogram"] = ps.T
     adata.var["pct_power_below"] = pp
     adata.var["periodic"] = pp > min_pct_power_below
+    return bins
 
 
 def _binned_log_profiles(
@@ -161,12 +219,14 @@ def _binned_log_profiles(
     tmax: float,
     n: int,
     layer: str,
-) -> tuple[pd.DataFrame, list[str]]:
+) -> tuple[pd.DataFrame, dict]:
     """
     Pseudobulk cells into ``n`` circular time bins and log-normalize.
 
     Returns the profiles (surviving bins x genes, in bin order, indexed by
-    bin-center label) and the labels of all ``n`` bins.
+    bin-center label) and the bins record of ``uns["periodic_genes"]["bins"]``
+    (JSON-safe lists: ``edges``, ``labels``, ``n_cells``, ``dropped``, and
+    ``min_cells``).
     """
     if not tmax > tmin:
         raise ValueError(f"tmax ({tmax}) must be greater than tmin ({tmin}).")
@@ -202,7 +262,7 @@ def _binned_log_profiles(
 
     counts = np.bincount(bin_idx, minlength=n)
     if not (counts >= MIN_CELLS_PER_BIN).any():
-        raise ValueError(
+        raise TooFewCellsPerBinError(
             f"No time bin has at least {MIN_CELLS_PER_BIN} cells; "
             "try a smaller `n` or check `time_key`."
         )
@@ -230,7 +290,14 @@ def _binned_log_profiles(
     surviving = aggregated.obs["timepoint"].astype(str).tolist()
     profiles = pd.DataFrame(log_cnts, index=surviving, columns=aggregated.var_names)
     profiles = profiles.loc[[label for label in all_labels if label in surviving]]
-    return profiles, all_labels
+    bins = {
+        "edges": edges.tolist(),
+        "labels": all_labels,
+        "n_cells": counts.tolist(),
+        "dropped": [i for i, label in enumerate(all_labels) if label not in surviving],
+        "min_cells": MIN_CELLS_PER_BIN,
+    }
+    return profiles, bins
 
 
 def _bin_labels(centers: np.ndarray) -> list[str]:
@@ -317,7 +384,7 @@ def _cosinor_genes(
     from scipy.stats import f as f_dist
     from scipy.stats import false_discovery_control
 
-    profiles, _ = _binned_log_profiles(adata, time_key, tmin, tmax, n, layer)
+    profiles, bins = _binned_log_profiles(adata, time_key, tmin, tmax, n, layer)
     labels = list(profiles.index)
 
     # Bin centers as floats; only surviving bins, so gaps are handled
@@ -347,7 +414,7 @@ def _cosinor_genes(
     df_num = 2 * n_harmonics
     df_den = n_bins - (1 + 2 * n_harmonics)
     if df_den <= 0:
-        raise ValueError(
+        raise TooFewBinsError(
             f"Not enough bins (n={n_bins}) for {n_harmonics} harmonic(s); "
             f"need at least {2 * n_harmonics + 2}."
         )
@@ -386,3 +453,29 @@ def _cosinor_genes(
     adata.var["cosinor_pvalue"] = pvalue
     adata.var["cosinor_padj"] = padj
     adata.var["periodic"] = padj <= alpha
+    curve_peak_time, curve_peak_value = _curve_peak(beta, omega, tmin, period)
+    adata.var["cosinor_curve_peak_time"] = curve_peak_time
+    adata.var["cosinor_curve_peak_value"] = curve_peak_value
+    return bins
+
+
+def _curve_peak(
+    beta: np.ndarray, omega: float, tmin: float, period: float, chunk: int = 2048
+) -> tuple[np.ndarray, np.ndarray]:
+    """Time and value of the maximum of each gene's fitted curve (intercept +
+    all harmonics, coefficients ``beta``: (1 + 2K, n_genes)) on a grid of
+    ``CURVE_GRID`` points over ``[tmin, tmin + period)``. Genes in chunks, so
+    the grid x genes block stays small."""
+    t = tmin + period * np.arange(CURVE_GRID) / CURVE_GRID
+    k = np.arange(1, (beta.shape[0] - 1) // 2 + 1)
+    phase = np.outer(t, k) * omega  # (grid, K)
+    basis = np.empty((t.size, 2 * k.size))
+    basis[:, 0::2], basis[:, 1::2] = np.cos(phase), np.sin(phase)  # beta's order
+    n_genes = beta.shape[1]
+    peak_time, peak_value = np.empty(n_genes), np.empty(n_genes)
+    for s in range(0, n_genes, chunk):
+        y = basis @ beta[1:, s : s + chunk]
+        i = y.argmax(axis=0)
+        peak_time[s : s + chunk] = t[i]
+        peak_value[s : s + chunk] = y[i, np.arange(i.size)] + beta[0, s : s + chunk]
+    return peak_time, peak_value

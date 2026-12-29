@@ -16,7 +16,9 @@ analyses in single-cell data, including:
 - :func:`density_dynamics` — detect density peaks/valleys along pseudotime.
 - :func:`real_time` — convert pseudotime to real time via density normalization.
 - :func:`expression_dynamics` — compute per-cell gene turnover from expression.
-- :func:`periodic_genes` — detect periodic genes (cosinor or periodogram).
+- :func:`periodic_genes` — detect periodic genes (cosinor or periodogram); its
+  errors :class:`NotPeriodicError`, :class:`TooFewCellsPerBinError` and
+  :class:`TooFewBinsError` (``ValueError`` subclasses with a stable ``code``).
 - :func:`gene_peaks` — genes with a single expression peak along pseudotime.
 - :func:`piecewise_rescale` — rescale pseudotime to real time using known phase
   durations.
@@ -43,7 +45,12 @@ from ._pseudotime._pseudotime import (
     pseudotime_curve,
 )
 from ._pseudotime._timeseries import piecewise_rescale
-from .utils.periodic_genes import periodic_genes
+from .utils.periodic_genes import (
+    NotPeriodicError,
+    TooFewBinsError,
+    TooFewCellsPerBinError,
+    periodic_genes,
+)
 
 __all__ = [
     "apply_start",
@@ -55,6 +62,7 @@ __all__ = [
     "fit_path",
     "gene_peaks",
     "LoopFit",
+    "NotPeriodicError",
     "path_is_closed",
     "path_signal",
     "PathFit",
@@ -63,6 +71,8 @@ __all__ = [
     "piecewise_rescale",
     "pseudotime",
     "pseudotime_curve",
+    "TooFewBinsError",
+    "TooFewCellsPerBinError",
     "utils",
     "real_time",
     "utils",
