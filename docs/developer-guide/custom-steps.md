@@ -210,6 +210,28 @@ Registering the same class again, also after a module reload, replaces its
 entry. `unregister_step(step)` (a name, a description or the class)
 removes a step: dashboards and sessions built afterwards no longer have it.
 
+To change one of sclab's steps (or another plugin's), subclass it and register
+the subclass with `replace=True`:
+
+```python
+from sclab.methods import PeriodicGenes, register_step
+
+
+class MyPeriodicGenes(PeriodicGenes):
+    def tool(self, params):
+        return "Python · my_package.periodic_genes"
+
+
+register_step("Analysis", replace=True)(MyPeriodicGenes)
+```
+
+The subclass takes the place of the registered step that has both its `name`
+and `description`, for dashboards and sessions built afterwards. Keep both as
+inherited: History entries record the description, so histories recorded with
+the original replay with the subclass. If only one of the two matches another
+step, `register_step` raises `ValueError` as without `replace`.
+`unregister_step` removes the subclass; it does not bring the original back.
+
 A step whose constructor raises (any exception, not only `ImportError`) is
 listed as unavailable, with "Type: message" as the reason and its traceback
 logged as a warning; the other steps and the dataset are unaffected.

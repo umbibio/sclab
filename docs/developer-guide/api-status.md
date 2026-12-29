@@ -49,7 +49,8 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 
 ### `sclab.methods`
 
-- Registration: `register_step`, `unregister_step`, `register_viewer`,
+- Registration: `register_step` (`replace=True`: a subclass takes over a
+  registered step), `unregister_step`, `register_viewer`,
   `register_workflow`
 - `list_steps(load=False)`: the registered steps and the reserved ones, as
   `{name, description, label, short_label, category, order, pipeline, plugin,
@@ -207,6 +208,7 @@ API being added now. Update this list as items land or change.
   `mask_var` takes any boolean var column
 - `sclab.utils.NotRawCountsError` (also `sclab.tools.cellflow`): raised where
   input that is not raw counts is refused
+- `register_step(..., replace=True)`
 - Enrichment: `sclab.tools.enrichment` (`ora`, `gsea`, `COLUMNS`, the
   result table's columns) and the step `Enrichment` ("Enrichment",
   `enrichment`)

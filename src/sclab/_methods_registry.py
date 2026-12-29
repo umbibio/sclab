@@ -72,6 +72,7 @@ def register_step(
     order: int | None = None,
     short_label: str | None = None,
     pipeline: bool | None = None,
+    replace: bool = False,
 ) -> Callable:
     """
     Decorator to register a class as a sclab method.
@@ -87,13 +88,21 @@ def register_step(
             list of steps (default: the description).
         pipeline: Optional; True for a step of the core pipeline, which a UI
             may show as a strip sorted by ``order``.
+        replace: Optional; True to take the place of the registered step that
+            has both this name and this description, e.g. by a subclass of it
+            (which inherits them, and ``order``, ``short_label`` and
+            ``pipeline``). History entries record the description, so they
+            replay with the new class. Dashboards, sessions and processors
+            built earlier keep the class they had. With no such step, the class
+            is registered as usual.
 
     Returns:
         Decorated class
 
     Raises:
         ValueError: if the step's name or description is already registered by
-            a different class (nothing is changed). Registering the same class
+            a different class (nothing is changed), unless ``replace`` and both
+            are that step's. Registering the same class
             again, also after a module reload (same module and qualified name),
             replaces the earlier entry, so it is safe to repeat. See
             :func:`unregister_step`.
@@ -104,10 +113,13 @@ def register_step(
     def decorator(cls: Type[ProcessorStepBase]) -> Type[ProcessorStepBase]:
         new_name = name or getattr(cls, "name", None)
         new_description = description or getattr(cls, "description", None)
-        same = None
+        old = []  # entries cls takes the place of
         for entry_category, entry in _entries():
-            if _path(entry) == _path(cls):
-                same = entry_category, entry
+            if _path(entry) == _path(cls) or (
+                replace
+                and (entry.name, entry.description) == (new_name, new_description)
+            ):
+                old.append((entry_category, entry))
                 continue
             for what, value in (("name", new_name), ("description", new_description)):
                 if value is not None and value == getattr(entry, what, None):
@@ -117,8 +129,11 @@ def register_step(
                         f"(category {entry_category!r}); choose another {what}, or "
                         "call unregister_step first"
                     )
-        if same is not None:  # a repeat or a module reload: replace the entry
-            _forget(*same)
+        position = None  # of the entry replaced, to keep the steps' order
+        for entry_category, entry in old:  # or a repeat, or a module reload
+            if entry_category == category:
+                position = methods_registry[category].index(entry)
+            _forget(entry_category, entry)
 
         if name:
             cls.name = name
@@ -144,7 +159,7 @@ def register_step(
         methods_list = methods_registry[category]
 
         # Add the class to the registry
-        methods_list.append(cls)
+        methods_list.insert(len(methods_list) if position is None else position, cls)
 
         # Sort the methods by order
         methods_registry[category] = sorted(methods_list, key=lambda x: x.order)

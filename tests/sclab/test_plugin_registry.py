@@ -1,13 +1,16 @@
 """Plugin steps: safe registration, constructor errors, the estimate hook."""
 
+import numpy as np
 import pytest
 
 from sclab._methods_registry import (
+    list_steps,
     methods_registry,
     register_step,
     unregister_step,
 )
 from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.examples.processor_steps import PeriodicGenes
 from sclab.methods import unregister_step as exported
 from sclab.session import Session
 
@@ -60,6 +63,39 @@ def test_same_class_twice_is_a_noop_and_reload_replaces():
     register_step("Elsewhere")(reloaded)  # moved to another category
     assert reloaded not in methods_registry["Analysis"]
     assert methods_registry["Elsewhere"] == [reloaded]
+
+
+def test_replace_takes_over_a_step_and_its_history_replays():
+    params = {"time_key": "time", "layer": "counts"}
+    original = Session(make_adata())
+    original.run("periodic_genes", params)
+    order = [s["name"] for s in list_steps()]
+
+    class MyPeriodicGenes(PeriodicGenes):
+        pass
+
+    with pytest.raises(ValueError, match="name 'periodic_genes' is already"):
+        register_step("Analysis")(MyPeriodicGenes)  # without replace, as before
+    register_step("Analysis", replace=True)(MyPeriodicGenes)
+    assert [s["name"] for s in list_steps()] == order  # in the same place
+    assert PeriodicGenes not in methods_registry["Analysis"]
+
+    session = Session(make_adata())
+    assert type(session.processor.steps["Periodic Genes"]) is MyPeriodicGenes
+    (entry,) = session.replay(original.history())
+    assert entry["step"] == "Periodic Genes" and entry["status"] == "success"
+    np.testing.assert_array_equal(
+        session.adata.var["periodic"], original.adata.var["periodic"]
+    )
+
+
+def test_replace_needs_both_the_name_and_the_description():
+    register_step("Analysis")(make_step("plug_a", "Plug A"))
+    for name, description in [("plug_a", "Other"), ("plug_b", "Plug A")]:
+        with pytest.raises(ValueError, match="is already registered"):
+            register_step("Analysis", replace=True)(
+                make_step(name, description, "Clash")
+            )
 
 
 def test_unregister_then_dataset_opens():

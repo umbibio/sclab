@@ -11,7 +11,8 @@ no-op. A different entry under a name that is already taken raises
 also works in Pyodide.
 
 - **Steps:** `sclab.methods.register_step(category, ...)(cls)`, and
-  `unregister_step`. See the developer guide's Custom Processor Steps.
+  `unregister_step`. `replace=True` lets a subclass take over a registered
+  step. See the developer guide's Custom Processor Steps.
 - **Workflows:** `sclab.workflows.register(source, name=None)`, a `Workflow`,
   a `.toml` path or a package resource.
 - **File params:** `schema.File(name, label, accept, kind=...)` in a step's
