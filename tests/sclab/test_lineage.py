@@ -426,7 +426,11 @@ def test_merge_with_given_lineage_ids(tmp_path):
     plain = merge_datasets({"A": a, "B": b})  # the same merge otherwise
     assert (merged.X != plain.X).nnz == 0
     pd.testing.assert_frame_equal(merged.obs, plain.obs)
-    assert merged.uns["sclab"]["history"] == plain.uns["sclab"]["history"]
+    # the two merges can straddle a second boundary: compare without "time"
+    no_time = re.compile(r'"time": "[^"]*"')
+    assert no_time.sub("", merged.uns["sclab"]["history"]) == no_time.sub(
+        "", plain.uns["sclab"]["history"]
+    )
     assert [d["cells"] for d in record["derived_from"]] == [
         d["cells"] for d in lineage.read(plain)["derived_from"]
     ]
