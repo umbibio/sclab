@@ -1,3 +1,4 @@
+import inspect
 import logging
 from typing import Callable
 
@@ -44,6 +45,9 @@ evaluate_spline = _get_evaluate_spline()
 
 
 logger = logging.getLogger(__name__)
+
+# newer scipy fits n-D y along `axis` in one make_smoothing_spline call
+_ND_SMOOTHING_SPLINE = "axis" in inspect.signature(make_smoothing_spline).parameters
 PIX2 = 2 * np.pi
 
 
@@ -291,34 +295,41 @@ class NDBSpline:
         else:
             w = None
 
-        iterator = self.X_smooth.T
-        if progress:
-            iterator = tqdm(
-                iterator,
-                bar_format="{desc} {percentage:3.0f}%|{bar}|",
-                desc="Fitting bsplines",
-            )
-
         fit_t_range = (0, 1)
         fit_t_grid = np.linspace(0, 1, self.grid_size + 1)
         fit_t = (t - self.tmin) / (self.tmax - self.tmin)
-        C = []
-        for x in iterator:
-            f = fit_smoothing_spline(
+
+        def fit_columns(y):
+            return fit_smoothing_spline(
                 fit_t_grid if self.use_grid else fit_t,
-                x,
+                y,
                 t_range=fit_t_range,
                 w=w,
                 lam=self.lam,
                 periodic=self.periodic,
             )
 
-            C.append(f.c)
+        if _ND_SMOOTHING_SPLINE:  # one fit for every column: same x, w and lam
+            f = fit_columns(self.X_smooth)
+            C = f.c
+        else:  # older scipy (no `axis`, e.g. 1.13): one column at a time
+            iterator = self.X_smooth.T
+            if progress:
+                iterator = tqdm(
+                    iterator,
+                    bar_format="{desc} {percentage:3.0f}%|{bar}|",
+                    desc="Fitting bsplines",
+                )
+            C = []
+            for x in iterator:
+                f = fit_columns(x)
+                C.append(f.c)
+            C = np.array(C).T
 
         self.t = f.t.copy()
         self.t *= self.tmax - self.tmin
         self.t += self.tmin
-        self.C = np.array(C).T.copy()
+        self.C = C.reshape(C.shape[0], -1).copy()
         self.k = 3
 
         return self

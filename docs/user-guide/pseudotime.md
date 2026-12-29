@@ -28,7 +28,6 @@ time, NaN if it does not fall that low within the range otherwise), the trend's
 signal-to-noise ratio and whether the gene has a single peak. The outputs are
 prefixed `{time_key}_peaks` (`key_added` to change it).
 
-Every gene fitted is held as a dense matrix of cells × genes, and fitting takes
-about 60 ms per gene natively at the default settings (2,000 genes on 5,000
-cells: about 2 minutes). On large data, select genes with `gene_mask` or
-`genes`.
+Every gene fitted is held as a dense matrix of cells × genes (2,000 genes on
+5,000 cells: about 2 s natively at the default settings). On large data, select
+genes with `gene_mask` or `genes`.
