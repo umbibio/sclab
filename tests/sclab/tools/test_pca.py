@@ -90,18 +90,23 @@ def test_obs_association_validates(adata):
     assert pc_obs_association(adata, keys="t", pcs=1)["value"].notna().all()
 
 
-def test_enrichment_tests_poles_apart_within_the_pca_genes(adata):
-    up = pc_top_genes(adata, n=3, pcs=1).query("sign == '+'")["gene"].tolist()
-    sets = [
-        {
-            "id": "S",
-            "name": "S",
-            "kind": "enrichment",
-            "component": None,
-            "genes": up + ["g20", "g21"],
-            "source": {"kind": "custom"},
-        }
-    ]
+def gene_set(id, genes):
+    return {
+        "id": id,
+        "name": id,
+        "kind": "enrichment",
+        "component": None,
+        "genes": list(genes),
+        "source": {"kind": "custom"},
+    }
+
+
+def test_enrichment_tests_poles_apart_within_annotated_pca_genes(adata):
+    top = pc_top_genes(adata, n=3, pcs=1)
+    up = top.query("sign == '+'")["gene"].tolist()
+    down = top.query("sign == '-'")["gene"].tolist()
+    # g20-g22 have zero loadings; down[2] and 10 other HVGs are unannotated
+    sets = [gene_set("S", up + ["g20", "g21"]), gene_set("T", down[:2] + ["g22"])]
     coll = {"id": "c", "name": "c", "source": {"kind": "custom"}, "sets": sets}
     df = pc_enrichment(adata, coll, n=3, pcs=[1], min_size=1)
     assert list(df.columns[:2]) == ["pc", "sign"]
@@ -109,11 +114,14 @@ def test_enrichment_tests_poles_apart_within_the_pca_genes(adata):
         (1, "+", "PC1+"),
         (1, "-", "PC1-"),
     }
-    plus = df.query("sign == '+'").iloc[0]
-    assert plus["N"] == N_HVG  # background: the genes PCA saw
-    assert plus["K"] == 3  # g20, g21 have zero loadings: outside it
-    assert plus["k"] == 3 and sorted(plus["genes"]) == sorted(up)
-    assert df.query("sign == '-'")["k"].item() == 0
+    assert (df["N"] == 5).all()  # background: the annotated HVGs only
+    assert df.set_index("set_id")["K"].to_dict() == {"S": 3, "T": 2}
+    plus = df.query("sign == '+'").set_index("set_id")
+    assert plus.loc["S", "n"] == 3 and plus.loc["S", "k"] == 3
+    assert sorted(plus.loc["S", "genes"]) == sorted(up)
+    minus = df.query("sign == '-'").set_index("set_id")
+    assert minus.loc["T", "n"] == 2  # the unannotated down[2] is not counted
+    assert minus.loc["T", "k"] == 2 and minus.loc["S", "k"] == 0
     assert "pc_enrichment" in adata.uns and "enrichment" not in adata.uns
 
 

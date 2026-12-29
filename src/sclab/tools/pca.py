@@ -207,10 +207,13 @@ def pc_enrichment(
     and pooling them would dilute both. All lists go to one ``ora`` call, so
     ``q_global`` is corrected over every PC and pole.
 
-    The background (universe) is, unless ``background`` is passed, the genes
-    with a non-zero loading on any PC: the genes PCA saw (e.g. the highly
-    variable genes it was fit on). Testing against all genes would count
-    genes that could never be in a list and inflate the enrichment.
+    The background (universe) is, unless ``background`` is passed, ``ora``'s
+    rule for a DE result (the genes tested that are annotated) with the
+    genes PCA saw as the tested genes: the genes with a non-zero loading on
+    any PC (e.g. the highly variable genes PCA was fit on) that are in a set
+    of ``gene_sets``. Unannotated PCA genes are not counted, in the
+    background or in a list. Testing against all genes would count genes
+    that could never be in a list and inflate the enrichment.
 
     Parameters
     ----------
@@ -235,7 +238,7 @@ def pc_enrichment(
         ``ora``'s table (:data:`sclab.tools.enrichment.COLUMNS`, ``list`` the
         list name) with ``pc`` (int) and ``sign`` (``"+"`` / ``"-"``) first.
     """
-    from .enrichment import ora
+    from .enrichment import _collections, _incidence, ora
 
     top = pc_top_genes(adata, n=n, pcs=pcs)
     lists, poles = {}, {}
@@ -244,7 +247,10 @@ def pc_enrichment(
         poles[f"PC{pc}{sign}"] = (pc, sign)
     if "background" not in ora_kwargs:
         seen = (np.asarray(adata.varm["PCs"]) != 0).any(axis=1)
-        ora_kwargs["background"] = adata.var_names[seen].tolist()
+        # ora's own matching; a list background is not cut to annotated genes
+        _, S = _incidence(_collections(gene_sets), adata.var_names)
+        annotated = np.asarray(S.sum(axis=0)).ravel() > 0
+        ora_kwargs["background"] = adata.var_names[seen & annotated].tolist()
     ora_kwargs.setdefault("key_added", "pc_enrichment")
     df = ora(adata, gene_sets, gene_lists=lists, **ora_kwargs)
     pole = df["list"].astype(str).map(poles)
