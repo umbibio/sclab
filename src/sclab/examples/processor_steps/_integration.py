@@ -21,6 +21,13 @@ def _reads_genes(params: dict) -> bool:
     return flavor in SEURAT or on_x
 
 
+def _genes(step, params) -> dict:
+    """``GENES``, then the other boolean var columns (e.g. "periodic"), as PCA's
+    'Genes mask' offers them."""
+    columns = schema.VarColumns("bool")(step, params)
+    return {**GENES, **{c: c for c in columns.values() if c not in GENES.values()}}
+
+
 def _hvg_default(step, params) -> str | None:
     """The highly variable genes if the data has them, else all genes."""
     var = step.parent.dataset.adata.var
@@ -63,8 +70,10 @@ class Integration(ProcessorStepBase):
     features: with no ``Use representation`` they use the genes of ``X`` (key
     ``X_{flavor}``), otherwise the chosen representation. ``Genes``
     (``mask_var``) chooses which genes of ``X`` these and the anchor flavors
-    use: the highly variable ones (the default when the data has them) or all
-    genes (the default otherwise; slower and heavier with many genes).
+    use: the highly variable ones (the default when the data has them), all
+    genes (the default otherwise; slower and heavier with many genes) or
+    those of any other boolean var column (e.g. ``"periodic"``, from
+    :func:`~sclab.tools.cellflow.periodic_genes`).
     """
 
     parent: ProcessorCore
@@ -98,7 +107,7 @@ class Integration(ProcessorStepBase):
         schema.Choice(
             "mask_var",
             "Genes",
-            GENES,
+            _genes,
             _hvg_default,
             visible=lambda step, params: _reads_genes(params),
         ),
@@ -137,6 +146,8 @@ class Integration(ProcessorStepBase):
         if use_rep is not None and use_rep not in adata.obsm:
             return f"No representation {use_rep!r} in the data"
         mask_var = params.get("mask_var") if _reads_genes(params) else None
+        if mask_var not in (None, "highly_variable") and mask_var not in adata.var:
+            return f"No column {mask_var!r} in adata.var: choose other 'Genes'"
         if mask_var is not None and mask_var not in adata.var:
             return (
                 "Run Preprocess with HVG methods first for the highly variable "

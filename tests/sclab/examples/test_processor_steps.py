@@ -586,7 +586,7 @@ class TestIntegration:
         step = dash.processor.steps["Integration"]
         state = step.panel_state()["params"]["mask_var"]
         assert state["value"] == "highly_variable"  # dash has HVGs
-        assert state["options"] == [
+        assert state["options"][:2] == [  # then the other boolean var columns
             ["Highly variable genes", "highly_variable"],
             ["All genes", None],
         ]
@@ -862,6 +862,35 @@ class TestIntegration:
                 reference_batch=None,
                 max_iters=5,
             )
+
+    def test_mask_var_takes_any_boolean_var_column(self):
+        from sclab.preprocess import mcca_integrate
+        from sclab.session import Session
+
+        adata = make_adata(200, 60)
+        adata.var["periodic"] = np.arange(adata.n_vars) < 40
+        adata.var["highly_variable"] = np.arange(adata.n_vars) >= 20
+        session = Session(adata.copy(), workflow="")
+        params = {"flavor": "mcca", "group_by": "batch"}
+        state = session.panel_state("Integration", params)["params"]["mask_var"]
+        assert state["options"] == [
+            ["Highly variable genes", "highly_variable"],
+            ["All genes", None],
+            ["periodic", "periodic"],
+        ]
+        assert state["value"] == "highly_variable"  # the default is unchanged
+
+        entry = session.run("Integration", {**params, "mask_var": "periodic"})
+        assert entry["status"] == "success"
+        assert entry["params"]["mask_var"] == "periodic"
+        expected = adata.copy()
+        mcca_integrate(
+            expected, "batch", basis="X", adjusted_basis="X_mcca", mask_var="periodic"
+        )
+        np.testing.assert_allclose(
+            session.adata.obsm["X_mcca"], expected.obsm["X_mcca"]
+        )
+        assert 'mask_var="periodic"' in session.to_code()
 
     def test_reference_options_follow_group_by(self, dash):
         controls = dash.processor.steps["Integration"].variable_controls
