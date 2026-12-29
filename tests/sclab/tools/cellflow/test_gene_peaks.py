@@ -180,6 +180,16 @@ def test_bad_selection():
         gene_peaks(adata, gene_mask="none")
 
 
+def test_too_few_cells_for_grid_size():
+    adata = _adata()[:800].copy()
+    message = r"Too few cells for grid_size=512: 800 cells .* smaller grid_size, e\.g\."
+    with pytest.raises(ValueError, match=message):
+        gene_peaks(adata)
+    with pytest.raises(ValueError, match=message):
+        find_single_peaks(adata.X, adata.obs["pseudotime"].to_numpy(), progress=False)
+    gene_peaks(adata, grid_size=64)  # as suggested
+
+
 def test_writes_h5ad(result, tmp_path):
     path = tmp_path / "peaks.h5ad"
     result.write_h5ad(path)

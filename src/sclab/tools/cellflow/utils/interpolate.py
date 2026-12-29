@@ -210,6 +210,22 @@ class NDFourier:
         return out
 
 
+def _raise_too_few_cells(t, t_range, grid_size, X_smooth):
+    tmin, tmax = t_range
+    t = np.asarray(t, dtype=float)
+    t = t[(t >= tmin) & (t <= tmax)]
+    n_empty = int(np.isnan(X_smooth.reshape(len(X_smooth), -1)).all(axis=1).sum())
+    try:
+        hint = f"a smaller grid_size, e.g. {choose_grid_size(t, t_range)}"
+    except ValueError:
+        hint = "a much smaller grid_size, or more cells"
+    raise ValueError(
+        f"Too few cells for grid_size={grid_size}: {t.size} cells with time in "
+        f"[{tmin:g}, {tmax:g}], and {n_empty} of the {grid_size + 1} grid points "
+        f"have no cell near them. Use {hint}."
+    )
+
+
 class NDBSpline:
     def __init__(
         self,
@@ -283,6 +299,11 @@ class NDBSpline:
             progress=progress,
             fn=self.smoothing_fn,
         )
+        # finite data: a NaN grid point is one with no cell in its window, which
+        # the spline fit would only report as "array must not contain NaNs"
+        empty = t_grid is not None and np.isnan(self.X_smooth).any()
+        if empty and np.isfinite(X).all():
+            _raise_too_few_cells(t, self.t_range, self.grid_size, self.X_smooth)
 
         if t_grid is not None and self.weight_grid:
             w = np.zeros(self.X_smooth.shape[0], dtype=float)
