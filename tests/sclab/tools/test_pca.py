@@ -8,7 +8,13 @@ import pandas as pd
 import pytest
 
 from sclab.preprocess import neighbors, pca
-from sclab.tools.pca import pc_enrichment, pc_obs_association, pc_top_genes, select_pcs
+from sclab.tools.pca import (
+    drop_pc_subset,
+    pc_enrichment,
+    pc_obs_association,
+    pc_top_genes,
+    select_pcs,
+)
 
 N_HVG = 15
 
@@ -127,14 +133,56 @@ def test_enrichment_tests_poles_apart_within_annotated_pca_genes(adata):
 
 def test_select_pcs_feeds_neighbors(adata):
     key = select_pcs(adata, [5, 1, 3])
-    assert key == "X_pca_sel"
-    np.testing.assert_array_equal(adata.obsm[key], adata.obsm["X_pca"][:, [4, 0, 2]])
-    assert adata.uns[key] == {"source": "X_pca", "pcs": [5, 1, 3]}
+    assert key == "X_pca_pcs_1_3_5"
+    np.testing.assert_array_equal(adata.obsm[key], adata.obsm["X_pca"][:, [0, 2, 4]])
+    assert adata.uns["pc_subsets"] == {key: {"pcs": [1, 3, 5], "source": "X_pca"}}
+    assert key not in adata.uns
     neighbors(adata, use_rep=key, dims=(1, 3), n_neighbors=5)
     graph = adata.obsp["connectivities"].copy()
     neighbors(adata, use_rep=key, n_neighbors=5)  # default dims: all 3 columns
     assert (adata.obsp["connectivities"] != graph).nnz == 0
     assert adata.uns["neighbors"]["params"]["use_rep"] == key
+
+
+@pytest.mark.parametrize(
+    "pcs, name",
+    [
+        ([1, 2, 3, 4, 5, 7], "X_pca_pcs_1-5_7"),
+        (3, "X_pca_pcs_3"),
+        ([6, 1, 4], "X_pca_pcs_1_4_6"),
+        (np.array([5, 4, 2, 1]), "X_pca_pcs_1-2_4-5"),
+    ],
+)
+def test_select_pcs_key_names(adata, pcs, name):
+    pca(adata, n_comps=8, mask_var="highly_variable")  # the fixture has 6
+    assert select_pcs(adata, pcs) == name
+
+
+def test_pc_subsets_coexist_and_drop(adata, tmp_path):
+    a = select_pcs(adata, [1, 2, 3])
+    assert select_pcs(adata, [3, 1, 2]) == a  # same set: same key
+    b = select_pcs(adata, [2, 4])
+    assert list(adata.uns["pc_subsets"]) == [a, b]
+    assert adata.obsm[a].shape[1] == 3 and adata.obsm[b].shape[1] == 2
+
+    adata.write_h5ad(tmp_path / "a.h5ad")
+    back = anndata.read_h5ad(tmp_path / "a.h5ad")
+    assert set(back.uns["pc_subsets"]) == {a, b}
+    assert list(back.uns["pc_subsets"][b]["pcs"]) == [2, 4]
+    assert back.uns["pc_subsets"][b]["source"] == "X_pca"
+    neighbors(back, use_rep=b, n_neighbors=5)  # default dims after reading
+
+    copy = back.copy()
+    drop_pc_subset(back, a)
+    assert a not in back.obsm and list(back.uns["pc_subsets"]) == [b]
+    assert a in copy.obsm and a in copy.uns["pc_subsets"]
+    drop_pc_subset(back, b)
+    assert b not in back.obsm and "pc_subsets" not in back.uns
+    with pytest.raises(KeyError):
+        drop_pc_subset(back, b)
+    with pytest.raises(KeyError):
+        drop_pc_subset(back, "X_pca")
+    assert "X_pca" in back.obsm
 
 
 def test_neighbors_default_dims_unchanged_for_x_pca():

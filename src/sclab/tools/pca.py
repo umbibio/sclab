@@ -13,7 +13,13 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData
 
-__all__ = ["pc_enrichment", "pc_obs_association", "pc_top_genes", "select_pcs"]
+__all__ = [
+    "drop_pc_subset",
+    "pc_enrichment",
+    "pc_obs_association",
+    "pc_top_genes",
+    "select_pcs",
+]
 
 _MAX_LEVELS = 50  # keys=None: categorical columns with 2 to 50 levels
 
@@ -259,11 +265,22 @@ def pc_enrichment(
     return df
 
 
+def _ranges(pcs: list[int]) -> str:
+    """Sorted PC numbers as runs: [1, 2, 3, 7] -> "1-3_7"."""
+    runs = []
+    for pc in pcs:
+        if runs and pc == runs[-1][1] + 1:
+            runs[-1][1] = pc
+        else:
+            runs.append([pc, pc])
+    return "_".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
+
+
 def select_pcs(
     adata: AnnData, pcs, key: str = "X_pca", key_added: str | None = None
 ) -> str:
     """Store a chosen subset of PCs as a new representation, for later steps'
-    ``use_rep``.
+    ``use_rep``. Several subsets can exist at once.
 
     Parameters
     ----------
@@ -271,14 +288,16 @@ def select_pcs(
         Annotated data matrix after :func:`sclab.preprocess.pca`. Modified
         in-place.
     pcs
-        PC numbers, 1-based, in the order wanted: the columns keep it (e.g.
-        ``[3, 1]`` puts PC3 first, which matters to steps that take the
-        first dimensions, such as pseudotime's ``n_dims``).
+        PC numbers, 1-based. The order given does not matter: they are sorted,
+        and the columns are stored in ascending PC order (steps that take the
+        first dimensions, such as pseudotime's ``n_dims``, take the lowest
+        numbered of the chosen PCs).
     key
         The ``adata.obsm`` key to select from. Default ``"X_pca"``.
     key_added
         The ``adata.obsm`` key to store the selection under. Default
-        ``f"{key}_sel"``.
+        ``f"{key}_pcs_<ranges>"``: consecutive PCs collapsed into ranges,
+        joined by ``_`` (PCs 1 to 5 and 7: ``"X_pca_pcs_1-5_7"``).
 
     Returns
     -------
@@ -289,13 +308,51 @@ def select_pcs(
     Notes
     -----
     Writes ``adata.obsm[key_added]`` (cells x ``len(pcs)``) and
-    ``adata.uns[key_added] = {"source": key, "pcs": [...]}``.
+    ``adata.uns["pc_subsets"][key_added] = {"pcs": [...], "source": key}``.
+    The same selection again overwrites the same key. Remove one with
+    :func:`drop_pc_subset`.
     """
     scores = _matrix(adata, "obsm", key)
-    pcs = _pcs(pcs if pcs is not None else [], scores.shape[1])
-    key_added = f"{key}_sel" if key_added is None else key_added
+    pcs = sorted(_pcs(pcs if pcs is not None else [], scores.shape[1]))
+    key_added = f"{key}_pcs_{_ranges(pcs)}" if key_added is None else key_added
     if key_added == key:
         raise ValueError(f"key_added must differ from key ({key!r})")
     adata.obsm[key_added] = scores[:, [pc - 1 for pc in pcs]]
-    adata.uns[key_added] = {"source": key, "pcs": pcs}
+    # a new dict, not a nested write: copies of adata may share the old one
+    adata.uns["pc_subsets"] = {
+        **adata.uns.get("pc_subsets", {}),
+        key_added: {"pcs": pcs, "source": key},
+    }
     return key_added
+
+
+def drop_pc_subset(adata: AnnData, key: str) -> None:
+    """Remove a subset of PCs stored by :func:`select_pcs`.
+
+    Parameters
+    ----------
+    adata
+        Annotated data matrix. Modified in-place.
+    key
+        The key :func:`select_pcs` returned.
+
+    Raises
+    ------
+    KeyError
+        ``key`` is not in ``adata.uns["pc_subsets"]``.
+
+    Notes
+    -----
+    Removes ``adata.obsm[key]`` and ``adata.uns["pc_subsets"][key]``, and
+    ``adata.uns["pc_subsets"]`` with its last entry.
+    """
+    subsets = dict(adata.uns.get("pc_subsets", {}))
+    if key not in subsets:
+        raise KeyError(f"No PC subset {key!r} (there are {list(subsets)})")
+    del subsets[key]
+    if key in adata.obsm:
+        del adata.obsm[key]
+    if subsets:
+        adata.uns["pc_subsets"] = subsets
+    else:
+        del adata.uns["pc_subsets"]

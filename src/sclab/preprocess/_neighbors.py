@@ -89,8 +89,7 @@ def neighbors(
     ``backend="native"``)
     """
     if dims is None:
-        picked = adata.uns.get(use_rep)
-        selected = isinstance(picked, dict) and {"source", "pcs"} <= set(picked)
+        selected = use_rep in adata.uns.get("pc_subsets", {})
         dims = (1, adata.obsm[use_rep].shape[1]) if selected else (1, 10)
     min_dim, max_dim = dims
     min_dim = min_dim - 1

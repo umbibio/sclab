@@ -60,6 +60,10 @@ See the [user guide](../user-guide/standard-workflow.md#pca).
 
 ---
 
+::: sclab.tools.pca.drop_pc_subset
+
+---
+
 ## Embedding
 
 ::: sclab.tools.embedding.umap

@@ -198,7 +198,8 @@ API being added now. Update this list as items land or change.
   result table's columns) and the step `Enrichment` ("Enrichment",
   `enrichment`)
 - PCA helpers: `sclab.tools.pca` (`pc_top_genes`, `pc_obs_association`,
-  `pc_enrichment`, `select_pcs`, and the record `uns[key] = {source, pcs}`
+  `pc_enrichment`, `select_pcs`, `drop_pc_subset`, the default key name
+  `{key}_pcs_<ranges>` and the record `uns["pc_subsets"][key] = {pcs, source}`
   that `select_pcs` writes); `sclab.preprocess.neighbors(dims=None)`: all the
   columns of a `select_pcs` representation, else `(1, 10)` as before
 - Dataset lineage: `sclab.lineage` (`content_signature`, `file_signature`,
