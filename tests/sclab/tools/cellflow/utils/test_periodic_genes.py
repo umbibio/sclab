@@ -674,3 +674,24 @@ class TestSpectrumHelpers:
         ps = pd.DataFrame({"a": [1.0]}, index=pd.Index([0.0], name="frequency"))
 
         assert np.isnan(pct_power_below(ps, 0.1)["a"])
+
+
+class TestBinLabels:
+    def test_fine_bins_over_a_short_range_get_unique_labels(self):
+        rng = np.random.default_rng(0)
+        t = rng.random(4000) * 0.4
+        adata = AnnData(
+            csr_matrix(rng.poisson(5, (t.size, 4)).astype(float)),
+            obs=pd.DataFrame({"t": t}, index=[f"c{i}" for i in range(t.size)]),
+        )
+        adata.layers["counts"] = adata.X.copy()
+        adata.uns["t"] = {"t_range": [0.0, 0.4]}
+
+        periodic_genes(adata, "t", n=50)
+
+        labels = list(adata.varm["profile"].columns)
+        assert len(labels) == 50 and labels[:3] == ["0.000", "0.008", "0.016"]
+        np.testing.assert_allclose(np.asarray(labels, float), np.arange(50) * 0.008)
+
+    def test_normal_ranges_keep_two_decimals(self, fitted):
+        assert fitted.varm["profile"].columns[:3].tolist() == ["0.00", "2.00", "4.00"]

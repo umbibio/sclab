@@ -189,7 +189,7 @@ def _binned_log_profiles(
     period = tmax - tmin
     w = period / n
     edges = np.linspace(tmin - w / 2, tmax - w / 2, n + 1)
-    all_labels = [f"{x:.2f}" for x in edges[:-1] + w / 2]
+    all_labels = _bin_labels(edges[:-1] + w / 2)
 
     times = np.asarray(adata.obs[time_key].values, dtype=float)
     finite = np.isfinite(times)
@@ -231,6 +231,16 @@ def _binned_log_profiles(
     profiles = pd.DataFrame(log_cnts, index=surviving, columns=aggregated.var_names)
     profiles = profiles.loc[[label for label in all_labels if label in surviving]]
     return profiles, all_labels
+
+
+def _bin_labels(centers: np.ndarray) -> list[str]:
+    """Bin-center labels: 2 decimals, or the fewest more that keep them unique
+    (fine bins over a short range). The cosinor fits these rounded centers."""
+    for decimals in range(2, 17):
+        labels = [f"{x:.{decimals}f}" for x in centers]
+        if len(set(labels)) == len(labels):
+            break
+    return labels
 
 
 def infer_dt_from_index(idx: pd.Index) -> float:
