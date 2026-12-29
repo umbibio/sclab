@@ -3,6 +3,12 @@
 !!! note "Work in progress"
     This page is being written.
 
+## Embedding dimensions
+
+`sclab.tools.cellflow.pseudotime` and the **Guided pseudotime** step fit at most
+the first `n_dims` columns of `use_rep`. By default that is all the columns of a
+PC subset stored by `sclab.tools.pca.select_pcs`, and 10 otherwise.
+
 ## Genes that peak along pseudotime
 
 `sclab.tools.cellflow.gene_peaks` fits a smooth trend to each gene over a

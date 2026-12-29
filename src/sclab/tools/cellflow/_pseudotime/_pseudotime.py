@@ -21,7 +21,7 @@ def pseudotime(
     use_rep: str,
     t_key: str,
     t_range: tuple[float, float],
-    n_dims: int = 10,
+    n_dims: int | None = None,
     min_snr: float = 0.25,
     periodic: bool = False,
     method: Literal["fourier", "splines"] = "splines",
@@ -54,8 +54,10 @@ def pseudotime(
         outside this range are excluded from fitting and their pseudotime is
         set to ``NaN``.
     n_dims : int, optional
-        Maximum number of embedding dimensions to use for the curve fit.
-        Default is 10.
+        Maximum number of embedding dimensions (the first ones) to use for the
+        curve fit. None (default): all of them if ``use_rep`` is a subset
+        stored by :func:`sclab.tools.pca.select_pcs`
+        (``adata.uns["pc_subsets"]``), else 10.
     min_snr : float, optional
         Minimum signal-to-noise ratio (relative to the dimension with the
         highest SNR) required to include a dimension in the fit. Dimensions
@@ -125,6 +127,10 @@ def pseudotime(
     lies within ``[t_min, t_max]``.
     """
     X = adata.obsm[use_rep].copy().astype(float)
+    if n_dims is None:  # as sclab.preprocess.neighbors(dims=None)
+        n_dims = X.shape[1] if use_rep in adata.uns.get("pc_subsets", {}) else 10
+    if n_dims < 1:
+        raise ValueError(f"n_dims must be at least 1, got {n_dims}")
     X_path = np.zeros_like(X)
     X_path_derivative = np.zeros_like(X)
     X_path_derivative_norm = np.zeros((adata.n_obs,))

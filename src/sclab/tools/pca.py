@@ -289,9 +289,9 @@ def select_pcs(
         in-place.
     pcs
         PC numbers, 1-based. The order given does not matter: they are sorted,
-        and the columns are stored in ascending PC order (steps that take the
-        first dimensions, such as pseudotime's ``n_dims``, take the lowest
-        numbered of the chosen PCs).
+        and the columns are stored in ascending PC order (a limit on the first
+        dimensions, such as pseudotime's ``n_dims``, takes the lowest numbered
+        of the chosen PCs).
     key
         The ``adata.obsm`` key to select from. Default ``"X_pca"``.
     key_added

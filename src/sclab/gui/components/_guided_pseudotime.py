@@ -283,7 +283,9 @@ class GuidedPseudotime(ProcessorStepBase):
       reversed if those cells' mean order is above 0.5 (default: none, the
       fit's direction); changing it does not redo the fit. Without
       ``order_rep`` / ``order_dims``, the guide's.
-    - Fit (``use_rep``, Roughness, SNR, Key added), then Start.
+    - Fit (``use_rep``, Roughness, SNR, Key added, and ``n_dims`` as
+      :func:`~sclab.tools.cellflow.pseudotime`'s: set by code, no widget),
+      then Start.
     """
 
     parent: ProcessorCore
@@ -401,6 +403,12 @@ class GuidedPseudotime(ProcessorStepBase):
             "Use representation",
             schema.ObsmKeys(),
             schema.ObsmKeys(prefer="X_pca"),
+        ),
+        schema.Data(
+            "n_dims",
+            "Dimensions",
+            help="Fit at most this many of its first columns; none: all of a PC"
+            + " subset's, else 10",
         ),
         schema.Float("roughness", "Roughness", 0.0, min=0.0, max=3.0, step=0.05),
         schema.Float("min_snr", "SNR", 0.25, min=0.0, max=1.0, step=0.05),
@@ -1038,7 +1046,7 @@ class GuidedPseudotime(ProcessorStepBase):
         else:
             resolved.update(order_method=AUTO_ORDER, order_auto=method)
         resolved["periodic"] = self._closed(resolved)
-        for key in ("cells_selection", "order_fit_selection"):
+        for key in ("cells_selection", "order_fit_selection", "n_dims"):
             if resolved.get(key) is None:  # not recorded: histories stay as before
                 resolved.pop(key, None)
         if method != PRINCIPAL_CURVE:  # only Principal curve fits a subset
@@ -1057,12 +1065,15 @@ class GuidedPseudotime(ProcessorStepBase):
             params.get("cells_selection")
         )
         subset = {"cells": Name("cells")} if has_cells else {}
+        n_dims = params.get("n_dims")
+        dimensions = {} if n_dims is None else {"n_dims": n_dims}
         code = call(
             "sclab.tools.cellflow.pseudotime",
             ADATA,
             use_rep=params["use_rep"],
             t_key="drawn_path",
             t_range=(0.0, 1.0),
+            **dimensions,
             min_snr=params["min_snr"],
             periodic=params["periodic"],
             method="splines",
@@ -1231,6 +1242,7 @@ class GuidedPseudotime(ProcessorStepBase):
         order_shape: str = CLOSED,
         root_key: str | None = None,
         root_values: list | tuple = (),
+        n_dims: int | None = None,
         **kwargs,
     ):
         from ...tools.cellflow import apply_start, estimate_start
@@ -1267,6 +1279,7 @@ class GuidedPseudotime(ProcessorStepBase):
                 use_rep=use_rep,
                 t_key="drawn_path",
                 t_range=(0.0, 1.0),
+                n_dims=n_dims,
                 min_snr=min_snr,
                 periodic=periodic,
                 method="splines",

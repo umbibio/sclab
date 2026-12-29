@@ -1967,3 +1967,34 @@ def test_lazy_session_after_load_x_equals_eager(web_zarr):
         name = st["description"]
         assert lazy.panel_state(name) == eager.panel_state(name), name
     assert_same_adata(lazy.adata, eager.adata)
+
+
+@pytest.mark.parametrize("use_rep, used", [("X_pca", 10), ("X_pca_pcs_1-12", 12)])
+def test_guided_pseudotime_n_dims(use_rep, used):
+    """``n_dims`` unset: all columns of a PC subset (12 here), else 10; set, it
+    is recorded and in the generated code."""
+    from sclab.tools.pca import select_pcs
+
+    adata, _ = open_adata(600)
+    noise = np.random.default_rng(0).normal(0, 0.3, (adata.n_obs, 14))
+    adata.obsm["X_pca"] = np.tile(adata.obsm["U"][:, :2], 7) + noise
+    select_pcs(adata, range(1, 13))
+
+    params = {"use_rep": use_rep, "order_method": "Auto", "order_rep": "U"}
+    params |= {"order_auto": "Principal curve", "order_shape": "Open", "min_snr": 0.0}
+
+    def run(**extra):
+        session = Session(adata.copy())
+        assert session.run(GP, {**params, **extra})["status"] == "success"
+        return session
+
+    default, ten, twelve = run(), run(n_dims=10), run(n_dims=12)
+    got = default.adata.obs["pseudotime"]
+    assert not np.array_equal(ten.adata.obs["pseudotime"], twelve.adata.obs["pseudotime"])
+    np.testing.assert_array_equal(
+        got, {10: ten, 12: twelve}[used].adata.obs["pseudotime"]
+    )
+    assert "n_dims" not in default.history()[-1]["params"]
+    assert "n_dims" not in default.to_code()
+    assert twelve.history()[-1]["params"]["n_dims"] == 12
+    assert "n_dims=12" in twelve.to_code()
