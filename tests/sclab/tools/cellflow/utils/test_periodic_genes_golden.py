@@ -1,6 +1,9 @@
-"""periodic_genes' numerical outputs, against those of sclab 0.5.0.dev106 (the
-code before the bin bookkeeping, error types and full-curve peak were added),
-stored in tests/sclab/golden/periodic_genes_dev106.json.
+"""periodic_genes' numerical outputs, against those of sclab 0.5.0.dev107,
+stored in tests/sclab/golden/periodic_genes_dev107.json.
+
+In the cases on [0, 24] the bin centres equal the bin labels, so their values
+(periodogram included) are those of 0.5.0.dev106. ``cosinor_unit`` (on [0, 1])
+is where fitting the true centres instead of the rounded labels shows.
 
 The data use only ``Generator.random`` (a stable stream across numpy versions).
 """
@@ -15,7 +18,7 @@ from anndata import AnnData
 
 from sclab.tools.cellflow import periodic_genes
 
-GOLDEN = Path(__file__).parents[3] / "golden" / "periodic_genes_dev106.json"
+GOLDEN = Path(__file__).parents[3] / "golden" / "periodic_genes_dev107.json"
 PERIOD = 24.0
 VAR = [
     "cosinor_intercept",
@@ -34,6 +37,7 @@ CASES = {
     "cosinor_h2": dict(n=12, n_harmonics=2, alpha=0.01),
     "cosinor_gap": dict(n=12, gap=True),
     "periodogram": dict(n=12, method="periodogram"),
+    "cosinor_unit": dict(n=12, span=1.0),
 }
 
 
@@ -61,7 +65,9 @@ def golden_adata(gap: bool = False) -> AnnData:
 def run_case(name: str) -> AnnData:
     kwargs = dict(CASES[name])
     adata = golden_adata(kwargs.pop("gap", False))
-    periodic_genes(adata, "t", tmin=0.0, tmax=PERIOD, **kwargs)
+    span = kwargs.pop("span", PERIOD)
+    adata.obs["t"] *= span / PERIOD
+    periodic_genes(adata, "t", tmin=0.0, tmax=span, **kwargs)
     return adata
 
 
@@ -98,3 +104,26 @@ def test_outputs_unchanged(name):
         np.testing.assert_allclose(
             got["varm"][k]["values"], frame["values"], rtol=1e-9, atol=1e-12, err_msg=k
         )
+
+
+def test_cosinor_fits_the_true_bin_centers():
+    """On [0, 1] the 2-decimal labels are off the centres of 40 bins by up to
+    0.005: fitting the centres recovers a cosine's peak, the labels do not."""
+    n, peak = 40, 0.3
+    t = np.repeat(np.arange(n) / n, 30)  # every cell at its bin's centre
+    y = np.round(1e5 * (1 + 0.5 * np.cos(2 * np.pi * (t - peak))))
+    obs = pd.DataFrame({"t": t}, index=[f"c{i}" for i in range(t.size)])
+    # the second gene keeps the totals constant, so normalization changes nothing
+    adata = AnnData(np.column_stack([y, 2e5 - y]), obs=obs)
+    periodic_genes(adata, "t", tmin=0.0, tmax=1.0, n=n, layer="X")
+
+    profile = adata.varm["profile"].iloc[0]
+    rounded = profile.index.astype(float).values
+    design = np.column_stack(
+        [np.ones(n), np.cos(2 * np.pi * rounded), np.sin(2 * np.pi * rounded)]
+    )
+    _, a, b = np.linalg.lstsq(design, profile.values, rcond=None)[0]
+    rounded_error = abs(np.arctan2(b, a) / (2 * np.pi) % 1 - peak)
+
+    error = abs(adata.var["cosinor_peak_time"].iloc[0] - peak)
+    assert error < 1e-5 < 1e-3 < rounded_error

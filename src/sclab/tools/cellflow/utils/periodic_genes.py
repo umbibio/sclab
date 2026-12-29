@@ -302,7 +302,7 @@ def _binned_log_profiles(
 
 def _bin_labels(centers: np.ndarray) -> list[str]:
     """Bin-center labels: 2 decimals, or the fewest more that keep them unique
-    (fine bins over a short range). The cosinor fits these rounded centers."""
+    (fine bins over a short range)."""
     for decimals in range(2, 17):
         labels = [f"{x:.{decimals}f}" for x in centers]
         if len(set(labels)) == len(labels):
@@ -387,8 +387,9 @@ def _cosinor_genes(
     profiles, bins = _binned_log_profiles(adata, time_key, tmin, tmax, n, layer)
     labels = list(profiles.index)
 
-    # Bin centers as floats; only surviving bins, so gaps are handled
-    t = profiles.index.astype(float).values  # (n_bins,)
+    # true bin centers (the labels are rounded); only surviving bins, so gaps are handled
+    edges = np.asarray(bins["edges"])
+    t = np.delete((edges[:-1] + edges[1:]) / 2, bins["dropped"])  # (n_bins,)
     Y = profiles.values  # (n_bins, n_genes)
     n_bins, n_genes = Y.shape
 
