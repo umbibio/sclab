@@ -69,6 +69,7 @@ __all__ = [
     "builtin",
     "load",
     "register",
+    "unregister",
 ]
 
 FORMAT = 1
@@ -460,6 +461,15 @@ def register(
             )
     _registered[key] = toml, plugin, origin
     return builtin(key)
+
+
+def unregister(name: str) -> None:
+    """Remove the workflow :func:`register` added under the key ``name``.
+
+    ``KeyError`` for a built-in or unknown key. Sessions and dashboards that
+    have it active keep it.
+    """
+    del _registered[name]
 
 
 def _parse(text: str) -> Workflow:

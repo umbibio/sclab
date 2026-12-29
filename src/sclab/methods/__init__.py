@@ -5,7 +5,7 @@ from .._methods_registry import (
     registered_steps,
     unregister_step,
 )
-from ..dataset.processor.viewers import register_viewer
+from ..dataset.processor.viewers import register_viewer, unregister_viewer
 from ..workflows import register as register_workflow
 from ..examples.processor_steps import (
     PCA,
@@ -40,6 +40,7 @@ __all__ = [
     "register_viewer",
     "register_workflow",
     "unregister_step",
+    "unregister_viewer",
     "QC",
     "GeneSetScores",
     "Preprocess",

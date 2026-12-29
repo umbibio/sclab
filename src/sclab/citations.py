@@ -19,11 +19,12 @@ The key then renders everywhere sclab's own do: the citations panel,
 """
 
 import re
+from copy import deepcopy
 
 from . import _citations
 from ._plugins import caller_package
 
-__all__ = ["register", "unregister"]
+__all__ = ["register", "registered", "unregister"]
 
 KINDS = ("article", "preprint", "software")
 FIELDS = ("use", "kind", "authors", "title", "journal", "year")  # required
@@ -59,6 +60,12 @@ def register(key: str, entry: "str | dict", *, plugin: str | None = None) -> Non
     if key not in _citations.REFERENCES:
         _registered[key] = plugin
     _citations.REFERENCES[key] = entry
+
+
+def registered() -> dict[str, dict]:
+    """The references :func:`register` added (not sclab's own), by key, each
+    in the dict format ``register`` takes (copies)."""
+    return {key: deepcopy(_citations.REFERENCES[key]) for key in _registered}
 
 
 def unregister(key: str) -> None:

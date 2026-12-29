@@ -85,19 +85,23 @@ class BrokerCore:
         client.broker = self
 
     def unregister_client(self, client: EventClient):
-        # TODO: ensure full cleanup of subscriptions
-
         if client in self.clients:
             self.clients.remove(client)
 
-        self.available_events.difference_update(client.events)
+        # only client's own callbacks: others may listen to the same events
+        for event, callbacks in self._subscribers.items():
+            own = client.subscriptions.get(event)
+            self._subscribers[event] = [
+                c
+                for c in callbacks
+                if c != own and getattr(c, "__self__", None) is not client
+            ]
+        client.subscriptions.clear()
 
-        self._disabled_events = [
-            e for e in self._disabled_events if e not in client.events
-        ]
-
-        for event in client.events:
-            self._subscribers.pop(event, None)
+        gone = set(client.events).difference(*(c.events for c in self.clients))
+        self.available_events -= gone
+        self._disabled_events = [e for e in self._disabled_events if e not in gone]
+        for event in gone:
             self.preemptions.pop(event, None)
 
     def update_subscriptions(self):

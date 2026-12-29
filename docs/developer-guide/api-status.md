@@ -31,7 +31,7 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - `Session(adata, *, counts_layer, batch_key, copy, source, max_barcodes, workflow)`
 - Properties: `adata`, `broker`, `workflow`, `bytes_to_load`
 - Setup and listing: `set_workflow`, `workflows`, `plot_presets`, `steps`,
-  `refresh`
+  `refresh`, `refresh_steps`
 - Panels and runs: `panel_state`, `unset`, `estimate`, `run`, `run_action`
 - Selections: `store_selection`, `selection_count`, `selection_mask`,
   `mask_lines`
@@ -51,7 +51,7 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 
 - Registration: `register_step` (`replace=True`: a subclass takes over a
   registered step), `unregister_step`, `register_viewer`,
-  `register_workflow`
+  `unregister_viewer`, `register_workflow`
 - `list_steps(load=False)`: the registered steps and the reserved ones, as
   `{name, description, label, short_label, category, order, pipeline, plugin,
   reserved, loaded}`
@@ -64,7 +64,7 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 
 ### `sclab.workflows`
 
-- `Workflow`, `Slot`, `load`, `builtin`, `register`, `CONDITIONS`, `PLOT_KEYS`
+- `Workflow`, `Slot`, `load`, `builtin`, `register`, `unregister`, `CONDITIONS`, `PLOT_KEYS`
 
 ### `sclab.resources`
 
@@ -77,7 +77,7 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 
 ### `sclab.citations`
 
-- `register`, `unregister`
+- `register`, `unregister`, `registered`
 
 ### `sclab.settings`
 
@@ -94,11 +94,12 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 ### `sclab.dataset.processor.viewers`
 
 - Views: `Table`, `Figure`, `Markdown`, `Group`
-- `register_viewer` (also `sclab.methods.register_viewer`)
+- `register_viewer`, `unregister_viewer` (also in `sclab.methods`)
 
 ### `sclab.dataset.processor.codegen`
 
-- `call`, `literal`, `Name`, `ADATA`
+- `call`, `literal`, `Name`, `ADATA`, `register_step_codegen`,
+  `unregister_step_codegen`
 
 ### `sclab.dataset.processor.step`
 

@@ -187,12 +187,18 @@ class ProcessorCore(EventClient):
         self.workflow = self._checked_workflow(
             "standard" if workflow is None else workflow
         )
-        registered_methods = get_sclab_methods(load=self.widgets)
-        self.add_steps(registered_methods)
+        self._add_registered_steps()
         self._update_code()  # the steps' code generators are known now
         if self.workflow is not None:
             self._layout_steps()
             self._apply_plot(self.workflow.plot)
+
+    def _add_registered_steps(self):
+        """Build the registry's steps; ``_registry_steps``: their keys in
+        ``steps``, for :meth:`sclab.session.Session.refresh_steps`."""
+        own = set(self.steps)
+        self.add_steps(get_sclab_methods(load=self.widgets))
+        self._registry_steps = set(self.steps) - own
 
     def _build_widgets(self):
         """The dashboard builds its widgets here, before the steps."""

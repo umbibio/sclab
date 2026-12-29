@@ -14,7 +14,7 @@ also works in Pyodide.
   `unregister_step`. `replace=True` lets a subclass take over a registered
   step. See the developer guide's Custom Processor Steps.
 - **Workflows:** `sclab.workflows.register(source, name=None)`, a `Workflow`,
-  a `.toml` path or a package resource.
+  a `.toml` path or a package resource, and `unregister(name)`.
 - **File params:** `schema.File(name, label, accept, kind=...)` in a step's
   `params`. A run records the file's name, sha256 and size.
 - **Resources:** files offered for download by URL and sha256, such as
@@ -52,8 +52,8 @@ also works in Pyodide.
   `"obsm:<key>"`. `Session.plot_presets()` lists the presets whose `when`
   holds (`[{name, label, plot, when, plugin}]`), and the dashboard's Views
   dropdown, above the plot controls, applies one.
-- **Citations:** `sclab.citations.register(key, entry)`, and
-  `unregister(key)`. `entry` is a BibTeX entry or a dict in the format of
+- **Citations:** `sclab.citations.register(key, entry)`, `unregister(key)`,
+  and `registered()` (`{key: entry}` of the plugins' references). `entry` is a BibTeX entry or a dict in the format of
   sclab's own references: `use`, `kind` ("article", "preprint" or
   "software"), `authors` as `(family, given)` pairs, `title`, `journal`,
   `year`, and optionally `volume`, `issue`, `pages`, `doi` and `url` (a `doi`
@@ -62,7 +62,37 @@ also works in Pyodide.
   cites it in the citations panel, in `sclab.active_citations` (text, BibTeX,
   RIS, dict) and in `citation(key)`. A different entry under a taken key, also
   one of sclab's, raises `ValueError`.
-- **Results viewers:** (to come).
+- **Results viewers:** `sclab.methods.register_viewer(step, fn, ...)`, and
+  `unregister_viewer(step, name)`. See [Results viewers](#results-viewers).
+- **Code generators:** for a step without `to_code`,
+  `sclab.dataset.processor.codegen.register_step_codegen(step, fn)`
+  (`fn(params) -> str | None`; `step` is the step's description, as History
+  entries record it),
+  and `unregister_step_codegen(step)`.
+
+### Reloading plugins
+
+To reload a plugin in a running process, unregister what it registered,
+import it again, then call `refresh_steps()` on each open `Session`:
+
+```python
+sclab.workflows.unregister("my_flow")  # its key
+unregister_viewer("my_step", "scores")  # the step as given, the viewer's name
+unregister_step_codegen("My Step")  # its description
+sclab.citations.unregister("myplugin2025")
+sclab.methods.unregister_step("my_step")
+importlib.reload(my_plugin)  # registers again
+session.refresh_steps()
+```
+
+Unregistering something that is not registered raises `KeyError`, also
+sclab's own workflows, code generators and citations.
+
+`Session.refresh_steps()` builds every registered step anew (panel values go
+back to their defaults) and drops the removed ones. The data, History, active
+workflow and Keep / Drop edits are kept. History entries of a removed step
+stay, but `replay` refuses them and `to_code` has no code for them.
+Dashboards are not rebuilt: create a new one.
 
 ## Code generation
 
@@ -83,6 +113,14 @@ generated script.
 ---
 
 ::: sclab.dataset.processor.codegen.ADATA
+
+---
+
+::: sclab.dataset.processor.codegen.register_step_codegen
+
+---
+
+::: sclab.dataset.processor.codegen.unregister_step_codegen
 
 ---
 
@@ -194,3 +232,7 @@ A table sends its first `max_rows` rows (None: all); `total_rows` counts them
 all. NaN and infinities are null.
 
 ::: sclab.dataset.processor.viewers.register_viewer
+
+---
+
+::: sclab.dataset.processor.viewers.unregister_viewer

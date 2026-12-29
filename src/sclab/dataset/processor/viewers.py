@@ -175,6 +175,16 @@ def register_viewer(
     return fn
 
 
+def unregister_viewer(step: "str | type", name: str) -> None:
+    """Remove the viewer :func:`register_viewer` added as ``name`` for ``step``.
+
+    ``step``: as registered (the name or the description, whichever was given),
+    or the class; ``name``: the viewer's key, by default its function's name.
+    ``KeyError`` if there is none.
+    """
+    del _registered[step if isinstance(step, str) else step.name, name]
+
+
 def _viewers(st, description: str) -> list[Viewer]:
     names = {description, getattr(st, "name", None)}
     out = [v for v in _registered.values() if v.step in names]

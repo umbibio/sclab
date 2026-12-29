@@ -107,6 +107,22 @@ register_step_codegen("set_categories", set_categories_code)
 register_step_codegen("to_categorical", to_categorical_code)
 register_step_codegen("load", lambda params: None)  # the script's load line
 register_step_codegen("merge", _merge_code)
+_SCLAB_CODEGEN = dict(_CODEGEN)  # sclab's own, above: they stay
+
+
+def unregister_step_codegen(step: str) -> None:
+    """Remove the generator :func:`register_step_codegen` set for ``step``.
+
+    One that replaced sclab's own gives sclab's back. ``KeyError`` if ``step``
+    has no generator other than sclab's.
+    """
+    own = _SCLAB_CODEGEN.get(step)
+    if _CODEGEN.get(step) is own:  # none, or sclab's
+        raise KeyError(f"No registered code generator for step {step!r}")
+    if own is None:
+        del _CODEGEN[step]
+    else:
+        _CODEGEN[step] = own
 
 
 def _entry_code(entry: dict, steps: dict, variables: dict, used: set) -> str | None:

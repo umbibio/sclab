@@ -365,6 +365,30 @@ class Session:
         importlib.invalidate_caches()  # so find_spec sees the new packages
         self.processor.refresh_availability()
 
+    def refresh_steps(self) -> None:
+        """Rebuild the steps from the registry, after it changed (e.g. a plugin
+        reload: :func:`~sclab.methods.unregister_step`,
+        :func:`~sclab.methods.register_step`).
+
+        Every registered step is built anew, so its panel values are back to
+        the defaults; removed steps are gone, and the old instances are
+        unsubscribed from the :attr:`broker`. The data, history, batch key,
+        active workflow and Keep / Drop edits are kept. History entries of a
+        removed step stay: :meth:`replay` refuses them ("not a step of this
+        dashboard") and :meth:`to_code` has no code for them.
+        """
+        from .dataset.processor.step import Step
+
+        processor = self.processor
+        for description in processor._registry_steps:
+            processor.steps.pop(description, None)
+        for client in list(self.broker.clients):
+            # also one whose constructor raised after it was registered
+            if isinstance(client, Step) and client not in processor.steps.values():
+                self.broker.unregister_client(client)
+        self._slot_values = {}
+        processor._add_registered_steps()
+
     def panel_state(
         self, step: str, params: dict | None = None, *, slot: str | None = None
     ) -> dict:
