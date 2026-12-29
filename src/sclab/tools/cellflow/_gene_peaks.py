@@ -99,7 +99,9 @@ def gene_peaks(
           variance of the data, divided by its maximum over the fitted genes
           (set for every fitted gene).
         - ``{key}_width``: the peak's width at half prominence, in time units
-          (``find_peaks``'s ``widths`` on the grid, not wrapped).
+          (``scipy.signal.peak_widths`` on the grid; for periodic time on the
+          curve repeated over three periods, so a peak near the ends is not
+          cut short).
         - ``{key}_onset``, ``{key}_offset``: where the curve falls to half the
           peak height before and after the peak (linear interpolation on the
           grid). Periodic time wraps (within one period; an onset may then be
@@ -166,9 +168,14 @@ def gene_peaks(
     onset = np.full(n_fit, np.nan)
     offset = np.full(n_fit, np.nan)
     dx = x[1] - x[0]
+    n = len(x) - 1  # periodic: the last grid point is the first one again
     for i in np.flatnonzero(single):
         y, k = Y[:, i], peak_index[i]
-        width[i] = peak_widths(y, [k], rel_height=0.5)[0][0] * dx
+        if periodic:  # the middle copy's peak: bases and crossings may wrap
+            width[i] = peak_widths(np.tile(y[:n], 3), [k + n], rel_height=0.5)[0][0]
+        else:
+            width[i] = peak_widths(y, [k], rel_height=0.5)[0][0]
+        width[i] *= dx
         onset[i], offset[i] = _half_height_crossings(x, y, k, periodic)
 
     key = f"{time_key}_peaks" if key_added is None else key_added

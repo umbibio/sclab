@@ -91,6 +91,11 @@ def test_known_peaks(result):
     assert snr["flat"] < 0.1 < snr["p20"]
 
 
+def test_periodic_width_wraps(result):
+    width = result.var[f"{KEY}_width"]
+    assert width["p03"] == pytest.approx(width["p50"], abs=0.01)
+
+
 def test_periodic_onset_wraps(result):
     p03 = result.var.loc["p03"]
     assert p03[f"{KEY}_onset"] == pytest.approx(1 - 0.04, abs=0.02)
