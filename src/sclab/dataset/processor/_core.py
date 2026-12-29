@@ -838,7 +838,8 @@ class ProcessorCore(EventClient):
         ``"value"`` (the
         current one: a list, ``[lo, hi]``, a bound, or True for isna / notna,
         which have nothing to edit and no other keys), ``"default"`` (the
-        slot's, None if it has none)``}`` plus, for isin / not_in,
+        slot's, None if it has none)``}`` plus, for an isin that also selects
+        missing values, ``"na": True`` (else absent), for isin / not_in,
         ``"options"``: the column's categories ([True, False] for a bool
         column; its sorted unique values if at most 100; else None), and for
         between / ge / le, ``"min"`` and ``"max"``: the column's (None if it
@@ -846,7 +847,8 @@ class ProcessorCore(EventClient):
         (``"obsm:X_umap:0"``) is a column too: its min and max are the
         embedding's on that dim. Without the column (yet): options,
         min and max None. A UI sends the edit back as ``filters``:
-        ``{column: {op: value}}`` with the other columns as they are."""
+        ``{column: {op: value}}`` (with ``"na": True`` if the control has it)
+        with the other columns as they are."""
         from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
         adata = self.dataset.adata
@@ -862,6 +864,8 @@ class ProcessorCore(EventClient):
                 "value": f[op],
                 "default": (defaults.get(column) or {}).get(op),
             }
+            if op == "isin" and f.get("na") is True:
+                control["na"] = True
             if op in ("isna", "notna"):
                 out.append(control)
                 continue

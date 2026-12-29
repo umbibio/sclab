@@ -13,6 +13,7 @@ is the intersection of the active filter controls and the plot selection::
             "pct_mito": {"le": 10},              # one inclusive bound: <= 10
             "leiden": {"isna": True},            # missing values only
             "phase": {"notna": True},            # any value but missing
+            "louvain": {"isin": ["1"], "na": True},  # isin, or missing
             "obsm:X_umap:0": {"between": [-2, 3]},  # obsm["X_umap"][:, 0]
         },                                       # one op per column
         "shape": {                            # box or lasso drawn on the plot
@@ -38,7 +39,9 @@ Absent keys mean "not used". ``not_in``, ``ge`` and ``le`` are for other UIs
 ``isin``, ``between``, ``ge`` or ``le``, and always passes ``not_in``.
 ``isna`` and ``notna`` take no value: the dict holds ``True`` and anything else
 is a ``ValueError``. Missing is pandas' ``isna`` (NaN, None, ``pd.NA``); a
-category named "NA" or "nan" is not missing. A UI
+category named "NA" or "nan" is not missing. ``isin`` alone takes a modifier,
+``"na"`` (a bool; False is as absent): True also selects the missing values, so
+``{"isin": [], "na": True}`` is ``isna``. A UI
 that lassos or boxes a plot should record the ``shape`` (it replays from the
 data); only arbitrary selections need a ``mask`` (``Session.store_selection``).
 When filters and shape do not reproduce the
@@ -188,10 +191,15 @@ def filter_values(adata: AnnData, key: str):
 
 def _check_na(column: str, f: dict) -> None:
     """``ValueError`` for a value on ``isna`` / ``notna``, e.g. a ``False`` that
-    would otherwise select the opposite of what it says."""
+    would otherwise select the opposite of what it says, and for an ``na`` that
+    is not a bool beside ``isin`` alone."""
     for op in NA_OPS:
         if op in f and f[op] is not True:
             raise ValueError(f"filter on {column!r}: {op} takes only true")
+    if "na" in f and not (set(f) == {"isin", "na"} and isinstance(f["na"], bool)):
+        raise ValueError(
+            f"filter on {column!r}: na takes true or false, with isin only"
+        )
 
 
 def selection_mask(
@@ -212,7 +220,8 @@ def selection_mask(
         if "between" in f:
             series = series.between(*f["between"])
         elif "isin" in f:
-            series = series.isin(f["isin"])
+            found = series.isin(f["isin"])
+            series = found | series.isna() if f.get("na") else found
         elif "not_in" in f:
             series = ~series.isin(f["not_in"])
         elif "ge" in f:
@@ -291,14 +300,18 @@ def _values_term(column: str) -> str:
     return f"pd.Series({values}, index=adata.obs_names)"
 
 
-def _isin_term(column: str, values: list, negate: bool = False) -> str:
-    """``adata.obs[column].isin([...])``, one value per line if it is long."""
+def _isin_term(
+    column: str, values: list, negate: bool = False, na: bool = False
+) -> str:
+    """``adata.obs[column].isin([...])``, one value per line if it is long;
+    ``na``: ``| adata.obs[column].isna()`` after it."""
     sign = "~" if negate else ""
-    term = f"{sign}adata.obs[{_lit(column)}].isin({_lit(values)})"
+    also = f" | adata.obs[{_lit(column)}].isna()" if na else ""
+    term = f"{sign}adata.obs[{_lit(column)}].isin({_lit(values)}){also}"
     if len(term) + len("mask &= ") <= 88:
         return term
     items = "".join(f"        {_lit(v)},\n" for v in values)
-    return f"{sign}adata.obs[{_lit(column)}].isin(\n    [\n{items}    ]\n)"
+    return f"{sign}adata.obs[{_lit(column)}].isin(\n    [\n{items}    ]\n){also}"
 
 
 def _mask_lines(params: dict) -> list[str]:
@@ -310,7 +323,7 @@ def _mask_lines(params: dict) -> list[str]:
             lo, hi = f["between"]
             terms.append(f"{values}.between({_lit(lo)}, {_lit(hi)})")
         elif "isin" in f:
-            terms.append(_isin_term(column, list(f["isin"])))
+            terms.append(_isin_term(column, list(f["isin"]), na=f.get("na")))
         elif "not_in" in f:
             terms.append(_isin_term(column, list(f["not_in"]), negate=True))
         elif "ge" in f:

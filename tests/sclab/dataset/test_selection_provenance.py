@@ -763,3 +763,110 @@ def test_na_filter_slot_of_a_workflow():
     ]
     control = SCLabDashboard(with_missing()).processor._filter_column_control
     assert control("filter_rows", state["columns"][0]).value == "cat is NA"
+
+
+@pytest.mark.parametrize(
+    "column, values, hits",
+    [
+        ("cat", ["NA"], [0]),
+        ("cat", [], []),
+        ("text", ["nan", "x"], [1, 2]),
+        ("text", [], []),
+        ("flag", [False], [1]),
+        ("flag", [], []),
+        ("num", [0.0, 2.0], [0, 2]),
+        ("num", [], []),
+    ],
+)
+def test_isin_na_mask_and_code(column, values, hits):
+    plain = np.isin(np.arange(5), hits)
+    for na, want in [(True, plain | MISSING), (False, plain)]:
+        f = {column: {"isin": values, "na": na}}
+        np.testing.assert_array_equal(selection_mask(with_missing(), f), want)
+        namespace = {"adata": with_missing()}
+        exec(filter_rows_code({"filters": f}), namespace)
+        kept = namespace["adata"].obs_names.tolist()
+        assert kept == with_missing().obs_names[want].tolist()
+
+
+def test_isin_na_code():
+    f = {"leiden": {"isin": [1, 3], "na": True}}
+    assert filter_rows_code({"filters": f}).splitlines()[0] == (
+        'mask = adata.obs["leiden"].isin([1, 3]) | adata.obs["leiden"].isna()'
+    )
+    long = {"leiden": {"isin": list(range(40)), "na": True}}
+    assert ') | adata.obs["leiden"].isna()\n' in filter_rows_code({"filters": long})
+
+
+@pytest.mark.parametrize(
+    "f",
+    [
+        {"not_in": [1], "na": True},
+        {"between": [0, 1], "na": True},
+        {"ge": 1, "na": False},
+        {"isna": True, "na": True},
+        {"isin": [1], "between": [0, 1], "na": True},
+        {"na": True},
+        {"isin": [1], "na": 1},
+        {"isin": [1], "na": "true"},
+        {"isin": [1], "na": None},
+    ],
+)
+def test_na_only_as_a_bool_beside_isin(f):
+    filters = {"num": f}
+    with pytest.raises(ValueError, match="with isin only"):
+        selection_mask(with_missing(), filters)
+    with pytest.raises(ValueError, match="with isin only"):
+        filter_rows_code({"filters": filters})
+    assert workflows._check_selection("filters", filters)
+
+
+def test_isin_na_records_h5ad_round_trip_and_replay(tmp_path):
+    session = Session(with_missing())
+    params = {"filters": {"num": {"isin": [1.0], "na": True}}, "n": 3}
+    entry = session.run("filter_rows", params)
+    assert entry["status"] == "success" and entry["params"] == params
+    assert session.adata.obs_names.tolist() == ["c1", "c3", "c4"]
+
+    path = tmp_path / "kept.h5ad"
+    del session.adata.obs["text"]  # h5ad cannot write None in an object column
+    session.adata.write_h5ad(path)
+    history = Session(anndata.read_h5ad(path)).history()
+    assert history[-1]["params"]["filters"]["num"]["na"]
+
+    replayed = Session(with_missing())
+    replayed.replay(history)
+    assert replayed.adata.obs_names.tolist() == ["c1", "c3", "c4"]
+
+
+def test_isin_na_slot_of_a_workflow():
+    workflow = workflows.load(
+        'name = "na"\n[[steps]]\nstep = "filter_rows"\n'
+        'defaults = { filters = { cat = { isin = ["x"], na = true } } }\n'
+    )
+    assert not workflow.validate()
+    session = Session(with_missing(), workflow=workflow)
+    state = session.panel_state("filter_rows")
+    assert state["selected"] == 3
+    assert state["columns"] == [
+        {
+            "column": "cat",
+            "op": "isin",
+            "value": ["x"],
+            "default": ["x"],
+            "na": True,
+            "options": ["NA", "nan", "x"],
+        }
+    ]
+
+    processor = SCLabDashboard(with_missing(), workflow=workflow).processor
+    control = processor._filter_column_control("filter_rows", state["columns"][0])
+    assert control.description == "cat in x or NA"
+    control.value = ("NA", "x")
+    assert control.description == "cat in NA, x or NA"
+    edited = processor.filter_slot_state("filter_rows")
+    assert edited["params"]["filters"]["value"]["cat"]["na"] is True
+    assert edited["selected"] == 4
+    control.value = ()
+    assert control.description == "cat is NA"
+    assert processor.filter_slot_state("filter_rows")["selected"] == 2

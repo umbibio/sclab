@@ -70,6 +70,13 @@ def _from_schema(control) -> bool:
     return hasattr(control, "_sclab_param")
 
 
+def _or_na(column: str, values: list) -> str:
+    """The label of an ``isin`` filter that also selects missing values."""
+    if not values:
+        return f"{column} is NA"
+    return f"{column} in {', '.join(map(str, values))} or NA"
+
+
 # forward declaration
 class ProcessorStepBase(EventClient):
     events: list[str] = None
@@ -458,7 +465,7 @@ class Processor(ProcessorCore):
             return Label(f"{c['column']} {words}")
         if op in ("isin", "not_in"):
             if c["options"] is None:
-                return None
+                return Label(_or_na(c["column"], value)) if c.get("na") else None
             options = [(str(o), o) for o in c["options"]]
             chosen = tuple(v for v in value or () if v in c["options"])
             control = SelectMultiple(
@@ -481,6 +488,8 @@ class Processor(ProcessorCore):
                 control.step = (hi - lo) / 100 or 0.1
         words = {"isin": "", "not_in": " (not in)", "ge": " ≥", "le": " ≤"}
         control.description = c["column"] + words.get(op, "")
+        if c.get("na"):
+            control.description = _or_na(c["column"], value)
         control.style.description_width = "initial"
         control.layout.width = "98%"
 
@@ -492,7 +501,11 @@ class Processor(ProcessorCore):
             )
             filters = self.filter_slot_state(sid)["params"]["filters"]["value"]
             held = self._filter_values.setdefault(sid, {})
-            held["filters"] = {**(filters or {}), c["column"]: {op: new}}
+            edited = {op: new}
+            if c.get("na"):
+                edited["na"] = True
+                control.description = _or_na(c["column"], new)
+            held["filters"] = {**(filters or {}), c["column"]: edited}
             self._show_filter_slot(sid)
 
         control.observe(edit, names="value")

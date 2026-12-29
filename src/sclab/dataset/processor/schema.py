@@ -552,7 +552,8 @@ class FilterRows:
             "filters",
             "Filters",
             help="obs column = {isin = [...]} or {between = [lo, hi]} (also "
-            "not_in, ge, le, isna = true, notna = true), ANDed; "
+            "not_in, ge, le, isna = true, notna = true, and na = true beside isin "
+            "to add missing values), ANDed; "
             "\"obsm:X_umap:0\" = {between = [lo, hi]} "
             "(or ge, le) for an embedding's dim",
         ),

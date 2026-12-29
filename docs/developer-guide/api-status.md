@@ -36,7 +36,8 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - Selections: `store_selection`, `selection_count`, `selection_mask`,
   `mask_lines`
 - Selection `filters`: `{column: {op: value}}`, one op per column, ANDed; ops
-  `isin`, `not_in`, `between`, `ge`, `le`, and `isna`, `notna` (value `true`)
+  `isin`, `not_in`, `between`, `ge`, `le`, and `isna`, `notna` (value `true`);
+  `isin` alone also takes `na` (bool), `true` to add the missing values
 - Data: `load_x`
 - History and output: `replay`, `history`, `history_hash`, `results`,
   `result_views`, `to_code`

@@ -23,7 +23,8 @@ A Keep / Drop slot: the built-in ``filter_rows`` step (``Session.steps()``
 lists it only as a slot), its ``defaults`` the selection, as Keep / Drop
 records it: ``filters`` (obs column = ``{ isin = [...] }`` or
 ``{ between = [lo, hi] }``, also ``not_in``, ``ge``, ``le``,
-``{ isna = true }``, ``{ notna = true }``; ANDed), an
+``{ isna = true }``, ``{ notna = true }``, and ``{ isin = [...], na = true }``
+for those values or a missing one; ANDed), an
 optional ``shape`` (a box or lasso) and ``drop`` (true: Drop the selected
 cells; default Keep). Its panel shows how many cells the filters select on
 the current data; a column that earlier steps add is a reason until they
@@ -574,6 +575,10 @@ def _check_selection(name: str, value) -> str | None:
         return "Must be a table: column = { isin = [...] } or { between = [lo, hi] }"
     ops = ", ".join(FILTER_OPS)
     for column, f in value.items():
+        if isinstance(f, dict) and "na" in f:  # a modifier of isin, not an op
+            if "isin" not in f or not isinstance(f["na"], bool):
+                return f"Filter on {column!r}: na takes true or false, with isin only"
+            f = {k: v for k, v in f.items() if k != "na"}
         if not (isinstance(f, dict) and len(f) == 1 and next(iter(f)) in FILTER_OPS):
             return f"Filter on {column!r}: a table with one of {ops}"
         ((op, arg),) = f.items()
