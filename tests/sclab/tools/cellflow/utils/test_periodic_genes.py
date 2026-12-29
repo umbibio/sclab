@@ -445,6 +445,16 @@ class TestSpectralPeriodicGenes:
         assert pct[list(PEAKS)].min() > 0.9
         assert pct[NOISE].max() < 0.75
 
+    @pytest.mark.parametrize("tmax, n", [(1.0, 12), (1.0, 20), (1.0, 24), (48.0, 36)])
+    def test_fundamental_a_rounding_error_above_one_over_period(self, adata, tmax, n):
+        adata.obs["t"] *= tmax / PERIOD
+
+        periodic_genes(adata, "t", method="periodogram", tmin=0, tmax=tmax, n=n)
+
+        assert (adata.var.loc[list(PEAKS), "pct_power_below"] > 0).all()
+        assert adata.var.loc[list(PEAKS), "periodic"].all()
+        assert not adata.var.loc[NOISE, "periodic"].any()
+
     def test_stores_profiles_and_periodograms(self, adata):
         periodic_genes(
             adata,

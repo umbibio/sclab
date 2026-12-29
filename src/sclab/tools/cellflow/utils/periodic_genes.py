@@ -202,7 +202,9 @@ def _periodogram_genes(
             "Try a smaller `n`."
         )
 
-    ps = power_spectrum_df(profiles, window="boxcar", detrend="constant")
+    # true bin width: the labels are rounded
+    dt = (bins["edges"][-1] - bins["edges"][0]) / n
+    ps = power_spectrum_df(profiles, window="boxcar", detrend="constant", dt=dt)
     pp = pct_power_below(ps, 1 / period)
 
     adata.varm["profile"] = profiles.T
@@ -323,12 +325,14 @@ def power_spectrum_df(
     X: pd.DataFrame,
     window: str = "boxcar",
     detrend: str = "constant",
+    dt: float | None = None,
 ):
     from scipy.signal import get_window, periodogram
 
     # X: rows=timepoints, columns=variables
     Xd = X - X.mean()  # remove DC so percent computations are stable
-    dt = infer_dt_from_index(X.index) if X.index.size > 1 else 1.0
+    if dt is None:
+        dt = infer_dt_from_index(X.index) if X.index.size > 1 else 1.0
     fs = 1.0 / dt
     win = get_window(window, X.shape[0], fftbins=True)
 
@@ -354,7 +358,8 @@ def pct_power_below(ps: pd.DataFrame, max_freq: float) -> pd.Series:
     if len(ps.index) < 2:
         return pd.Series({c: np.nan for c in ps.columns}, name="pct_power_at_low_freq")
     df = ps.index[1] - ps.index[0]
-    mask_low = ps.index <= max_freq
+    # tolerance: the fundamental can land a rounding error above max_freq
+    mask_low = ps.index <= max_freq * (1 + 1e-9)
     num: pd.Series = ps.loc[mask_low].sum() * df
     den: pd.Series = ps.sum() * df
     s = num / den
