@@ -17,6 +17,7 @@ analyses in single-cell data, including:
 - :func:`real_time` — convert pseudotime to real time via density normalization.
 - :func:`expression_dynamics` — compute per-cell gene turnover from expression.
 - :func:`periodic_genes` — detect periodic genes (cosinor or periodogram).
+- :func:`gene_peaks` — genes with a single expression peak along pseudotime.
 - :func:`piecewise_rescale` — rescale pseudotime to real time using known phase
   durations.
 """
@@ -34,6 +35,7 @@ from ._drawn_path import (
     principal_curve_order,
 )
 from ._expression_dynamics import expression_dynamics
+from ._gene_peaks import gene_peaks
 from ._pseudotime._pseudotime import (
     apply_start,
     estimate_start,
@@ -51,6 +53,7 @@ __all__ = [
     "drawn_path",
     "fit_loop",
     "fit_path",
+    "gene_peaks",
     "LoopFit",
     "path_is_closed",
     "path_signal",

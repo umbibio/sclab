@@ -108,7 +108,14 @@ def fit_trends(
     n_timesteps: int | None = None,
     timestep_delta: float | None = None,
     progress: bool = True,
-) -> None:
+    return_snr: bool = False,
+):
+    """Fit a B-spline trend per column of ``X`` over ``times``.
+
+    Returns ``(x, Y)``, the grid and the trends on it (``len(x)`` × columns),
+    and with ``return_snr=True`` also the per-column SNR (trend variance over
+    data variance, scaled to a maximum of 1): ``(x, Y, SNR)``.
+    """
     if issparse(X):
         X = np.ascontiguousarray(X.todense())
 
@@ -148,6 +155,8 @@ def fit_trends(
 
     Y = F(x)
 
+    if return_snr:
+        return x, Y, SNR
     return x, Y
 
 
@@ -170,11 +179,32 @@ def find_single_peaks(
     width_range: tuple[float, float] = (0, 100),
     score_threshold: float = 2.5,
     progress: bool = True,
-) -> tuple[NDArray, NDArray]:
-    from scipy.signal import find_peaks
+    prominence: float = 0.05,
+) -> SinglePeakResult:
+    x, Y, _ = _peak_trends(
+        X, t, t_range, grid_size, periodic, zero_weight, roughness, n_timesteps,
+        progress,
+    )
+    result, _ = _call_single_peaks(
+        x, Y, prominence, width_range, score_threshold, progress
+    )
+    return result
 
+
+def _peak_trends(
+    X: NDArray,
+    t: NDArray,
+    t_range: tuple[float, float],
+    grid_size: int,
+    periodic: bool,
+    zero_weight: float,
+    roughness: float,
+    n_timesteps: int,
+    progress: bool,
+) -> tuple[NDArray, NDArray, NDArray]:
+    """The trends :func:`find_single_peaks` calls peaks on: ``(x, Y, SNR)``."""
     X = X / np.percentile(X + 1, 99, axis=0, keepdims=True)
-    x, Y = fit_trends(
+    return fit_trends(
         X,
         t,
         t_range=t_range,
@@ -184,30 +214,48 @@ def find_single_peaks(
         roughness=roughness,
         n_timesteps=n_timesteps,
         progress=progress,
+        return_snr=True,
     )
 
-    peak_times = np.full(X.shape[1], np.nan)
-    peak_heights = np.full(X.shape[1], np.nan)
-    peak_scores = np.full(X.shape[1], np.nan)
-    peak_info_data = [{}] * X.shape[1]
 
-    idx_sequence = range(X.shape[1])
+def _call_single_peaks(
+    x: NDArray,
+    Y: NDArray,
+    prominence: float,
+    width_range: tuple[float, float],
+    score_threshold: float,
+    progress: bool,
+) -> tuple[SinglePeakResult, NDArray]:
+    """Single peaks of each trend (column of ``Y``); also the grid index of
+    each gene's peak (-1 when it has not exactly one)."""
+    from scipy.signal import find_peaks
+
+    n_genes = Y.shape[1]
+    peak_times = np.full(n_genes, np.nan)
+    peak_heights = np.full(n_genes, np.nan)
+    peak_scores = np.full(n_genes, np.nan)
+    peak_info_data = [{}] * n_genes
+    peak_index = np.full(n_genes, -1)
+
+    idx_sequence = range(n_genes)
     if progress:
         idx_sequence = tqdm(idx_sequence)
 
     for i in idx_sequence:
         y = Y[:, i]
-        k, info = find_peaks(y, prominence=0.05, width=width_range, height=0)
+        k, info = find_peaks(y, prominence=prominence, width=width_range, height=0)
         m = np.median(y)
         s = y[k] / m
         k = k[s > score_threshold]
         if len(k) == 1:
-            peak_times[i] = x[k]
-            peak_heights[i] = y[k]
-            peak_scores[i] = np.log2(s[0])
+            peak_times[i] = x[k[0]]
+            peak_heights[i] = y[k[0]]
+            peak_scores[i] = np.log2(s[s > score_threshold][0])
             peak_info_data[i] = info
+            peak_index[i] = k[0]
 
-    return SinglePeakResult(peak_times, peak_heights, peak_scores, peak_info_data)
+    result = SinglePeakResult(peak_times, peak_heights, peak_scores, peak_info_data)
+    return result, peak_index
 
 
 def piecewise_scaling(

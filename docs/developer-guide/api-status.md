@@ -120,8 +120,8 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - `expression_by_group`, `expression_trend`, `group_summary`, `score_genes`
 - `select_box`, `select_polygon`
 - `cellflow` (pseudotime and periodic genes): `pseudotime`, `drawn_path`,
-  `fit_path`, `fit_loop`, `periodic_genes`, `principal_curve_order`, and the
-  other names in its `__all__`
+  `fit_path`, `fit_loop`, `periodic_genes`, `gene_peaks`, `principal_curve_order`,
+  and the other names in its `__all__`
 - `labeling` (`labeling.sctype`: `read_markers`, `describe_markers`,
   `classify_cells`)
 

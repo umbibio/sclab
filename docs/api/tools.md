@@ -28,6 +28,10 @@ Advanced analysis functions available via `sclab.tools`.
 
 ---
 
+::: sclab.tools.cellflow.gene_peaks
+
+---
+
 ::: sclab.tools.cellflow.real_time
 
 ---
