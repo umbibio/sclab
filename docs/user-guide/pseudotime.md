@@ -77,6 +77,7 @@ The errors are `ValueError` subclasses, each with a stable `code`:
 
 | Error | `code` | When |
 |-------|--------|------|
+| `NotRawCountsError` | `not_raw_counts` | `layer` does not hold non-negative integers |
 | `NotPeriodicError` | `not_periodic` | `adata.uns[time_key]["periodic"]` is False |
 | `TooFewCellsPerBinError` | `too_few_cells_per_bin` | no bin has 30 cells, or (periodogram) a bin was left out |
 | `TooFewBinsError` | `too_few_bins` | cosinor: fewer than `2 * n_harmonics + 2` bins kept |

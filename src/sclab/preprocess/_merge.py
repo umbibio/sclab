@@ -17,7 +17,12 @@ from scipy.sparse import issparse
 
 from .. import lineage
 from ..dataset.processor import _history
-from ..utils import check_raw_counts, gene_id_kind, looks_like_raw_counts
+from ..utils import (
+    NotRawCountsError,
+    check_raw_counts,
+    gene_id_kind,
+    looks_like_raw_counts,
+)
 from ..utils._obs_names import INDEX_UNIQUE, ORIGINAL_BARCODE
 
 
@@ -382,7 +387,11 @@ def merge_datasets(
         equalize_depth=equalize_depth,
     )
     if preview["errors"]:
-        raise ValueError("Cannot merge: " + " ".join(preview["errors"]))
+        refused = ("missing", "not integer") if equalize_depth else ("missing",)
+        not_raw = sum(i["counts"] in refused for i in preview["datasets"].values())
+        # NotRawCountsError only if the counts are all that blocks the merge
+        error = NotRawCountsError if not_raw == len(preview["errors"]) else ValueError
+        raise error("Cannot merge: " + " ".join(preview["errors"]))
     lineage_ids = dict(lineage_ids or {})
     _check_lineage_ids(lineage_ids, adatas)
     names = list(adatas)

@@ -9,6 +9,8 @@ import scipy.sparse as sp
 
 import sclab.preprocess
 from sclab import SCLabDashboard
+from sclab.session import Session
+from sclab.utils import NotRawCountsError
 
 from .test_utils import run_step, simple_loop_adata
 
@@ -132,6 +134,20 @@ def test_differential_expression_layer_must_suit_the_method(raw):
     raw.broker.publish("dset_anndata_layers_change")
     assert step.run_button.disabled
     assert "Needs a counts layer: tick 'Override layer'" in step.status.value
+
+
+def test_pseudobulk_run_on_non_counts_raises_not_raw_counts():
+    adata = simple_loop_adata(n_obs=120, n_vars=40)
+    adata.obs["two"] = pd.Categorical(["a", "b"] * (adata.n_obs // 2))
+    adata.layers["lognorm"] = np.log1p(adata.X)
+    params = dict(
+        groupby="two",
+        method="pseudobulk_limma",
+        override_layer=True,
+        layer="lognorm",
+    )
+    with pytest.raises(NotRawCountsError, match="does not look like raw counts"):
+        Session(adata).run("Differential Expression", params)
 
 
 def test_differential_expression_pseudobulk_needs_the_de_extra(raw, monkeypatch):

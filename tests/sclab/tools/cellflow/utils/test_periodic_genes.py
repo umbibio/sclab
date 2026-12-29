@@ -16,6 +16,7 @@ from sclab.tools.cellflow.utils.periodic_genes import (
     periodic_genes,
     power_spectrum_df,
 )
+from sclab.utils import NotRawCountsError
 
 PERIOD = 24.0
 N_BINS = 12
@@ -756,6 +757,7 @@ class TestErrorTypes:
             (NotPeriodicError, "not_periodic"),
             (TooFewCellsPerBinError, "too_few_cells_per_bin"),
             (TooFewBinsError, "too_few_bins"),
+            (NotRawCountsError, "not_raw_counts"),
         ],
     )
     def test_are_value_errors_with_stable_codes(self, error, code):
@@ -764,8 +766,22 @@ class TestErrorTypes:
     def test_exported_from_cellflow(self):
         from sclab.tools import cellflow
 
-        for name in ("NotPeriodicError", "TooFewCellsPerBinError", "TooFewBinsError"):
+        for name in (
+            "NotPeriodicError",
+            "NotRawCountsError",
+            "TooFewCellsPerBinError",
+            "TooFewBinsError",
+        ):
             assert name in cellflow.__all__ and hasattr(cellflow, name)
+
+    def test_log_normalized_layer_raises_not_raw_counts(self, adata):
+        adata.layers["lognorm"] = adata.layers["counts"].copy()
+        adata.layers["lognorm"].data = np.log1p(adata.layers["lognorm"].data)
+
+        with pytest.raises(NotRawCountsError, match="raw counts") as e:
+            periodic_genes(adata, "t", n=N_BINS, layer="lognorm")
+        assert e.value.code == "not_raw_counts"
+        assert isinstance(e.value, ValueError)
 
     def test_non_periodic_time_raises(self, adata):
         adata.uns["t"] = {"t_range": [0.0, PERIOD], "periodic": False}

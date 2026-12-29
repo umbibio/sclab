@@ -7,6 +7,7 @@ from scipy.sparse import issparse
 
 from ..._citations import cites
 from ..._compat import IS_WASM, require
+from ...utils import NotRawCountsError
 from ..utils import aggregate_and_filter
 from . import _edger_preprocessing
 from ._pseudobulk_helpers import pseudobulk_contrasts, validate_counts_layer
@@ -173,7 +174,7 @@ def pseudobulk_pydeseq2(
 
     X = aggr_adata.X.toarray() if issparse(aggr_adata.X) else aggr_adata.X
     if not np.array_equal(X, np.round(X)):
-        raise ValueError(
+        raise NotRawCountsError(
             "pseudobulk_pydeseq2 needs integer counts; the aggregated values are not"
         )
 

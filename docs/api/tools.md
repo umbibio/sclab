@@ -40,6 +40,10 @@ Advanced analysis functions available via `sclab.tools`.
 
 ---
 
+::: sclab.tools.cellflow.NotRawCountsError
+
+---
+
 ::: sclab.tools.cellflow.TooFewCellsPerBinError
 
 ---

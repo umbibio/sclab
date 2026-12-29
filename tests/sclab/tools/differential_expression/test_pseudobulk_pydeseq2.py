@@ -17,6 +17,7 @@ from sclab.tools.differential_expression import (
 )
 from sclab.tools.differential_expression._pseudobulk_helpers import pseudobulk_design
 from sclab.tools.utils import aggregate_and_filter
+from sclab.utils import NotRawCountsError
 
 N_DE = 10
 DE_GENES = {f"g{i}" for i in range(N_DE)}
@@ -119,7 +120,7 @@ def test_sample_key_and_too_few_samples(adata):
 def test_non_integer_counts_raise(adata):
     corrected = adata.copy()
     corrected.layers["counts"] = corrected.layers["counts"].astype(float) * 1.5
-    with pytest.raises(ValueError, match="integer counts"):
+    with pytest.raises(NotRawCountsError, match="integer counts"):
         pseudobulk_pydeseq2(corrected, "grp", "B", "A", check_counts=False)
 
 

@@ -11,7 +11,7 @@ from sclab._workspace import MergeDialog, workspace_to_code
 from sclab.dataset.processor._history import loads_uns
 from sclab.preprocess import downsample_counts, merge_datasets, merge_preview
 from sclab.preprocess._add_metadata import add_metadata, match_metadata
-from sclab.utils import looks_like_raw_counts, original_obs_names
+from sclab.utils import NotRawCountsError, looks_like_raw_counts, original_obs_names
 
 from .test_utils import run_step, simple_loop_adata
 
@@ -346,10 +346,20 @@ def test_downsample_counts_by_group_and_layer():
     np.testing.assert_array_equal(dense(adata.layers["counts"])[200:], X[200:])
 
     adata.X = adata.X * 0.01
-    with pytest.raises(ValueError, match="raw counts"):
+    with pytest.raises(NotRawCountsError, match="raw counts"):
         downsample_counts(adata, 0.5)
     with pytest.raises(ValueError, match="between 0 and 1"):
         downsample_counts(adata, 2.0, layer="counts")
+
+
+def test_merge_of_non_counts_raises_not_raw_counts():
+    a, b = make(), make()
+    del b.layers["counts"]
+    with pytest.raises(NotRawCountsError, match="Cannot merge: b: no 'counts' layer"):
+        merge_datasets({"a": a, "b": b})
+    with pytest.raises(ValueError, match="at least two") as e:  # not about counts
+        merge_datasets({"a": a})
+    assert not isinstance(e.value, NotRawCountsError)
 
 
 # --------------------------------------------------------------------------

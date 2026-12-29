@@ -3,6 +3,12 @@ from numpy.typing import ArrayLike
 from scipy.sparse import issparse
 
 
+class NotRawCountsError(ValueError):
+    """The input is not the raw counts (non-negative integers) that are needed."""
+
+    code = "not_raw_counts"
+
+
 def looks_like_raw_counts(X: ArrayLike) -> bool:
     """Return True if all values of ``X`` are non-negative integers.
 
@@ -16,7 +22,7 @@ def looks_like_raw_counts(X: ArrayLike) -> bool:
 
 
 def check_raw_counts(X: ArrayLike, name: str = "data", hint: str = "") -> None:
-    """Raise ``ValueError`` if ``X`` does not look like raw counts.
+    """Raise :class:`NotRawCountsError` if ``X`` does not look like raw counts.
 
     Parameters
     ----------
@@ -33,7 +39,7 @@ def check_raw_counts(X: ArrayLike, name: str = "data", hint: str = "") -> None:
         )
         if hint:
             message += f" {hint}"
-        raise ValueError(message)
+        raise NotRawCountsError(message)
 
 
 def raw_counts_problem(X: ArrayLike, n_values: int = 1_000_000) -> str | None:

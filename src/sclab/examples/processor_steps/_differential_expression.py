@@ -7,7 +7,12 @@ from sclab._compat import Missing, requirement
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.dataset.processor.step._step import NEEDS_COUNTS, declare, layer_slot
+from sclab.dataset.processor.step._step import (
+    NEEDS_COUNTS,
+    NotRawReason,
+    declare,
+    layer_slot,
+)
 from sclab.preprocess._scanpy_port import (
     recorded_backend,
     replay_backend,
@@ -256,7 +261,9 @@ class DifferentialExpression(ProcessorStepBase):
                 "data: run the Preprocess step, or choose a pseudobulk method"
             )
         if method in PSEUDOBULK_METHODS and not self._looks_raw(layer):
-            return f"{what} does not look like raw counts, which {method} needs"
+            return NotRawReason(
+                f"{what} does not look like raw counts, which {method} needs"
+            )
         return None
 
     def tool(self, params: dict) -> str:

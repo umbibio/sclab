@@ -18,12 +18,15 @@ analyses in single-cell data, including:
 - :func:`expression_dynamics` — compute per-cell gene turnover from expression.
 - :func:`periodic_genes` — detect periodic genes (cosinor or periodogram); its
   errors :class:`NotPeriodicError`, :class:`TooFewCellsPerBinError` and
-  :class:`TooFewBinsError` (``ValueError`` subclasses with a stable ``code``).
+  :class:`TooFewBinsError` (``ValueError`` subclasses with a stable ``code``);
+  a layer that is not raw counts raises
+  :class:`~sclab.utils.NotRawCountsError` (also exported here).
 - :func:`gene_peaks` — genes with a single expression peak along pseudotime.
 - :func:`piecewise_rescale` — rescale pseudotime to real time using known phase
   durations.
 """
 
+from ...utils import NotRawCountsError
 from . import utils
 from ._density_dynamics import density_dynamics, real_time
 from ._drawn_path import (
@@ -63,6 +66,7 @@ __all__ = [
     "gene_peaks",
     "LoopFit",
     "NotPeriodicError",
+    "NotRawCountsError",
     "path_is_closed",
     "path_signal",
     "PathFit",

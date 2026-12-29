@@ -121,7 +121,8 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - `select_box`, `select_polygon`
 - `cellflow` (pseudotime and periodic genes): `pseudotime`, `drawn_path`,
   `fit_path`, `fit_loop`, `periodic_genes`, `gene_peaks`, `principal_curve_order`,
-  `NotPeriodicError`, `TooFewCellsPerBinError`, `TooFewBinsError`, and the other
+  `NotPeriodicError`, `TooFewCellsPerBinError`, `TooFewBinsError`,
+  `NotRawCountsError` (also in `sclab.utils`), and the other
   names in its `__all__`
 - `labeling` (`labeling.sctype`: `read_markers`, `describe_markers`,
   `classify_cells`)
@@ -130,7 +131,8 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 
 - Layers: `layer_keys`, `layer_options`, `layer_scaled`, `unscaled_layer`,
   `x_name`, `x_label`, `x_scaled`, `set_x_name`, `looks_like_raw_counts`,
-  `check_raw_counts`
+  `check_raw_counts`, `NotRawCountsError` (a `ValueError` subclass, `code`
+  `"not_raw_counts"`)
 - Columns: `text_columns`, `text_or_category_columns`
 - Data: `gene_values`, `write_excel`
 - Dashboard helpers: `CodeActions`, `LazyOutput`, `set_options_keep_value`,
@@ -203,6 +205,8 @@ API being added now. Update this list as items land or change.
   `labels`, `n_cells`, `dropped`, `min_cells`) and the var columns
   `cosinor_curve_peak_time`, `cosinor_curve_peak_value`; Integration's
   `mask_var` takes any boolean var column
+- `sclab.utils.NotRawCountsError` (also `sclab.tools.cellflow`): raised where
+  input that is not raw counts is refused
 - Enrichment: `sclab.tools.enrichment` (`ora`, `gsea`, `COLUMNS`, the
   result table's columns) and the step `Enrichment` ("Enrichment",
   `enrichment`)

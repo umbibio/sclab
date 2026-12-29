@@ -21,6 +21,7 @@ from .... import resources
 from ...._io import LOAD_FIRST, _lazy_store
 from ....event import EventClient, StepCancelled
 from ....event._broker import NullOutput
+from ....utils import NotRawCountsError
 from .. import schema
 from .._selection_code import embed_masks
 
@@ -43,6 +44,11 @@ _DATASET_EVENTS = (
 
 # why a step that reads raw counts cannot run: the dataset has no counts layer
 NEEDS_COUNTS = "Needs a counts layer"
+
+
+class NotRawReason(str):
+    """A :meth:`Step.validate` reason saying the input is not raw counts: ``run``
+    raises :class:`~sclab.utils.NotRawCountsError` for it."""
 
 
 def error_text(error: BaseException | str) -> str:
@@ -416,7 +422,10 @@ class Step(EventClient):
             unknown = _param_reason(state, self._omitted_params(state))
         reason = self._not_loaded() or unknown or self.validate(params)
         if reason is not None:
-            raise ValueError(reason)
+            error = (
+                NotRawCountsError if isinstance(reason, NotRawReason) else ValueError
+            )
+            raise error(str(reason))
 
     def refresh(self, *_, **__):
         """Bring the panel up to date with the data: nothing to do without widgets."""

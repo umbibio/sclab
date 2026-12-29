@@ -1,5 +1,5 @@
 from .._lazy import lazy_attrs
-from ._checks import check_raw_counts, looks_like_raw_counts
+from ._checks import NotRawCountsError, check_raw_counts, looks_like_raw_counts
 from ._dtypes import (
     looks_categorical,
     numeric_to_categorical,
@@ -30,6 +30,7 @@ __getattr__, __dir__ = lazy_attrs(
 __all__ = [
     "CodeActions",
     "LazyOutput",
+    "NotRawCountsError",
     "check_raw_counts",
     "gene_id_kind",
     "gene_values",

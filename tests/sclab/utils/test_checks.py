@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from scipy.sparse import csc_matrix, csr_array, csr_matrix
 
-from sclab.utils import check_raw_counts, looks_like_raw_counts
+from sclab.utils import NotRawCountsError, check_raw_counts, looks_like_raw_counts
 from sclab.utils._checks import raw_counts_problem
 
 COUNTS = np.array([[0, 1, 2], [3, 0, 5]], dtype=float)
@@ -23,7 +23,7 @@ def test_non_counts_rejected(fmt, bad):
     X = fmt(bad)
     assert not looks_like_raw_counts(X)
     with pytest.raises(
-        ValueError, match="layer 'X' does not look like raw counts.*use counts"
+        NotRawCountsError, match="layer 'X' does not look like raw counts.*use counts"
     ):
         check_raw_counts(X, name="layer 'X'", hint="use counts")
 
