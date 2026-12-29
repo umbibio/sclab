@@ -3001,6 +3001,124 @@
      }
     ]
    },
+   "Periodic Genes": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Time",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "time",
+        "time"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "drawn_path",
+        "drawn_path"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "cosinor",
+      "disabled": false,
+      "options": [
+       [
+        "cosinor",
+        "cosinor"
+       ],
+       [
+        "periodogram",
+        "periodogram"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Bins",
+      "value": 10,
+      "min": 4,
+      "max": 100,
+      "step": 1,
+      "tooltip": "Number of time bins",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts",
+      "disabled": false,
+      "options": [
+       [
+        "counts",
+        "counts"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Harmonics",
+      "value": 1,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatSlider",
+      "description": "Adjusted p cutoff",
+      "value": 0.05,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.cellflow.periodic_genes</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a 'Time' column (a periodic pseudotime)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Cell type (scType)": {
     "type": "VBox",
     "children": [
@@ -3788,6 +3906,14 @@
        [
         "All genes",
         null
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
        ]
       ],
       "width": "98%"
@@ -6389,6 +6515,140 @@
      }
     ]
    },
+   "Periodic Genes": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Time",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "time",
+        "time"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "drawn_path",
+        "drawn_path"
+       ],
+       [
+        "n_genes_by_counts",
+        "n_genes_by_counts"
+       ],
+       [
+        "total_counts",
+        "total_counts"
+       ],
+       [
+        "n_genes",
+        "n_genes"
+       ],
+       [
+        "barcode_rank",
+        "barcode_rank"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "cosinor",
+      "disabled": false,
+      "options": [
+       [
+        "cosinor",
+        "cosinor"
+       ],
+       [
+        "periodogram",
+        "periodogram"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Bins",
+      "value": 10,
+      "min": 4,
+      "max": 100,
+      "step": 1,
+      "tooltip": "Number of time bins",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts",
+      "disabled": false,
+      "options": [
+       [
+        "counts",
+        "counts"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Harmonics",
+      "value": 1,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatSlider",
+      "description": "Adjusted p cutoff",
+      "value": 0.05,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.cellflow.periodic_genes</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a 'Time' column (a periodic pseudotime)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Cell type (scType)": {
     "type": "VBox",
     "children": [
@@ -7189,6 +7449,14 @@
        [
         "All genes",
         null
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
        ]
       ],
       "width": "98%"
@@ -9829,6 +10097,140 @@
      }
     ]
    },
+   "Periodic Genes": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Time",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "time",
+        "time"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "drawn_path",
+        "drawn_path"
+       ],
+       [
+        "n_genes_by_counts",
+        "n_genes_by_counts"
+       ],
+       [
+        "total_counts",
+        "total_counts"
+       ],
+       [
+        "n_genes",
+        "n_genes"
+       ],
+       [
+        "barcode_rank",
+        "barcode_rank"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "cosinor",
+      "disabled": false,
+      "options": [
+       [
+        "cosinor",
+        "cosinor"
+       ],
+       [
+        "periodogram",
+        "periodogram"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Bins",
+      "value": 10,
+      "min": 4,
+      "max": 100,
+      "step": 1,
+      "tooltip": "Number of time bins",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts",
+      "disabled": false,
+      "options": [
+       [
+        "counts",
+        "counts"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Harmonics",
+      "value": 1,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatSlider",
+      "description": "Adjusted p cutoff",
+      "value": 0.05,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.cellflow.periodic_genes</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a 'Time' column (a periodic pseudotime)</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
    "Cell type (scType)": {
     "type": "VBox",
     "children": [
@@ -11519,6 +11921,14 @@
        [
         "All genes",
         null
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
        ]
       ],
       "width": "98%"
@@ -13208,6 +13618,144 @@
       "description": "Plot fitted pseudotime curve",
       "disabled": true,
       "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Periodic Genes": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Time",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "time",
+        "time"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "drawn_path",
+        "drawn_path"
+       ],
+       [
+        "n_genes_by_counts",
+        "n_genes_by_counts"
+       ],
+       [
+        "total_counts",
+        "total_counts"
+       ],
+       [
+        "n_genes",
+        "n_genes"
+       ],
+       [
+        "barcode_rank",
+        "barcode_rank"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "cosinor",
+      "disabled": false,
+      "options": [
+       [
+        "cosinor",
+        "cosinor"
+       ],
+       [
+        "periodogram",
+        "periodogram"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Bins",
+      "value": 10,
+      "min": 4,
+      "max": 100,
+      "step": 1,
+      "tooltip": "Number of time bins",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "counts",
+      "disabled": false,
+      "options": [
+       [
+        "counts",
+        "counts"
+       ],
+       [
+        "raw",
+        "raw"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Harmonics",
+      "value": 1,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatSlider",
+      "description": "Adjusted p cutoff",
+      "value": 0.05,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.cellflow.periodic_genes</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a 'Time' column (a periodic pseudotime)</span>",
+      "placeholder": "\u200b",
       "width": "98%"
      },
      {
@@ -14906,6 +15454,14 @@
        [
         "All genes",
         null
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
        ]
       ],
       "width": "98%"
@@ -16595,6 +17151,144 @@
       "description": "Plot fitted pseudotime curve",
       "disabled": true,
       "button_style": "info",
+      "width": "98%"
+     },
+     {
+      "type": "Output",
+      "width": "98%"
+     }
+    ]
+   },
+   "Periodic Genes": {
+    "type": "VBox",
+    "children": [
+     {
+      "type": "Dropdown",
+      "description": "Time",
+      "disabled": false,
+      "options": [
+       [
+        "",
+        null
+       ],
+       [
+        "time",
+        "time"
+       ],
+       [
+        "poisson",
+        "poisson"
+       ],
+       [
+        "drawn_path",
+        "drawn_path"
+       ],
+       [
+        "n_genes_by_counts",
+        "n_genes_by_counts"
+       ],
+       [
+        "total_counts",
+        "total_counts"
+       ],
+       [
+        "n_genes",
+        "n_genes"
+       ],
+       [
+        "barcode_rank",
+        "barcode_rank"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Method",
+      "value": "cosinor",
+      "disabled": false,
+      "options": [
+       [
+        "cosinor",
+        "cosinor"
+       ],
+       [
+        "periodogram",
+        "periodogram"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Bins",
+      "value": 10,
+      "min": 4,
+      "max": 100,
+      "step": 1,
+      "tooltip": "Number of time bins",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Layer",
+      "value": "raw",
+      "disabled": false,
+      "options": [
+       [
+        "counts",
+        "counts"
+       ],
+       [
+        "raw",
+        "raw"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "BoundedIntText",
+      "description": "Harmonics",
+      "value": 1,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "FloatSlider",
+      "description": "Adjusted p cutoff",
+      "value": 0.05,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.1,
+      "disabled": false,
+      "continuous_update": true,
+      "width": "98%"
+     },
+     {
+      "type": "Button",
+      "description": "Run",
+      "disabled": true,
+      "button_style": "primary",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#888;font-size:0.8em'>Python \u00b7 sclab.tools.cellflow.periodic_genes</span>",
+      "placeholder": "\u200b",
+      "width": "98%"
+     },
+     {
+      "type": "HTML",
+      "description": "",
+      "value": "<span style='color:#b26a00'>Choose a 'Time' column (a periodic pseudotime)</span>",
+      "placeholder": "\u200b",
       "width": "98%"
      },
      {
