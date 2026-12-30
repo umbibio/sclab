@@ -20,3 +20,11 @@ The registry of organisms, genomes and annotation releases, via
 ---
 
 ::: sclab.genomes.sniff_annotation
+
+---
+
+::: sclab.genomes.read_gene_aliases
+
+---
+
+::: sclab.genomes.resolve_gene_ids

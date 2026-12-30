@@ -68,6 +68,92 @@ raises, unless `on_conflict="replace"`, `"keep_both"` (the new one becomes
 `symbol_2`) or `"skip"`. Genes without a match get missing values; the
 summary's `"added"` lists the `var` columns written.
 
+## Data aligned to an older release
+
+A dataset aligned to an older genome release can show the current gene names
+and descriptions. An alias table of the newer release maps past gene ids,
+symbols and synonyms to current gene ids:
+
+```python
+from sclab.genomes import read_gene_aliases, resolve_gene_ids
+
+aliases = read_gene_aliases("PlasmoDB-72_Pfalciparum3D7_GeneAliases.txt")
+resolve_gene_ids(["PF3D7_0100100", "PFA0005w", "PF02_0090", "XYZ"], aliases)
+#                      gene_id     status                      targets
+# PF3D7_0100100  PF3D7_0100100       same                PF3D7_0100100
+# PFA0005w       PF3D7_0100100    renamed                PF3D7_0100100
+# PF02_0090               None  ambiguous  PF3D7_0209400;PF3D7_0209500
+# XYZ                     None    unknown
+```
+
+`resolve_gene_ids` compares the ids without id prefixes (`gene:`), and then
+also without version suffixes (`.1`). An id that is a current gene id is
+`same`, even when it is also an alias of another gene. Otherwise its aliases
+give the targets. Targets that differ only by a transcript suffix (`X.1`,
+`X.2`) count as one. One target is `renamed`, several are `ambiguous` and
+none is `unknown`. Every alias kind resolves: `old_id`, `symbol` and
+`synonym`. The current gene ids are those in the alias table. Pass
+`genes=` (a gene table) to add the newer release's genes too, since an alias
+table lists only genes that have aliases.
+
+`attach_gene_info(..., aliases=)` does this before the match:
+
+```python
+attach_gene_info(
+    adata,
+    "PlasmoDB-72_Pfalciparum3D7.gff",            # names, descriptions: the newer release
+    aliases="PlasmoDB-72_Pfalciparum3D7_GeneAliases.txt",
+    alignment_release="68",                       # what the data was aligned to, if known
+)
+```
+
+The `var_names` never change. Names, descriptions and biotypes come from
+the newer release, through the resolved id. Two `var` columns are added:
+`gene_id_current` (the resolved id, missing when ambiguous or unknown) and
+`gene_id_status`. A renamed gene's description ends with its new id
+(`"rifin · now PF3D7_0100200"`). An ambiguous gene gets no name, only
+`"now one of A, B"` as its description. The run is recorded per genome in
+`adata.uns["sclab"]["gene_info"]` (JSON text) and in the summary's
+`"provenance"`: the aligned release, the gene table's and the alias table's
+source, release, rows and sha, and the genes per status.
+
+For a mixed-species dataset, run it once per genome with `genes=` (a boolean
+mask or the name of a boolean `var` column). The second run needs
+`on_conflict="replace"`. Each run only changes its own genes:
+
+```python
+attach_gene_info(adata, "PlasmoDB-72_Pfalciparum3D7", aliases="PlasmoDB-72_Pfalciparum3D7",
+                 genes="is_parasite")
+attach_gene_info(adata, "Ensembl-116_Homo_sapiens.GRCh38",
+                 aliases="Ensembl-116_Homo_sapiens.GRCh38",
+                 genes="is_host", on_conflict="replace")
+```
+
+### Hosted tables
+
+`read_gene_aliases`, `read_gene_source` and `attach_gene_info` take a path,
+a URL or a hosted table's stem. A stem is `<Source>-<release>_<Genome>`, for
+example `PlasmoDB-72_Pfalciparum3D7` or `Ensembl-116_Homo_sapiens.GRCh38`.
+Its files are at `https://ref.sclab.bio/v1/<Stem>/<Stem>.<kind>`:
+
+- `genes.tsv.gz`: a gzipped TSV with a header and the columns `gene_id`,
+  `name`, `description` and `biotype`. `read_gene_table` reads it as is
+  (`name` becomes `gene_name`; `attach_gene_info` names it `symbol`).
+- `aliases.tsv.gz`: a gzipped TSV with a header and the columns `alias`,
+  `gene_id`, `kind` (`old_id`, `symbol` or `synonym`) and `source`.
+- `meta.json`: the source, release, source URL, date, row counts and
+  licence note.
+
+`read_gene_aliases` also reads your own files. `format="long"` reads a TSV
+like `aliases.tsv.gz`, plain or gzipped, with at least `alias` and
+`gene_id`. `format="veupathdb"` reads VEuPathDB's
+`<Site>-<N>_<Genome>_GeneAliases.txt`: no header, the current gene id first
+and then its past ids. These are read as kind `old_id`, with source `<Site>`.
+`format="auto"`, the default, picks one from the first line. The release
+and genome come from the stem or file name when the file lacks them. A
+VEuPathDB GFF (`protein_coding_gene`, `ncRNA_gene` and `pseudogene`
+features, URL-encoded descriptions) is read by `read_gene_annotation`.
+
 ## In the dashboard
 
 The step **Attach gene info** (Processing, next to Attach metadata) does the
@@ -82,6 +168,12 @@ what to do with an existing column. The History records the file's sha256 (a
 replay refuses a changed file) and the code calls `read_gene_annotation` (or
 `read_table`) and `attach_gene_info`. Renaming genes by symbol
 (`use_symbols`) is library-only.
+
+**Gene aliases** takes an alias table (a path, URL or hosted stem), and
+**Aligned to release** the older release. **Genes** limits the step to a
+boolean `var` column, so you can add one step per genome. The History
+records the provenance. A replay refuses an alias table that cannot be read
+or has changed.
 
 `guess_genomes(adata)` suggests the organism and reference genome from the
 gene ids (`ENSG`: human, `ENSMUSG`: mouse, `TGME49_`: the *T. gondii* ME49

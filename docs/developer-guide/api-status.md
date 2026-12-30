@@ -202,6 +202,14 @@ API being added now. Update this list as items land or change.
   `assign_summary` (and their `gene_tables`); dataset
   info `organisms` and `reference`; `organisms` and `reference` in
   `Session.dataset_info()["suggested"]`
+- Gene alias tables: `sclab.genomes.read_gene_aliases` (`format`
+  `"auto"` / `"long"` / `"veupathdb"`; columns `alias`, `gene_id`, `kind`,
+  `source`, `source_release`, `genome`), `resolve_gene_ids` (`gene_id`,
+  `status`, `targets`), `HOSTED_URL` and hosted stems in `read_gene_source`;
+  `attach_gene_info(..., aliases=, genes=, alignment_release=)`, its var
+  columns `gene_id_current` / `gene_id_status`, the summary's
+  `status_counts` / `provenance` and `uns["sclab"]["gene_info"]`; Attach
+  Gene Info's `aliases`, `alignment_release` and `genes` params
 - Gene sets: `sclab.gene_sets` (`validate`, `to_json`, `parse_gene_list`,
   `match`, `read_obo`, `Ontology`, `read_gaf`, `go_collections`),
   `sclab.preprocess.gene_set_scores` and the step `GeneSetScores` ("Gene Set
