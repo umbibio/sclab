@@ -1747,12 +1747,14 @@ def resolve_gene_ids(ids, aliases, *, genes=None):
     """Resolve gene ids of an older release to the current ones.
 
     Ids are compared without a leading id prefix (``gene:``, ``rna-``, ...)
-    and, failing that, also without a version suffix (``.1``), in this order:
-    the id is a current gene id (``same``), then an alias of one or more
-    current genes. An id without a version is also the current ``ENSG….15``
-    (``ENSG…``) if only one current id has that base and the id is not itself
-    an alias; an id with another version (``ENSG….3``) is not. A current id is returned as
-    ``genes`` writes it (versioned, if it is). Every alias kind resolves (``old_id``, ``symbol``,
+    as written first, then across a version suffix (``.1``) that only one side
+    has: in this order, the id is a current gene id (``same``), then an alias
+    of one or more current genes. An id with a version never matches an alias
+    or current id with another one (``ENSG….3`` is not ``ENSG….15``, nor
+    ``MAL13P1.200`` ``MAL13P1.100``). An id without a version is also the
+    current ``ENSG….15`` if only one current id has that base and the id is
+    not itself an alias. A current id is returned as ``genes`` writes it
+    (versioned, if it is). Every alias kind resolves (``old_id``, ``symbol``,
     ``synonym``). Targets that differ only by a version / transcript suffix
     (``X.1``, ``X.2``) count as one: ``X`` if it is a current gene id (else
     the suffixed id when it is the only one).
@@ -1827,16 +1829,19 @@ def resolve_gene_ids(ids, aliases, *, genes=None):
     raw = _strip_id_prefixes(index)
     rows, cache = [], {}
     for r, loose_r in zip(raw, _strip_version(raw)):
-        hit = r if r in current else loose_r if loose_r in current else None
-        # only an id without a version, and not an alias as written: MAL13P1.200
-        # is not another "version" of a current MAL13P1.5
-        if hit is None and loose_r == r and r not in exact:
-            hit = versioned.get(loose_r)
+        # a version is only ever dropped from one side: MAL13P1.200 is neither a
+        # current MAL13P1.5 nor the alias MAL13P1.100
+        bare = loose_r == r
+        hit = r if r in current else None
+        if hit is None and bare and r not in exact:  # an alias as written wins
+            hit = versioned.get(r)
+        elif hit is None and loose_r in current and written(loose_r) == loose_r:
+            hit = loose_r
         if hit is not None:
             hit = written(hit)
             rows.append((hit, "same", hit))
             continue
-        found = exact.get(r) or loose.get(loose_r)
+        found = exact.get(r) or (loose.get(r) if bare else exact.get(loose_r))
         if not found:
             rows.append((None, "unknown", ""))
             continue

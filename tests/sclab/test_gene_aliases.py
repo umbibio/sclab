@@ -245,6 +245,9 @@ def test_resolve_versioned_current_ids():
         "ENSGF3.9": (None, "unknown"),  # another version: not the same gene
         "OLD_A.4": ("ENSGF1.15", "renamed"),  # the target as the table writes it
         "MAL13P1.100": ("PF_1", "renamed"),  # an alias beats MAL13P1.5's base
+        "MAL13P1.200": (None, "unknown"),  # nor the alias MAL13P1.100
+        "ENSGF1.3": (None, "unknown"),  # aliases write ENSGF1, the table .15
+        "PF_1.3": ("PF_1", "same"),  # a version the current id lacks
         "MAL13P1.5": ("MAL13P1.5", "same"),
         "TWO": (None, "unknown"),  # two current ids share the base
         "TWO.2": ("TWO.2", "same"),

@@ -87,7 +87,9 @@ resolve_gene_ids(["PF3D7_0100100", "PFA0005w", "PF02_0090", "XYZ"], aliases)
 ```
 
 `resolve_gene_ids` compares the ids without id prefixes (`gene:`), and then
-also without version suffixes (`.1`). An id without a version also matches a
+across a version suffix (`.1`) that only one side has: an id with a version
+never matches an alias or current id with another one (`MAL13P1.200` is not
+`MAL13P1.100`). An id without a version also matches a
 versioned current id (`ENSG00000141510` is `ENSG00000141510.18`, returned as
 the gene table writes it), if only one has that base. An id that is a current
 gene id is
