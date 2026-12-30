@@ -684,10 +684,11 @@ class Session:
     def mask_lines(self, params: dict) -> list[str]:
         """The Python lines that rebuild a selection's mask, as the generated
         code of ``filter_rows`` writes them: setup lines (e.g. a lasso's
-        ``polygon``), then ``mask = ...`` and ``mask &= ...``. ``params``:
-        ``{"filters", "shape", "mask", "not"}`` as in :meth:`selection_mask` (at
-        least one given). ``ValueError`` for a filter without an op or an empty
-        ``"not"``."""
+        ``polygon``), then ``mask = ...`` and ``mask &= ...``, and, with a range
+        filter on an obs column, a last line that takes missing values as not
+        selected. ``params``: ``{"filters", "shape", "mask", "not"}`` as in
+        :meth:`selection_mask` (at least one given). ``ValueError`` for a filter
+        without an op or an empty ``"not"``."""
         return _mask_lines(params)
 
     def run_action(

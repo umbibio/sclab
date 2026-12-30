@@ -460,7 +460,14 @@ def _mask_terms(params: dict, prefix: str = "") -> tuple[list[str], list[str]]:
 
 def _mask_lines(params: dict) -> list[str]:
     setup, terms = _mask_terms(params)
-    return [*setup, f"mask = {terms[0]}"] + [f"mask &= {t}" for t in terms[1:]]
+    lines = [*setup, f"mask = {terms[0]}"] + [f"mask &= {t}" for t in terms[1:]]
+    # a nullable column compares to NA where missing, which adata[mask] refuses
+    if any(
+        not column.startswith("obsm:") and {"between", "ge", "le"} & set(f)
+        for column, f in (params.get("filters") or {}).items()
+    ):
+        lines.append("mask = mask.to_numpy(dtype=bool, na_value=False)")
+    return lines
 
 
 def _legacy(step: str) -> str:

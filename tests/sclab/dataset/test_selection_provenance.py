@@ -879,6 +879,39 @@ def test_isin_na_slot_of_a_workflow():
     assert processor.filter_slot_state("filter_rows")["selected"] == 2
 
 
+@pytest.mark.parametrize("step", ["keep", "drop", "label"])
+@pytest.mark.parametrize("f", [{"ge": 1}, {"le": 1}, {"between": [0, 1]}], ids=str)
+@pytest.mark.parametrize("dtype", ["Int64", "Float64"])
+def test_range_filter_on_nullable_column_code(dtype, f, step):
+    """A comparison is NA where a nullable column is missing: the code takes it
+    as not selected, as the dashboard does."""
+
+    def data():
+        adata = with_missing()
+        adata.obs["n"] = pd.array([0, 1, 2, None, None], dtype=dtype)
+        return adata
+
+    session = Session(data())
+    params = {"filters": {"n": f}}
+    if step == "label":
+        params |= {"column": "pick", "label": "yes"}
+        entry = session.run("apply_label", params)
+    else:
+        params["drop"] = step == "drop"
+        entry = session.run("filter_rows", params)
+    assert entry["status"] == "success", entry["error"]
+
+    code = (apply_label_code if step == "label" else filter_rows_code)(params)
+    namespace = {"adata": data(), "np": np, "pd": pd}
+    exec(code, namespace)
+    result = namespace["adata"]
+    assert result.obs_names.tolist() == session.adata.obs_names.tolist()
+    if step == "label":
+        pd.testing.assert_series_equal(result.obs["pick"], session.adata.obs["pick"])
+    # as Guided Pseudotime's code takes a selection's mask
+    exec("\n".join([*session.mask_lines(params), "np.array(mask, dtype=bool)"]), namespace)
+
+
 # ---- "not": negated selections ----------------------------------------------
 
 
