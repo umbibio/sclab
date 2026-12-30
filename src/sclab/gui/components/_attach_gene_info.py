@@ -2,15 +2,17 @@ import os
 import re
 from pathlib import Path
 
-from pandas.api.types import is_float_dtype
+from pandas.api.types import is_bool_dtype, is_float_dtype
 
 from sclab._gene_annotation import (
+    GENE_INFO_KEY,
     LOCATION,
     ON_CONFLICT,
     attach_gene_info,
     read_gene_annotation,
 )
-from sclab._io import suffix_of
+from sclab._io import UNS_KEY, suffix_of
+from sclab.genomes import _aliases_sha, read_gene_aliases
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call
 from sclab.dataset.processor.step import ProcessorStepBase
@@ -68,6 +70,15 @@ def _var_keys(step, params) -> dict:
     }
 
 
+def _gene_masks(step, params) -> dict:
+    var = step.parent.dataset.adata.var
+    return {"all genes": None} | {c: c for c in var.columns if is_bool_dtype(var[c])}
+
+
+def _has_aliases(step, params) -> bool:
+    return bool(params.get("aliases"))
+
+
 class AttachGeneInfo(ProcessorStepBase):
     """Attach gene info (symbols, biotypes, ...) from a genome annotation or
     a gene table.
@@ -94,6 +105,17 @@ class AttachGeneInfo(ProcessorStepBase):
     ``strip_version``, and shows "N of M genes matched" below the controls. Renaming the genes by symbol
     (``use_symbols``) is left to the library: no dashboard step renames
     ``var_names``.
+
+    ``aliases`` (a path, URL or hosted stem, read with
+    :func:`~sclab.genomes.read_gene_aliases`) resolves the gene ids of an
+    older release first (``attach_gene_info``'s ``aliases``), with the
+    release the data was aligned to, if known (``alignment_release``); the
+    run records ``provenance`` (as ``attach_gene_info``'s summary, also in
+    ``adata.uns["sclab"]["gene_info"]``), whose ``aliases`` record
+    ``{"source", "release", "n", "sha"}`` a replay checks: it refuses if the
+    source cannot be read or its sha differs. ``genes`` (a boolean ``var``
+    column) limits the step to those genes: one step per genome of a
+    mixed-species dataset, each with its own file and aliases.
     """
 
     parent: ProcessorCore
@@ -137,6 +159,22 @@ class AttachGeneInfo(ProcessorStepBase):
         schema.Choice("key", "Match on", _var_keys, None),
         schema.Choice("id_column", "ID column", _id_columns, None),
         schema.Choice("on_conflict", "If a column exists", ON_CONFLICT, "error"),
+        schema.Text(
+            "aliases",
+            "Gene aliases",
+            "",
+            placeholder="none (path, URL or e.g. PlasmoDB-72_Pfalciparum3D7)",
+            help="An alias table of the annotation's release, for data aligned "
+            "to an older one: gene ids are resolved first, var_names unchanged",
+        ),
+        schema.Text(
+            "alignment_release",
+            "Aligned to release",
+            "",
+            placeholder="unknown (e.g. 68)",
+            visible=_has_aliases,
+        ),
+        schema.Choice("genes", "Genes", _gene_masks, None),
     ]
 
     def validate(self, params: dict) -> str | None:
@@ -165,9 +203,28 @@ class AttachGeneInfo(ProcessorStepBase):
         resolved["id_attr"] = resolved.get("id_attr") or None
         resolved["fields"] = _fields(resolved.get("fields"))
         resolved["columns"] = list(resolved.get("columns") or ())
+        resolved["aliases"] = resolved.get("aliases") or None
+        resolved["alignment_release"] = resolved.get("alignment_release") or None
         # the run adds its summary to this record (outputs needs "added")
         self._recorded = resolved
         return resolved
+
+    def file_problem(self, params: dict) -> str | None:
+        """The annotation file missing or changed; or the recorded alias
+        table cannot be read from its source, or its sha differs."""
+        if problem := super().file_problem(params):
+            return problem
+        record = (params.get("provenance") or {}).get("aliases")
+        if not record:
+            return None
+        what = f"The gene alias table {record['source']!r} ({record['n']} rows)"
+        try:
+            sha = _aliases_sha(read_gene_aliases(record["source"]))
+        except Exception as e:
+            return f"{what} cannot be read: {type(e).__name__}: {e}"
+        if sha != record["sha"]:
+            return f"{what} changed: sha {sha}, recorded {record['sha']}"
+        return None
 
     def to_code(self, params: dict) -> str:
         if _is_table(params):
@@ -184,7 +241,9 @@ class AttachGeneInfo(ProcessorStepBase):
             id_column=params["id_column"],
             columns=list(params["columns"]),
             on_conflict=params["on_conflict"],
-        )
+            **{k: params[k] for k in ("aliases", "alignment_release", "genes")
+               if params.get(k)},
+        )  # fmt: skip
         return f"genes = {read}\n{attach}"
 
     @staticmethod
@@ -200,7 +259,7 @@ class AttachGeneInfo(ProcessorStepBase):
 
     @staticmethod
     def inputs(params: dict, adata) -> list[dict]:
-        return declare(var=[params.get("key")])
+        return declare(var=[params.get("key"), params.get("genes")])
 
     @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
@@ -209,7 +268,10 @@ class AttachGeneInfo(ProcessorStepBase):
         if not columns:
             return []
         title = f"Gene info from {Path(params.get('path') or '').name}"
-        return [{"kind": "var_columns", "location": {"var": columns}, "title": title}]
+        out = [{"kind": "var_columns", "location": {"var": columns}, "title": title}]
+        if params.get("aliases"):  # the provenance record
+            out.append({"location": {"uns": f"{UNS_KEY}/{GENE_INFO_KEY}"}})
+        return out
 
     def function(
         self,
@@ -221,6 +283,9 @@ class AttachGeneInfo(ProcessorStepBase):
         key: str | None = None,
         id_column: str | None = None,
         on_conflict: str = "error",
+        aliases: str | None = None,
+        alignment_release: str | None = None,
+        genes: str | None = None,
     ):
         columns = list(columns)
         is_table = _is_table({"path": path})
@@ -234,6 +299,7 @@ class AttachGeneInfo(ProcessorStepBase):
                 fields=_fields(fields),
                 location=bool(set(columns) & set(LOCATION)),
             )
+        table.attrs["source"] = path  # for the provenance record
         adata = self.parent.dataset.adata
         summary = attach_gene_info(
             adata,
@@ -242,6 +308,9 @@ class AttachGeneInfo(ProcessorStepBase):
             id_column=id_column,
             columns=columns,
             on_conflict=on_conflict,
+            aliases=aliases or None,
+            genes=genes,
+            alignment_release=alignment_release or None,
         )
         if not summary["matched"]:
             hint = "'Match on' and 'ID column'"
@@ -249,12 +318,17 @@ class AttachGeneInfo(ProcessorStepBase):
                 hint = "'Match on', 'ID column' and 'ID attribute'"
             name = Path(path).name
             raise ValueError(f"No genes match the ids of {name}: check {hint}")
-        keys = ("matched", "total", "added", "strip_version")
-        getattr(self, "_recorded", {}).update({k: summary[k] for k in keys})
+        keys = ("matched", "total", "added", "strip_version", "provenance")
+        getattr(self, "_recorded", {}).update(
+            {k: summary[k] for k in keys if k in summary}
+        )
         added = ", ".join(summary["added"]) or "none (all skipped)"
         on = f" on {summary['on']!r}" if is_table else ""
+        ids = ""
+        if counts := summary.get("status_counts"):
+            ids = "; ids " + ", ".join(f"{n:,} {s}" for s, n in counts.items())
         self.update_output(
-            f"{summary['matched']:,} of {summary['total']:,} genes matched{on}; "
-            f"added: {added}"
+            f"{summary['matched']:,} of {summary['total']:,} genes matched{on}"
+            f"{ids}; added: {added}"
         )
         self.broker.publish("dset_var_dataframe_change", adata.var)

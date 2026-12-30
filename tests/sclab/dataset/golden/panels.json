@@ -1431,6 +1431,28 @@
       "width": "98%"
      },
      {
+      "type": "Text",
+      "description": "Gene aliases",
+      "value": "",
+      "placeholder": "none (path, URL or e.g. PlasmoDB-72_Pfalciparum3D7)",
+      "tooltip": "An alias table of the annotation's release, for data aligned to an older one: gene ids are resolved first, var_names unchanged",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "disabled": false,
+      "options": [
+       [
+        "all genes",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "Button",
       "description": "Attach gene info",
       "disabled": true,
@@ -4919,6 +4941,40 @@
        [
         "skip",
         "skip"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Gene aliases",
+      "value": "",
+      "placeholder": "none (path, URL or e.g. PlasmoDB-72_Pfalciparum3D7)",
+      "tooltip": "An alias table of the annotation's release, for data aligned to an older one: gene ids are resolved first, var_names unchanged",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "disabled": false,
+      "options": [
+       [
+        "all genes",
+        null
+       ],
+       [
+        "highly_variable",
+        "highly_variable"
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
        ]
       ],
       "width": "98%"
@@ -8479,6 +8535,40 @@
       "width": "98%"
      },
      {
+      "type": "Text",
+      "description": "Gene aliases",
+      "value": "",
+      "placeholder": "none (path, URL or e.g. PlasmoDB-72_Pfalciparum3D7)",
+      "tooltip": "An alias table of the annotation's release, for data aligned to an older one: gene ids are resolved first, var_names unchanged",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "disabled": false,
+      "options": [
+       [
+        "all genes",
+        null
+       ],
+       [
+        "highly_variable",
+        "highly_variable"
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
       "type": "Button",
       "description": "Attach gene info",
       "disabled": true,
@@ -11692,6 +11782,40 @@
        [
         "skip",
         "skip"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Gene aliases",
+      "value": "",
+      "placeholder": "none (path, URL or e.g. PlasmoDB-72_Pfalciparum3D7)",
+      "tooltip": "An alias table of the annotation's release, for data aligned to an older one: gene ids are resolved first, var_names unchanged",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "disabled": false,
+      "options": [
+       [
+        "all genes",
+        null
+       ],
+       [
+        "highly_variable",
+        "highly_variable"
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
        ]
       ],
       "width": "98%"
@@ -15225,6 +15349,40 @@
        [
         "skip",
         "skip"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Gene aliases",
+      "value": "",
+      "placeholder": "none (path, URL or e.g. PlasmoDB-72_Pfalciparum3D7)",
+      "tooltip": "An alias table of the annotation's release, for data aligned to an older one: gene ids are resolved first, var_names unchanged",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Genes",
+      "disabled": false,
+      "options": [
+       [
+        "all genes",
+        null
+       ],
+       [
+        "highly_variable",
+        "highly_variable"
+       ],
+       [
+        "highly_variable_seurat",
+        "highly_variable_seurat"
+       ],
+       [
+        "highly_variable_seurat_v3_paper",
+        "highly_variable_seurat_v3_paper"
        ]
       ],
       "width": "98%"

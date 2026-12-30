@@ -2,6 +2,7 @@
 added to var."""
 
 import gzip
+import json
 
 import anndata
 import numpy as np
@@ -9,7 +10,7 @@ import pandas as pd
 import pytest
 
 from sclab.dataset.processor._codegen import LOAD_PLACEHOLDER
-from sclab.session import Session
+from sclab.session import Session, read_step_history
 
 STEP = "Attach Gene Info"
 T = "\t"
@@ -222,3 +223,121 @@ def test_accepts_table_suffixes():
     names = ["a.tsv", "b.CSV.gz", "c.txt", "d.txt.gz", "e.xlsx", "f.gtf.gz", "g.gff3"]
     assert all(suffix_of(n).lower() in file_param.suffixes for n in names)
     assert suffix_of("genes.h5ad") not in file_param.suffixes
+
+
+# -- gene aliases: data aligned to an older release ---------------------------
+
+PF_GFF = "".join(
+    f"c1{T}VEuPathDB{T}protein_coding_gene{T}{i}00{T}{i}50{T}.{T}+{T}.{T}"
+    f"ID=PFX_{i:02d};Name=PfSym{i};description=protein {i}%2C putative"
+    f";ebi_biotype=protein_coding\n"
+    for i in range(1, 4)
+)
+TG_GFF = (
+    f"c2{T}VEuPathDB{T}protein_coding_gene{T}1{T}50{T}.{T}+{T}.{T}"
+    "ID=TGY_01;Name=SAG1;description=surface antigen;ebi_biotype=protein_coding\n"
+)
+
+
+def alias_adata():
+    """PFX_01 current, PfOld_2 / TgOld_1 renamed, PfOld_split ambiguous."""
+    names = ["PFX_01", "PfOld_2", "PfOld_split", "TgOld_1", "TGY_01", "GFP"]
+    var = pd.DataFrame(index=names)
+    var["pf"] = [True, True, True, False, False, False]
+    var["tg"] = [False, False, False, True, True, False]
+    return anndata.AnnData(np.ones((3, 6), dtype=np.float32), var=var)
+
+
+@pytest.fixture
+def alias_files(nb):
+    (nb / "PlasmoDB-72_PfakeX.gff").write_text(PF_GFF)
+    (nb / "ToxoDB-72_TfakeY.gff").write_text(TG_GFF)
+    (nb / "PlasmoDB-72_PfakeX_GeneAliases.txt").write_text(
+        "PFX_02\tPfOld_2\nPFX_02\tPfOld_split\nPFX_03\tPfOld_split\n"
+    )
+    (nb / "ToxoDB-72_TfakeY_GeneAliases.txt").write_text("TGY_01\tTgOld_1\n")
+    return nb
+
+
+def test_aliases_per_genome_history_h5ad_code_and_replay(alias_files, tmp_path):
+    session = Session(alias_adata(), workflow="")
+    pf = {"path": "PlasmoDB-72_PfakeX.gff", "aliases": "PlasmoDB-72_PfakeX_GeneAliases.txt",
+          "alignment_release": "68", "genes": "pf", "columns": ("symbol", "description")}  # fmt: skip
+    tg = {"path": "ToxoDB-72_TfakeY.gff", "aliases": "ToxoDB-72_TfakeY_GeneAliases.txt",
+          "genes": "tg", "columns": ("symbol", "description"), "on_conflict": "replace"}  # fmt: skip
+    state = session.panel_state(STEP, pf)
+    assert state["reason"] is None and state["params"]["alignment_release"]["visible"]
+    assert [o[1] for o in state["params"]["genes"]["options"]] == [None, "pf", "tg"]
+    fresh = Session(alias_adata(), workflow="").panel_state(STEP)
+    assert not fresh["params"]["alignment_release"]["visible"]
+    messages = []
+    session.processor.steps[STEP].update_output = lambda m, clear=True: messages.append(m)
+    entry = session.run(STEP, pf)
+    assert entry["status"] == "success", entry.get("error")
+    assert messages[-1] == (
+        "2 of 3 genes matched; ids 1 same, 1 renamed, 1 ambiguous, 0 unknown; "
+        "added: symbol, description, gene_id_current, gene_id_status"
+    )
+    recorded = entry["params"]
+    provenance = recorded["provenance"]
+    assert provenance["genome"] == "PfakeX" and provenance["alignment_release"] == "68"
+    assert provenance["gene_info"]["source"] == "PlasmoDB-72_PfakeX.gff"
+    assert provenance["gene_info"]["release"] == "72"
+    assert {k: provenance["aliases"][k] for k in ("source", "release", "n")} == {
+        "source": "PlasmoDB-72_PfakeX_GeneAliases.txt", "release": "72", "n": 3
+    }  # fmt: skip
+    assert session.run(STEP, tg)["status"] == "success"
+    var = session.adata.var.copy()  # writing an h5ad makes its text categorical
+    assert var.index.tolist() == alias_adata().var_names.tolist()
+    assert var["gene_id_status"].tolist() == [
+        "same", "renamed", "ambiguous", "renamed", "same", None
+    ]  # fmt: skip
+    assert var["symbol"].tolist() == ["PfSym1", "PfSym2", None, "SAG1", "SAG1", None]
+    assert var["description"].tolist()[1:4] == [
+        "protein 2, putative · now PFX_02",
+        "now one of PFX_02, PFX_03",
+        "surface antigen · now TGY_01",
+    ]
+    records = json.loads(session.adata.uns["sclab"]["gene_info"])
+    assert set(records) == {"PfakeX", "TfakeY"}
+
+    code = session.to_code()
+    assert 'aliases="PlasmoDB-72_PfakeX_GeneAliases.txt"' in code
+    assert 'alignment_release="68"' in code and 'genes="tg"' in code
+    namespace = {"input_adata": alias_adata()}
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    pd.testing.assert_frame_equal(namespace["adata"].var, var)
+
+    # through an h5ad: the history (and uns record) survive, and replay
+    session.adata.write_h5ad(tmp_path / "a.h5ad")
+    saved = anndata.read_h5ad(tmp_path / "a.h5ad")
+    assert json.loads(saved.uns["sclab"]["gene_info"]) == records
+    assert saved.var["gene_id_status"].astype(object).tolist()[:5] == (
+        var["gene_id_status"].tolist()[:5]
+    )
+    history = read_step_history(saved)
+    target = Session(alias_adata(), workflow="")
+    new = target.replay(history)
+    assert [e["params"] for e in new] == [e["params"] for e in session.history()]
+    pd.testing.assert_frame_equal(target.adata.var, var)
+
+    # an alias table that changed: refused, nothing applied
+    with open(alias_files / "ToxoDB-72_TfakeY_GeneAliases.txt", "a") as f:
+        f.write("TGY_01\tTgOld_9\n")
+    refused = Session(alias_adata(), workflow="")
+    with pytest.raises(ValueError, match="gene alias table .*changed"):
+        refused.replay(history)
+    assert "symbol" not in refused.adata.var
+    (alias_files / "ToxoDB-72_TfakeY_GeneAliases.txt").unlink()
+    with pytest.raises(ValueError, match="cannot be read"):
+        Session(alias_adata(), workflow="").replay(history)
+
+
+def test_without_aliases_records_and_code_unchanged(nb):
+    session = Session(make_adata(), workflow="")
+    entry = session.run(STEP, {"path": "genes.gtf.gz", "on_conflict": "replace"})
+    assert "provenance" not in entry["params"]
+    assert entry["params"]["aliases"] is None and entry["params"]["genes"] is None
+    code = session.to_code()
+    assert "aliases=" not in code and "genes=" not in code
+    assert "gene_info" not in session.adata.uns.get("sclab", {})
