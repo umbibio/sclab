@@ -367,6 +367,117 @@ def test_hosted_genes_table_genome_and_code(alias_files):
     assert new["params"] == entry["params"]
 
 
+# -- genome=: a human + parasite dataset, each genome's genes tagged ----------
+
+
+def mixed_adata():
+    """SHARED is in both genes tables, GFP in none."""
+    names = ["PFX_01", "PfOld_2", "PfOld_split", "ENSGF1", "ENSGF2", "SHARED", "GFP"]
+    var = pd.DataFrame({"note": list("abcdefg")}, index=names)
+    return anndata.AnnData(np.ones((3, 7), dtype=np.float32), var=var)
+
+
+@pytest.fixture
+def mixed_files(alias_files):
+    with open(alias_files / "PlasmoDB-72_PfakeX.gff", "a") as f:
+        f.write(
+            f"c1{T}VEuPathDB{T}protein_coding_gene{T}900{T}950{T}.{T}+{T}.{T}"
+            "ID=SHARED;Name=PfShared;description=parasite side\n"
+        )
+    (alias_files / "human.tsv").write_text(  # ENSGF2 is versioned here only
+        "gene_id\tname\tdescription\n"
+        "ENSGF1\tHA\thuman a\nENSGF2.5\tHB\t\nSHARED\tHS\thuman side\n"
+    )
+    return alias_files
+
+
+PARASITE = {"path": "PlasmoDB-72_PfakeX.gff", "genome": "Pf",
+            "aliases": "PlasmoDB-72_PfakeX_GeneAliases.txt",
+            "columns": ("symbol", "description")}  # fmt: skip
+# aliases "": a session keeps the values set by its previous run
+HUMAN = {"path": "human.tsv", "genome": "human", "aliases": "",
+         "columns": ("name", "description")}  # fmt: skip
+
+
+def check_mixed(var):
+    assert listed(var["gene_genome"]) == [
+        "Pf", "Pf", "Pf", "human", "human", "Pf", None
+    ]  # fmt: skip
+    assert listed(var["symbol"]) == [
+        "PfSym1", "PfSym2", None, "HA", "HB", "PfShared", None
+    ]  # fmt: skip
+    assert listed(var["description"]) == [
+        "protein 1, putative", "protein 2, putative · now PFX_02",
+        "now one of PFX_02, PFX_03", "human a", None, "parasite side", None,
+    ]  # fmt: skip
+    # the human run has no aliases: the status columns stay the parasite's
+    assert listed(var["gene_id_status"]) == [
+        "same", "renamed", "ambiguous", None, None, "same", None
+    ]  # fmt: skip
+    assert listed(var["gene_id_targets"]) == [
+        "", "PFX_02", "PFX_02;PFX_03", None, None, "", None
+    ]  # fmt: skip
+    assert var["note"].astype(str).tolist() == list("abcdefg")
+
+
+def test_genome_tags_history_h5ad_code_and_replay(mixed_files, tmp_path):
+    session = Session(mixed_adata(), workflow="")
+    fresh = session.panel_state(STEP)["params"]["genome"]
+    assert fresh["visible"]  # also without aliases
+    messages = []
+    session.processor.steps[STEP].update_output = lambda m, clear=True: messages.append(m)
+    first = session.run(STEP, PARASITE)
+    assert first["status"] == "success", first.get("error")
+    assert messages[-1] == (
+        "3 of 4 genes matched; ids 2 same, 1 renamed, 1 ambiguous, 0 unknown; "
+        "4 tagged Pf; added: symbol, description, gene_id_current, "
+        "gene_id_status, gene_id_targets, gene_genome"
+    )
+    # through an h5ad (categorical columns): the second run, with "error"
+    session.adata.copy().write_h5ad(tmp_path / "one.h5ad")
+    loaded = anndata.read_h5ad(tmp_path / "one.h5ad")
+    second_session = Session(loaded, workflow="")
+    reloaded = second_session.run(STEP, HUMAN)
+    assert reloaded["status"] == "success", reloaded.get("error")
+    check_mixed(second_session.adata.var)
+
+    state = session.panel_state(STEP, HUMAN)
+    assert state["inputs"] == [{"location": {"var": ["gene_genome"]}}]
+    second = session.run(STEP, HUMAN)
+    assert second["status"] == "success", second.get("error")
+    assert messages[-1] == (
+        "2 of 2 genes matched on 'gene_id'; 2 tagged human, 1 skipped "
+        "(another genome's); added: symbol, description, gene_genome"
+    )
+    var = session.adata.var.copy()
+    check_mixed(var)
+    assert isinstance(var["gene_genome"].dtype, pd.CategoricalDtype)
+    records = json.loads(session.adata.uns["sclab"]["gene_info"])
+    assert set(records) == {"Pf", "human"}
+    assert (records["Pf"]["n_tagged"], records["Pf"]["n_conflict"]) == (4, 0)
+    assert records["Pf"]["status_counts"] == {
+        "same": 2, "renamed": 1, "ambiguous": 1, "unknown": 0
+    }  # fmt: skip
+    human = records["human"]
+    assert (human["n_tagged"], human["n_conflict"]) == (2, 1)
+    assert human["aliases"] is None and "status_counts" not in human
+    assert human["gene_info"]["source"] == "human.tsv"
+
+    code = session.to_code()
+    assert 'genome="Pf"' in code and 'genome="human"' in code
+    namespace = {"input_adata": mixed_adata()}
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    pd.testing.assert_frame_equal(namespace["adata"].var, var)
+
+    session.adata.write_h5ad(tmp_path / "two.h5ad")
+    saved = anndata.read_h5ad(tmp_path / "two.h5ad")
+    check_mixed(saved.var)
+    target = Session(mixed_adata(), workflow="")
+    new = target.replay(read_step_history(saved))
+    assert [e["params"] for e in new] == [e["params"] for e in session.history()]
+    pd.testing.assert_frame_equal(target.adata.var, var)
+
+
 def test_without_aliases_records_and_code_unchanged(nb):
     session = Session(make_adata(), workflow="")
     entry = session.run(STEP, {"path": "genes.gtf.gz", "on_conflict": "replace"})

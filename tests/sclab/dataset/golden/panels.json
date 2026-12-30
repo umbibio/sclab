@@ -1441,6 +1441,16 @@
       "width": "98%"
      },
      {
+      "type": "Text",
+      "description": "Genome",
+      "value": "",
+      "placeholder": "all genes (e.g. TgondiiME49)",
+      "tooltip": "For several genomes: only the genes in this table or alias table are handled, and tagged with this name in var['gene_genome']",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
       "type": "Dropdown",
       "description": "Genes",
       "disabled": false,
@@ -4951,6 +4961,16 @@
       "value": "",
       "placeholder": "none (path, URL or e.g. PlasmoDB-72_Pfalciparum3D7)",
       "tooltip": "An alias table of the annotation's release, for data aligned to an older one: gene ids are resolved first, var_names unchanged",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Genome",
+      "value": "",
+      "placeholder": "all genes (e.g. TgondiiME49)",
+      "tooltip": "For several genomes: only the genes in this table or alias table are handled, and tagged with this name in var['gene_genome']",
       "disabled": false,
       "continuous_update": false,
       "width": "98%"
@@ -8545,6 +8565,16 @@
       "width": "98%"
      },
      {
+      "type": "Text",
+      "description": "Genome",
+      "value": "",
+      "placeholder": "all genes (e.g. TgondiiME49)",
+      "tooltip": "For several genomes: only the genes in this table or alias table are handled, and tagged with this name in var['gene_genome']",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
       "type": "Dropdown",
       "description": "Genes",
       "disabled": false,
@@ -11792,6 +11822,16 @@
       "value": "",
       "placeholder": "none (path, URL or e.g. PlasmoDB-72_Pfalciparum3D7)",
       "tooltip": "An alias table of the annotation's release, for data aligned to an older one: gene ids are resolved first, var_names unchanged",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Genome",
+      "value": "",
+      "placeholder": "all genes (e.g. TgondiiME49)",
+      "tooltip": "For several genomes: only the genes in this table or alias table are handled, and tagged with this name in var['gene_genome']",
       "disabled": false,
       "continuous_update": false,
       "width": "98%"
@@ -15359,6 +15399,16 @@
       "value": "",
       "placeholder": "none (path, URL or e.g. PlasmoDB-72_Pfalciparum3D7)",
       "tooltip": "An alias table of the annotation's release, for data aligned to an older one: gene ids are resolved first, var_names unchanged",
+      "disabled": false,
+      "continuous_update": false,
+      "width": "98%"
+     },
+     {
+      "type": "Text",
+      "description": "Genome",
+      "value": "",
+      "placeholder": "all genes (e.g. TgondiiME49)",
+      "tooltip": "For several genomes: only the genes in this table or alias table are handled, and tagged with this name in var['gene_genome']",
       "disabled": false,
       "continuous_update": false,
       "width": "98%"

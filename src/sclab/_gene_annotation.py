@@ -366,7 +366,8 @@ def _first_value(frame, column):
 
 
 def _provenance(table, aliases, counts, alignment_release, genome=None) -> dict:
-    """The record of a run with aliases (see :func:`attach_gene_info`)."""
+    """The record of a run with aliases or a genome (see
+    :func:`attach_gene_info`); ``aliases`` and ``counts`` None without."""
     from .genomes import _aliases_sha, _stem_parts, gene_table_sha
 
     gene_source = table.attrs.get("source")
@@ -374,22 +375,27 @@ def _provenance(table, aliases, counts, alignment_release, genome=None) -> dict:
         gene_sha = gene_table_sha(table)
     except ValueError:  # no id / name column picked: not a gene table to hash
         gene_sha = None
-    alias_source = aliases.attrs.get("source")
+    alias_source = None if aliases is None else aliases.attrs.get("source")
     alias_stem = _stem_parts(alias_source or "")
     gene_stem = _stem_parts(gene_source or "")
-    genome = genome or _first_value(aliases, "genome") or gene_stem.get("genome")
-    genome = genome or "default"
-    return {
+    if genome is None:  # then there are aliases
+        genome = _first_value(aliases, "genome") or gene_stem.get("genome")
+        genome = genome or "default"
+    record = None
+    if aliases is not None:
+        release = _first_value(aliases, "source_release") or alias_stem.get("release")
+        record = {"source": alias_source, "release": release, "n": len(aliases),
+                  "sha": _aliases_sha(aliases)}  # fmt: skip
+    out = {
         "genome": genome,
         "alignment_release": alignment_release,
         "gene_info": {"source": gene_source, "release": gene_stem.get("release"),
                       "n": len(table), "sha": gene_sha},
-        "aliases": {"source": alias_source,
-                    "release": _first_value(aliases, "source_release")
-                    or alias_stem.get("release"),
-                    "n": len(aliases), "sha": _aliases_sha(aliases)},
-        "status_counts": counts,
+        "aliases": record,
     }  # fmt: skip
+    if counts is not None:
+        out["status_counts"] = counts
+    return out
 
 
 def _note(description, current, status, targets):
@@ -411,6 +417,7 @@ _STATUS_COLUMNS = {
     "gene_id_status": "status",
     "gene_id_targets": "targets",
 }
+GENE_GENOME = "gene_genome"  # var column: the genome= run that handled a gene
 
 
 def attach_gene_info(
@@ -472,7 +479,8 @@ def attach_gene_info(
         For a column ``adata.var`` already has: ``"error"`` (raise
         ``ValueError``, nothing changed), ``"replace"``, ``"keep_both"`` (the
         new column is named ``<name>_2``, or ``_3``, ... if taken) or
-        ``"skip"`` (not added).
+        ``"skip"`` (not added). With ``genome``, a column counts as there only
+        if it holds a value for one of the run's genes.
     use_symbols
         Make the matched symbols the ``var_names`` (de-duplicated as
         ``anndata``'s ``var_names_make_unique``: ``-1``, ``-2``, ...),
@@ -506,15 +514,25 @@ def attach_gene_info(
         column; missing values: False): e.g. one genome of a mixed-species
         dataset, repeating the call per genome with its own table and
         aliases. A ``var`` column written that exists keeps its values for
-        the other genes (pass ``on_conflict="replace"`` for the second
-        genome). None: all genes.
+        the other genes (without ``genome``, pass ``on_conflict="replace"``
+        for the second genome). None: all genes.
     alignment_release
         The release the dataset was aligned to, if known (e.g. ``"68"``),
         for the provenance record.
     genome
-        The genome's name, the key of the provenance record. None: the
-        aliases' ``genome``, else the table source's stem's, else
-        ``"default"``. Ignored without ``aliases`` (no record).
+        The genome's name, for a dataset of several genomes. The run then
+        handles only this genome's genes: those whose id (``var_names`` or
+        ``key``; prefix, then version stripped on both sides) is in the
+        table's ``gene_id`` or, with ``aliases``, among the aliases or their
+        ``gene_id``. No column changes for the other genes. It tags them in the
+        categorical ``var["gene_genome"]``; a gene tagged with another genome
+        is skipped (the first genome keeps it). A column that is empty for all
+        the handled genes is written whatever ``on_conflict`` says, so one
+        call per genome needs no ``"replace"``. Also the key of the
+        provenance record, which is then kept without ``aliases`` too. None:
+        all genes of ``genes``, the record (with ``aliases`` only) keyed by
+        the aliases' ``genome``, else the table source's stem's, else
+        ``"default"``.
 
     Returns
     -------
@@ -522,8 +540,8 @@ def attach_gene_info(
     or "gene_id" or "symbol"; None if nothing matched), "var_key" (key),
     "strip_version", "columns"`` (the table columns added; with
     ``aliases``, then ``gene_id_current``, ``gene_id_status``,
-    ``gene_id_targets``), ``"added"`` (the
-    ``var`` columns they were written to, in the same order)``}``. Genes
+    ``gene_id_targets``; with ``genome``, then ``gene_genome``), ``"added"``
+    (the ``var`` columns they were written to, in the same order)``}``. Genes
     without a match get missing values (None). Nothing is added if no gene
     matched. With ``aliases``, also ``"status_counts"`` (``{status: genes}``
     of the genes considered) and ``"provenance"``: ``{"genome"`` (as the
@@ -532,7 +550,12 @@ def attach_gene_info(
     one), ``"release"`` (of the stem, or the aliases' ``source_release``),
     ``"n"`` (rows), ``"sha"``}``: the table's
     :func:`sclab.genomes.gene_table_sha`, the aliases' ``alias``,
-    ``gene_id`` and ``kind`` hashed alike), ``"status_counts"``}``.
+    ``gene_id`` and ``kind`` hashed alike), ``"status_counts"``}``. With
+    ``genome``, the summary and the provenance also have ``"n_tagged"`` (the
+    genes tagged; ``"total"`` and ``status_counts`` count these) and
+    ``"n_conflict"`` (its genes skipped as another genome's); without
+    ``aliases``, ``"provenance"`` has ``"aliases": None`` and no
+    ``status_counts``.
 
     Raises
     ------
@@ -557,20 +580,41 @@ def attach_gene_info(
         (adata.var_names if key is None else adata.var[key]).astype(str)
     )
     mask = _genes_mask(adata, genes)
-    valid, resolved = mask, None
-    if aliases is not None:
-        from .genomes import _TABLE_ID_COLUMNS, _pick
+    resolved, n_conflict = None, 0
+    if aliases is not None or genome is not None:
+        from .genomes import _TABLE_ID_COLUMNS, _current_ids, _pick
         from .genomes import read_gene_aliases, resolve_gene_ids
 
-        if not isinstance(aliases, pd.DataFrame):
+        if aliases is not None and not isinstance(aliases, pd.DataFrame):
             aliases = read_gene_aliases(aliases)
         # its ids are current too: indexed by gene_id, or (read_table) a column
         has_ids = table.index.name == "gene_id" or _pick(table, _TABLE_ID_COLUMNS)
-        resolved = resolve_gene_ids(names, aliases, genes=table if has_ids else None)
+        current = _current_ids(table) if has_ids else []
+        if genome is not None:
+            if not current and aliases is None:
+                raise ValueError("genome= needs a gene table with a gene_id column")
+            # as the table match: versions stripped on both sides
+            ids = _strip_id_prefixes(pd.Index(current, dtype=object))
+            current = [*current, *_strip_version(ids)]
+        known = aliases
+        if known is None:
+            known = pd.DataFrame(columns=["alias", "gene_id"], dtype=object)
+        resolved = resolve_gene_ids(names, known, genes=current)
+        if genome is not None:  # this genome's genes, not yet another's
+            mask = mask & (resolved["status"] != "unknown").to_numpy()
+            if GENE_GENOME in adata.var.columns:
+                tags = adata.var[GENE_GENOME]
+                other = (tags.notna() & (tags.astype(object) != genome)).to_numpy()
+                n_conflict = int((mask & other).sum())
+                mask = mask & ~other
+        if aliases is None:
+            resolved = None
+    valid = mask
+    if resolved is not None:
         resolved.loc[resolved["status"] == "same", "targets"] = ""
         resolved.loc[~mask, :] = None
         ids = resolved["gene_id"].to_numpy()
-        valid = valid & pd.notna(ids)
+        valid = mask & pd.notna(ids)
         names = pd.Index(np.where(valid, ids, "").astype(str))
     if id_column is None and table.index.name == "gene_id":  # read_gene_annotation's
         lookups = {"gene_id": table.index}
@@ -616,22 +660,33 @@ def attach_gene_info(
         "columns": columns,
         "added": [],
     }
-    if resolved is not None:
-        considered = resolved["status"].dropna()
-        counts = {s: int((considered == s).sum()) for s in RESOLVE_STATUSES}
+    tagged = {}
+    if genome is not None:  # nothing is written when nothing matched
+        n_tagged = int(mask.sum()) if matched else 0
+        tagged = {"n_tagged": n_tagged, "n_conflict": n_conflict}
+        summary.update(tagged)
+    if resolved is not None or genome is not None:
+        counts = None
+        if resolved is not None:
+            considered = resolved["status"].dropna()
+            counts = {s: int((considered == s).sum()) for s in RESOLVE_STATUSES}
+            summary["status_counts"] = counts
         provenance = _provenance(table, aliases, counts, alignment_release, genome)
-        summary.update(status_counts=counts, provenance=provenance)
+        summary["provenance"] = {**provenance, **tagged}
     if not matched:
         return summary
 
-    if use_symbols and on_conflict == "skip" and "gene_id" in adata.var.columns:
+    existing = adata.var.columns
+    if genome is not None:  # a column empty for this run's genes is no conflict
+        existing = [c for c in existing if adata.var[c][mask].notna().any()]
+    if use_symbols and on_conflict == "skip" and "gene_id" in existing:
         raise ValueError(
             "adata.var already has 'gene_id', where use_symbols keeps the old "
             "names: drop it first, or pass another on_conflict than 'skip'"
         )
     status = list(_STATUS_COLUMNS) if resolved is not None else []
     to_write = [*columns, *status, *(["gene_id"] if use_symbols else [])]
-    targets = _targets(adata.var.columns, to_write, on_conflict)
+    targets = _targets(existing, to_write, on_conflict)
     id_target = targets.pop()[1] if use_symbols else None
     summary["columns"] = [c for c, _ in targets]
     summary["added"] = [t for _, t in targets]
@@ -648,9 +703,17 @@ def attach_gene_info(
                 [_note(*row) for row in zip(values, *resolved.to_numpy().T)],
                 dtype=object,
             )
-        if genes is not None and target in adata.var.columns:  # others: kept
+        partial = genes is not None or genome is not None
+        if partial and target in adata.var.columns:  # other genes: kept
             values = np.where(mask, values, adata.var[target].to_numpy(object))
         new[target] = values
+    if genome is not None:
+        tags = np.full(adata.n_vars, None)
+        if GENE_GENOME in adata.var.columns:
+            tags = adata.var[GENE_GENOME].to_numpy(object)
+        new[GENE_GENOME] = pd.Categorical(np.where(mask, genome, tags))
+        summary["columns"].append(GENE_GENOME)
+        summary["added"].append(GENE_GENOME)
     var_names = None
     if use_symbols:
         from anndata.utils import make_index_unique
@@ -663,11 +726,17 @@ def attach_gene_info(
         extra = {"var_names": var_names} if use_symbols else {}
         return {**summary, "var": new, **extra}
     for target in new.columns:
-        adata.var[target] = new[target].to_numpy()
-    if resolved is not None:
+        values = new[target]
+        categorical = isinstance(values.dtype, pd.CategoricalDtype)
+        adata.var[target] = values.values if categorical else values.to_numpy()
+    if "provenance" in summary:
         _record(adata, summary["provenance"])
     if var_names is not None:
-        adata.var[id_target] = adata.var_names.to_numpy()
+        old = adata.var_names.to_numpy(object)
+        if genome is not None:  # other genes keep their value
+            kept = adata.var.get(id_target)
+            old = np.where(mask, old, None if kept is None else kept.to_numpy(object))
+        adata.var[id_target] = old
         adata.var_names = var_names
     return summary
 

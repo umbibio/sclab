@@ -115,9 +115,9 @@ class AttachGeneInfo(ProcessorStepBase):
     run records ``provenance`` (as ``attach_gene_info``'s summary, also in
     ``adata.uns["sclab"]["gene_info"]``), whose ``aliases`` record
     ``{"source", "release", "n", "sha"}`` a replay checks: it refuses if the
-    source cannot be read or its sha differs. ``genome`` names the record
-    (empty: as ``attach_gene_info``'s). ``genes`` (a boolean ``var``
-    column) limits the step to those genes: one step per genome of a
+    source cannot be read or its sha differs. ``genes`` (a boolean ``var``
+    column) limits the step to those genes. ``genome`` (``attach_gene_info``'s)
+    handles and tags only that genome's genes: one step per genome of a
     mixed-species dataset, each with its own file and aliases.
     """
 
@@ -181,8 +181,9 @@ class AttachGeneInfo(ProcessorStepBase):
             "genome",
             "Genome",
             "",
-            placeholder="from the file name (e.g. TgondiiME49)",
-            visible=_has_aliases,
+            placeholder="all genes (e.g. TgondiiME49)",
+            help="For several genomes: only the genes in this table or alias "
+            "table are handled, and tagged with this name in var['gene_genome']",
         ),
         schema.Choice("genes", "Genes", _gene_masks, None),
     ]
@@ -271,7 +272,9 @@ class AttachGeneInfo(ProcessorStepBase):
 
     @staticmethod
     def inputs(params: dict, adata) -> list[dict]:
-        return declare(var=[params.get("key"), params.get("genes")])
+        tags = "gene_genome" if params.get("genome") else None
+        tags = tags if tags in adata.var.columns else None  # read for conflicts
+        return declare(var=[params.get("key"), params.get("genes"), tags])
 
     @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
@@ -281,7 +284,7 @@ class AttachGeneInfo(ProcessorStepBase):
             return []
         title = f"Gene info from {Path(params.get('path') or '').name}"
         out = [{"kind": "var_columns", "location": {"var": columns}, "title": title}]
-        if params.get("aliases"):  # the provenance record
+        if params.get("aliases") or params.get("genome"):  # the provenance record
             out.append({"location": {"uns": f"{UNS_KEY}/{GENE_INFO_KEY}"}})
         return out
 
@@ -326,11 +329,14 @@ class AttachGeneInfo(ProcessorStepBase):
             alignment_release=alignment_release or None,
             genome=genome or None,
         )
+        skipped = summary.get("n_conflict")
         if not summary["matched"]:
             hint = "'Match on' and 'ID column'"
             if not is_table:
                 hint = "'Match on', 'ID column' and 'ID attribute'"
             name = Path(path).name
+            if skipped:
+                hint += f" ({skipped:,} of its genes are tagged with another genome)"
             raise ValueError(f"No genes match the ids of {name}: check {hint}")
         keys = ("matched", "total", "added", "strip_version", "provenance")
         getattr(self, "_recorded", {}).update(
@@ -341,6 +347,10 @@ class AttachGeneInfo(ProcessorStepBase):
         ids = ""
         if counts := summary.get("status_counts"):
             ids = "; ids " + ", ".join(f"{n:,} {s}" for s, n in counts.items())
+        if "n_tagged" in summary:
+            ids += f"; {summary['n_tagged']:,} tagged {genome}"
+            if skipped:
+                ids += f", {skipped:,} skipped (another genome's)"
         self.update_output(
             f"{summary['matched']:,} of {summary['total']:,} genes matched{on}"
             f"{ids}; added: {added}"

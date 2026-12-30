@@ -387,6 +387,49 @@ def test_genome_names_the_record_and_copy_suffix(tmp_path, files):
     assert list(json.loads(adata.uns["sclab"]["gene_info"])) == ["mine"]
 
 
+def hosted(ids, names):
+    return pd.DataFrame(
+        {"symbol": names}, index=pd.Index(ids, name="gene_id"), dtype=object
+    )
+
+
+def test_genome_overlap_and_existing_values():
+    a_table = hosted(["A1", "BOTH"], ["a1", "both_a"])
+    b_table = hosted(["B1", "BOTH"], ["b1", "both_b"])
+    adata = anndata.AnnData(np.ones((2, 4), dtype=np.float32),
+                            var=pd.DataFrame(index=["A1", "B1", "BOTH", "X"]))  # fmt: skip
+    attach_gene_info(adata, a_table, genome="a", use_symbols=True)
+    s = attach_gene_info(adata, b_table, genome="b", use_symbols=True)
+    # BOTH is var_name "both_a" now, so no member of b by id
+    assert (s["n_tagged"], s["n_conflict"], s["total"], s["matched"]) == (1, 0, 1, 1)
+    assert adata.var_names.tolist() == ["a1", "b1", "both_a", "X"]
+    assert listed(adata.var["gene_id"]) == ["A1", "B1", "BOTH", None]
+    assert listed(adata.var["gene_genome"]) == ["a", "b", "a", None]
+
+    # the same genome again: its columns hold values, so on_conflict applies
+    with pytest.raises(ValueError, match="already has"):
+        attach_gene_info(adata, a_table, genome="a", key="gene_id")
+    s = attach_gene_info(adata, a_table, genome="a", key="gene_id",
+                         on_conflict="replace")  # fmt: skip
+    assert (s["n_tagged"], s["n_conflict"]) == (2, 0)
+    assert listed(adata.var["symbol"]) == ["a1", "b1", "both_a", None]
+
+    # all its genes are another genome's: nothing written
+    before = adata.var.copy()
+    s = attach_gene_info(adata, hosted(["BOTH"], ["z"]), genome="z", key="gene_id")
+    assert (s["matched"], s["n_tagged"], s["n_conflict"]) == (0, 0, 1)
+    pd.testing.assert_frame_equal(adata.var, before)
+
+    # a mask is intersected with the table's genes
+    fresh = anndata.AnnData(np.ones((2, 3), dtype=np.float32),
+                            var=pd.DataFrame(index=["A1", "BOTH", "X"]))  # fmt: skip
+    attach_gene_info(fresh, a_table, genome="a", genes=np.array([False, True, True]))
+    assert listed(fresh.var["gene_genome"]) == [None, "a", None]
+
+    with pytest.raises(ValueError, match="needs a gene table with a gene_id"):
+        attach_gene_info(fresh, pd.DataFrame({"ensembl": ["A1"]}), genome="a")
+
+
 # -- real VEuPathDB files: local only, never copied into the repository --------
 
 REAL = Path("/mnt/wsl")

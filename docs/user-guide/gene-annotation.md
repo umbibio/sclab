@@ -123,20 +123,41 @@ only `"now one of A, B"` as its description. The run is recorded per genome in
 source, release, rows and sha, and the genes per status.
 
 The record's genome comes from the alias table, else from the gene table's
-file name (a browser's `" (2)"` on a second download is ignored). Pass
-`genome="TgondiiME49"` to name it yourself.
+file name (a browser's `" (2)"` on a second download is ignored).
 
-For a mixed-species dataset, run it once per genome with `genes=` (a boolean
-mask or the name of a boolean `var` column). The second run needs
-`on_conflict="replace"`. Each run only changes its own genes:
+### Several genomes
+
+For a mixed-species dataset, run it once per genome and name each with
+`genome=`:
 
 ```python
 attach_gene_info(adata, "PlasmoDB-72_Pfalciparum3D7", aliases="PlasmoDB-72_Pfalciparum3D7",
-                 genes="is_parasite")
-attach_gene_info(adata, "Ensembl-116_Homo_sapiens.GRCh38",
-                 aliases="Ensembl-116_Homo_sapiens.GRCh38",
-                 genes="is_host", on_conflict="replace")
+                 genome="Pfalciparum3D7")
+attach_gene_info(adata, "Ensembl-116_Homo_sapiens.GRCh38", genome="GRCh38")
 ```
+
+A run with `genome=` handles only that genome's genes: those whose id is in
+the gene table's `gene_id` or, with `aliases=`, among the aliases or their
+`gene_id`. Ids are compared without id prefixes, then without version
+suffixes. Membership is by id only: for `var_names` that are symbols, pass
+`key=` with the id column (symbols listed as aliases also count). No column
+changes for the other genes.
+
+- The handled genes are tagged in the categorical `var["gene_genome"]`.
+- **A gene in two genomes' tables stays with the genome that ran first.** A
+  later run skips it and counts it as a conflict. To move it, clear its
+  `gene_genome` value first.
+- A column that is empty for all the run's genes is written, so a second genome
+  needs no `on_conflict="replace"`. If it holds a value for any of them,
+  `on_conflict` applies (the default raises).
+- The summary and the genome's record have `n_tagged` and `n_conflict`;
+  `total` and `status_counts` count the handled genes only. The record is kept
+  without `aliases=` too (`"aliases": None`). Nothing is written or tagged if
+  no gene matches the table.
+
+`genes=` (a boolean mask or the name of a boolean `var` column) limits a run
+further. Without `genome=`, it is the only limit: nothing is tagged, and a
+second run needs `on_conflict="replace"`.
 
 ### Hosted tables
 
@@ -181,11 +202,13 @@ replay refuses a changed file) and the code calls `read_gene_annotation` (or
 `read_table`) and `attach_gene_info`. Renaming genes by symbol
 (`use_symbols`) is library-only.
 
-**Gene aliases** takes an alias table (a path, URL or hosted stem),
-**Aligned to release** the older release, and **Genome** (optional) the name
-of the record. A table with a `gene_id` and a `name` column writes `name` as
-`symbol`. **Genes** limits the step to a
-boolean `var` column, so you can add one step per genome. The History
+**Gene aliases** takes an alias table (a path, URL or hosted stem), and
+**Aligned to release** the older release. For several genomes, add one step per
+genome and fill in **Genome**: the step handles and tags only that genome's
+genes, as `genome=` above. A step keeps the values of its previous run, so
+clear **Gene aliases** for a genome that has none. A table with a `gene_id`
+and a `name` column writes `name` as `symbol`. **Genes** limits the step to a
+boolean `var` column. The History
 records the provenance. A replay refuses an alias table that cannot be read
 or has changed.
 
