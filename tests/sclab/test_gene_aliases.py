@@ -232,6 +232,44 @@ def test_resolve_symbols_synonyms_and_transcript_targets(files):
     assert extended["status"].tolist() == ["same"]
 
 
+def test_resolve_versioned_current_ids():
+    aliases = pd.DataFrame(
+        {"alias": ["OLD_A", "MAL13P1.100", "OLD_B"],
+         "gene_id": ["ENSGF1", "PF_1", "ENSGF2.1"]}
+    )  # fmt: skip
+    genes = ["ENSGF1.15", "ENSGF2.7", "ENSGF3.2", "MAL13P1.5", "TWO.1", "TWO.2"]
+    cases = {
+        "ENSGF1": ("ENSGF1.15", "same"),  # aliases write it without
+        "ENSGF2": ("ENSGF2.7", "same"),
+        "gene:ENSGF3": ("ENSGF3.2", "same"),
+        "ENSGF3.9": (None, "unknown"),  # another version: not the same gene
+        "OLD_A.4": ("ENSGF1.15", "renamed"),  # the target as the table writes it
+        "MAL13P1.100": ("PF_1", "renamed"),  # an alias beats MAL13P1.5's base
+        "MAL13P1.5": ("MAL13P1.5", "same"),
+        "TWO": (None, "unknown"),  # two current ids share the base
+        "TWO.2": ("TWO.2", "same"),
+    }
+    got = genomes.resolve_gene_ids(list(cases), aliases, genes=genes)
+    assert dict(zip(got.index, zip(got["gene_id"], got["status"]))) == cases
+    # no alias shares its base: not a version of MAL13P1.5
+    alone = genomes.resolve_gene_ids(
+        ["MAL13P1.200"], aliases[:0], genes=["MAL13P1.5"]
+    )
+    assert alone["status"].tolist() == ["unknown"]
+
+
+def test_attach_versioned_table_unversioned_names(files):
+    table = pd.DataFrame(
+        {"symbol": ["HA"]}, index=pd.Index(["ENSGF1.15"], name="gene_id")
+    )
+    adata = anndata.AnnData(np.ones((2, 2), dtype=np.float32),
+                            var=pd.DataFrame(index=["ENSGF1", "ENSGF9"]))  # fmt: skip
+    attach_gene_info(adata, table, aliases=str(files["veupathdb"]))
+    assert listed(adata.var["gene_id_status"]) == ["same", "unknown"]
+    assert listed(adata.var["gene_id_current"]) == ["ENSGF1.15", None]
+    assert listed(adata.var["symbol"]) == ["HA", None]
+
+
 def make_adata():
     names = ["PFX_0100100", "OLD_2", "OLD_SPLIT", "NOPE", "OLD_1"]
     return anndata.AnnData(np.ones((3, 5), dtype=np.float32),

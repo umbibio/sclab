@@ -1749,7 +1749,10 @@ def resolve_gene_ids(ids, aliases, *, genes=None):
     Ids are compared without a leading id prefix (``gene:``, ``rna-``, ...)
     and, failing that, also without a version suffix (``.1``), in this order:
     the id is a current gene id (``same``), then an alias of one or more
-    current genes. Every alias kind resolves (``old_id``, ``symbol``,
+    current genes. An id without a version is also the current ``ENSG….15``
+    (``ENSG…``) if only one current id has that base and the id is not itself
+    an alias; an id with another version (``ENSG….3``) is not. A current id is returned as
+    ``genes`` writes it (versioned, if it is). Every alias kind resolves (``old_id``, ``symbol``,
     ``synonym``). Targets that differ only by a version / transcript suffix
     (``X.1``, ``X.2``) count as one: ``X`` if it is a current gene id (else
     the suffixed id when it is the only one).
@@ -1781,8 +1784,28 @@ def resolve_gene_ids(ids, aliases, *, genes=None):
     index = pd.Index(ids)
     aliases = aliases[aliases["alias"].notna() & aliases["gene_id"].notna()]
     current = set(_strip_id_prefixes(pd.Index(aliases["gene_id"], dtype=object)))
+    table_ids = set()
     if genes is not None:
-        current |= set(_strip_id_prefixes(pd.Index(_current_ids(genes), dtype=object)))
+        table_ids = set(
+            _strip_id_prefixes(pd.Index(_current_ids(genes), dtype=object))
+        )
+        current |= table_ids
+
+    def one_version(ids) -> dict:
+        """``{id without its version: the versioned id}``, where only one of
+        ``ids`` has that base."""
+        out = {}
+        for c in ids:
+            if (base := _VERSION.sub(r"\1", c)) != c:
+                out[base] = None if base in out else c
+        return {base: c for base, c in out.items() if c is not None}
+
+    in_table = one_version(table_ids)
+    versioned = {**one_version(current), **in_table}  # the table's first
+
+    def written(c: str) -> str:
+        return c if c in table_ids else in_table.get(c, c)
+
     names = pd.Index(aliases["alias"], dtype=object)
     keys = _strip_id_prefixes(names)
     targets = _strip_id_prefixes(pd.Index(aliases["gene_id"], dtype=object))
@@ -1804,11 +1827,14 @@ def resolve_gene_ids(ids, aliases, *, genes=None):
     raw = _strip_id_prefixes(index)
     rows, cache = [], {}
     for r, loose_r in zip(raw, _strip_version(raw)):
-        if r in current:
-            rows.append((r, "same", r))
-            continue
-        if loose_r in current:
-            rows.append((loose_r, "same", loose_r))
+        hit = r if r in current else loose_r if loose_r in current else None
+        # only an id without a version, and not an alias as written: MAL13P1.200
+        # is not another "version" of a current MAL13P1.5
+        if hit is None and loose_r == r and r not in exact:
+            hit = versioned.get(loose_r)
+        if hit is not None:
+            hit = written(hit)
+            rows.append((hit, "same", hit))
             continue
         found = exact.get(r) or loose.get(loose_r)
         if not found:
@@ -1816,7 +1842,7 @@ def resolve_gene_ids(ids, aliases, *, genes=None):
             continue
         key = frozenset(found)
         if key not in cache:
-            cache[key] = collapse(found)
+            cache[key] = sorted({written(t) for t in collapse(found)})
         hits = cache[key]
         if len(hits) == 1:
             rows.append((hits[0], "renamed", hits[0]))

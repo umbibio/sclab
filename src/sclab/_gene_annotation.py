@@ -590,12 +590,8 @@ def attach_gene_info(
         # its ids are current too: indexed by gene_id, or (read_table) a column
         has_ids = table.index.name == "gene_id" or _pick(table, _TABLE_ID_COLUMNS)
         current = _current_ids(table) if has_ids else []
-        if genome is not None:
-            if not current and aliases is None:
-                raise ValueError("genome= needs a gene table with a gene_id column")
-            # as the table match: versions stripped on both sides
-            ids = _strip_id_prefixes(pd.Index(current, dtype=object))
-            current = [*current, *_strip_version(ids)]
+        if genome is not None and not current and aliases is None:
+            raise ValueError("genome= needs a gene table with a gene_id column")
         known = aliases
         if known is None:
             known = pd.DataFrame(columns=["alias", "gene_id"], dtype=object)
