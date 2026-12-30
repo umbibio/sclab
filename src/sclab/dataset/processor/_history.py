@@ -39,6 +39,14 @@ obs names of a Keep/Drop selection) replaced by a summary
 ``{"__summary__": "list", "len": n, "sha256": "<16 hex chars>"}``. Summarized
 entries can be displayed and compared but not replayed.
 
+Gene sets (a ``schema.GeneSets`` value) are recorded by reference, each set as
+``{"ref": "<id>@<sha8>", "id", "name", "kind", "n": <genes>, "sha"}``; the
+full sets are in ``adata.uns["sclab"]["gene_sets"]``, JSON text ``{ref:
+set}``, never summarized. ``sha``: the sha256 (hex) of the set as JSON with
+sorted keys, no spaces and non-ASCII characters as they are (UTF-8); the genes
+keep their order, so a reordered set is another version. ``ref`` has its first
+8 characters. Entries holding full sets (older ones) are read as they are.
+
 Pre-0.5 entries ``{"step_description": ..., "params": ...}`` are still accepted.
 """
 
@@ -49,6 +57,8 @@ from hashlib import sha256
 from importlib.metadata import PackageNotFoundError, packages_distributions, version
 
 UNS_KEY = "sclab"
+GENE_SETS_KEY = "gene_sets"  # adata.uns["sclab"]["gene_sets"]
+_REF_KEYS = {"ref", "id", "name", "kind", "n", "sha"}
 UNS_LIST_LIMIT = 50  # lists longer than this are summarized in adata.uns
 
 
@@ -63,9 +73,89 @@ def to_json(value):
     return json.loads(json.dumps(value, default=_json_default))
 
 
+def is_gene_set_ref(value) -> bool:
+    return isinstance(value, dict) and set(value) == _REF_KEYS
+
+
+def _set_sha(gene_set: dict) -> str:
+    text = json.dumps(
+        to_json(gene_set), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return sha256(text.encode()).hexdigest()
+
+
+def read_gene_sets(adata) -> dict[str, dict]:
+    """``{ref: full gene set}`` stored in ``adata``."""
+    text = adata.uns.get(UNS_KEY, {}).get(GENE_SETS_KEY)
+    return json.loads(text) if text else {}
+
+
+def store_gene_sets(adata, gene_sets: list) -> list[dict]:
+    """Keep ``gene_sets`` (full dicts) in ``adata``; their references."""
+    store, refs = read_gene_sets(adata), []
+    for s in gene_sets:
+        sha = _set_sha(s)
+        ref = f"{s['id']}@{sha[:8]}"
+        store[ref] = to_json(s)
+        refs.append(
+            {
+                "ref": ref,
+                "id": s["id"],
+                "name": s["name"],
+                "kind": s["kind"],
+                "n": len(s["genes"]),
+                "sha": sha,
+            }
+        )
+    # uns["sclab"] replaced, not modified (shallow copies)
+    sclab = {**adata.uns.get(UNS_KEY, {}), GENE_SETS_KEY: json.dumps(store)}
+    adata.uns[UNS_KEY] = sclab
+    return refs
+
+
+def expand_gene_set_list(values: list, store: dict) -> list:
+    """``values`` with each reference replaced by its set in ``store``; one
+    that is not there, or whose stored set has another sha, stays."""
+
+    def full(value):
+        if not is_gene_set_ref(value):
+            return value
+        s = store.get(value["ref"])
+        return s if s is not None and _set_sha(s) == value["sha"] else value
+
+    return [full(v) for v in values]
+
+
+def expand_history(history: list[dict], store: dict) -> list[dict]:
+    """``history`` with the full gene sets of ``store`` for their references."""
+
+    def expand(params):
+        return {
+            k: expand_gene_set_list(v, store) if isinstance(v, list) else v
+            for k, v in params.items()
+        }
+
+    return [{**e, "params": expand(e["params"])} for e in history]
+
+
+def unresolved_gene_sets(params: dict) -> list[str]:
+    """The refs of the gene set references left in ``params``."""
+    return [
+        v["ref"]
+        for value in params.values()
+        if isinstance(value, list)
+        for v in value
+        if is_gene_set_ref(v)
+    ]
+
+
 def compact(value):
     """Replace long lists by a ``{"__summary__": "list", "len", "sha256"}`` dict."""
-    if isinstance(value, list) and len(value) > UNS_LIST_LIMIT:
+    if (
+        isinstance(value, list)
+        and len(value) > UNS_LIST_LIMIT
+        and not all(map(is_gene_set_ref, value))  # replayed from the store
+    ):
         digest = sha256(json.dumps(value).encode()).hexdigest()[:16]
         return {"__summary__": "list", "len": len(value), "sha256": digest}
     if isinstance(value, list):

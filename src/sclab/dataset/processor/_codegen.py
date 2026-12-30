@@ -138,6 +138,9 @@ def _entry_code(entry: dict, steps: dict, variables: dict, used: set) -> str | N
             params[key] = Name(var)
             names.add(var)
 
+    if refs := _history.unresolved_gene_sets(params):
+        return f"# {name}: gene sets {refs} are not in the data, no code available"
+
     fn = _CODEGEN.get(name)
     if fn is None:
         to_code = getattr(steps.get(name), "to_code", None)

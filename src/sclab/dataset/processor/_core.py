@@ -466,6 +466,10 @@ class ProcessorCore(EventClient):
         shape_before: tuple[int, int] | None = None,
     ):
         """Record a step run; see :mod:`sclab.dataset.processor._history`."""
+        for p in getattr(self.steps.get(step_description), "params", None) or ():
+            if isinstance(p, schema.GeneSets) and params.get(p.name):
+                refs = _history.store_gene_sets(self.dataset.adata, params[p.name])
+                params = {**params, p.name: refs}
         entry = _history.make_entry(
             step_description,
             params,
@@ -537,8 +541,9 @@ class ProcessorCore(EventClient):
         """
         if self.code_generator is not None:
             return self.code_generator()
+        store = _history.read_gene_sets(self.dataset.adata)
         return _codegen.history_to_code(
-            self.step_history,
+            _history.expand_history(self.step_history, store),
             steps=self.steps,
             header=header,
             source=self.source,
@@ -555,6 +560,7 @@ class ProcessorCore(EventClient):
 
         ``format`` is ``"json"`` or ``"pickle"``; by default the file extension
         (``.json`` / ``.pickle``) decides. ``ValueError`` for anything else.
+        Gene sets are written in full, not by reference.
         Reload it with :meth:`load_step_history` and :meth:`apply_step_history`.
         For a script that reproduces the analysis, use :meth:`generate_code`.
         """
@@ -562,14 +568,17 @@ class ProcessorCore(EventClient):
         if format is None:
             format = path.suffix[1:]
 
+        # the file has no gene set store: full sets, so it replays anywhere
+        store = _history.read_gene_sets(self.dataset.adata)
+        history = _history.expand_history(self.step_history, store)
         if format == "pickle":
             import pickle
 
             with open(path, "wb") as f:
-                pickle.dump(self.step_history, f)
+                pickle.dump(history, f)
         elif format == "json":
             with open(path, "w") as f:
-                json.dump(self.step_history, f, indent=4)
+                json.dump(history, f, indent=4)
         else:
             raise ValueError(f"Unsupported format {format}")
 
@@ -632,8 +641,14 @@ class ProcessorCore(EventClient):
         """
         assert self._loaded_step_history is not None, "No step history loaded"
 
-        current_step_history = _history.succeeded(self.step_history)
-        new_step_history = _history.succeeded(self._loaded_step_history)
+        # with their full gene sets, to compare and run entries holding either
+        store = _history.read_gene_sets(self.dataset.adata)
+        current_step_history = _history.expand_history(
+            _history.succeeded(self.step_history), store
+        )
+        new_step_history = _history.expand_history(
+            _history.succeeded(self._loaded_step_history), store
+        )
         n = len(current_step_history)
         N = len(new_step_history)
         assert N >= n, "Step history mismatch"
@@ -656,6 +671,13 @@ class ProcessorCore(EventClient):
                 reason = str(step.error)
             elif _history.is_summarized(entry["params"]):
                 reason = "summarized params (from adata.uns) cannot be replayed"
+            elif refs := _history.unresolved_gene_sets(entry["params"]):
+                reason = (
+                    f"gene set {', '.join(map(repr, refs))} is missing from this "
+                    "data's adata.uns['sclab']['gene_sets'], or differs from the "
+                    "recorded sha (read a history from another file with "
+                    "full_gene_sets=True)"
+                )
             elif hasattr(step, "unavailable"):  # not BasicProcessorStep
                 params = step.replay_params(entry["params"])
                 self._replay_version = (entry.get("versions") or {}).get("sclab")
@@ -728,6 +750,8 @@ class ProcessorCore(EventClient):
         if applied["status"] != "success":
             return applied.get("error") or applied["status"]
         want = _history.entry_key(entry)["params"]
+        store = _history.read_gene_sets(self.dataset.adata)
+        (applied,) = _history.expand_history([applied], store)
         got = _mask_ids(want, _history.entry_key(applied)["params"])
         if differ := sorted(k for k in got.keys() & want.keys() if got[k] != want[k]):
             return f"replayed with other params than recorded ({', '.join(differ)})"

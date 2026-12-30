@@ -22,9 +22,9 @@ from .dataset.test_codegen import make_adata
 from .test_utils import simple_loop_adata
 
 # bookkeeping sclab writes on every run, not the step's data: the history,
-# the results registry and the citations, in adata.uns["sclab"]
+# its gene sets, the results registry and the citations, in adata.uns["sclab"]
 IGNORED = {("uns", "sclab/history"), ("uns", "sclab/results")}
-IGNORED |= {("uns", "sclab/citations")}
+IGNORED |= {("uns", "sclab/citations"), ("uns", "sclab/gene_sets")}
 # sclab's record of what X holds (sclab.utils.x_name), how it was scaled and
 # the genes kept (Preprocess's Keep only HVGs): covered by declaring X
 WITH_X = {("uns", f"sclab/{k}") for k in ("X", "X_scaled", "subset_hvg")}

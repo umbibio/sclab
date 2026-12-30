@@ -49,13 +49,20 @@ if TYPE_CHECKING:
 __all__ = ["Session", "read_results", "read_step_history"]
 
 
-def read_step_history(adata: AnnData) -> list[dict]:
+def read_step_history(adata: AnnData, *, full_gene_sets: bool = False) -> list[dict]:
     """The step history sclab saved in ``adata.uns``, one dict per step run.
 
     See :mod:`sclab.dataset.processor._history` for the entries' fields. Long
     lists (e.g. the cells of a selection) are summarized there.
+
+    Gene sets are recorded as references into
+    ``adata.uns["sclab"]["gene_sets"]``; ``full_gene_sets=True`` gives the
+    stored sets instead, e.g. to replay the history on other data.
     """
-    return _history.loads_uns(adata)
+    history = _history.loads_uns(adata)
+    if full_gene_sets:
+        return _history.expand_history(history, _history.read_gene_sets(adata))
+    return history
 
 
 def read_results(adata: AnnData) -> list[dict]:
@@ -749,9 +756,16 @@ class Session:
         self.processor.apply_step_history(on_step)
         return [dict(e) for e in self.processor.step_history[n:]]
 
-    def history(self) -> list[dict[str, Any]]:
-        """The steps run (and those recorded in ``adata``), one dict each."""
-        return [dict(e) for e in self.processor.step_history]
+    def history(self, *, full_gene_sets: bool = False) -> list[dict[str, Any]]:
+        """The steps run (and those recorded in ``adata``), one dict each.
+
+        ``full_gene_sets``: gene sets in full rather than by reference, as
+        :func:`read_step_history`, e.g. to :meth:`replay` on other data."""
+        history = self.processor.step_history
+        if full_gene_sets:
+            store = _history.read_gene_sets(self.adata)
+            return _history.expand_history(history, store)
+        return [dict(e) for e in history]
 
     def history_hash(self) -> str:
         """``sclab.history_hash(self.history())``: the sha256 (hex) of the

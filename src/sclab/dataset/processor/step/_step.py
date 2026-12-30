@@ -608,7 +608,8 @@ class Step(EventClient):
         params = {**self.fixed_params, **self.variable_params, **extra_params}
         for p in self.params or ():  # also those given to run(), e.g. by a replay
             if isinstance(p, schema.GeneSets) and p.name in params:
-                params[p.name] = schema._gene_set_list(params[p.name], p.kind)
+                value = params[p.name]
+                params[p.name] = schema._gene_set_list(value, p.kind, self.parent)
         # a selection param's stored mask id is recorded as the mask itself
         params = embed_masks(self.parent.dataset.adata, params)
         self._check(params)

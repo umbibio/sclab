@@ -67,8 +67,8 @@ the value is still a list.
 
 Headless, you may give gene ids instead: a list of ids is one set, a list of
 such lists one set each. They get the ids `set_1`, `set_2`, ... and the
-parameter's kind (`"qc"` if None). `function`, the history and the generated
-code always get set dicts.
+parameter's kind (`"qc"` if None). `function` and the generated code always get
+set dicts.
 
 A set that is not valid blocks the run with its reason, so `validate` only has
 to check that there is one. `schema.GeneSets.matched(sets, adata.var_names)`
@@ -97,9 +97,35 @@ session.processor.add_steps(SetTotals, "My steps")
 session.run("Set Totals", {"sets": [["RPL3", "RPS6"]]})
 ```
 
-(`gene_sets` is `from sclab import gene_sets`.) As any long list in the
-history, a set of more than 50 genes is summarized in `adata.uns`: the history
-of a saved file shows it but cannot replay it.
+(`gene_sets` is `from sclab import gene_sets`.)
+
+#### What the history records
+
+Each set is recorded by reference:
+
+```json
+{"ref": "set_1@1a2b3c4d", "id": "set_1", "name": "Set 1", "kind": "qc",
+ "n": 2, "sha": "1a2b3c4d..."}
+```
+
+The full sets are in `adata.uns["sclab"]["gene_sets"]`, JSON text `{ref: set}`,
+saved with the data and never summarized; a set is stored once. `sha` is the
+sha256 of the set as JSON with sorted keys, no spaces, UTF-8 (the genes in
+their order), and `ref` has its first 8 characters, so a set edited and run
+again gets another ref. So `outputs` and `inputs` get references after a run.
+
+A replay takes the sets from the data's store, and refuses (nothing applied) if
+one is missing or does not match its `sha`. To replay on **other data**, read
+the history with the sets in full:
+
+```python
+entries = sclab.read_step_history(saved, full_gene_sets=True)  # or
+entries = session.history(full_gene_sets=True)
+other_session.replay(entries)
+```
+
+A history file written by `save_step_history` holds the sets in full, as do the
+generated scripts. Histories recorded before references replay as before.
 
 ### File inputs
 

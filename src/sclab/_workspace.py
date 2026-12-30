@@ -97,18 +97,25 @@ def _state_hash(adata: AnnData) -> str:
     return sha256(repr(state).encode()).hexdigest()
 
 
-def _uns_history(path: Path) -> list[dict]:
-    """The step history saved in an .h5ad file, without reading its data."""
+def _uns_json(path: Path, key: str):
+    """``uns["sclab"][key]`` (JSON text) of an .h5ad file, without reading its
+    data; None if there is none."""
     import h5py
 
     if path.suffix != ".h5ad":
-        return []
+        return None
     with h5py.File(path, "r") as f:
-        value = f.get(f"uns/{UNS_KEY}/history")
+        value = f.get(f"uns/{UNS_KEY}/{key}")
         value = value[()] if value is not None else None
     if isinstance(value, bytes):
         value = value.decode()
-    return [_history.normalize_entry(e) for e in json.loads(value)] if value else []
+    return json.loads(value) if value else None
+
+
+def _uns_history(path: Path) -> list[dict]:
+    """The step history saved in an .h5ad file, without reading its data."""
+    history = _uns_json(path, "history") or []
+    return [_history.normalize_entry(e) for e in history]
 
 
 def _with_load_entry(history: list[dict], entry: "DatasetEntry", shape) -> list[dict]:
@@ -407,6 +414,14 @@ class Workspace(VBox):
             return _history.loads_uns(entry.adata)
         history = _uns_history(entry.cache_path or entry.source)
         return _with_load_entry(history, entry, entry.shape)
+
+    def _gene_sets(self, name: str) -> dict:
+        """Dataset ``name``'s stored gene sets, as :meth:`history` reads it."""
+        entry = self.datasets[name]
+        if entry.adata is not None:
+            return _history.read_gene_sets(entry.adata)
+        path = entry.cache_path or entry.source
+        return _uns_json(path, _history.GENE_SETS_KEY) or {}
 
     @contextmanager
     def _loaded(self, names: list[str], counts_layer: str = "counts"):
@@ -834,9 +849,13 @@ def workspace_to_code(workspace: Workspace, name: str) -> str:
     history = workspace.history(name)
     steps = workspace.dash.processor.steps if workspace.dash else {}
     merge = next((e for e in history if e["step"] == "merge"), None)
+    store = workspace._gene_sets(name)
     if merge is None:
         return history_to_code(
-            history, steps=steps, source=entry.load_source, batch_key=entry.batch_key
+            _history.expand_history(history, store),
+            steps=steps,
+            source=entry.load_source,
+            batch_key=entry.batch_key,
         )
 
     params = merge["params"]
@@ -860,6 +879,8 @@ def workspace_to_code(workspace: Workspace, name: str) -> str:
             )
             source, at_merge = None, []
         batch_key = getattr(workspace.datasets.get(current), "batch_key", None)
+        if at_merge:  # [] also for a parent no longer there
+            at_merge = _history.expand_history(at_merge, workspace._gene_sets(current))
         body = history_to_code(
             at_merge,
             steps=steps,
@@ -872,7 +893,7 @@ def workspace_to_code(workspace: Workspace, name: str) -> str:
         lines.append(f"adatas[{literal(parent['name'])}] = adata")
         blocks.append("\n".join(lines))
     own = history_to_code(
-        history,
+        _history.expand_history(history, store),
         steps=steps,
         header=False,
         counts_layer=counts_layer,

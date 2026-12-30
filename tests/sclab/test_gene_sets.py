@@ -498,7 +498,7 @@ def test_step_history_code_and_replay():
     pd.testing.assert_frame_equal(namespace["adata"].obs[list(columns)], obs)
 
     target = Session(make_adata(), workflow="")
-    (new,) = target.replay(session.history())
+    (new,) = target.replay(session.history(full_gene_sets=True))
     assert new["params"] == entry["params"]
     pd.testing.assert_frame_equal(target.adata.obs[list(columns)], obs)
 

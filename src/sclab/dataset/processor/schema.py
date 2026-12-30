@@ -39,6 +39,8 @@ from typing import Any, Callable
 
 import pandas as pd
 
+from . import _history
+
 __all__ = [
     "Action",
     "Bool",
@@ -365,8 +367,10 @@ class GeneSets(Param):
     of ids is one set, a list of such lists one set each (sets and id lists may
     be mixed). Such a set gets ``id`` ``"set_<i>"``, ``name`` ``"Set <i>"``
     (``i``: its position, from 1), ``kind`` the param's (``"qc"`` if None),
-    ``component`` None and a custom source. The step's function, the history
-    and the generated code get the set dicts.
+    ``component`` None and a custom source. The step's function and the
+    generated code get the set dicts; the history records references to them
+    and the dataset stores them (see :mod:`~sclab.dataset.processor._history`).
+    A reference whose set is in the data is accepted as that set.
 
     A value that is not valid (:func:`sclab.gene_sets.validate`, which every
     set must pass, so each needs a ``kind``; a collection is not a set) blocks
@@ -394,8 +398,9 @@ def _is_ids(value) -> bool:
     return isinstance(value, list | tuple) and all(isinstance(g, str) for g in value)
 
 
-def _gene_set_list(value, kind: str | None):
-    """A :class:`GeneSets` value with its gene id lists made into set dicts;
+def _gene_set_list(value, kind: str | None, parent=None):
+    """A :class:`GeneSets` value with its gene id lists made into set dicts,
+    and its history references into the sets stored in ``parent``'s data;
     anything else as given, for :func:`_gene_sets_problem` to report."""
     if hasattr(value, "tolist"):  # pd.Index, pd.Series, np.ndarray
         value = value.tolist()
@@ -417,6 +422,9 @@ def _gene_set_list(value, kind: str | None):
                 "source": {"kind": "custom"},
             }
         out.append(s)
+    if parent is not None and any(map(_history.is_gene_set_ref, out)):
+        store = _history.read_gene_sets(parent.dataset.adata)
+        out = _history.expand_gene_set_list(out, store)
     return out
 
 
@@ -432,6 +440,11 @@ def _gene_sets_problem(p: GeneSets, value) -> str | None:
     if not p.multiple and len(value) > 1:
         return f"{label} takes one gene set, got {len(value)}"
     for s in value:
+        if _history.is_gene_set_ref(s):
+            return (
+                f"{label}: gene set {s['ref']!r} is not stored in this data as "
+                "recorded: give the set itself"
+            )
         if isinstance(s, dict) and "sets" in s:
             return f"{label}: {s.get('id')!r} is a collection: pass its sets"
         try:
@@ -532,7 +545,7 @@ def resolve(step, values: dict, explicit=()) -> dict[str, dict]:
                 value = default
                 followed[p.name] = True
         elif isinstance(p, GeneSets):
-            value = _gene_set_list(value, p.kind)
+            value = _gene_set_list(value, p.kind, step.parent)
         elif isinstance(p, IntRange):
             s["min"], s["max"] = lo, hi = (
                 _value(p.min, step, values),
