@@ -62,6 +62,11 @@ GFF = (
 )
 
 
+def listed(values) -> list:
+    """Values as a list, missing ones None (pandas 3 strings give NaN)."""
+    return [None if pd.isna(v) else v for v in values]
+
+
 def write(path: Path, text: str, gz: bool = False) -> Path:
     if gz:
         with gzip.open(path, "wt") as f:
@@ -178,15 +183,15 @@ def test_hosted_genes_tsv_reads(files):
 def test_veupathdb_gff_feature_types_and_decoding(files):
     genes = read_gene_annotation(files["gff"])
     assert genes.index.tolist() == ["PFX_0100100", "PFX_0100500", "PFX_0100700"]
-    assert genes["symbol"].tolist() == ["VAR1", None, None]
-    assert genes["biotype"].tolist() == ["protein_coding", "ncRNA", "pseudogene"]
-    assert genes["description"].tolist() == [
+    assert listed(genes["symbol"]) == ["VAR1", None, None]
+    assert listed(genes["biotype"]) == ["protein_coding", "ncRNA", "pseudogene"]
+    assert listed(genes["description"]) == [
         "erythrocyte membrane protein 1, PfEMP1", "unspecified product",
         "SAG-related sequence, pseudogene",
     ]  # fmt: skip
     table = genomes.gtf_genes(files["gff"])
     assert table["gene_id"].tolist() == genes.index.tolist()
-    assert table["description"].tolist() == genes["description"].tolist()
+    assert table["description"].tolist() == listed(genes["description"])
 
 
 IDS = {
@@ -240,15 +245,15 @@ def test_attach_through_aliases(files):
     )  # fmt: skip
     var = adata.var
     assert var.index.tolist() == make_adata().var_names.tolist()  # never renamed
-    assert var["gene_id_current"].tolist() == [
+    assert listed(var["gene_id_current"]) == [
         "PFX_0100100", "PFX_0100200", None, None, "PFX_0100100"
     ]  # fmt: skip
-    assert var["gene_id_status"].tolist() == [
+    assert listed(var["gene_id_status"]) == [
         "same", "renamed", "ambiguous", "unknown", "renamed"
     ]  # fmt: skip
-    assert var["symbol"].tolist() == ["VAR1", None, None, None, "VAR1"]
-    assert var["biotype"].tolist()[:3] == ["protein_coding", "protein_coding", None]
-    assert var["description"].tolist() == [
+    assert listed(var["symbol"]) == ["VAR1", None, None, None, "VAR1"]
+    assert listed(var["biotype"])[:3] == ["protein_coding", "protein_coding", None]
+    assert listed(var["description"]) == [
         "erythrocyte membrane protein 1, PfEMP1",
         "rifin · now PFX_0100200",
         "now one of PFX_0100300, PFX_0100400",
@@ -298,18 +303,18 @@ def test_attach_per_genome_with_a_mask(files, tmp_path):
     adata.var["pf"] = [True, True, False, False]
     attach_gene_info(adata, str(files["genes"]), aliases=str(files["veupathdb"]),
                      genes="pf", columns=["symbol", "description"])  # fmt: skip
-    assert adata.var["gene_id_status"].tolist() == ["same", "renamed", None, None]
+    assert listed(adata.var["gene_id_status"]) == ["same", "renamed", None, None]
     s = attach_gene_info(adata, tg_genes, aliases=str(tg_aliases),
                          genes=~adata.var["pf"].to_numpy(), on_conflict="replace",
                          columns=["symbol", "description"])  # fmt: skip
     assert s["total"] == 2 and s["matched"] == 2
     var = adata.var
-    assert var["gene_id_status"].tolist() == ["same", "renamed", "renamed", "same"]
-    assert var["gene_id_current"].tolist() == [
+    assert listed(var["gene_id_status"]) == ["same", "renamed", "renamed", "same"]
+    assert listed(var["gene_id_current"]) == [
         "PFX_0100100", "PFX_0100200", "TGY_200010", "TGY_200010"
     ]  # fmt: skip
-    assert var["symbol"].tolist() == ["VAR1", None, "SAG1", "SAG1"]
-    assert var["description"].tolist()[1:3] == [
+    assert listed(var["symbol"]) == ["VAR1", None, "SAG1", "SAG1"]
+    assert listed(var["description"])[1:3] == [
         "rifin · now PFX_0100200", "surface antigen · now TGY_200010"
     ]  # fmt: skip
     records = json.loads(adata.uns["sclab"]["gene_info"])

@@ -22,6 +22,11 @@ GTF = "".join(
 )
 
 
+def listed(values) -> list:
+    """Values as a list, missing ones None (pandas 3 strings give NaN)."""
+    return [None if pd.isna(v) else v for v in values]
+
+
 def make_adata():
     """10 genes, G1..G8 in the annotation (without their versions)."""
     var = pd.DataFrame({"symbol": ["old"] * 10}, index=[f"G{i}" for i in range(1, 11)])
@@ -289,11 +294,11 @@ def test_aliases_per_genome_history_h5ad_code_and_replay(alias_files, tmp_path):
     assert session.run(STEP, tg)["status"] == "success"
     var = session.adata.var.copy()  # writing an h5ad makes its text categorical
     assert var.index.tolist() == alias_adata().var_names.tolist()
-    assert var["gene_id_status"].tolist() == [
+    assert listed(var["gene_id_status"]) == [
         "same", "renamed", "ambiguous", "renamed", "same", None
     ]  # fmt: skip
-    assert var["symbol"].tolist() == ["PfSym1", "PfSym2", None, "SAG1", "SAG1", None]
-    assert var["description"].tolist()[1:4] == [
+    assert listed(var["symbol"]) == ["PfSym1", "PfSym2", None, "SAG1", "SAG1", None]
+    assert listed(var["description"])[1:4] == [
         "protein 2, putative · now PFX_02",
         "now one of PFX_02, PFX_03",
         "surface antigen · now TGY_01",
@@ -313,7 +318,7 @@ def test_aliases_per_genome_history_h5ad_code_and_replay(alias_files, tmp_path):
     saved = anndata.read_h5ad(tmp_path / "a.h5ad")
     assert json.loads(saved.uns["sclab"]["gene_info"]) == records
     assert saved.var["gene_id_status"].astype(object).tolist()[:5] == (
-        var["gene_id_status"].tolist()[:5]
+        listed(var["gene_id_status"])[:5]
     )
     history = read_step_history(saved)
     target = Session(alias_adata(), workflow="")
