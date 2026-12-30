@@ -14,6 +14,7 @@ import pytest
 
 from sclab import genomes
 from sclab._gene_annotation import attach_gene_info, read_gene_annotation
+from sclab.preprocess._add_metadata import read_table
 
 T = "\t"
 STEM = "PlasmoDB-72_PfakeX"
@@ -262,7 +263,11 @@ def test_attach_through_aliases(files):
     ]
     assert summary["matched"] == 3 and summary["total"] == 5
     assert summary["added"] == ["symbol", "biotype", "description",
-                                "gene_id_current", "gene_id_status"]  # fmt: skip
+                                "gene_id_current", "gene_id_status",
+                                "gene_id_targets"]  # fmt: skip
+    assert var["gene_id_targets"].tolist() == [
+        "", "PFX_0100200", "PFX_0100300;PFX_0100400", "", "PFX_0100100"
+    ]  # fmt: skip
     counts = {"same": 1, "renamed": 2, "ambiguous": 1, "unknown": 1}
     assert summary["status_counts"] == counts
     provenance = summary["provenance"]
@@ -325,6 +330,61 @@ def test_attach_per_genome_with_a_mask(files, tmp_path):
     assert records["TfakeY"]["gene_info"]["source"] is None  # a DataFrame given
     with pytest.raises(ValueError, match="boolean mask"):
         attach_gene_info(adata, tg_genes, genes=[1, 0, 1, 0])
+
+
+@pytest.mark.parametrize("sep", [T, ","])
+def test_a_table_read_by_read_table(tmp_path, files, sep):
+    """A genes table not indexed by gene_id: its gene_id column still makes a
+    gene without an alias row current, and its name is the symbol column."""
+    path = tmp_path / ("g.csv" if sep == "," else "g.tsv")
+    pd.read_csv(io.StringIO(GENES), sep=T).to_csv(path, sep=sep, index=False)
+    names = ["PFX_0100600", "OLD_1"]  # PFX_0100600: no VEuPathDB alias row
+    aliases = str(files["veupathdb"])
+    for id_column in (None, "gene_id"):
+        adata = anndata.AnnData(np.ones((2, 2), dtype=np.float32),
+                                var=pd.DataFrame(index=names))  # fmt: skip
+        s = attach_gene_info(adata, read_table(path), aliases=aliases,
+                             id_column=id_column, columns=["name"])  # fmt: skip
+        assert adata.var["gene_id_status"].tolist() == ["same", "renamed"]
+        assert listed(adata.var["symbol"]) == ["SIX", "VAR1"]
+        assert "name" not in adata.var and s["added"][0] == "symbol"
+    # the same table and sha however it is read
+    by_path = attach_gene_info(adata, path, aliases=aliases, inplace=False,
+                               on_conflict="replace")  # fmt: skip
+    assert by_path["provenance"]["gene_info"]["sha"] == s["provenance"]["gene_info"]["sha"]
+
+
+@pytest.mark.parametrize("missing", [None, np.nan, pd.NA, ""])
+def test_missing_description_leaves_only_the_new_id(files, missing):
+    table = pd.DataFrame(
+        {"description": pd.Series([missing] * 2, dtype=object)},
+        index=pd.Index(["PFX_0100100", "PFX_0100300"], name="gene_id"),
+    )
+    adata = anndata.AnnData(np.ones((2, 2), dtype=np.float32),
+                            var=pd.DataFrame(index=["OLD_1", "OLD_SPLIT"]))  # fmt: skip
+    attach_gene_info(adata, table, aliases=str(files["veupathdb"]))
+    assert adata.var["description"].tolist() == [
+        "now PFX_0100100", "now one of PFX_0100300, PFX_0100400"
+    ]  # fmt: skip
+
+
+def test_genome_names_the_record_and_copy_suffix(tmp_path, files):
+    for name in (
+        "PlasmoDB-72_PfakeX_GeneAliases (2).txt",
+        "PlasmoDB-72_PfakeX (1).genes.tsv.gz",
+        "PlasmoDB-72_PfakeX.genes.tsv(3).gz",
+    ):
+        assert genomes._stem_parts(name) == {
+            "source": "PlasmoDB", "release": "72", "genome": "PfakeX"
+        }, name  # fmt: skip
+    copy = write(tmp_path / f"{STEM}_GeneAliases (2).txt", VEUPATHDB)
+    adata = make_adata()
+    s = attach_gene_info(adata, str(files["genes"]), aliases=str(copy))
+    assert s["provenance"]["genome"] == "PfakeX"
+    assert s["provenance"]["aliases"]["release"] == "72"
+    adata = make_adata()
+    attach_gene_info(adata, str(files["genes"]), aliases=str(copy), genome="mine")
+    assert list(json.loads(adata.uns["sclab"]["gene_info"])) == ["mine"]
 
 
 # -- real VEuPathDB files: local only, never copied into the repository --------

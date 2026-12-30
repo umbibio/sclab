@@ -96,6 +96,9 @@ none is `unknown`. Every alias kind resolves: `old_id`, `symbol` and
 `genes=` (a gene table) to add the newer release's genes too, since an alias
 table lists only genes that have aliases.
 
+`attach_gene_info` does this itself: the gene table's `gene_id` (its index or
+id column, also of a table read with `read_table`) counts as current.
+
 `attach_gene_info(..., aliases=)` does this before the match:
 
 ```python
@@ -108,14 +111,20 @@ attach_gene_info(
 ```
 
 The `var_names` never change. Names, descriptions and biotypes come from
-the newer release, through the resolved id. Two `var` columns are added:
-`gene_id_current` (the resolved id, missing when ambiguous or unknown) and
-`gene_id_status`. A renamed gene's description ends with its new id
-(`"rifin · now PF3D7_0100200"`). An ambiguous gene gets no name, only
-`"now one of A, B"` as its description. The run is recorded per genome in
+the newer release, through the resolved id. Three `var` columns are added:
+`gene_id_current` (the resolved id, missing when ambiguous or unknown),
+`gene_id_status` and `gene_id_targets` (the new id of a renamed gene, the
+`;`-joined candidates of an ambiguous one, empty otherwise). A renamed gene's
+description ends with its new id (`"rifin · now PF3D7_0100200"`, or only
+`"now PF3D7_0100200"` without a description). An ambiguous gene gets no name,
+only `"now one of A, B"` as its description. The run is recorded per genome in
 `adata.uns["sclab"]["gene_info"]` (JSON text) and in the summary's
 `"provenance"`: the aligned release, the gene table's and the alias table's
 source, release, rows and sha, and the genes per status.
+
+The record's genome comes from the alias table, else from the gene table's
+file name (a browser's `" (2)"` on a second download is ignored). Pass
+`genome="TgondiiME49"` to name it yourself.
 
 For a mixed-species dataset, run it once per genome with `genes=` (a boolean
 mask or the name of a boolean `var` column). The second run needs
@@ -139,6 +148,9 @@ Its files are at `https://ref.sclab.bio/v1/<Stem>/<Stem>.<kind>`:
 - `genes.tsv.gz`: a gzipped TSV with a header and the columns `gene_id`,
   `name`, `description` and `biotype`. `read_gene_table` reads it as is
   (`name` becomes `gene_name`; `attach_gene_info` names it `symbol`).
+  `attach_gene_info` does the same for any table with a `gene_id` and a `name`
+  but no `symbol`, however it was read, so genomes from a GFF and from a gene
+  table share the `symbol` column.
 - `aliases.tsv.gz`: a gzipped TSV with a header and the columns `alias`,
   `gene_id`, `kind` (`old_id`, `symbol` or `synonym`) and `source`.
 - `meta.json`: the source, release, source URL, date, row counts and
@@ -169,8 +181,10 @@ replay refuses a changed file) and the code calls `read_gene_annotation` (or
 `read_table`) and `attach_gene_info`. Renaming genes by symbol
 (`use_symbols`) is library-only.
 
-**Gene aliases** takes an alias table (a path, URL or hosted stem), and
-**Aligned to release** the older release. **Genes** limits the step to a
+**Gene aliases** takes an alias table (a path, URL or hosted stem),
+**Aligned to release** the older release, and **Genome** (optional) the name
+of the record. A table with a `gene_id` and a `name` column writes `name` as
+`symbol`. **Genes** limits the step to a
 boolean `var` column, so you can add one step per genome. The History
 records the provenance. A replay refuses an alias table that cannot be read
 or has changed.

@@ -327,6 +327,16 @@ def _read_gene_info(src) -> pd.DataFrame:
     return table
 
 
+def _name_as_symbol(columns, index_name=None) -> dict:
+    """``{"name": "symbol"}`` for a gene table shaped like the hosted ones (a
+    ``gene_id`` and a ``name``, no ``symbol``), else ``{}``: every source's
+    names go to the one ``symbol`` column."""
+    has_id = index_name == "gene_id" or "gene_id" in columns
+    if has_id and "name" in columns and "symbol" not in columns:
+        return {"name": "symbol"}
+    return {}
+
+
 def _genes_mask(adata, genes) -> np.ndarray:
     """``genes`` (None: all; a ``var`` column name; a boolean mask) as a
     boolean array over the genes."""
@@ -355,7 +365,7 @@ def _first_value(frame, column):
     return str(values.iloc[0]) if len(values) else None
 
 
-def _provenance(table, aliases, counts, alignment_release) -> dict:
+def _provenance(table, aliases, counts, alignment_release, genome=None) -> dict:
     """The record of a run with aliases (see :func:`attach_gene_info`)."""
     from .genomes import _aliases_sha, _stem_parts, gene_table_sha
 
@@ -367,7 +377,8 @@ def _provenance(table, aliases, counts, alignment_release) -> dict:
     alias_source = aliases.attrs.get("source")
     alias_stem = _stem_parts(alias_source or "")
     gene_stem = _stem_parts(gene_source or "")
-    genome = _first_value(aliases, "genome") or gene_stem.get("genome") or "default"
+    genome = genome or _first_value(aliases, "genome") or gene_stem.get("genome")
+    genome = genome or "default"
     return {
         "genome": genome,
         "alignment_release": alignment_release,
@@ -385,7 +396,9 @@ def _note(description, current, status, targets):
     """A description with its id change: ``"<description> · now <id>"``
     (renamed), ``"now one of A, B"`` (ambiguous: no description attached)."""
     if status == "renamed":
-        return f"{description} · now {current}" if description else f"now {current}"
+        if pd.isna(description) or not str(description).strip():
+            return f"now {current}"
+        return f"{description} · now {current}"
     if status == "ambiguous":
         return f"now one of {targets.replace(';', ', ')}"
     return description
@@ -393,7 +406,11 @@ def _note(description, current, status, targets):
 
 GENE_INFO_KEY = "gene_info"  # adata.uns["sclab"]["gene_info"]: JSON text
 # var column written with aliases -> resolve_gene_ids column
-_STATUS_COLUMNS = {"gene_id_current": "gene_id", "gene_id_status": "status"}
+_STATUS_COLUMNS = {
+    "gene_id_current": "gene_id",
+    "gene_id_status": "status",
+    "gene_id_targets": "targets",
+}
 
 
 def attach_gene_info(
@@ -409,6 +426,7 @@ def attach_gene_info(
     aliases=None,
     genes=None,
     alignment_release=None,
+    genome=None,
 ) -> dict:
     """Attach a gene table's columns (symbols, biotypes, descriptions) to
     ``adata.var``.
@@ -439,6 +457,9 @@ def attach_gene_info(
         stem (``"PlasmoDB-72_Pfalciparum3D7"``: its ``genes.tsv.gz``), a URL
         or a ``.tsv`` / ``.txt`` / ``.csv`` path, read with
         :func:`sclab.genomes.read_gene_table` (``gene_name`` as ``symbol``).
+        In any table with a ``gene_id`` and a ``name`` but no ``symbol`` (the
+        hosted tables' shape), ``name`` is read as ``symbol``, also where
+        ``columns`` or ``id_column`` say ``"name"``.
     key
         A ``var`` column to match instead of ``var_names``.
     id_column
@@ -468,11 +489,13 @@ def attach_gene_info(
         or hosted stem, read with it): for a dataset aligned to an older
         release. Each gene id is resolved first
         (:func:`sclab.genomes.resolve_gene_ids`, the current ids being the
-        aliases' and the table's ``gene_id`` index) and the table is matched
-        on the resolved id; ``var_names`` never change. Adds ``var`` columns
-        ``gene_id_current`` (the resolved id, None if ambiguous or unknown)
-        and ``gene_id_status`` (``same``, ``renamed``, ``ambiguous``,
-        ``unknown``), as ``on_conflict`` says; a renamed gene's
+        aliases' and the table's ``gene_id``, its index or id column) and the
+        table is matched on the resolved id; ``var_names`` never change. Adds
+        ``var`` columns ``gene_id_current`` (the resolved id, None if ambiguous
+        or unknown), ``gene_id_status`` (``same``, ``renamed``, ``ambiguous``,
+        ``unknown``) and ``gene_id_targets`` (the new id of a renamed gene, the
+        ``";"``-joined candidates of an ambiguous one, ``""`` otherwise), as
+        ``on_conflict`` says; a renamed gene's
         ``description`` becomes ``"<description> · now <new id>"``, an
         ambiguous gene gets ``"now one of A, B"`` and nothing else. Records
         the run's provenance in the summary and (``inplace``) in
@@ -488,19 +511,23 @@ def attach_gene_info(
     alignment_release
         The release the dataset was aligned to, if known (e.g. ``"68"``),
         for the provenance record.
+    genome
+        The genome's name, the key of the provenance record. None: the
+        aliases' ``genome``, else the table source's stem's, else
+        ``"default"``. Ignored without ``aliases`` (no record).
 
     Returns
     -------
     A summary: ``{"matched", "total", "on" (the id column matched: ``id_column``,
     or "gene_id" or "symbol"; None if nothing matched), "var_key" (key),
     "strip_version", "columns"`` (the table columns added; with
-    ``aliases``, then ``gene_id_current``, ``gene_id_status``), ``"added"`` (the
+    ``aliases``, then ``gene_id_current``, ``gene_id_status``,
+    ``gene_id_targets``), ``"added"`` (the
     ``var`` columns they were written to, in the same order)``}``. Genes
     without a match get missing values (None). Nothing is added if no gene
     matched. With ``aliases``, also ``"status_counts"`` (``{status: genes}``
-    of the genes considered) and ``"provenance"``: ``{"genome"`` (the
-    aliases' ``genome``, else the table source's stem's, else
-    ``"default"``), ``"alignment_release"``, ``"gene_info"`` and
+    of the genes considered) and ``"provenance"``: ``{"genome"`` (as the
+    ``genome`` parameter), ``"alignment_release"``, ``"gene_info"`` and
     ``"aliases"`` (each ``{"source"`` (a path, URL or stem, if read from
     one), ``"release"`` (of the stem, or the aliases' ``source_release``),
     ``"n"`` (rows), ``"sha"``}``: the table's
@@ -520,6 +547,10 @@ def attach_gene_info(
         )
     if not isinstance(table, pd.DataFrame):
         table = _read_gene_info(table)
+    if rename := _name_as_symbol(table.columns, table.index.name):
+        table = table.rename(columns=rename)
+        columns = list(dict.fromkeys(rename.get(c, c) for c in columns))
+        id_column = rename.get(id_column, id_column)
     if use_symbols and "symbol" not in table.columns:
         raise ValueError("use_symbols=True needs a 'symbol' column in the table")
     names = pd.Index(
@@ -528,12 +559,15 @@ def attach_gene_info(
     mask = _genes_mask(adata, genes)
     valid, resolved = mask, None
     if aliases is not None:
+        from .genomes import _TABLE_ID_COLUMNS, _pick
         from .genomes import read_gene_aliases, resolve_gene_ids
 
         if not isinstance(aliases, pd.DataFrame):
             aliases = read_gene_aliases(aliases)
-        current = table.index if table.index.name == "gene_id" else None
-        resolved = resolve_gene_ids(names, aliases, genes=current)
+        # its ids are current too: indexed by gene_id, or (read_table) a column
+        has_ids = table.index.name == "gene_id" or _pick(table, _TABLE_ID_COLUMNS)
+        resolved = resolve_gene_ids(names, aliases, genes=table if has_ids else None)
+        resolved.loc[resolved["status"] == "same", "targets"] = ""
         resolved.loc[~mask, :] = None
         ids = resolved["gene_id"].to_numpy()
         valid = valid & pd.notna(ids)
@@ -585,7 +619,7 @@ def attach_gene_info(
     if resolved is not None:
         considered = resolved["status"].dropna()
         counts = {s: int((considered == s).sum()) for s in RESOLVE_STATUSES}
-        provenance = _provenance(table, aliases, counts, alignment_release)
+        provenance = _provenance(table, aliases, counts, alignment_release, genome)
         summary.update(status_counts=counts, provenance=provenance)
     if not matched:
         return summary

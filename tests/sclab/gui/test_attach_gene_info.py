@@ -281,7 +281,7 @@ def test_aliases_per_genome_history_h5ad_code_and_replay(alias_files, tmp_path):
     assert entry["status"] == "success", entry.get("error")
     assert messages[-1] == (
         "2 of 3 genes matched; ids 1 same, 1 renamed, 1 ambiguous, 0 unknown; "
-        "added: symbol, description, gene_id_current, gene_id_status"
+        "added: symbol, description, gene_id_current, gene_id_status, gene_id_targets"
     )
     recorded = entry["params"]
     provenance = recorded["provenance"]
@@ -338,11 +338,40 @@ def test_aliases_per_genome_history_h5ad_code_and_replay(alias_files, tmp_path):
         Session(alias_adata(), workflow="").replay(history)
 
 
+def test_hosted_genes_table_genome_and_code(alias_files):
+    """A hosted-shaped genes table picked as a file: genes without an alias row
+    are current, name is written as symbol, genome names the record."""
+    (alias_files / "g.genes.tsv").write_text(
+        "gene_id\tname\tdescription\nPFX_01\tPfSym1\t\nPFX_02\tPfSym2\t\n"
+    )
+    session = Session(alias_adata(), workflow="")
+    params = {"path": "g.genes.tsv", "id_column": "gene_id", "genes": "pf",
+              "aliases": "PlasmoDB-72_PfakeX_GeneAliases.txt", "genome": "mine"}  # fmt: skip
+    state = session.panel_state(STEP, params)
+    assert state["params"]["columns"]["value"] == ("name", "description")
+    assert state["params"]["genome"]["visible"]
+    entry = session.run(STEP, params)
+    assert entry["status"] == "success", entry.get("error")
+    assert entry["params"]["provenance"]["genome"] == "mine"
+    assert entry["params"]["added"][0] == "symbol"
+    var = session.adata.var
+    assert listed(var["symbol"])[:2] == ["PfSym1", "PfSym2"]
+    assert listed(var["gene_id_status"])[:2] == ["same", "renamed"]
+    assert listed(var["description"])[1] == "now PFX_02"
+    code = session.to_code()
+    assert 'genome="mine"' in code
+    namespace = {"input_adata": alias_adata()}
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    pd.testing.assert_frame_equal(namespace["adata"].var, var)
+    (new,) = Session(alias_adata(), workflow="").replay(session.history())
+    assert new["params"] == entry["params"]
+
+
 def test_without_aliases_records_and_code_unchanged(nb):
     session = Session(make_adata(), workflow="")
     entry = session.run(STEP, {"path": "genes.gtf.gz", "on_conflict": "replace"})
     assert "provenance" not in entry["params"]
     assert entry["params"]["aliases"] is None and entry["params"]["genes"] is None
     code = session.to_code()
-    assert "aliases=" not in code and "genes=" not in code
+    assert "aliases=" not in code and "genes=" not in code and "genome=" not in code
     assert "gene_info" not in session.adata.uns.get("sclab", {})

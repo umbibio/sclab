@@ -100,9 +100,11 @@ class AttachGeneInfo(ProcessorStepBase):
     on ``id_column`` (auto: for a GTF / GFF3, gene_id or symbol; for a table,
     the column with the best match) to the gene names or the ``var``
     column ``key``; ``columns`` (a table's: its columns) are added to
-    ``var``, an existing one per ``on_conflict``. A run also records
-    ``matched``, ``total``, ``added`` (the ``var`` columns written) and
-    ``strip_version``, and shows "N of M genes matched" below the controls. Renaming the genes by symbol
+    ``var`` (a hosted-shaped table's ``name`` as ``symbol``, as
+    ``attach_gene_info`` does), an existing one per ``on_conflict``. A run also
+    records ``matched``, ``total``, ``added`` (the ``var`` columns written) and
+    ``strip_version``, and shows "N of M genes matched" below the controls.
+    Renaming the genes by symbol
     (``use_symbols``) is left to the library: no dashboard step renames
     ``var_names``.
 
@@ -113,7 +115,8 @@ class AttachGeneInfo(ProcessorStepBase):
     run records ``provenance`` (as ``attach_gene_info``'s summary, also in
     ``adata.uns["sclab"]["gene_info"]``), whose ``aliases`` record
     ``{"source", "release", "n", "sha"}`` a replay checks: it refuses if the
-    source cannot be read or its sha differs. ``genes`` (a boolean ``var``
+    source cannot be read or its sha differs. ``genome`` names the record
+    (empty: as ``attach_gene_info``'s). ``genes`` (a boolean ``var``
     column) limits the step to those genes: one step per genome of a
     mixed-species dataset, each with its own file and aliases.
     """
@@ -174,6 +177,13 @@ class AttachGeneInfo(ProcessorStepBase):
             placeholder="unknown (e.g. 68)",
             visible=_has_aliases,
         ),
+        schema.Text(
+            "genome",
+            "Genome",
+            "",
+            placeholder="from the file name (e.g. TgondiiME49)",
+            visible=_has_aliases,
+        ),
         schema.Choice("genes", "Genes", _gene_masks, None),
     ]
 
@@ -205,6 +215,7 @@ class AttachGeneInfo(ProcessorStepBase):
         resolved["columns"] = list(resolved.get("columns") or ())
         resolved["aliases"] = resolved.get("aliases") or None
         resolved["alignment_release"] = resolved.get("alignment_release") or None
+        resolved["genome"] = resolved.get("genome") or None
         # the run adds its summary to this record (outputs needs "added")
         self._recorded = resolved
         return resolved
@@ -241,7 +252,8 @@ class AttachGeneInfo(ProcessorStepBase):
             id_column=params["id_column"],
             columns=list(params["columns"]),
             on_conflict=params["on_conflict"],
-            **{k: params[k] for k in ("aliases", "alignment_release", "genes")
+            **{k: params[k]
+               for k in ("aliases", "alignment_release", "genes", "genome")
                if params.get(k)},
         )  # fmt: skip
         return f"genes = {read}\n{attach}"
@@ -286,6 +298,7 @@ class AttachGeneInfo(ProcessorStepBase):
         aliases: str | None = None,
         alignment_release: str | None = None,
         genes: str | None = None,
+        genome: str | None = None,
     ):
         columns = list(columns)
         is_table = _is_table({"path": path})
@@ -311,6 +324,7 @@ class AttachGeneInfo(ProcessorStepBase):
             aliases=aliases or None,
             genes=genes,
             alignment_release=alignment_release or None,
+            genome=genome or None,
         )
         if not summary["matched"]:
             hint = "'Match on' and 'ID column'"

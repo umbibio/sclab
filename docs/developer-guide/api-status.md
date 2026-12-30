@@ -207,9 +207,10 @@ API being added now. Update this list as items land or change.
   `source`, `source_release`, `genome`), `resolve_gene_ids` (`gene_id`,
   `status`, `targets`), `HOSTED_URL` and hosted stems in `read_gene_source`;
   `attach_gene_info(..., aliases=, genes=, alignment_release=)`, its var
-  columns `gene_id_current` / `gene_id_status`, the summary's
-  `status_counts` / `provenance` and `uns["sclab"]["gene_info"]`; Attach
-  Gene Info's `aliases`, `alignment_release` and `genes` params
+  columns `gene_id_current` / `gene_id_status` / `gene_id_targets`, its
+  `genome=`, the summary's `status_counts` / `provenance` and
+  `uns["sclab"]["gene_info"]`; Attach Gene Info's `aliases`,
+  `alignment_release`, `genes` and `genome` params
 - Gene sets: `sclab.gene_sets` (`validate`, `to_json`, `parse_gene_list`,
   `match`, `read_obo`, `Ontology`, `read_gaf`, `go_collections`),
   `sclab.preprocess.gene_set_scores` and the step `GeneSetScores` ("Gene Set

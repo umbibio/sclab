@@ -1610,6 +1610,8 @@ _STEM_ENDINGS = re.compile(
     r"(?:\.gz)?$",
     re.IGNORECASE,
 )
+# a browser's mark on a second download, before the extensions: "name (2).txt"
+_COPY_SUFFIX = re.compile(r" ?\(\d+\)(?=(?:\.[A-Za-z0-9]+)*$)")
 ALIAS_COLUMNS = ("alias", "gene_id", "kind", "source", "source_release", "genome")
 ALIAS_FORMATS = ("auto", "long", "veupathdb")
 RESOLVE_STATUSES = ("same", "renamed", "ambiguous", "unknown")
@@ -1619,7 +1621,8 @@ def _stem_parts(src) -> dict:
     """``{"source", "release", "genome"}`` of a stem, or of a path / URL /
     named buffer whose file name is one plus a known ending
     (``PlasmoDB-68_Pfalciparum3D7_GeneAliases.txt``,
-    ``Ensembl-116_Homo_sapiens.GRCh38.aliases.tsv.gz``); {} if not one."""
+    ``Ensembl-116_Homo_sapiens.GRCh38.aliases.tsv.gz``), a download's
+    ``" (2)"`` ignored; {} if not one."""
     name = src if isinstance(src, (str, os.PathLike)) else getattr(src, "name", None)
     if not isinstance(name, (str, os.PathLike)):
         return {}
@@ -1628,7 +1631,8 @@ def _stem_parts(src) -> dict:
         from urllib.parse import urlparse
 
         name = urlparse(name).path
-    m = _STEM.fullmatch(_STEM_ENDINGS.sub("", os.path.basename(name)))
+    base = _COPY_SUFFIX.sub("", os.path.basename(name))
+    m = _STEM.fullmatch(_STEM_ENDINGS.sub("", base))
     return dict(zip(("source", "release", "genome"), m.groups())) if m else {}
 
 
