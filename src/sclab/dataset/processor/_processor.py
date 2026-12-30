@@ -50,7 +50,7 @@ from ._citations_panel import CitationsPanel
 from ._core import ProcessorCore, _accepted_params, _UnavailableStep  # noqa: F401
 from ._results_panel import ResultsPanel
 from .schema import FilterRows, step_title
-from ._selection_code import selection_mask, store_selection
+from ._selection_code import or_na, selection_mask, store_selection
 
 logger = logging.getLogger(__name__)
 
@@ -68,13 +68,6 @@ def _from_schema(control) -> bool:
     """A widget of a step's ``params``: its options come from the schema, not
     from the matching of descriptions in the ``dset_*`` callbacks below."""
     return hasattr(control, "_sclab_param")
-
-
-def _or_na(column: str, values: list) -> str:
-    """The label of an ``isin`` filter that also selects missing values."""
-    if not values:
-        return f"{column} is NA"
-    return f"{column} in {', '.join(map(str, values))} or NA"
 
 
 # forward declaration
@@ -465,7 +458,7 @@ class Processor(ProcessorCore):
             return Label(f"{c['column']} {words}")
         if op in ("isin", "not_in"):
             if c["options"] is None:
-                return Label(_or_na(c["column"], value)) if c.get("na") else None
+                return Label(or_na(c["column"], value)) if c.get("na") else None
             options = [(str(o), o) for o in c["options"]]
             chosen = tuple(v for v in value or () if v in c["options"])
             control = SelectMultiple(
@@ -489,7 +482,7 @@ class Processor(ProcessorCore):
         words = {"isin": "", "not_in": " (not in)", "ge": " ≥", "le": " ≤"}
         control.description = c["column"] + words.get(op, "")
         if c.get("na"):
-            control.description = _or_na(c["column"], value)
+            control.description = or_na(c["column"], value)
         control.style.description_width = "initial"
         control.layout.width = "98%"
 
@@ -504,7 +497,7 @@ class Processor(ProcessorCore):
             edited = {op: new}
             if c.get("na"):
                 edited["na"] = True
-                control.description = _or_na(c["column"], new)
+                control.description = or_na(c["column"], new)
             held["filters"] = {**(filters or {}), c["column"]: edited}
             self._show_filter_slot(sid)
 
@@ -516,12 +509,16 @@ class Processor(ProcessorCore):
         count, columns, button, _ = panel.children
         state = self.filter_slot_state(sid)
         # rebuilt when the columns' options or ranges change, not on edits
-        made_for = [
+        negated = state["params"]["not"]["value"]  # shown, not edited
+        if negated is not None:
+            negated = _history.format_params({"not": negated})
+        made_for = [negated] + [
             {k: v for k, v in c.items() if k != "value"} for c in state["columns"]
         ]
         if made_for != panel._sclab_columns:
             panel._sclab_columns = made_for
-            controls = (self._filter_column_control(sid, c) for c in state["columns"])
+            controls = [self._filter_column_control(sid, c) for c in state["columns"]]
+            controls.append(Label(negated) if negated else None)
             columns.children = [w for w in controls if w is not None]
         text = html.escape(state["count"])
         if state["reason"]:

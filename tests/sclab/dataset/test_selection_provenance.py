@@ -14,6 +14,7 @@ from matplotlib.path import Path
 import sclab
 from sclab import SCLabDashboard, workflows
 from sclab._io import LOAD_FIRST
+from sclab.dataset.processor._history import format_params
 from sclab.dataset.processor._selection_code import (
     MAX_INLINE_VERTICES,
     SELECTIONS_FILE,
@@ -876,3 +877,220 @@ def test_isin_na_slot_of_a_workflow():
     control.value = ()
     assert control.description == "cat is NA"
     assert processor.filter_slot_state("filter_rows")["selected"] == 2
+
+
+# ---- "not": negated selections ----------------------------------------------
+
+
+def not_data() -> anndata.AnnData:
+    """``original`` plus a nullable int (5 missing) and a nullable bool column."""
+    adata = original()
+    ints = pd.array(np.arange(40), dtype="Int64")
+    ints[::8] = pd.NA
+    adata.obs["ni"] = ints
+    flags = pd.array([True, False, None, True] * 10, dtype="boolean")
+    adata.obs["nb"] = flags
+    return adata
+
+
+def lasso_shape(sid="s1", polygon=LASSO) -> dict:
+    return {
+        "id": sid,
+        "type": "lasso",
+        "basis": "X_umap",
+        "dims": [0, 1],
+        "polygon": polygon,
+    }
+
+
+def inside(polygon=LASSO) -> np.ndarray:
+    return Path(polygon).contains_points(original().obsm["X_umap"])
+
+
+def test_not_mask_and_code():
+    obs = not_data().obs
+    cat_a = obs["cat"].isin(["a"]).to_numpy()
+    low = (obs["ni"] <= 20).to_numpy(dtype=bool, na_value=False)
+    true = obs["nb"].isin([True]).to_numpy(dtype=bool)
+    box = {"id": "b", "type": "box", "basis": "X_umap", "dims": [0, 1], "x": [0, 9]}
+    right = original().obsm["X_umap"][:, 0] >= 0
+    square = [[-9.0, -9.0], [9.0, -9.0], [9.0, 0.0], [-9.0, 0.0]]
+    is_a, le = {"isin": ["a"]}, {"le": 20}
+    cases = [
+        ({"not": {"filters": {"cat": is_a}}}, ~cat_a),
+        ({"not": {"filters": {"ni": le}}}, ~low),  # missing: picked
+        ({"not": {"filters": {"nb": {"isin": [True]}}}}, ~true),
+        (
+            {"not": {"filters": {"ni": {"between": [0, 20]}, "cat": is_a}}},
+            ~(low & cat_a),
+        ),
+        ({"filters": {"cat": is_a}, "not": {"shape": box}}, cat_a & ~right),
+        (
+            {"not": {"shape": lasso_shape(), "filters": {"cat": is_a}}},
+            ~(inside() & cat_a),
+        ),
+        ({"not": {"not": {"filters": {"ni": le}}}}, low),
+        (  # a polygon at every level, under its own name
+            {
+                "shape": lasso_shape("s1"),
+                "not": {
+                    "shape": lasso_shape("s2", square),
+                    "not": {
+                        "shape": lasso_shape("s3", square[::-1]),
+                        "not": {"filters": {"cat": is_a}},
+                    },
+                },
+            },
+            inside() & ~(inside(square) & ~(inside(square) & ~cat_a)),
+        ),
+    ]
+    for selection, want in cases:
+        np.testing.assert_array_equal(
+            selection_mask(not_data(), **selection), want, err_msg=str(selection)
+        )
+        for drop in (False, True):
+            namespace = {"adata": not_data(), "np": np, "pd": pd, "sclab": sclab}
+            exec(filter_rows_code({**selection, "drop": drop}), namespace)
+            kept = not_data().obs_names[want != drop].tolist()
+            assert namespace["adata"].obs_names.tolist() == kept, selection
+    code = filter_rows_code(cases[-1][0])
+    for name in ("polygon", "not_polygon", "not_not_polygon"):
+        assert code.index(f"{name} = [") < code.index(f"{name})")
+
+
+def test_not_long_polygon_and_mask_code():
+    n = MAX_INLINE_VERTICES + 4
+    angle = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    circle = np.c_[np.cos(angle), np.sin(angle)].tolist()
+    picked = np.arange(40) % 3 == 0
+    selection = {"not": {"shape": lasso_shape("s9", circle), "mask": "sel1"}}
+    adata = original()
+    adata.uns["sclab"] = {"selections": {"sel1": {"type": "mask", "mask": picked}}}
+    want = ~(inside(circle) & picked)
+    np.testing.assert_array_equal(selection_mask(adata, **selection), want)
+    saved = {"s9": {"polygon": np.array(circle)}, "sel1": {"mask": picked}}
+    kept = run_code(filter_rows_code(selection), saved).obs_names.tolist()
+    assert kept == original().obs_names[want].tolist()
+
+
+@pytest.mark.parametrize("step", ["filter_rows", "apply_label"])
+def test_not_record_h5ad_round_trip_and_replay(step, tmp_path):
+    session = Session(original())
+    picked = np.arange(40) % 2 == 0
+    sid = session.store_selection(picked)
+    cat_a = session.adata.obs["cat"].isin(["a"]).to_numpy()
+    want = cat_a | ~(picked & inside())  # not (not cat a, picked, in the lasso)
+    not_a = {"filters": {"cat": {"isin": ["a"]}}}
+    nested = {"mask": sid, "shape": lasso_shape(), "not": not_a}
+    selection = {"not": nested}
+    assert session.selection_count(**selection)["selected"] == want.sum()
+    np.testing.assert_array_equal(session.selection_mask(**selection), want)
+    assert session.mask_lines(selection)[-1].startswith("mask = ~(")
+
+    column = {"column": "pick", "label": "yes"} if step == "apply_label" else {}
+    entry = session.run(step, {**column, **selection, "n": int(want.sum())})
+    assert entry["status"] == "success", entry["error"]
+    assert entry["params"]["not"] == {**nested, "mask": embedded(sid, picked)}
+
+    path = tmp_path / "done.h5ad"
+    session.adata.write_h5ad(path)
+    history = Session(anndata.read_h5ad(path)).history()
+    assert history[-1]["params"] == entry["params"]
+
+    replayed = Session(original())  # no uns selections: the history alone
+    replayed.replay(history)
+    assert replayed.adata.obs_names.tolist() == session.adata.obs_names.tolist()
+    if step == "apply_label":
+        pd.testing.assert_series_equal(
+            replayed.adata.obs["pick"], session.adata.obs["pick"]
+        )
+    else:
+        assert session.adata.obs_names.tolist() == original().obs_names[want].tolist()
+    stored = replayed.adata.uns["sclab"]["selections"]
+    np.testing.assert_array_equal(stored[sid]["mask"], picked)
+    assert stored["s1"]["type"] == "lasso"
+
+    # a hand-written entry with the stored id replays too
+    by_id = {**entry["params"], "not": nested}
+    other = Session(original())
+    other.store_selection(picked)
+    other.replay([{"step": entry["step"], "params": by_id, "status": "success"}])
+    assert other.adata.obs_names.tolist() == session.adata.obs_names.tolist()
+
+
+@pytest.mark.parametrize(
+    "inner", [{}, {"filters": {}}, {"not": {}}, {"filter": {"cat": {}}}, "cat", []]
+)
+def test_not_must_be_a_selection(inner):
+    session = Session(original())
+    selection = {"not": inner}
+    with pytest.raises(ValueError, match="not: takes a selection"):
+        session.selection_mask(**selection)
+    with pytest.raises(ValueError, match="not: takes a selection"):
+        filter_rows_code(selection)
+    assert "not: takes a selection" in session.selection_count(**selection)["reason"]
+    with pytest.raises(ValueError, match="not: takes a selection"):
+        session.run("filter_rows", selection)
+    assert session.history() == [] and session.adata.n_obs == 40
+
+
+def test_unknown_selection_keyword():
+    with pytest.raises(TypeError, match="unexpected keyword"):
+        Session(original()).selection_mask(nt={"filters": {}})
+
+
+def test_not_text():
+    selection = {
+        "shape": lasso_shape(),
+        "filters": {"leiden": {"isin": [3]}},
+        "not": {"filters": {"x": {"ge": 1.0000000000000002}, "y": {"gt": 1}}},
+    }
+    text = "not (lasso on UMAP · leiden = 3 · not (x ≥ 1 · y {'gt': 1}))"
+    assert format_params({"not": selection, "n": 2}) == f"{text}, n=2"
+    assert "not=" in format_params({"not": {"shape": 3}})  # a failed step's
+    # a filtered column named "not" is not a negation
+    assert format_params({"filters": {"not": {"isin": [1]}}}) == (
+        "filters={not={isin=(1)}}"
+    )
+
+
+def test_not_slot_of_a_workflow():
+    toml = (
+        'name = "n"\n[[steps]]\nstep = "filter_rows"\ndefaults = { not = '
+        '{ filters = { cat = { isin = ["a"] } }, not = { filters = '
+        "{ num_i = { ge = 20 } } } } }\n"
+    )
+    workflow = workflows.load(toml)
+    assert workflow.errors() == []
+    assert workflows.load(workflow.to_toml()).to_dict() == workflow.to_dict()
+    session = Session(original(), workflow=workflow)
+    obs = session.adata.obs
+    want = ~(obs["cat"].isin(["a"]) & ~(obs["num_i"] >= 20))
+    state = session.panel_state("filter_rows")
+    assert state["selected"] == want.sum() and state["columns"] == []
+
+    dash = SCLabDashboard(original(), workflow=workflow)
+    columns = dash.processor._filter_slot_panel("filter_rows").children[1]
+    assert [c.value for c in columns.children] == ["not (cat = a · not (num_i ≥ 20))"]
+
+    entry = session.run("filter_rows", slot="filter_rows")
+    assert entry["params"]["not"] == workflow.steps[0].defaults["not"]
+    assert session.adata.obs_names.tolist() == obs.index[want].tolist()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {},
+        {"filters": {}},
+        {"filter": 1},
+        {"shape": 3},
+        {"filters": {"cat": {"gt": 1}}},
+        {"not": {}},
+        {"not": {"not": {"filters": {"cat": {"isin": 1}}}}},
+    ],
+)
+def test_not_workflow_defaults_errors(value):
+    bad = workflows.Workflow(name="w")
+    bad.add_slot("filter_rows", defaults={"not": value})
+    assert [p["field"] for p in bad.errors()] == ["defaults.not"]

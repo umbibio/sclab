@@ -38,6 +38,10 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 - Selection `filters`: `{column: {op: value}}`, one op per column, ANDed; ops
   `isin`, `not_in`, `between`, `ge`, `le`, and `isna`, `notna` (value `true`);
   `isin` alone also takes `na` (bool), `true` to add the missing values
+- Selection `"not"`: `{"not": {"filters"?, "shape"?, "mask"?, "not"?}}`, ANDed
+  with the other keys and negated; an empty one is a `ValueError`. Accepted by
+  `selection_mask`, `selection_count`, `mask_lines`, `filter_rows`,
+  `apply_label`, `cells_selection`, `order_fit_selection` and workflow defaults
 - Data: `load_x`
 - History and output: `replay`, `history`, `history_hash`, `results`,
   `result_views`, `to_code`

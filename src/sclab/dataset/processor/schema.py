@@ -558,6 +558,11 @@ class FilterRows:
             "(or ge, le) for an embedding's dim",
         ),
         Data("shape", "Shape", help="A box or lasso, as Keep / Drop records it"),
+        Data(
+            "not",
+            "Not",
+            help="A selection (filters, shape, mask, not) whose cells are left out",
+        ),
         Bool("drop", "Drop the selected cells instead of keeping them"),
     )
     actions = ()

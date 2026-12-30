@@ -25,9 +25,16 @@ is the intersection of the active filter controls and the plot selection::
         },
         "mask": "sel2",                       # instead of filters/shape, see below
                                               # (recorded as {"id", "n_obs", "bits"})
+        "not": {"shape": {...}, "filters": {...}},  # AND NOT this selection
         "n": 123,                             # selected cells, checked on replay
         "drop": True,                         # filter_rows only: Drop instead of Keep
     }
+
+``"not"`` holds a selection of the same shape (``filters``, ``shape``, ``mask``
+and ``not`` only; at least one of them, else ``ValueError``), evaluated on the
+same cells and negated: ``{"filters": A, "not": {"shape": S, "filters": B}}``
+picks A and not (S and B), so a missing value, which passes no filter, is picked
+by the negation. History shows it as ``not (lasso on UMAP \u00b7 leiden = 3)``.
 
 A filter key ``"obsm:<key>:<dim>"`` names column ``dim`` (from 0) of
 ``adata.obsm[key]`` instead of an obs column (``obsm_filter_key``); it takes
@@ -59,7 +66,7 @@ string (older histories, callers) is read from uns.
 
 A step may take such a selection dict as a param (Guided Pseudotime's
 ``cells_selection`` and ``order_fit_selection``): ``{"filters", "shape",
-"mask", "n"}`` as above, without ``drop``; its stored mask id is embedded the
+"mask", "not", "n"}`` as above, without ``drop``; its stored mask id is embedded the
 same way when the step is recorded.
 
 Pre-0.5 entries with an ``index`` list of obs names replay as before.
@@ -74,6 +81,7 @@ the adata the dashboard saved (``SELECTIONS_FILE``, to be edited by the user).
 
 import base64
 import json
+import textwrap
 
 import numpy as np
 import pandas as pd
@@ -84,6 +92,84 @@ from ._history import UNS_KEY
 SELECTIONS_KEY = "selections"
 SELECTIONS_FILE = "dashboard.h5ad"  # placeholder path in the emitted code
 MAX_INLINE_VERTICES = 20  # longer lasso polygons are read from the saved adata
+SELECTION_KEYS = ("filters", "shape", "mask", "not")
+
+
+def check_negated(inner) -> dict:
+    """``inner``, the value of a selection's ``"not"``; ``ValueError`` unless it
+    is a selection with something in it."""
+    ok = isinstance(inner, dict) and set(inner) <= set(SELECTION_KEYS)
+    if not (ok and any(inner.values())):
+        keys = ", ".join(SELECTION_KEYS)
+        raise ValueError(f"not: takes a selection ({keys}), not {inner!r}")
+    return inner
+
+
+def negated_selection(kwargs: dict) -> dict | None:
+    """The checked ``"not"`` of the ``**kwargs`` of a function taking a
+    selection ("not" is a keyword, so it cannot be named in the signature)."""
+    if unknown := set(kwargs) - {"not"}:
+        raise TypeError(f"unexpected keyword arguments: {sorted(unknown)}")
+    inner = kwargs.get("not")
+    return None if inner is None else check_negated(inner)
+
+
+def or_na(column: str, values: list) -> str:
+    """The text of an ``isin`` filter that also selects missing values."""
+    if not values:
+        return f"{column} is NA"
+    return f"{column} in {', '.join(map(str, values))} or NA"
+
+
+def _describe_filter(column: str, f) -> str:
+    def text(v):
+        if isinstance(v, dict) and "len" in v:  # summarized in adata.uns
+            return f"{v['len']} values"
+        if isinstance(v, list | tuple):
+            return ", ".join(map(text, v))
+        return f"{v:.6g}" if isinstance(v, float) else str(v)
+
+    match f:
+        case {"isin": values, "na": True}:
+            return or_na(column, [text(values)] if values else [])
+        case {"isin": [value]}:
+            return f"{column} = {text(value)}"
+        case {"isin": values}:
+            return f"{column} in {text(values)}"
+        case {"not_in": values}:
+            return f"{column} not in {text(values)}"
+        case {"between": values}:
+            return f"{column} in [{text(values)}]"
+        case {"ge": value}:
+            return f"{column} \u2265 {text(value)}"
+        case {"le": value}:
+            return f"{column} \u2264 {text(value)}"
+        case {"isna": _}:
+            return f"{column} is NA"
+        case {"notna": _}:
+            return f"{column} is not NA"
+    return f"{column} {f}"  # a failed step's: History still shows it
+
+
+def describe_selection(selection: dict) -> str:
+    """One line of text for a selection, e.g.
+    ``lasso on UMAP \u00b7 leiden = 3 \u00b7 not (picked cells)``."""
+    parts = []
+    if shape := selection.get("shape"):
+        basis = shape.get("basis")
+        where = (
+            basis.removeprefix("X_").upper()
+            if basis
+            else ", ".join(map(str, shape.get("dims") or ()))
+        )
+        parts.append(f"{shape.get('type')} on {where}")
+    filters = selection.get("filters") or {}
+    parts += [_describe_filter(c, f) for c, f in filters.items()]
+    if selection.get("mask"):
+        parts.append("picked cells")
+    if (inner := selection.get("not")) is not None:
+        parts.append(f"not ({describe_selection(inner)})")
+    return " \u00b7 ".join(parts)
 
 
 def stored_selections(adata: AnnData) -> dict:
@@ -125,17 +211,25 @@ def embed_mask(adata: AnnData, mask):
     return mask
 
 
+def _embed_selection(adata: AnnData, selection: dict) -> dict:
+    """A copy of ``selection`` with its mask and those in its ``"not"`` embedded."""
+    out = dict(selection)
+    if "mask" in out:
+        out["mask"] = embed_mask(adata, out["mask"])
+    if isinstance(out.get("not"), dict):
+        out["not"] = _embed_selection(adata, out["not"])
+    return out
+
+
 def embed_masks(adata: AnnData, params: dict) -> dict:
     """``params`` as recorded: a stored mask id embedded (see ``embed_mask``) in
     ``params["mask"]`` and in the ``"mask"`` of any param that is itself a
-    selection dict (e.g. Guided Pseudotime's ``cells_selection``). ``params``
-    and the dicts in it are not modified."""
-    out = dict(params)
-    if "mask" in out:
-        out["mask"] = embed_mask(adata, out["mask"])
+    selection dict (e.g. Guided Pseudotime's ``cells_selection``), also inside
+    their ``"not"``. ``params`` and the dicts in it are not modified."""
+    out = _embed_selection(adata, params)
     for key, value in params.items():
-        if isinstance(value, dict) and isinstance(value.get("mask"), str):
-            out[key] = {**value, "mask": embed_mask(adata, value["mask"])}
+        if key != "not" and isinstance(value, dict) and {"mask", "not"} & set(value):
+            out[key] = _embed_selection(adata, value)
     return out
 
 
@@ -207,10 +301,13 @@ def selection_mask(
     filters: dict | None = None,
     shape: dict | None = None,
     mask: str | dict | None = None,
+    **negated,
 ) -> np.ndarray:
     """Boolean mask of the cells a recorded selection picks in ``adata``.
 
-    ``mask``: a stored id, or the recorded ``{"id", "n_obs", "bits"}``."""
+    ``mask``: a stored id, or the recorded ``{"id", "n_obs", "bits"}``.
+    ``negated``: the selection's ``"not"``, if any."""
+    inner = negated_selection(negated)
     selected = np.ones(adata.n_obs, dtype=bool)
     for column, f in (filters or {}).items():
         series = filter_values(adata, column)
@@ -248,6 +345,8 @@ def selection_mask(
             )
         _check_length(stored, adata.n_obs)
         selected &= stored
+    if inner is not None:
+        selected &= ~selection_mask(adata, **inner)
     return selected
 
 
@@ -268,7 +367,7 @@ def _saved_selection(key: str, field: str) -> str:
     )
 
 
-def _shape_lines(shape: dict) -> tuple[list[str], str]:
+def _shape_lines(shape: dict, name: str = "polygon") -> tuple[list[str], str]:
     """Setup lines (polygon) and the expression selecting the shape's cells."""
     from ._codegen import ADATA, Name, call  # circular import
 
@@ -279,14 +378,14 @@ def _shape_lines(shape: dict) -> tuple[list[str], str]:
         return [], call("sclab.tools.select_box", ADATA, basis, **bounds, **dims)
     polygon = shape["polygon"]
     if len(polygon) <= MAX_INLINE_VERTICES:  # the geometry is in the params
-        lines = ["polygon = [", *(f"    {_lit(list(v))}," for v in polygon), "]"]
+        lines = [f"{name} = [", *(f"    {_lit(list(v))}," for v in polygon), "]"]
     else:
         lines = [
             f"# lasso with {len(polygon)} vertices: its polygon is read from the adata",
             "# the dashboard saved (adata.write_h5ad); edit the path to where you put it",
-            f"polygon = {_saved_selection(shape['id'], 'polygon')}",
+            f"{name} = {_saved_selection(shape['id'], 'polygon')}",
         ]
-    term = call("sclab.tools.select_polygon", ADATA, basis, Name("polygon"), **dims)
+    term = call("sclab.tools.select_polygon", ADATA, basis, Name(name), **dims)
     return lines, term
 
 
@@ -314,7 +413,9 @@ def _isin_term(
     return f"{sign}adata.obs[{_lit(column)}].isin(\n    [\n{items}    ]\n){also}"
 
 
-def _mask_lines(params: dict) -> list[str]:
+def _mask_terms(params: dict, prefix: str = "") -> tuple[list[str], list[str]]:
+    """Setup lines and the terms to AND; ``prefix``: "not_" per level of
+    ``"not"``, which also names each level's polygon."""
     setup, terms = [], []
     for column, f in (params.get("filters") or {}).items():
         values = _values_term(column)
@@ -336,8 +437,10 @@ def _mask_lines(params: dict) -> list[str]:
             terms.append(f"{values}.notna()")
         else:
             raise ValueError(f"filter on {column!r}: no op in {sorted(f)}")
+    if prefix:  # to be negated: plain bools, missing False, as selection_mask
+        terms = [f"({t}).to_numpy(dtype=bool, na_value=False)" for t in terms]
     if params.get("shape"):
-        setup, term = _shape_lines(params["shape"])
+        setup, term = _shape_lines(params["shape"], f"{prefix}polygon")
         terms.append(term)
     if params.get("mask"):
         setup.append(
@@ -346,6 +449,17 @@ def _mask_lines(params: dict) -> list[str]:
         mask = params["mask"]
         mask = mask["id"] if isinstance(mask, dict) else mask
         terms.append(_saved_selection(mask, "mask"))
+    if (inner := params.get("not")) is not None:
+        lines, inside = _mask_terms(check_negated(inner), f"{prefix}not_")
+        setup += lines
+        if len(inside) > 1:
+            inside = ["\n& ".join(f"({t})" for t in inside)]
+        terms.append("~(\n" + textwrap.indent(inside[0], "    ") + "\n)")
+    return setup, terms
+
+
+def _mask_lines(params: dict) -> list[str]:
+    setup, terms = _mask_terms(params)
     return [*setup, f"mask = {terms[0]}"] + [f"mask &= {t}" for t in terms[1:]]
 
 

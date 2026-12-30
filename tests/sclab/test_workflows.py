@@ -512,6 +512,7 @@ def test_keep_drop_slots_validate():
     assert [(p["name"], p["type"]) for p in schema["params"]] == [
         ("filters", "Data"),
         ("shape", "Data"),
+        ("not", "Data"),
         ("drop", "Bool"),
     ]
     bad = Workflow(name="bad")

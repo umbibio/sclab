@@ -71,6 +71,16 @@ def _accepted_params(function: callable, params: dict) -> dict:
     return {k: v for k, v in params.items() if k in names}
 
 
+def _mask_ids(want, got):
+    """``got`` with a mask reduced to its id where ``want`` holds the id only (an
+    older or hand-written entry), also in nested selections."""
+    if not (isinstance(want, dict) and isinstance(got, dict)):
+        return got
+    if isinstance(want.get("mask"), str) and isinstance(got.get("mask"), dict):
+        got = {**got, "mask": got["mask"]["id"]}
+    return {k: _mask_ids(want.get(k), v) for k, v in got.items()}
+
+
 class _UnavailableStep:
     """The panel of a step that could not be built: the package it needs.
 
@@ -713,10 +723,8 @@ class ProcessorCore(EventClient):
         applied = self.step_history[-1]
         if applied["status"] != "success":
             return applied.get("error") or applied["status"]
-        got = _history.entry_key(applied)["params"]
         want = _history.entry_key(entry)["params"]
-        if isinstance(want.get("mask"), str) and isinstance(got.get("mask"), dict):
-            got = {**got, "mask": got["mask"]["id"]}  # an older entry: the id only
+        got = _mask_ids(want, _history.entry_key(applied)["params"])
         if differ := sorted(k for k in got.keys() & want.keys() if got[k] != want[k]):
             return f"replayed with other params than recorded ({', '.join(differ)})"
         return None
@@ -746,13 +754,15 @@ class ProcessorCore(EventClient):
         shape: dict | None = None,
         mask: str | dict | None = None,
         drop: bool = False,
+        **negated,
     ) -> dict:
         """See :meth:`sclab.session.Session.selection_count`."""
         from ..._io import LOAD_FIRST, _lazy_store
 
         adata = self.dataset.adata
         try:
-            selected = int(selection_mask(adata, filters, shape, mask).sum())
+            found = selection_mask(adata, filters, shape, mask, **negated)
+            selected = int(found.sum())
         except (KeyError, ValueError) as e:  # ValueError: MaskLengthError, a bad op
             return {"selected": 0, "kept": adata.n_obs, "reason": str(e.args[0])}
         kept = adata.n_obs - selected if drop else selected
@@ -777,7 +787,7 @@ class ProcessorCore(EventClient):
     ) -> dict:
         """The panel of a workflow's Keep / Drop slot (a ``filter_rows`` slot;
         ``slot``: its id or index, None: the first) as plain data, with
-        ``params`` (``filters``, ``shape``, ``drop``) over the values edited
+        ``params`` (``filters``, ``shape``, ``not``, ``drop``) over the values edited
         (``_filter_values``: the dashboard's controls, ``Session``'s
         ``panel_state`` and ``run``), over the slot's defaults.
 
@@ -795,7 +805,7 @@ class ProcessorCore(EventClient):
         sid, found = self._filter_slot(slot)
         names = [p.name for p in schema.FilterRows.params]
         given = {**found.defaults, **self._filter_values.get(sid, {}), **(params or {})}
-        values = {"filters": None, "shape": None, "drop": False}
+        values = {"filters": None, "shape": None, "not": None, "drop": False}
         values.update({k: v for k, v in given.items() if k in names})
         counted = self.selection_count(**values)
         obs = self.dataset.adata.obs
@@ -902,13 +912,13 @@ class ProcessorCore(EventClient):
         """Keep (or Drop) from a workflow's Keep / Drop slot (see
         :meth:`filter_slot_state`). Its ``filter_rows`` entry records the
         params the selection controls' Keep / Drop does (``filters``,
-        ``shape`` if any, ``n``, ``drop`` if true), with the slot's id and
+        ``shape`` and ``not`` if any, ``n``, ``drop`` if true), with the slot's id and
         label. ``ValueError(reason)`` before changing or recording anything."""
         state = self.filter_slot_state(slot, params)
         if state["reason"]:
             raise ValueError(state["reason"])
         values = {k: s["value"] for k, s in state["params"].items()}
-        params = {k: values[k] for k in ("filters", "shape") if values[k]}
+        params = {k: values[k] for k in ("filters", "shape", "not") if values[k]}
         params["n"] = state["selected"]
         if values["drop"]:
             params["drop"] = True
@@ -918,23 +928,22 @@ class ProcessorCore(EventClient):
         finally:
             self._slot = None
 
-    def _recorded_selection(self, filters, shape, mask, n) -> pd.Index:
-        selected = self._recorded_selection_mask(filters, shape, mask, n)
+    def _recorded_selection(self, filters, shape, mask, n, **negated) -> pd.Index:
+        selected = self._recorded_selection_mask(filters, shape, mask, n, **negated)
         return self.dataset.adata.obs_names[selected]
 
-    def _recorded_selection_mask(self, filters, shape, mask, n) -> np.ndarray:
+    def _recorded_selection_mask(
+        self, filters, shape, mask, n, **negated
+    ) -> np.ndarray:
         """The cells a recorded selection picks, as a bool array; a replay
         stores its shape and mask under their ids, for the code export, and
         warns if it matches other than ``n`` cells."""
         adata = self.dataset.adata
-        if shape and "id" in shape and shape["id"] not in stored_selections(adata):
-            store_selection(adata, shape, shape["id"])  # replay: for code export
-        if isinstance(mask, dict) and mask["n_obs"] == adata.n_obs:
-            stored = stored_selections(adata).get(mask["id"])  # replay: for the code
-            bits = unpack_mask(mask)
-            if stored is None or not np.array_equal(stored["mask"], bits):
-                store_selection(adata, {"type": "mask", "mask": bits}, mask["id"])
-        selected = selection_mask(adata, filters, shape, mask)
+        part = {"shape": shape, "mask": mask, **negated}
+        while isinstance(part, dict):  # the selection, then those in its "not"
+            self._restore_selection(part.get("shape"), part.get("mask"))
+            part = part.get("not")
+        selected = selection_mask(adata, filters, shape, mask, **negated)
         if n is not None and selected.sum() != n:
             message = f"Selection matched {selected.sum()} cells, recorded {n}"
             logger.warning(message)
@@ -946,6 +955,17 @@ class ProcessorCore(EventClient):
             )
         return selected
 
+    def _restore_selection(self, shape, mask):
+        """Store a recorded shape and mask under their ids (replay: for the code)."""
+        adata = self.dataset.adata
+        if shape and "id" in shape and shape["id"] not in stored_selections(adata):
+            store_selection(adata, shape, shape["id"])
+        if isinstance(mask, dict) and mask["n_obs"] == adata.n_obs:
+            stored = stored_selections(adata).get(mask["id"])
+            bits = unpack_mask(mask)
+            if stored is None or not np.array_equal(stored["mask"], bits):
+                store_selection(adata, {"type": "mask", "mask": bits}, mask["id"])
+
     def filter_rows(
         self,
         index: pd.Index | list | None = None,
@@ -954,13 +974,14 @@ class ProcessorCore(EventClient):
         mask: str | dict | None = None,
         n: int | None = None,
         drop: bool = False,
+        **negated,
     ):
         """Keep (or drop) the selected cells; see :mod:`._selection_code`.
 
         ``index`` (pre-0.5 entries) lists the obs names to keep.
         """
         if index is None:
-            selected = self._recorded_selection(filters, shape, mask, n)
+            selected = self._recorded_selection(filters, shape, mask, n, **negated)
             obs_names = self.dataset.adata.obs_names
             index = obs_names[~obs_names.isin(selected)] if drop else selected
         if len(index) == 0:  # not an empty dataset
@@ -976,13 +997,14 @@ class ProcessorCore(EventClient):
         shape: dict | None = None,
         mask: str | dict | None = None,
         n: int | None = None,
+        **negated,
     ):
         """Label the selected cells; see :mod:`._selection_code`.
 
         ``index`` (pre-0.5 entries) lists the obs names to label.
         """
         if index is None:
-            index = self._recorded_selection(filters, shape, mask, n)
+            index = self._recorded_selection(filters, shape, mask, n, **negated)
         self.dataset.apply_label(pd.Index(index), column, label)
 
     def drop_columns(self, axis: str, columns: list[str]):

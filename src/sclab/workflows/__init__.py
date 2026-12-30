@@ -25,10 +25,11 @@ records it: ``filters`` (obs column = ``{ isin = [...] }`` or
 ``{ between = [lo, hi] }``, also ``not_in``, ``ge``, ``le``,
 ``{ isna = true }``, ``{ notna = true }``, and ``{ isin = [...], na = true }``
 for those values or a missing one; ANDed), an
-optional ``shape`` (a box or lasso) and ``drop`` (true: Drop the selected
-cells; default Keep). Its panel shows how many cells the filters select on
-the current data; a column that earlier steps add is a reason until they
-ran, not an error of the file::
+optional ``shape`` (a box or lasso), an optional ``not`` (a selection of
+``filters`` / ``shape`` / ``mask`` / ``not`` whose cells are left out) and
+``drop`` (true: Drop the selected cells; default Keep). Its panel shows how many
+cells the selection picks on the current data; a column that earlier steps add
+is a reason until they ran, not an error of the file::
 
     [[steps]]
     step = "filter_rows"
@@ -560,6 +561,7 @@ def _check_value(param: dict, value) -> str | None:
 
 
 # see _selection_code
+SELECTION_KEYS = ("filters", "shape", "mask", "not")
 FILTER_OPS = ("isin", "not_in", "between", "ge", "le", "isna", "notna")
 
 
@@ -569,6 +571,13 @@ def _check_selection(name: str, value) -> str | None:
     a reason at run time (earlier steps may add it)."""
     if name == "shape" and not isinstance(value, dict):
         return "Must be a table"
+    if name == "not":
+        ok = isinstance(value, dict) and set(value) <= set(SELECTION_KEYS)
+        if not (ok and any(value.values())):
+            return f"Must be a non-empty table of {', '.join(SELECTION_KEYS)}"
+        for key, inner in value.items():
+            if message := _check_selection(key, inner):
+                return f"{key}: {message}"
     if name != "filters":
         return None
     if not isinstance(value, dict):

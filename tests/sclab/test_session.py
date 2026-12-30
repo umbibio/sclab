@@ -684,6 +684,25 @@ def test_guided_pseudotime_cells_selection_equals_the_subset_by_a_column():
     assert out.obs["pseudotime"].notna().sum() == t_both.notna().sum()
 
 
+def test_guided_pseudotime_cells_selection_not():
+    """``{"not": {ge 5}}`` takes the other cells; the history replays and the
+    generated code reproduces it; an empty ``not`` is a reason."""
+    adata, _, big = selection_adata()
+    session = Session(adata.copy())
+    empty = {**GP_ORDER, "cells_selection": {"not": {}}}
+    assert "not: takes a selection" in session.panel_state(GP, empty)["reason"]
+    params = {**GP_ORDER, "cells_selection": {"not": {"not": BIG}}}
+    assert session.run(GP, params)["status"] == "success"
+    assert session.history()[-1]["params"]["cells_selection"] == {"not": {"not": BIG}}
+    t = session.adata.obs["pseudotime"]
+    assert t[~big].isna().all() and t[big].notna().sum() > 100
+    target = Session(adata.copy())
+    target.replay(session.history())
+    np.testing.assert_array_equal(target.adata.obs["pseudotime"], t)
+    out = exec_code(session.to_code(), adata.copy())
+    np.testing.assert_array_equal(out.obs["pseudotime"], t)
+
+
 def test_guided_pseudotime_cells_selection_mask_replays_from_the_history():
     """A stored mask id is recorded as ``{"id", "n_obs", "bits"}``; the history
     replays it on data without ``uns`` selections, the code reads the saved adata."""

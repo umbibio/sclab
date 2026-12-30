@@ -195,9 +195,18 @@ def loads_uns(adata) -> list[dict]:
 
 
 def format_params(params: dict) -> str:
-    """Compact one-line ``k=v`` rendering of step params."""
+    """Compact one-line ``k=v`` rendering of step params; a selection's ``not``
+    as ``not (lasso on UMAP \u00b7 leiden = 3)``."""
+    from ._selection_code import SELECTION_KEYS, describe_selection  # circular
+
     parts = []
     for k, v in params.items():
+        if k == "not" and isinstance(v, dict) and set(v) <= set(SELECTION_KEYS):
+            try:
+                parts.append(f"not ({describe_selection(v)})")
+                continue
+            except (AttributeError, TypeError):
+                pass  # a failed step's malformed selection: shown as other dicts
         if isinstance(v, dict) and v.get("__summary__") == "list":
             v = f"list({v['len']})"
         elif isinstance(v, dict):  # e.g. the filters of a Keep/Drop selection

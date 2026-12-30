@@ -601,7 +601,7 @@ class Session:
                     st.function_name, check=True, **(params or {})
                 )
             if st.function_name == "filter_rows" and "index" not in (params or {}):
-                keys = ("filters", "shape", "mask", "drop")
+                keys = ("filters", "shape", "mask", "not", "drop")
                 counted = self.selection_count(
                     **{k: v for k, v in (params or {}).items() if k in keys}
                 )
@@ -651,36 +651,43 @@ class Session:
         shape: dict | None = None,
         mask: str | dict | None = None,
         drop: bool = False,
+        **negated,
     ) -> dict:
         """Dry run of ``run("filter_rows", ...)``: ``{"selected": n, "kept":
         the cells left after Keep (or Drop if ``drop``), "reason": None or why
         it cannot run}``. Reasons: "No cells left", "Load the data into memory
         first", a missing column, embedding or selection (``selected`` is then 0).
         ``filters`` may name an embedding's dim, ``{"obsm:X_umap:0": {"between":
-        [lo, hi]}}`` (see ``_selection_code``). Changes nothing."""
-        return self.processor.selection_count(filters, shape, mask, drop)
+        [lo, hi]}}`` (see ``_selection_code``). The selection's ``"not"``, if any,
+        is passed as a keyword too (``selection_count(**selection)``). Changes
+        nothing."""
+        return self.processor.selection_count(filters, shape, mask, drop, **negated)
 
     def selection_mask(
         self,
         filters: dict | None = None,
         shape: dict | None = None,
         mask: str | dict | None = None,
+        **negated,
     ) -> np.ndarray:
         """The boolean mask (``n_obs``, in ``adata.obs_names`` order) of the
         cells a selection picks, as ``run("filter_rows", ...)`` applies it:
         ``filters`` AND ``shape`` AND the stored ``mask`` (an id from
-        :meth:`store_selection`, or a recorded ``{"id", "n_obs", "bits"}``);
-        all cells if none is given. Arguments as in :meth:`selection_count`.
-        ``KeyError`` for a missing column, embedding or selection,
-        ``ValueError`` for a filter without an op. Changes nothing."""
-        return selection_mask(self.adata, filters, shape, mask)
+        :meth:`store_selection`, or a recorded ``{"id", "n_obs", "bits"}``)
+        AND NOT the ``"not"`` selection (``**{"not": {...}}``, of the same
+        keys, nestable); all cells if none is given. Arguments as in
+        :meth:`selection_count`. ``KeyError`` for a missing column, embedding or
+        selection, ``ValueError`` for a filter without an op or an empty
+        ``"not"``. Changes nothing."""
+        return selection_mask(self.adata, filters, shape, mask, **negated)
 
     def mask_lines(self, params: dict) -> list[str]:
         """The Python lines that rebuild a selection's mask, as the generated
         code of ``filter_rows`` writes them: setup lines (e.g. a lasso's
         ``polygon``), then ``mask = ...`` and ``mask &= ...``. ``params``:
-        ``{"filters", "shape", "mask"}`` as in :meth:`selection_mask` (at
-        least one given). ``ValueError`` for a filter without an op."""
+        ``{"filters", "shape", "mask", "not"}`` as in :meth:`selection_mask` (at
+        least one given). ``ValueError`` for a filter without an op or an empty
+        ``"not"``."""
         return _mask_lines(params)
 
     def run_action(

@@ -12,7 +12,7 @@ from sclab._io import LOAD_FIRST, _lazy_store
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call, literal
 from sclab.dataset.processor._selection_code import (
-    MaskLengthError,
+    SELECTION_KEYS,
     _mask_lines,
     selection_mask,
 )
@@ -96,7 +96,17 @@ def _is_open(params: dict) -> bool:
 
 def _active(selection: dict | None) -> bool:
     """A recorded selection (see ``_selection_code``) that picks cells."""
-    return bool(selection) and any(selection.get(k) for k in ("filters", "shape", "mask"))
+    if not selection:
+        return False
+    # an empty "not" counts: selection_mask reports it
+    return selection.get("not") is not None or any(
+        selection.get(k) for k in ("filters", "shape", "mask")
+    )
+
+
+def _selection(selection: dict) -> dict:
+    """The selection keys of a recorded selection (without ``n``)."""
+    return {k: selection.get(k) for k in SELECTION_KEYS}
 
 
 def _cells(adata, params: dict, prefix: str = "cells") -> NDArray | None:
@@ -111,9 +121,7 @@ def _cells(adata, params: dict, prefix: str = "cells") -> NDArray | None:
         values = params.get(f"{prefix}_values") or ()
         selected = adata.obs[key].isin(list(values)).to_numpy()
     if _active(selection := params.get(f"{prefix}_selection")):
-        picked = selection_mask(
-            adata, selection.get("filters"), selection.get("shape"), selection.get("mask")
-        )
+        picked = selection_mask(adata, **_selection(selection))
         selected = picked if selected is None else selected & picked
     return selected
 
@@ -253,7 +261,7 @@ class GuidedPseudotime(ProcessorStepBase):
       ``cells_values`` and which ``cells_selection`` picks (default: all). The
       others get NaN in ``obs[key_added]`` and NaN rows in
       ``obsm[key_added + "_path"]``. ``cells_selection`` is None or a recorded
-      selection ``{"filters", "shape", "mask", "n"}``, as Keep's without
+      selection ``{"filters", "shape", "mask", "not", "n"}``, as Keep's without
       ``drop`` (see :mod:`sclab.dataset.processor._selection_code`), e.g.
       ``{"filters": {"total_counts": {"ge": 500}}}``, ``{"mask": id}`` with
       the id of ``Session.store_selection`` (recorded as ``{"id", "n_obs",
@@ -311,7 +319,7 @@ class GuidedPseudotime(ProcessorStepBase):
         schema.Data(
             "cells_selection",
             "Cells selection",
-            help="Cells taking part: {'filters', 'shape', 'mask', 'n'} as the"
+            help="Cells taking part: {'filters', 'shape', 'mask', 'not', 'n'} as the"
             + " Keep step's, ANDed with Subset by",
         ),
         # stage Order: the cells' first order, from the drawn path ("guide")
@@ -601,7 +609,7 @@ class GuidedPseudotime(ProcessorStepBase):
             return None  # Principal curve counts the cells it fits to
         try:
             cells = _cells(adata, params, prefix)
-        except (KeyError, MaskLengthError) as e:  # as Session.selection_count
+        except (KeyError, ValueError) as e:  # as Session.selection_count
             lazy = isinstance(e, KeyError) and _lazy_store(adata) is not None
             return LOAD_FIRST if lazy else str(e.args[0])
         if prefix != "cells":
@@ -1394,10 +1402,7 @@ class GuidedPseudotime(ProcessorStepBase):
         export, and warn if it matches other than its recorded ``n`` cells."""
         if _active(selection):
             self.parent._recorded_selection_mask(
-                selection.get("filters"),
-                selection.get("shape"),
-                selection.get("mask"),
-                selection.get("n"),
+                **_selection(selection), n=selection.get("n")
             )
 
     def _cached(self, stage: str, key: tuple):
