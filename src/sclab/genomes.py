@@ -93,8 +93,10 @@ __all__ = [
     "gtf_genes",
     "load",
     "presets",
+    "read_gene_aliases",
     "read_gene_source",
     "read_gene_table",
+    "resolve_gene_ids",
     "sniff_annotation",
     "source_holds",
 ]
@@ -859,6 +861,7 @@ _TABLE_NAME_COLUMNS = (
 )  # fmt: skip
 # read by read_gene_table only: matching and checksums ignore descriptions
 _TABLE_DESCRIPTION_COLUMNS = ("description", "desc", "product", "Gene description")
+_TABLE_BIOTYPE_COLUMNS = ("biotype", "gene_biotype", "gene_type", "Gene type")
 # the headers sclab 0.5.0.dev98 read, as named only (read_gene_table _dev98)
 _DEV98_COLUMNS = {"gene_id": ("gene_id", "id", "ID"),
                   "gene_name": ("gene_name", "name", "symbol", "Name"),
@@ -1415,9 +1418,12 @@ def read_gene_table(
         column (``gene_name``, ``name``, ``symbol``, ``Name``,
         ``gene_symbol``, ``Gene name``), as :func:`assign_components` reads
         them, and optionally a description column (``description``,
-        ``desc``, ``product``, ``Gene description``). A name is found as
-        given, else ignoring case, spaces and underscores (``Gene_ID``,
-        ``GENE NAME``; BioMart's headers).
+        ``desc``, ``product``, ``Gene description``) and a biotype column
+        (``biotype``, ``gene_biotype``, ``gene_type``, ``Gene type``). A
+        name is found as given, else ignoring case, spaces and underscores
+        (``Gene_ID``, ``GENE NAME``; BioMart's headers). The hosted
+        ``genes.tsv.gz`` tables (``gene_id``, ``name``, ``description``,
+        ``biotype``) read as they are.
     id_column, name_column, description_column
         The header of the column to read as such instead (None: found as
         above). ``ValueError`` if the file has no such column.
@@ -1428,7 +1434,7 @@ def read_gene_table(
     Returns
     -------
     A ``pandas.DataFrame`` of the columns found, renamed ``gene_id``,
-    ``gene_name`` and ``description`` (in that order), every row as in the
+    ``gene_name``, ``description`` and ``biotype`` (in that order), every row as in the
     file, values as text (None if empty), ids without a leading id prefix
     (``gene:``, ``gene-``, ``transcript:``, ``transcript-``, ``rna-``,
     ``cds-``). ``ValueError`` without an id or name column.
@@ -1449,7 +1455,10 @@ def read_gene_table(
                          f"{list(table.columns)}")  # fmt: skip
     aliases = _DEV98_COLUMNS if _dev98 else {
         "gene_id": _TABLE_ID_COLUMNS, "gene_name": _TABLE_NAME_COLUMNS,
-        "description": _TABLE_DESCRIPTION_COLUMNS}  # fmt: skip
+        "description": _TABLE_DESCRIPTION_COLUMNS,
+        "biotype": _TABLE_BIOTYPE_COLUMNS}  # fmt: skip
+    if not _dev98:
+        given["biotype"] = None
     picked = {k: c if c is not None else _pick(table, aliases[k], not _dev98)
               for k, c in given.items()}  # fmt: skip
     if picked["gene_id"] is None and picked["gene_name"] is None:
@@ -1506,7 +1515,8 @@ def read_gene_source(src, *, _dev98=False):
     ----------
     src
         As :func:`gtf_gene_ids` (a buffer that is not seekable is read into
-        memory first). Its extension decides (``.gtf``, ``.gff``, ``.gff3``:
+        memory first), or a hosted table's stem (``"PlasmoDB-72_Pfalciparum3D7"``:
+        its ``genes.tsv.gz``, see :data:`HOSTED_URL`). Its extension decides (``.gtf``, ``.gff``, ``.gff3``:
         annotation; ``.tsv``, ``.txt``, ``.csv``: table; each also
         ``.gz``), else its content: a ``##gff-version`` line, or a first
         data line of 9 tab-separated columns with GTF / GFF3 attributes, is
@@ -1519,6 +1529,7 @@ def read_gene_source(src, *, _dev98=False):
     sclab 0.5.0.dev98 read it (``read_gene_table``'s ``_dev98``), None for
     an annotation.
     """
+    src = _hosted(src, "genes.tsv.gz")
     with _source(src) as local:
         if hasattr(local, "read") and not local.seekable():
             data = local.read()
@@ -1583,3 +1594,230 @@ def source_holds(source, table) -> dict:
     source_sha = gene_table_sha(got)
     return {**out, "ok": source_sha == table_sha, "source_n": len(got),
             "source_sha": source_sha}  # fmt: skip
+
+
+# -- hosted tables and gene aliases -------------------------------------------
+
+#: Where hosted tables live: ``<HOSTED_URL>/<stem>/<stem>.<kind>``, ``kind``
+#: one of ``genes.tsv.gz``, ``aliases.tsv.gz``, ``meta.json``; a stem is
+#: ``<Source>-<release>_<Genome>`` (``PlasmoDB-72_Pfalciparum3D7``,
+#: ``Ensembl-116_Homo_sapiens.GRCh38``).
+HOSTED_URL = "https://ref.sclab.bio/v1"
+_STEM = re.compile(r"([A-Za-z][A-Za-z0-9]*)-([0-9][^_/\\]*)_([^/\\]+)")
+# file name endings after a stem: hosted kinds, VEuPathDB's aliases, GFF / GTF
+_STEM_ENDINGS = re.compile(
+    r"(?:_GeneAliases\.txt|\.(?:genes|aliases)\.tsv|\.meta\.json|\.gff3?|\.gtf)"
+    r"(?:\.gz)?$",
+    re.IGNORECASE,
+)
+ALIAS_COLUMNS = ("alias", "gene_id", "kind", "source", "source_release", "genome")
+ALIAS_FORMATS = ("auto", "long", "veupathdb")
+RESOLVE_STATUSES = ("same", "renamed", "ambiguous", "unknown")
+
+
+def _stem_parts(src) -> dict:
+    """``{"source", "release", "genome"}`` of a stem, or of a path / URL /
+    named buffer whose file name is one plus a known ending
+    (``PlasmoDB-68_Pfalciparum3D7_GeneAliases.txt``,
+    ``Ensembl-116_Homo_sapiens.GRCh38.aliases.tsv.gz``); {} if not one."""
+    name = src if isinstance(src, (str, os.PathLike)) else getattr(src, "name", None)
+    if not isinstance(name, (str, os.PathLike)):
+        return {}
+    name = str(name)
+    if name.startswith(("http://", "https://")):
+        from urllib.parse import urlparse
+
+        name = urlparse(name).path
+    m = _STEM.fullmatch(_STEM_ENDINGS.sub("", os.path.basename(name)))
+    return dict(zip(("source", "release", "genome"), m.groups())) if m else {}
+
+
+def _hosted(src, kind: str):
+    """A bare stem (not a URL, a path with a folder or an existing file) as
+    the URL of its hosted ``kind``; anything else as is."""
+    if (
+        isinstance(src, str)
+        and _STEM.fullmatch(src)
+        and not _STEM_ENDINGS.search(src)
+        and not src.startswith(("http://", "https://"))
+        and not os.path.exists(src)
+    ):
+        return f"{HOSTED_URL}/{src}/{src}.{kind}"
+    return src
+
+
+def read_gene_aliases(src, *, format="auto"):
+    """A gene alias table: past ids, symbols and synonyms of a release's genes.
+
+    Parameters
+    ----------
+    src
+        As :func:`gtf_gene_ids` (a path, an http(s) URL, bytes or a buffer),
+        or a hosted table's stem (``"PlasmoDB-72_Pfalciparum3D7"``: its
+        ``aliases.tsv.gz``, see :data:`HOSTED_URL`).
+    format
+        ``"long"``: a tab-separated table (plain or gzip) with a header and
+        at least the columns ``alias`` and ``gene_id``; ``kind``,
+        ``source``, ``source_release`` and ``genome`` are read if present
+        (the hosted ``aliases.tsv.gz``: ``alias, gene_id, kind, source``).
+        ``"veupathdb"``: VEuPathDB's ``<Site>-<N>_<Genome>_GeneAliases.txt``,
+        tab-separated without a header: the current gene id, then its past
+        ids (any number), each read as kind ``old_id``, source ``<Site>``.
+        ``"auto"``: ``"long"`` if the first line has ``alias`` and
+        ``gene_id`` columns, else ``"veupathdb"``.
+
+    Returns
+    -------
+    A ``pandas.DataFrame`` with columns ``alias``, ``gene_id``, ``kind``
+    (``old_id``, ``symbol`` or ``synonym``), ``source``, ``source_release``
+    and ``genome`` (:data:`ALIAS_COLUMNS`), values as text, None if missing.
+    ``source`` (VEuPathDB: always), ``source_release`` and ``genome`` missing
+    in the file come from the stem or file name (``<Source>-<release>_<Genome>``,
+    e.g. ``ToxoDB-72_TgondiiME49_GeneAliases.txt``: ``ToxoDB``, ``72``,
+    ``TgondiiME49``). ``df.attrs["source"]``: ``src`` if text or a path.
+    """
+    import pandas as pd
+
+    if format not in ALIAS_FORMATS:
+        raise ValueError(f"format must be one of {ALIAS_FORMATS}, not {format!r}")
+    url = _hosted(src, "aliases.tsv.gz")
+    parts = _stem_parts(url)
+    with _source(url) as local, _lines(local) as lines:
+        text = lines.read().removeprefix("\ufeff")
+    header = text.split("\n", 1)[0].rstrip("\r").split("\t")
+    if format == "auto":
+        format = "long" if {"alias", "gene_id"} <= set(header) else "veupathdb"
+    if format == "long":
+        table = pd.read_csv(io.StringIO(text), sep="\t", dtype=str)
+        if missing := [c for c in ("alias", "gene_id") if c not in table]:
+            raise ValueError(
+                f"A long alias table needs the columns 'alias' and 'gene_id' "
+                f"(missing {missing}); got {list(table.columns)}"
+            )
+    else:
+        rows = []
+        for line in text.splitlines():
+            current, *past = line.rstrip("\r").split("\t")
+            rows += [(old, current) for old in past if old.strip() and current]
+        table = pd.DataFrame(rows, columns=["alias", "gene_id"], dtype=object)
+        table["kind"] = "old_id"
+    fill = {"source": parts.get("source"), "source_release": parts.get("release"),
+            "genome": parts.get("genome")}  # fmt: skip
+    for c in ALIAS_COLUMNS:
+        if c not in table:
+            table[c] = fill.get(c)
+        elif fill.get(c) is not None:
+            table[c] = table[c].fillna(fill[c])
+    table = table[list(ALIAS_COLUMNS)].astype(object)
+    table = table.where(table.notna(), None)
+    table = table[table["alias"].notna() & table["gene_id"].notna()]
+    table = table.reset_index(drop=True)
+    if isinstance(src, (str, os.PathLike)):
+        table.attrs["source"] = str(src)
+    return table
+
+
+def _aliases_sha(aliases) -> str:
+    """``"sha256:<hex>"`` of an alias table's ``alias``, ``gene_id`` and
+    ``kind`` (as :func:`gene_table_sha`: rows as text joined by tabs,
+    sorted, joined by newlines), to record it."""
+    import pandas as pd
+
+    cells = [["" if pd.isna(v) else str(v) for v in aliases[c]]
+             for c in ("alias", "gene_id", "kind") if c in aliases]  # fmt: skip
+    rows = sorted("\t".join(row) for row in zip(*cells))
+    return "sha256:" + hashlib.sha256("\n".join(rows).encode()).hexdigest()
+
+
+def _current_ids(genes) -> list:
+    """The gene ids of a gene table (as :func:`assign_components` takes it:
+    its id column, or the ids of a sequence)."""
+    frame = _table_frame(genes)
+    if frame is None:
+        return list(genes)
+    column = _pick(frame, _TABLE_ID_COLUMNS)
+    return [] if column is None else list(frame[column].dropna())
+
+
+def resolve_gene_ids(ids, aliases, *, genes=None):
+    """Resolve gene ids of an older release to the current ones.
+
+    Ids are compared without a leading id prefix (``gene:``, ``rna-``, ...)
+    and, failing that, also without a version suffix (``.1``), in this order:
+    the id is a current gene id (``same``), then an alias of one or more
+    current genes. Every alias kind resolves (``old_id``, ``symbol``,
+    ``synonym``). Targets that differ only by a version / transcript suffix
+    (``X.1``, ``X.2``) count as one: ``X`` if it is a current gene id (else
+    the suffixed id when it is the only one).
+
+    Parameters
+    ----------
+    ids
+        The ids to resolve (e.g. ``adata.var_names``).
+    aliases
+        An alias table, as :func:`read_gene_aliases` returns (columns
+        ``alias`` and ``gene_id`` at least).
+    genes
+        Optional: a gene table (as :func:`assign_components` takes it, e.g.
+        :func:`read_gene_source`'s) whose ids also count as current; the
+        current gene ids are the aliases' ``gene_id`` values plus these.
+
+    Returns
+    -------
+    A ``pandas.DataFrame`` indexed by ``ids`` with ``gene_id`` (the current
+    id; None unless ``same`` or ``renamed``), ``status`` (``same``,
+    ``renamed``: one target, ``ambiguous``: several, ``unknown``: none) and
+    ``targets`` (the current ids found, sorted, joined by ``";"``; text so
+    that it survives h5ad; "" for ``unknown``).
+    """
+    import pandas as pd
+
+    from ._gene_annotation import _VERSION, _strip_id_prefixes, _strip_version
+
+    index = pd.Index(ids)
+    aliases = aliases[aliases["alias"].notna() & aliases["gene_id"].notna()]
+    current = set(_strip_id_prefixes(pd.Index(aliases["gene_id"], dtype=object)))
+    if genes is not None:
+        current |= set(_strip_id_prefixes(pd.Index(_current_ids(genes), dtype=object)))
+    names = pd.Index(aliases["alias"], dtype=object)
+    keys = _strip_id_prefixes(names)
+    targets = _strip_id_prefixes(pd.Index(aliases["gene_id"], dtype=object))
+    exact, loose = {}, {}
+    for key, loose_key, target in zip(keys, _strip_version(keys), targets):
+        exact.setdefault(key, set()).add(target)
+        loose.setdefault(loose_key, set()).add(target)
+
+    def collapse(found: set) -> list:
+        groups = {}
+        for t in found:
+            groups.setdefault(_VERSION.sub(r"\1", t), set()).add(t)
+        out = {
+            base if base in current or len(members) > 1 else next(iter(members))
+            for base, members in groups.items()
+        }
+        return sorted(out)
+
+    raw = _strip_id_prefixes(index)
+    rows, cache = [], {}
+    for r, loose_r in zip(raw, _strip_version(raw)):
+        if r in current:
+            rows.append((r, "same", r))
+            continue
+        if loose_r in current:
+            rows.append((loose_r, "same", loose_r))
+            continue
+        found = exact.get(r) or loose.get(loose_r)
+        if not found:
+            rows.append((None, "unknown", ""))
+            continue
+        key = frozenset(found)
+        if key not in cache:
+            cache[key] = collapse(found)
+        hits = cache[key]
+        if len(hits) == 1:
+            rows.append((hits[0], "renamed", hits[0]))
+        else:
+            rows.append((None, "ambiguous", ";".join(hits)))
+    columns = ["gene_id", "status", "targets"]
+    return pd.DataFrame(rows, columns=columns, index=index, dtype=object)
+
