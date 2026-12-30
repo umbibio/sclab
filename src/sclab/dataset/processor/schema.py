@@ -33,7 +33,7 @@ Rules of the resolved state (:func:`resolve`), the same in every UI:
 import functools
 import hashlib
 import os
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import KW_ONLY, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
@@ -49,6 +49,7 @@ __all__ = [
     "Data",
     "File",
     "Float",
+    "GeneSets",
     "Int",
     "IntRange",
     "Layers",
@@ -350,6 +351,99 @@ class Data(Param):
 
 
 @dataclass
+class GeneSets(Param):
+    """A list of :mod:`sclab.gene_sets` sets (``{"id", "name", "kind",
+    "component", "genes", "source"}``), which another UI fills, e.g. from the
+    dataset reference's gene sets: the dashboard shows no control for it.
+    None or []: not set.
+
+    ``kind``: the sets the UI offers (``"qc"`` or ``"enrichment"``), None: any;
+    with a ``kind``, a set of the other one is an error. ``multiple=False``:
+    one set at most (the value is still a list).
+
+    Callers may give gene ids instead of set dicts: a list (or index, array)
+    of ids is one set, a list of such lists one set each (sets and id lists may
+    be mixed). Such a set gets ``id`` ``"set_<i>"``, ``name`` ``"Set <i>"``
+    (``i``: its position, from 1), ``kind`` the param's (``"qc"`` if None),
+    ``component`` None and a custom source. The step's function, the history
+    and the generated code get the set dicts.
+
+    A value that is not valid (:func:`sclab.gene_sets.validate`, which every
+    set must pass, so each needs a ``kind``; a collection is not a set) blocks
+    the run with its reason, without code in the step's ``validate``.
+    """
+
+    kind: str | None = None
+    multiple: bool = True
+    default: Any = field(default=None, init=False)
+
+    @staticmethod
+    def matched(sets, var_names) -> dict[str, int]:
+        """``{set id: how many of var_names its genes name}``, as
+        :func:`sclab.gene_sets.match` matches them. ``sets``: a value of this
+        param."""
+        from ... import gene_sets
+
+        return {
+            s["id"]: len(gene_sets.match(s["genes"], var_names)["matched"])
+            for s in _gene_set_list(sets, None) or ()
+        }
+
+
+def _is_ids(value) -> bool:
+    return isinstance(value, list | tuple) and all(isinstance(g, str) for g in value)
+
+
+def _gene_set_list(value, kind: str | None):
+    """A :class:`GeneSets` value with its gene id lists made into set dicts;
+    anything else as given, for :func:`_gene_sets_problem` to report."""
+    if hasattr(value, "tolist"):  # pd.Index, pd.Series, np.ndarray
+        value = value.tolist()
+    if not isinstance(value, list | tuple):
+        return value
+    if value and _is_ids(value):
+        value = [value]
+    out = []
+    for i, s in enumerate(value, 1):
+        if hasattr(s, "tolist"):
+            s = s.tolist()
+        if _is_ids(s):
+            s = {
+                "id": f"set_{i}",
+                "name": f"Set {i}",
+                "kind": kind or "qc",
+                "component": None,
+                "genes": list(s),
+                "source": {"kind": "custom"},
+            }
+        out.append(s)
+    return out
+
+
+def _gene_sets_problem(p: GeneSets, value) -> str | None:
+    """Why ``value`` (see :func:`_gene_set_list`) is not a value of ``p``."""
+    from ... import gene_sets
+
+    label = p.label if isinstance(p.label, str) else p.name
+    if value is None:
+        return None
+    if not isinstance(value, list | tuple):
+        return f"{label} must be a list of gene sets"
+    if not p.multiple and len(value) > 1:
+        return f"{label} takes one gene set, got {len(value)}"
+    for s in value:
+        if isinstance(s, dict) and "sets" in s:
+            return f"{label}: {s.get('id')!r} is a collection: pass its sets"
+        try:
+            gene_sets.validate(s)
+        except ValueError as e:
+            return str(e)
+        if p.kind is not None and s["kind"] != p.kind:
+            return f"{label}: {s['id']!r} is a {s['kind']!r} set, not {p.kind!r}"
+    return None
+
+
+@dataclass
 class IntRange(Param):
     """A ``(low, high)`` pair of integers between ``min`` and ``max``."""
 
@@ -437,6 +531,8 @@ def resolve(step, values: dict, explicit=()) -> dict[str, dict]:
                     unknown = value
                 value = default
                 followed[p.name] = True
+        elif isinstance(p, GeneSets):
+            value = _gene_set_list(value, p.kind)
         elif isinstance(p, IntRange):
             s["min"], s["max"] = lo, hi = (
                 _value(p.min, step, values),

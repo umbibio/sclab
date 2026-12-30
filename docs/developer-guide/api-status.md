@@ -93,7 +93,7 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
 ### `sclab.dataset.processor.schema` (step param types)
 
 - Params: `Int`, `IntRange`, `Float`, `Bool`, `Text`, `Choice`, `File`, `Data`,
-  `Layers`, `CountsLayer`, `ObsColumns`, `ObsValues`, `ObsmKeys`, `ObsmWidth`,
+  `GeneSets`, `Layers`, `CountsLayer`, `ObsColumns`, `ObsValues`, `ObsmKeys`, `ObsmWidth`,
   `VarColumns`, `BatchKey`, `BatchValues`
 - Base and helpers: `Param`, `Action`, `Source`, `option_pairs`, `resolve`,
   `step_schema`, `step_category`, `step_title`

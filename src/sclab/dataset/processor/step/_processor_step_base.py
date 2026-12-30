@@ -268,7 +268,7 @@ class ProcessorStepBase(Step):
         if self.params is not None:
             self._sync_params()
         params = self._control_params()
-        self._reason = self.validate(params)
+        self._reason = self._validate(params)
         self._warning = None if self._reason is not None else self._warnings(params)
         tool = self.tool(params)
         self.tool_label.value = (

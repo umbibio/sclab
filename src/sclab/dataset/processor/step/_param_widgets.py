@@ -62,8 +62,9 @@ def _show_none_option(widget: Widget, options) -> None:
 
 
 class DataValue(HasTraits):
-    """The value of a :class:`schema.Data` param in the dashboard: no control
-    shown (not a widget); the step sets it, e.g. from a path drawn on the plot."""
+    """The value of a :class:`schema.Data` or :class:`schema.GeneSets` param in
+    the dashboard: no control shown (not a widget); the step sets it, e.g. from
+    a path drawn on the plot."""
 
     value = Any(None)
     description = ""
@@ -182,7 +183,7 @@ def make_widget(p: schema.Param, state: dict) -> Widget:
             widget = SelectMultiple(options=options, rows=rows, **kw)
         case schema.Choice():
             widget = Dropdown(options=state["options"], **kw)
-        case schema.Data():
+        case schema.Data() | schema.GeneSets():
             widget = DataValue(value=state["value"])
         case schema.IntRange():
             widget = IntRangeSlider(min=state["min"], max=state["max"], **kw)

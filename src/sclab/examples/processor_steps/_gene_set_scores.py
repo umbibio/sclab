@@ -1,7 +1,6 @@
 import warnings
 from collections.abc import Mapping
 
-from sclab import gene_sets
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call, literal
 from sclab.dataset.processor.step import ProcessorStepBase
@@ -27,9 +26,9 @@ class GeneSetScores(ProcessorStepBase):
     ``pct_counts_mt``.
 
     Runs :func:`sclab.preprocess.gene_set_scores`. ``sets`` (a
-    :class:`~sclab.dataset.processor.schema.Data` param: a list of
-    :mod:`sclab.gene_sets` sets, set by the app or ``Session.run``) gives
-    one obs column ``pct_counts_<safe id>`` each; ``reference`` (an id of
+    :class:`~sclab.dataset.processor.schema.GeneSets` param: a list of
+    :mod:`sclab.gene_sets` sets or of gene ids, set by the app or
+    ``Session.run``) gives one obs column ``pct_counts_<safe id>`` each; ``reference`` (an id of
     ``registry``'s references) and ``registry`` add one per component genome
     and extra (e.g. % host vs % parasite), matching a component's genes by
 its table in ``gene_tables`` (``{genome id: table}``, see
@@ -63,7 +62,7 @@ its table in ``gene_tables`` (``{genome id: table}``, see
     title = "Gene set scores"
 
     params = [
-        schema.Data(
+        schema.GeneSets(
             "sets",
             "Gene sets",
             help="Gene sets to score: [{'id', 'name', 'kind', 'genes', ...}]",
@@ -106,11 +105,6 @@ its table in ``gene_tables`` (``{genome id: table}``, see
             return "Choose a 'Layer' with raw counts"
         if not params.get("sets") and params.get("reference") is None:
             return "Choose the gene sets to score"
-        try:
-            for s in params.get("sets") or ():
-                gene_sets.validate(s)
-        except ValueError as e:
-            return str(e)
         return None
 
     def tool(self, params: dict) -> str:

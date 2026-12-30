@@ -51,10 +51,55 @@ default, and optionally `help` (a short tooltip).
 | `Choice(name, label, options, default, multiple=False)` | a dropdown, or a list to select several values |
 | `IntRange(name, label, default, min, max)` | a range slider |
 | `Data(name, label, default=None)` | no control: a JSON value the step sets from an interaction (e.g. a path drawn on the plot); another UI passes it |
+| `GeneSets(name, label, kind=None, multiple=True)` | no control: a list of gene sets, which another UI fills, e.g. from the reference's gene sets (see [Gene set inputs](#gene-set-inputs)) |
 | `File(name, label, accept, default=None, kind=None, record_as=None, what="File")` | a file picker (the notebook folder, a URL download, an upload) for the suffixes in `accept`, e.g. `(".csv", ".csv.gz")`; the value is the path, relative to the working directory, or None. `kind` is a free hint for other UIs (e.g. `"table"`, `"markers"`, `"h5ad"`) |
 
 `options` is a list of values, a list of `(label, value)` pairs, or a
 `{label: value}` dict.
+
+### Gene set inputs
+
+`GeneSets` takes a list of [gene sets](../user-guide/gene-sets.md):
+`{"id", "name", "kind", "component", "genes", "source"}`. `None` or `[]` means
+not set. `kind` (`"qc"` or `"enrichment"`, None: any) is what a UI offers, and
+a set of the other kind is refused. `multiple=False` allows one set at most;
+the value is still a list.
+
+Headless, you may give gene ids instead: a list of ids is one set, a list of
+such lists one set each. They get the ids `set_1`, `set_2`, ... and the
+parameter's kind (`"qc"` if None). `function`, the history and the generated
+code always get set dicts.
+
+A set that is not valid blocks the run with its reason, so `validate` only has
+to check that there is one. `schema.GeneSets.matched(sets, adata.var_names)`
+gives `{set id: number of genes found}`.
+
+```python
+class SetTotals(ProcessorStepBase):
+    name = "set_totals"
+    description = "Set Totals"
+    params = [schema.GeneSets("sets", "Gene sets", kind="qc")]
+
+    def validate(self, params):
+        return None if params["sets"] else "Choose the gene sets"
+
+    def function(self, sets):
+        adata = self.parent.dataset.adata
+        for s in sets:
+            genes = gene_sets.match(s["genes"], adata.var_names)["matched"]
+            total = adata[:, genes].X.sum(axis=1)
+            adata.obs[f"total_{s['id']}"] = np.ravel(total)
+        self.broker.publish("dset_metadata_change", self.parent.dataset.metadata)
+
+
+session = sclab.session.Session(adata)
+session.processor.add_steps(SetTotals, "My steps")
+session.run("Set Totals", {"sets": [["RPL3", "RPS6"]]})
+```
+
+(`gene_sets` is `from sclab import gene_sets`.) As any long list in the
+history, a set of more than 50 genes is summarized in `adata.uns`: the history
+of a saved file shows it but cannot replay it.
 
 ### File inputs
 

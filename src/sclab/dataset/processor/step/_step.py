@@ -260,7 +260,7 @@ class Step(EventClient):
         }
         unavailable = self.unavailable(run)
         reason = (
-            self._not_loaded() or _param_reason(state, omitted) or self.validate(run)
+            self._not_loaded() or _param_reason(state, omitted) or self._validate(run)
         )
         if reason == unavailable:  # validate may return it: reported once
             reason = None
@@ -329,6 +329,15 @@ class Step(EventClient):
         be cheap. Leave rarer cases to the library's own errors.
         """
         return None
+
+    def _validate(self, params: dict) -> str | None:
+        """Why a :class:`schema.GeneSets` value is not valid, else
+        :meth:`validate`'s reason (which so only sees valid sets)."""
+        for p in self.params or ():
+            if isinstance(p, schema.GeneSets):
+                if reason := schema._gene_sets_problem(p, params.get(p.name)):
+                    return reason
+        return self.validate(params)
 
     def warning(self, params: dict) -> str | None:
         """A caveat about a run with ``params`` that does not block it, or None.
@@ -420,7 +429,7 @@ class Step(EventClient):
         if self.params is not None:  # a value a caller set that is not offered
             state = self._resolve(self._current_values())
             unknown = _param_reason(state, self._omitted_params(state))
-        reason = self._not_loaded() or unknown or self.validate(params)
+        reason = self._not_loaded() or unknown or self._validate(params)
         if reason is not None:
             error = (
                 NotRawCountsError if isinstance(reason, NotRawReason) else ValueError
@@ -597,6 +606,9 @@ class Step(EventClient):
         """The run as a job: :meth:`run` and the Run button drive it."""
         # extra params will override fixed and variable params
         params = {**self.fixed_params, **self.variable_params, **extra_params}
+        for p in self.params or ():  # also those given to run(), e.g. by a replay
+            if isinstance(p, schema.GeneSets) and p.name in params:
+                params[p.name] = schema._gene_set_list(params[p.name], p.kind)
         # a selection param's stored mask id is recorded as the mask itself
         params = embed_masks(self.parent.dataset.adata, params)
         self._check(params)
