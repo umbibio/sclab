@@ -63,11 +63,15 @@ UI_REQUESTS = [
 
 
 def _accepted_params(function: callable, params: dict) -> dict:
-    """The subset of ``params`` that ``function`` accepts as keywords."""
+    """The subset of ``params`` that ``function`` accepts as keywords. A
+    ``**negated`` (the selection steps') takes "not" only."""
     parameters = inspect.signature(function).parameters.values()
-    if any(p.kind is p.VAR_KEYWORD for p in parameters):
-        return params
     names = {p.name for p in parameters}
+    for p in parameters:
+        if p.kind is p.VAR_KEYWORD:
+            if p.name != "negated":
+                return params
+            names = names - {"negated"} | {"not"}
     return {k: v for k, v in params.items() if k in names}
 
 

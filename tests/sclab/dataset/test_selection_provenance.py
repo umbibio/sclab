@@ -1018,6 +1018,19 @@ def test_not_record_h5ad_round_trip_and_replay(step, tmp_path):
     assert other.adata.obs_names.tolist() == session.adata.obs_names.tolist()
 
 
+@pytest.mark.parametrize("step", ["filter_rows", "apply_label"])
+def test_replay_ignores_unknown_params_of_selection_steps(step):
+    """A history may hold params this version does not know: dropped on replay."""
+    column = {"column": "pick", "label": "yes"} if step == "apply_label" else {}
+    params = {**column, "not": {"filters": {"cat": {"isin": ["a"]}}}, "n": 30}
+    old = {"step": step, "params": {**params, "gone": 1}, "status": "success"}
+    session = Session(original())
+    session.replay([old])
+    assert session.history()[-1]["params"] == params
+    with pytest.raises(TypeError, match="unexpected keyword"):  # a direct call
+        session.processor.filter_rows(gone=1)
+
+
 @pytest.mark.parametrize(
     "inner", [{}, {"filters": {}}, {"not": {}}, {"filter": {"cat": {}}}, "cat", []]
 )
