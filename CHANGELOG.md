@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- `sclab.io.load_x(adata, progress=None, layers=None)` and `Session.load_x(progress=None, layers=None)`: a list loads only those layers of a lazy store (`"X"` among them for X). With `"X"` the data is then loaded and the other layers are left out of `adata` (they stay in the file); without it, it stays lazy. Unknown names raise `ValueError`; ignored on data that is not lazy. None (default): as before.
 - `pseudobulk_pylimma`, `pseudobulk_edgepython` and `pseudobulk_pydeseq2` take `skipped=None`: a list gets `{"contrast", "reason"}` for every contrast left out of the result, and nothing is printed about them.
 - With `sample_key`, a contrast with fewer than 2 samples on a side is now skipped and the others still run, instead of a `ValueError` for the whole run; `sclab.tools.de` warns about the contrasts it skips.
 - `aggregate_and_filter` no longer copies the whole AnnData (same results; the input is not modified).

@@ -12,6 +12,7 @@ from anndata.tests.helpers import assert_equal
 from sclab import _io
 from sclab._io import _lazy_store, read_adata
 from sclab.io import load_x
+from sclab.session import Session
 
 
 def make_adata() -> ad.AnnData:
@@ -46,6 +47,10 @@ def is_open(path) -> bool:
     except OSError:
         return True
     return False
+
+
+def layer_names(adata) -> list[str]:  # anndata >= 0.13 lists X as layers[None]
+    return [k for k in adata.layers if k is not None]
 
 
 class Cancelled(Exception):
@@ -107,3 +112,45 @@ def test_lazy_h5ad_url_needs_a_local_file(monkeypatch):
     monkeypatch.setattr(_io, "_download_url", no_download)
     with pytest.raises(ValueError, match="needs a local file"):
         read_adata("https://example.org/data/x.h5ad", lazy=True)
+
+
+def test_load_x_of_some_layers(tmp_path):
+    path = tmp_path / "x.h5ad"
+    make_adata().write_h5ad(path)
+    eager = read_adata(path)
+
+    lazy = read_adata(path, lazy=True)
+    with pytest.raises(ValueError, match="nope"):
+        load_x(lazy, layers=["counts", "nope"])
+
+    calls = []
+    load_x(lazy, progress=lambda *a: calls.append(a), layers=["counts"])
+    assert lazy.X is None and layer_names(lazy) == ["counts"]
+    assert _lazy_store(lazy) is not None  # X can still be loaded
+    assert calls[-1][0] == calls[-1][1] > 0
+
+    load_x(lazy, layers=["X"])  # X: loaded now, "dense" left out
+    assert layer_names(lazy) == ["counts"] and not is_open(path)
+    np.testing.assert_array_equal(lazy.X.toarray(), eager.X.toarray())
+    load_x(lazy, layers=["dense"])  # not lazy: ignored
+    assert layer_names(lazy) == ["counts"]
+
+    lazy = read_adata(path, lazy=True)
+    load_x(lazy, layers=["X", "dense"])
+    assert layer_names(lazy) == ["dense"] and _lazy_store(lazy) is None
+    np.testing.assert_array_equal(lazy.layers["dense"], eager.layers["dense"])
+
+
+def test_session_load_x_of_some_layers(tmp_path):
+    path = tmp_path / "x.h5ad"
+    make_adata().write_h5ad(path)
+    session = Session(read_adata(path, lazy=True))
+    everything = session.bytes_to_load
+
+    session.load_x(layers=["counts"])
+    assert session.adata.X is None and 0 < session.bytes_to_load < everything
+    session.load_x(layers=["X", "counts"])
+    assert session.adata.X is not None and session.bytes_to_load is None
+    assert layer_names(session.adata) == ["counts"]
+    assert session.dataset.counts_layer == "counts"
+    session.load_x(layers=["counts"])  # not lazy: ignored

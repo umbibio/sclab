@@ -318,12 +318,19 @@ class Session:
         size. The ``progress`` total of :meth:`load_x` is the decoded stored
         bytes actually read, which can be smaller. None once they are loaded
         (or if the data was not read lazily)."""
-        from ._io import _lazy_store, _memory_bytes
+        from ._io import _lazy_store, _memory_bytes, _x_and_layers
 
         store = _lazy_store(self.adata)
-        return None if store is None else _memory_bytes(store)
+        if store is None:
+            return None
+        loaded = {f"layers/{k}" for k in self.adata.layers if k is not None}
+        return _memory_bytes(store, _x_and_layers(store).keys() - loaded)
 
-    def load_x(self, progress: Callable[[int, int], None] | None = None) -> None:
+    def load_x(
+        self,
+        progress: Callable[[int, int], None] | None = None,
+        layers: list[str] | None = None,
+    ) -> None:
         """Load X and the layers of data read with ``read_adata(..., lazy=True)``.
 
         Until then, the steps that read X or the layers (or change the cells
@@ -342,11 +349,16 @@ class Session:
             :func:`sclab.io.load_x` (``bytes_total`` is the stored bytes read, not
             :attr:`bytes_to_load`); raise from it to cancel (the data is then
             unchanged, and ``load_x`` can be called again).
+        layers : list of str, optional
+            Load only these layers, ``"X"`` among them for X, as in
+            :func:`sclab.io.load_x`; without ``"X"`` the data stays lazy.
+            Ignored if nothing is left to load.
 
         Raises
         ------
         ValueError
-            If X is loaded already, or the data was not read lazily.
+            Without ``layers``, if X is loaded already or the data was not read
+            lazily; with it, if the store has no layer of a listed name.
 
         Examples
         --------
@@ -357,9 +369,12 @@ class Session:
         >>> s.bytes_to_load  # memory, e.g. for "Load into memory · 1.2 GB"
         >>> s.load_x(progress=lambda done, total: print(f"{done}/{total}"))
         """
+        from ._io import _lazy_store
         from .io import load_x
 
-        load_x(self.adata, progress)
+        if layers is not None and _lazy_store(self.adata) is None:
+            return
+        load_x(self.adata, progress, layers)
         self.dataset.load_adata(self.adata, copy=False)  # the counts layer
 
     def refresh(self) -> None:

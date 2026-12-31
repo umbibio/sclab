@@ -744,7 +744,11 @@ def _read_in_parts(group, progress, lazy: bool, read_whole) -> AnnData:
     return adata
 
 
-def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -> None:
+def load_x(
+    adata: AnnData,
+    progress: Callable[[int, int], None] | None = None,
+    layers: list[str] | None = None,
+) -> None:
     """Load X and the layers of an AnnData read with ``read_adata(..., lazy=True)``.
 
     Reads them from the ``.zarr`` store or ``.h5ad`` file the AnnData was read
@@ -764,22 +768,38 @@ def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -
         raise from it to cancel: ``adata`` is then left unchanged (X still
         None, no layers, an ``.h5ad`` still open) and ``load_x`` can be
         called again.
+    layers : list of str, optional
+        Load only these layers, ``"X"`` among them for X; None (default): X
+        and all layers. With ``"X"``, ``adata`` is then loaded: the layers not
+        listed are left out of it (and of what is saved from it; they stay in
+        the source). Without it, the listed layers are added and ``adata``
+        stays lazy, for a later ``load_x`` to load X. Ignored if ``adata`` has
+        nothing left to load.
 
     Raises
     ------
     ValueError
-        If ``adata`` was not read lazily or its X is loaded already, or its
-        shape changed since.
+        If ``adata`` was not read lazily or its X is loaded already (without
+        ``layers``), its shape changed since, or the store has no layer of a
+        name in ``layers``.
     """
     import h5py
 
     group = getattr(adata, _LAZY_ATTR, None)
     if group is None:
+        if layers is not None:
+            return
         raise ValueError(
             "adata has no X to load: it was not read with read_adata(lazy=True), "
             "is a copy or view of such an AnnData, or X is loaded already"
         )
-    arrays = _read_x_and_layers(group, progress)
+    names = None
+    if layers is not None:
+        names = {"X" if n == "X" else f"layers/{n}" for n in layers}
+        if unknown := sorted(names - _x_and_layers(group).keys()):
+            unknown = [n.removeprefix("layers/") for n in unknown]
+            raise ValueError(f"the store has no {unknown}")
+    arrays = _read_x_and_layers(group, progress, names)
     X = arrays.pop("X", None)
     if X is not None and _preview_x(group) == "csc":
         X = X.tocsr()  # cell-major, as from every other store: one transient copy
@@ -787,6 +807,8 @@ def load_x(adata: AnnData, progress: Callable[[int, int], None] | None = None) -
         adata.layers[name.removeprefix("layers/")] = layer
     if X is not None:  # after the layers: anndata >= 0.13 lists X as layers[None]
         adata.X = X
+    elif "X" in group:  # not in layers: still lazy, X can be loaded later
+        return
     delattr(adata, _LAZY_ATTR)
     if isinstance(group, h5py.File):  # read_adata of an .h5ad: not needed now
         group.close()
@@ -800,12 +822,13 @@ _PARTS = ("data", "indices", "indptr")  # of a csr/csc group; X/csc is not read
 _SPARSE = ("csr_matrix", "csc_matrix")
 
 
-def _x_and_layers(group) -> dict:
-    """``{"X": X, "layers/<name>": layer}``: the elements of a zarr/h5py group."""
+def _x_and_layers(group, names=None) -> dict:
+    """``{"X": X, "layers/<name>": layer}``: the elements of a zarr/h5py group,
+    only those keys in ``names`` unless None."""
     elems = {"X": group["X"]} if "X" in group else {}
     if "layers" in group:
         elems |= {f"layers/{k}": group["layers"][k] for k in group["layers"]}
-    return elems
+    return elems if names is None else {k: v for k, v in elems.items() if k in names}
 
 
 def _arrays_of(elem) -> list:
@@ -816,20 +839,20 @@ def _arrays_of(elem) -> list:
     return [elem] if encoding == "array" else []
 
 
-def _decoded_bytes(group) -> int:
+def _decoded_bytes(group, names=None) -> int:
     """The decoded size of X and the layers in ``group``, from its metadata:
     the ``bytes_total`` of ``progress`` (the bytes read). In memory the index
     arrays of sparse ones can be larger, see :func:`_memory_bytes`."""
-    elems = _x_and_layers(group).values()
+    elems = _x_and_layers(group, names).values()
     return sum(int(a.nbytes) for e in elems for a in _arrays_of(e))
 
 
-def _memory_bytes(group) -> int:
+def _memory_bytes(group, names=None) -> int:
     """The memory X and the layers in ``group`` take once loaded, from its
     metadata: :func:`_decoded_bytes`, with the ``indices`` and ``indptr`` of
     sparse ones at the itemsize :func:`_upcast_indices` casts them to."""
     total = 0
-    for elem in _x_and_layers(group).values():
+    for elem in _x_and_layers(group, names).values():
         arrays = _arrays_of(elem)
         total += sum(int(a.nbytes) for a in arrays)
         if elem.attrs.get("encoding-type") in _SPARSE:
@@ -846,15 +869,15 @@ def _memory_bytes(group) -> int:
     return total
 
 
-def _read_x_and_layers(group, progress) -> dict:
+def _read_x_and_layers(group, progress, names=None) -> dict:
     """``{"X": X, "layers/<name>": layer}`` of a zarr/h5py group, each as
     ``anndata.io.read_elem`` reads it, arrays read in pieces with progress."""
     import scipy.sparse as sp
     from anndata import settings
     from anndata.io import read_elem
 
-    elems = _x_and_layers(group)
-    total = _decoded_bytes(group)
+    elems = _x_and_layers(group, names)
+    total = _decoded_bytes(group, names)
     done = 0
 
     def read(arr) -> np.ndarray:
