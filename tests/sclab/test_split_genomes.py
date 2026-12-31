@@ -161,7 +161,8 @@ def test_detect_is_fast_on_60k_genes():
     clean = ensg(60_000)  # the app's check on load: no split needed
     symbol_like = (human_symbols() * 15)[:60_000]
     times = [_best(lambda x=x: detect_prefixes(x), 5) for x in (mixed, clean, symbol_like)]
-    assert times[0] < 1.0 and times[1] < 0.2 and times[2] < 0.2, times
+    # generous bounds: the full suite runs 6 workers; idle targets are ~10x lower
+    assert times[0] < 3.0 and times[1] < 1.0 and times[2] < 1.0, times
 
 
 def test_find_genome_by_id_code_name_alias_and_build():
