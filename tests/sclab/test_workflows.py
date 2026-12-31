@@ -164,6 +164,19 @@ def test_validate_against_given_schemas():
     assert [p["message"] for p in wf.validate(steps)] == ["Must be at least 0"]
 
 
+def test_validate_knows_hidden_steps_the_session_leaves_out():
+    steps = Session(no_batch_adata()).steps()
+    assert "split_genomes" not in [s["name"] for s in steps]
+    wf = Workflow(name="x")
+    wf.add_slot("split_genomes", defaults={"name_column": 1, "nope": 1})
+    wf.add_slot("not_a_step")
+    assert [(p["slot"], p["field"], p["level"]) for p in wf.validate(steps)] == [
+        (0, "defaults.name_column", "error"),
+        (0, "defaults.nope", "warning"),
+        (1, "step", "warning"),
+    ]
+
+
 def test_editing_helpers():
     wf = Workflow(name="x")
     wf.add_slot("qc")

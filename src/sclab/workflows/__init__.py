@@ -287,14 +287,17 @@ class Workflow:
         ``message`` and ``level`` ("error" or "warning").
 
         Checked against ``steps``, the steps' schemas (``step_schema`` dicts,
-        e.g. ``Session.steps()``; default: the registered steps). Errors: a
+        e.g. ``Session.steps()``; default: the registered steps), plus the
+        registered hidden steps, which such a list leaves out. Errors: a
         missing name, a duplicate id, an unknown condition, a field or value
         of the wrong type or not among a choice's options. Warnings: a step
         not installed (the slot is kept, it shows nothing), an unknown param
         or plot key (ignored)."""
+        registered = _registered_schemas()
         if steps is None:
-            steps = _registered_schemas()
-        schemas = {s["name"]: s for s in steps}
+            steps = registered
+        hidden = [s for s in registered if s["hidden"]]
+        schemas = {s["name"]: s for s in [*hidden, *steps]}
         out = []
 
         def problem(slot, field, message, level="error"):
