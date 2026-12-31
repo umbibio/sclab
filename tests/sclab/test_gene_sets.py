@@ -19,7 +19,7 @@ from sclab import gene_sets as gs
 from sclab.dataset.processor._codegen import LOAD_PLACEHOLDER
 from sclab.preprocess import gene_set_scores
 from sclab.preprocess._gene_set_scores import score_columns
-from sclab.session import Session
+from sclab.session import Session, read_step_history
 
 LAB_SRC = "/home/agent/work/20260821-pipeline-design/src"  # read-only
 REAL_OBO = Path("/exchange/inbox/go.obo")
@@ -533,8 +533,7 @@ def test_per_component_scores():
     assert columns == {
         "pct_counts_mt": "mt",
         "pct_counts_builtin_ME49": "builtin:ME49",
-        "pct_counts_builtin_homo_sapiens_ensembl": "builtin:homo-sapiens-ensembl",
-        "pct_counts_gfp": "gfp",
+        "pct_counts_gfp": "gfp",  # no human genes in the data: no human column
     }
     tg = [n for n in adata.var_names if n.startswith("TGME49_")]
     obs = adata.obs
@@ -926,3 +925,150 @@ def test_go_sets_record_their_citations(files):
         warnings.simplefilter("error")
         gene_set_scores(adata, bp["sets"][:1])
     assert {"gene_ontology", "goatools"} <= set(adata.uns["sclab"]["citations"])
+
+
+SPLIT_REFERENCE = {
+    "id": "hs-mm",
+    "name": "human + mouse",
+    "components": [
+        {"genome": "builtin:homo-sapiens-ensembl"},
+        {"genome": "builtin:mus-musculus-ensembl"},
+    ],
+    "extras": [{"id": "gfp", "genes": ["GFP"]}],
+}
+HS, MM = (c["genome"] for c in SPLIT_REFERENCE["components"])
+
+
+def split_adata():
+    names = ["GRCh38_ENSG00000000001", "GRCh38_ENSG00000000002",
+             "mm10_ENSMUSG00000000001", "mm10_ENSMUSG00000000002"]  # fmt: skip
+    counts = sparse.csr_matrix(np.arange(1.0, 13.0).reshape(3, 4))
+    adata = anndata.AnnData(counts, var=pd.DataFrame(index=names))
+    adata.var["gene_id"] = [n.split("_", 1)[1] for n in names]
+    adata.var["gene_genome"] = pd.Categorical(["GRCh38"] * 2 + ["mm10"] * 2)
+    adata.layers["counts"] = counts.copy()
+    return adata
+
+
+def split_params(hs=("ENSG00000000001",), mm=("ENSMUSG00000000404",)):
+    """``set_a`` of each genome; by default the data has no mouse set_a gene."""
+    sets = [
+        {"id": i, "name": i, "kind": "qc", "component": genome,
+         "genes": list(genes), "source": {"kind": "custom"}}
+        for i, genome, genes in (("set_a_hs", HS, hs), ("set_a_mm", MM, mm))
+    ]  # fmt: skip
+    registry = {"version": 2, "references": [SPLIT_REFERENCE]}
+    return {"sets": sets, "reference": "hs-mm", "registry": registry}
+
+
+def score_obs(adata):
+    return adata.obs[[c for c in adata.obs if c.startswith("pct_counts_")]]
+
+
+ALL_SPLIT_COLUMNS = [
+    "pct_counts_set_a_hs",
+    "pct_counts_set_a_mm",
+    "pct_counts_builtin_homo_sapiens_ensembl",
+    "pct_counts_builtin_mus_musculus_ensembl",
+    "pct_counts_gfp",  # an extra: no GFP in the data, written all the same
+]
+
+
+def test_empty_genome_columns_are_skipped_recorded_and_replayed(tmp_path):
+    session = Session(split_adata(), workflow="")
+    messages = []
+    step = session.processor.steps[STEP]
+    step.update_output = lambda message, **_: messages.append(message)
+    entry = session.run(STEP, split_params())
+    assert entry["status"] == "success", entry.get("error")
+    kept = [c for c in ALL_SPLIT_COLUMNS if c != "pct_counts_set_a_mm"]
+    assert list(entry["params"]["columns"]) == kept
+    assert entry["params"]["skipped"] == [{"genome": MM, "set": "set_a_mm"}]
+    assert messages[-1].endswith(f"Skipped 1 empty genome column: {MM} × set_a_mm")
+    obs = score_obs(session.adata)
+    assert list(obs) == kept
+
+    code = session.to_code()
+    namespace = {"input_adata": split_adata()}
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    pd.testing.assert_frame_equal(score_obs(namespace["adata"]), obs)
+
+    session.adata.write_h5ad(tmp_path / "scored.h5ad")
+    saved = anndata.read_h5ad(tmp_path / "scored.h5ad")
+    target = Session(split_adata(), workflow="")
+    (new,) = target.replay(read_step_history(saved))
+    assert new["params"] == entry["params"]
+    pd.testing.assert_frame_equal(score_obs(target.adata), obs)
+
+
+def test_replay_on_data_with_other_empty_columns_warns():
+    session = Session(split_adata(), workflow="")
+    session.run(STEP, split_params(mm=("ENSMUSG00000000001",)))
+    other = split_adata()[:, :2].copy()  # human only
+    target = Session(other, workflow="")
+    with pytest.warns(UserWarning, match="skipped .*replay continued"):
+        (new,) = target.replay(session.history())
+    assert new["params"]["skipped"] == [
+        {"genome": MM, "set": "set_a_mm"},
+        {"genome": MM, "set": None},
+    ]
+    # an entry from before "skipped" skips the same way
+    (old,) = session.history()
+    del old["params"]["skipped"]
+    target = Session(split_adata()[:, :2].copy(), workflow="")
+    with pytest.warns(UserWarning, match="columns .*replay continued"):
+        (new,) = target.replay([old])
+    assert list(score_obs(target.adata)) == list(new["params"]["columns"])
+    assert "pct_counts_set_a_mm" not in target.adata.obs
+
+
+def test_genome_column_skipped_only_without_the_genomes_genes():
+    # mouse genes in the data, none of set_a: its "%" column stays
+    adata = split_adata()
+    gene_set_scores(adata, **split_params(), key="gene_id")
+    assert "pct_counts_builtin_mus_musculus_ensembl" in adata.obs
+    # human only: no mouse set column, no mouse "%" column; the extra stays
+    adata = split_adata()[:, :2].copy()
+    columns = gene_set_scores(adata, **split_params(), key="gene_id")
+    assert list(columns) == [
+        "pct_counts_set_a_hs",
+        "pct_counts_builtin_homo_sapiens_ensembl",
+        "pct_counts_gfp",
+    ]
+    assert list(score_obs(adata)) == list(columns)
+
+
+def test_set_genes_of_another_genome_and_unknown_genome_genes():
+    # tied to mouse, matching human genes only: empty for mouse
+    adata = split_adata()
+    params = split_params(mm=("ENSG00000000001",))
+    columns = gene_set_scores(adata, **params, key="gene_id")
+    assert "pct_counts_set_a_mm" not in columns
+    # symbols no id pattern assigns: a matching set is not dropped
+    adata = split_adata()
+    adata.var_names = ["A", "B", "C", "D"]
+    columns = gene_set_scores(adata, **split_params(hs=("A",), mm=("C",)))
+    assert list(columns) == [
+        "pct_counts_set_a_hs",
+        "pct_counts_set_a_mm",
+        "pct_counts_gfp",
+    ]
+
+
+def test_rerun_removes_only_its_own_now_empty_columns():
+    adata = split_adata()
+    params = split_params(mm=("ENSMUSG00000000001",))
+    gene_set_scores(adata, **params, key="gene_id")
+    assert list(score_obs(adata)) == ALL_SPLIT_COLUMNS
+    # not written by this step, though named like a column it would write
+    other = split_adata()[:, :2].copy()
+    other.obs["pct_counts_set_a_mm"] = 1.0
+    gene_set_scores(other, **params, key="gene_id")
+    assert "pct_counts_set_a_mm" in other.obs
+    # the mouse genes gone: the columns of the first run are removed
+    human = adata[:, :2].copy()
+    human.obs["pct_counts_mine"] = 1.0
+    columns = gene_set_scores(human, **params, key="gene_id")
+    assert list(score_obs(human)) == [*columns, "pct_counts_mine"]
+    stored = json.loads(human.uns["sclab"]["gene_set_scores"])
+    assert stored == columns and "pct_counts_set_a_mm" not in stored

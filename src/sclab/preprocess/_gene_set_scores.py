@@ -56,6 +56,7 @@ def gene_set_scores(
     registry=None,
     gene_tables=None,
     key: str | None = None,
+    _skipped: list | None = None,  # the step's: gets the skipped {"genome", "set"}
 ) -> dict[str, str]:
     """Per-cell percentage of counts in each gene set, as ``pct_counts_mt``.
 
@@ -67,6 +68,13 @@ def gene_set_scores(
     Genes are matched with :func:`sclab.gene_sets.match` (versions stripped),
     to the ``var_names`` or the ``var`` column ``key``.
     Running again overwrites the same columns.
+
+    With a reference, a genome's empty columns are not written: a set whose
+    ``component`` is that genome, when none of its matched genes is in it (no
+    gene assigned to the genome: when none is matched at all), and the
+    genome's own column when the data has none of its genes. Extras' columns
+    are always written. A column left out this way that an earlier run wrote
+    is removed from ``obs`` and from the column map.
 
     Parameters
     ----------
@@ -122,6 +130,27 @@ def gene_set_scores(
         comps = _components(adata.var_names, reference, registry, gene_tables) or {}
     masks += comps.values()
     columns = score_columns([*ids, *comps])
+    empty = []  # the columns not written
+    if comps:
+        from .. import genomes
+
+        ref = genomes._reference(genomes._as_registry(registry), reference)
+        in_genome = {c["genome"]: comps[c["genome"]] for c in ref["components"]}
+        pairs = [(s.get("component"), s["id"]) for s in sets]
+        pairs += [(c, None) for c in comps]
+        keep = []
+        for (genome, set_id), mask, column in zip(pairs, masks, columns):
+            where = in_genome.get(genome)  # None: an extra, or no genome's set
+            if where is not None and set_id is not None and not where.any():
+                where = True  # its genes are unknown: skip only an all-zero column
+            if where is None or (mask & where).any():
+                keep.append((column, mask))
+            else:
+                empty.append(column)
+                if _skipped is not None:
+                    _skipped.append({"genome": genome, "set": set_id})
+        columns = {column: columns[column] for column, _ in keep}
+        masks = [mask for _, mask in keep]
 
     total = np.asarray(X.sum(axis=1), dtype=np.float64).ravel()
     if masks:
@@ -144,6 +173,9 @@ def gene_set_scores(
         stored = json.loads(sclab.get(MAP_KEY) or "{}")
     except (TypeError, ValueError):
         stored = {}
+    # an earlier run's column, empty now: removed (only the map's, never others)
+    if stale := [c for c in empty if stored.pop(c, None) is not None]:
+        adata.obs = adata.obs.drop(columns=stale, errors="ignore")
     sclab[MAP_KEY] = json.dumps({**stored, **columns})
     adata.uns[UNS_KEY] = sclab  # replaced, not modified (shallow copies)
 

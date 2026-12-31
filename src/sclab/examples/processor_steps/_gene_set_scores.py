@@ -53,6 +53,11 @@ its table in ``gene_tables`` (``{genome id: table}``, see
     generated code calls ``sclab.preprocess.gene_set_scores`` (with ``key=``
     when ``gene_key`` is set).
 
+    With a reference, a genome's empty columns are not written (see
+    :func:`sclab.preprocess.gene_set_scores`); the history records them as
+    ``skipped``, ``[{"genome", "set"}]``. A replay on other data warns, and
+    goes on, if ``columns`` or ``skipped`` differ.
+
     A gene table is recorded by reference, ``{"source", "n", "sha"}``:
     ``source`` its file (a path or URL: ``gene_table_sources[genome id]``,
     else the ``table`` of the component's annotation in the registry, else
@@ -74,7 +79,8 @@ its table in ``gene_tables`` (``{genome id: table}``, see
     parent: ProcessorCore
     name: str = "gene_set_scores"
     description: str = "Gene Set Scores"
-    _informational_params = _MATCH_COUNTS
+    # "columns" too: which genome columns are empty depends on the data
+    _informational_params = (*_MATCH_COUNTS, "skipped", "columns")
     title = "Gene set scores"
 
     params = [
@@ -236,6 +242,7 @@ its table in ``gene_tables`` (``{genome id: table}``, see
                 g: _load_table(g, t, version) if _is_ref(t) else t
                 for g, t in gene_tables.items()
             }
+        skipped = []
         columns = gene_set_scores(
             dataset.adata,
             sets or [],
@@ -244,11 +251,22 @@ its table in ``gene_tables`` (``{genome id: table}``, see
             registry=registry,
             gene_tables=gene_tables,
             key=gene_key,
+            _skipped=skipped,
         )
         counts, note = _gene_match(dataset.adata, _set_genes(sets), gene_key)
-        getattr(self, "_recorded", {}).update(columns=columns, **counts)
+        recorded = getattr(self, "_recorded", {})
+        recorded.update(columns=columns, skipped=skipped, **counts)
         message = f"Added {len(columns)} column(s): {', '.join(columns)}"
-        self.update_output(f"{message}. {note}" if note else message)
+        if note:
+            message = f"{message}. {note}"
+        if skipped:
+            pairs = ", ".join(
+                f"{s['genome']} × {'%' if s['set'] is None else s['set']}"
+                for s in skipped
+            )
+            plural = "s" if len(skipped) > 1 else ""
+            message += f". Skipped {len(skipped)} empty genome column{plural}: {pairs}"
+        self.update_output(message)
         self.broker.publish("dset_metadata_change", dataset.metadata)
 
 
