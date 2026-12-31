@@ -176,9 +176,16 @@ class SplitGenomes(ProcessorStepBase):
 
     @staticmethod
     def inputs(params: dict, adata) -> list[dict]:
-        # existing gene_genome: its extra genes keep their tag (and gene_id)
-        tags = [GENE_GENOME, "gene_id"] if GENE_GENOME in adata.var.columns else []
-        return declare(var=[params.get("genome_column"), *tags])
+        # existing gene_genome: its extra genes keep their tag (and gene_id);
+        # replace also reads which of them an earlier split made
+        tags, record = [], None
+        if GENE_GENOME in adata.var.columns:
+            tags = [GENE_GENOME, "gene_id"]
+            if params.get("on_conflict") == "replace":
+                record = f"{UNS_KEY}/{SPLIT_KEY}"
+                if "gene_extra_flag" in adata.var.columns:
+                    tags.append("gene_extra_flag")
+        return declare(var=[params.get("genome_column"), *tags], uns=record)
 
     @staticmethod
     def outputs(params: dict, adata) -> list[dict]:

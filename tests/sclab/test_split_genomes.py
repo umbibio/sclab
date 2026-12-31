@@ -255,6 +255,39 @@ def test_split_conflicts_keep_extra_tags_and_warn_on_duplicates():
     assert record["duplicates"] == s["duplicates"]
 
 
+@pytest.mark.parametrize("target", [None, {"genome": None, "code": "Tg"}])
+def test_split_replace_undoes_a_splits_extra_not_the_files(target):
+    names = ["GRCh38_X1", "tg-GFP", "tg-marker"]
+    var = pd.DataFrame(
+        {
+            "gene_id": ["X1", "GFP", "from-file"],
+            "gene_genome": pd.Categorical([None, None, "extra"]),
+            "gene_extra_flag": [None, None, "marker"],
+        },
+        index=names,
+    )
+    adata = anndata.AnnData(np.ones((1, 3), dtype=np.float32), var=var)
+    split_genomes(adata, {"GRCh38_": HUMAN, "tg-": "extra"}, on_conflict="replace")
+    assert listed(adata.var["gene_genome"]) == [HUMAN["code"], "extra", "extra"]
+    assert adata.var["gene_id"].tolist() == ["X1", "GFP", "from-file"]
+    assert adata.var["gene_extra_flag"].notna().tolist() == [False, False, True]
+
+    new = {"GRCh38_": HUMAN, "tg-": target}
+    assert split_genomes(adata, new, on_conflict="skip")["n_extra"] == 2
+    split_genomes(adata, new, on_conflict="replace")
+    code = target and target["code"]
+    assert listed(adata.var["gene_genome"]) == [HUMAN["code"], code, "extra"]
+    gfp = "GFP" if target else "tg-GFP"
+    assert adata.var["gene_id"].tolist() == ["X1", gfp, "from-file"]
+
+
+def test_split_replace_undoes_an_extra_split_by_genome_column():
+    adata = cellranger_adata(n_human=1, n_mouse=1)
+    split_genomes(adata, {"mm10___": "extra"}, genome_column="genome")
+    split_genomes(adata, {"mm10___": MOUSE}, on_conflict="replace")
+    assert listed(adata.var["gene_genome"]) == [None, MOUSE["code"]]
+
+
 def test_split_plain_string_targets():
     adata = cellranger_adata(n_human=2, n_mouse=1)
     prefixes = {"GRCh38_": "HsapiensGRCh38", "mm10___": "MyMouse"}

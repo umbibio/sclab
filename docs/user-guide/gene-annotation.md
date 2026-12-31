@@ -225,11 +225,14 @@ genome). The key `""` stands for the genes without a listed prefix.
 gets the code. `var_names` do not change. Other points:
 
 - `genome_column="genome"` reads each gene's prefix from that column.
-- A gene already tagged `"extra"` keeps its tag.
+- A gene already tagged `"extra"` keeps its tag and id. With
+  `on_conflict="replace"`, an extra made by an earlier split follows the new
+  mapping; one from the file (`var["gene_extra_flag"]` set) is still kept.
 - If `gene_id` or `gene_genome` already exists, the call raises, unless you
   pass `on_conflict="replace"` or `"skip"`.
 - Ids that repeat after the split are reported (a warning, and the
-  summary's `duplicates`) but not refused.
+  summary's `duplicates`) but not refused. `duplicates["n"]` counts genes,
+  not distinct ids.
 - The run is recorded in `adata.uns["sclab"]["split_genomes"]`. A
   `gene_genome` column without this record came with the file.
 
