@@ -1,0 +1,118 @@
+"""The Split genomes step: registration, prefilled prefixes, History replay
+after an h5ad round trip, generated code, then Attach Gene Info per genome."""
+
+import anndata
+import numpy as np
+import pandas as pd
+
+import sclab.methods
+from sclab.dataset.processor import schema
+from sclab.dataset.processor._codegen import LOAD_PLACEHOLDER
+from sclab.gui.components._split_genomes import NO_SPLIT
+from sclab.methods import SplitGenomes
+from sclab.session import Session, read_step_history
+from sclab.workflows import builtin
+
+STEP = "Split Genomes"
+HUMAN = {"genome": "builtin:GRCh38", "code": "Homo_sapiens.GRCh38"}
+MOUSE = {"genome": "builtin:GRCm38", "code": "Mus_musculus.GRCm38"}
+NAMES = ["GRCh38_ENSG00000000001", "GRCh38_ENSG00000000002",
+         "mm10___ENSMUSG00000000001", "mm10___ENSMUSG00000000002"]  # fmt: skip
+
+
+def listed(values) -> list:
+    return [None if pd.isna(v) else v for v in values]
+
+
+def make_adata():
+    """Cell Ranger multi-genome: prefixed names and a genome column."""
+    var = pd.DataFrame(
+        {"genome": pd.Categorical(["GRCh38"] * 2 + ["mm10"] * 2)}, index=NAMES
+    )
+    return anndata.AnnData(np.ones((3, 4), dtype=np.float32), var=var)
+
+
+def test_registered_not_in_any_builtin_workflow():
+    out = schema.step_schema(SplitGenomes)
+    assert out["name"] == "split_genomes" and out["description"] == STEP
+    assert out["category"] == "processing"
+    names = [s["name"] for s in sclab.methods.list_steps()]
+    assert names.index("split_genomes") == names.index("attach_gene_info") - 1
+    for workflow in builtin().values():
+        assert "split_genomes" not in [s.step for s in workflow.steps]
+
+
+def test_reasons():
+    plain = anndata.AnnData(np.ones((2, 3), dtype=np.float32))
+    plain.var_names = ["ENSG00000000001", "ENSG00000000002", "ENSG00000000003"]
+    state = Session(plain, workflow="").panel_state(STEP)
+    assert state["params"]["prefixes"]["value"] == {"": None}
+    assert state["reason"] == NO_SPLIT
+    reads = make_adata()
+    reads.var["gene_id"] = ["a", "b", "c", "d"]
+    reads.var["gene_genome"] = pd.Categorical(["x"] * 4)
+    session = Session(reads, workflow="")
+    assert "already has gene_id and gene_genome" in session.panel_state(STEP)["reason"]
+    assert session.panel_state(STEP, {"on_conflict": "replace"})["reason"] is None
+    bad = session.panel_state(STEP, {"prefixes": {"GRCh38_": "Hs"}})["reason"]
+    assert bad.startswith("prefixes['GRCh38_'] must be")
+
+
+def test_run_history_h5ad_replay_code_then_attach(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    session = Session(make_adata(), workflow="")
+    state = session.panel_state(STEP)
+    assert state["reason"] is None
+    assert state["params"]["genome_column"]["value"] == "genome"
+    assert state["params"]["prefixes"]["value"] == {"GRCh38_": HUMAN, "mm10___": MOUSE}
+    assert state["outputs"][0]["location"] == {"var": ["gene_id", "gene_genome"]}
+    messages = []
+    session.processor.steps[STEP].update_output = lambda m, clear=True: messages.append(m)
+
+    entry = session.run(STEP)
+    assert entry["status"] == "success", entry.get("error")
+    assert messages == ["2 Homo_sapiens.GRCh38, 2 Mus_musculus.GRCm38; 0 unmapped"]
+    recorded = entry["params"]
+    assert recorded["prefixes"] == {"GRCh38_": HUMAN, "mm10___": MOUSE}
+    entries = recorded["genome_entries"]
+    assert set(entries) == {"builtin:GRCh38", "builtin:GRCm38"}
+    assert entries["builtin:GRCh38"]["accession"] == "GCA_000001405.15"
+    assert [r["n"] for r in recorded["rows"]] == [2, 2]
+    assert recorded["counts"] == {"Homo_sapiens.GRCh38": 2, "Mus_musculus.GRCm38": 2}
+    assert recorded["duplicates"] == {"n": 0, "examples": []}
+    var = session.adata.var.copy()
+    assert var["gene_id"].tolist() == [n.split("_")[-1] for n in NAMES]
+
+    code = session.to_code()
+    assert "sclab.tools.annotate.split_genomes(" in code
+    assert 'genome_column="genome"' in code
+    namespace = {"input_adata": make_adata()}
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    pd.testing.assert_frame_equal(namespace["adata"].var, var)
+
+    session.adata.write_h5ad(tmp_path / "split.h5ad")
+    saved = anndata.read_h5ad(tmp_path / "split.h5ad")
+    target = Session(make_adata(), workflow="")
+    (new,) = target.replay(read_step_history(saved))
+    assert new["params"] == recorded
+    pd.testing.assert_frame_equal(target.adata.var, var)
+
+    # then Attach Gene Info per genome: matched on gene_id, selected by tag
+    (tmp_path / "human.tsv").write_text(
+        "gene_id\tname\nENSG00000000001\tTP53\nENSG00000000002\tGAPDH\n"
+    )
+    (tmp_path / "mouse.tsv").write_text("gene_id\tname\nENSMUSG00000000001\tTrp53\n")
+    loaded = Session(saved, workflow="")
+    attach = "Attach Gene Info"
+    human = {"path": "human.tsv", "genome": HUMAN["code"], "columns": ("name",)}
+    assert loaded.panel_state(attach, human)["params"]["key"]["value"] == "gene_id"
+    first = loaded.run(attach, human)
+    assert first["status"] == "success", first.get("error")
+    assert first["params"]["key"] == "gene_id"
+    assert first["params"]["provenance"]["n_selected"] == 2
+    mouse = {"path": "mouse.tsv", "genome": MOUSE["code"], "columns": ("name",)}
+    second = loaded.run(attach, mouse)
+    assert second["status"] == "success", second.get("error")
+    assert listed(loaded.adata.var["symbol"]) == ["TP53", "GAPDH", "Trp53", None]
+    assert loaded.adata.var["gene_genome"].tolist() == var["gene_genome"].tolist()
+    assert 'key="gene_id"' in loaded.to_code()

@@ -88,6 +88,8 @@ __all__ = [
     "assign_components",
     "assign_summary",
     "count_matches",
+    "detect_prefixes",
+    "find_genome",
     "gene_table_sha",
     "gtf_gene_ids",
     "gtf_genes",
@@ -1128,6 +1130,289 @@ def assign_summary(var_names, reference, registry=None, gene_tables=None) -> lis
          "fraction": n / len(s) if len(s) else 0.0, **extra}
         for c, kind, n, extra in rows
     ]  # fmt: skip
+
+
+# -- genome prefixes ----------------------------------------------------------
+
+# detect_prefixes' thresholds: an id-pattern prefix needs this share of its
+# genes resolved to one genome; a common prefix this share of all genes
+PREFIX_RESOLVED = 0.9
+PREFIX_COMMON = 0.01
+_FIRST_TOKEN = r"^([^_\-]+(?:_+|-+))"
+
+
+def _column_prefixes(names, values):
+    """Each gene's prefix from a genome column (Cell Ranger's ``genome``): its
+    value plus the run of underscores (or the hyphen) its name has after it;
+    ``""`` where the name does not start so, or the value is missing."""
+    import numpy as np
+    import pandas as pd
+
+    values = pd.Series(np.asarray(values, dtype=object), index=names.index)
+    out = pd.Series("", index=names.index, dtype=object)
+    for v in values.dropna().unique():
+        v = str(v)
+        if not v:
+            continue
+        sel = (values == v).to_numpy()
+        run = names[sel].str.extract(f"^{re.escape(v)}(_+|-)", expand=False)
+        ok = run.notna().to_numpy()
+        out.iloc[np.flatnonzero(sel)[ok]] = v + run[ok]
+    return out
+
+
+def _genome_codes(g: dict) -> list[str]:
+    """The codes a genome goes by in hosted stems and sclab-reads'
+    ``gene_genome``: VEuPathDB's ``<G><species><strain>``
+    (``Pfalciparum3D7``) for a strain's genome, Ensembl's
+    ``<Genus_species>.<assembly>`` (``Homo_sapiens.GRCh38``) for a named
+    assembly; the first is its code."""
+    genus, _, species = (g.get("organism_name") or "").partition(" ")
+    codes = []
+    if g.get("strain_name"):
+        codes.append(f"{genus[:1]}{species.replace(' ', '')}{g['strain_name']}")
+    if not g.get("organism_level") and species:
+        codes.append(f"{genus}_{species.replace(' ', '_')}.{g['name']}")
+    return codes
+
+
+def _find_genome(genomes, code: str) -> dict | None:
+    code = str(code)
+    for g in genomes:
+        if code in (g["id"], g["name"], *(g["aliases"] or ()), *_genome_codes(g)):
+            return g
+    return next(
+        (g for g in genomes
+         if g["build_regex"] and re.match(g["build_regex"], code, re.IGNORECASE)),
+        None,
+    )  # fmt: skip
+
+
+def find_genome(code, registry=None) -> dict | None:
+    """The registry genome a genome code names: its id, a code
+    (``Pfalciparum3D7``, ``Homo_sapiens.GRCh38``: VEuPathDB's and Ensembl's,
+    as sclab-reads writes ``var["gene_genome"]``), its name or an alias,
+    else the first whose ``build_regex`` matches it (``mm10``: GRCm38).
+
+    Parameters
+    ----------
+    code
+        The code (read as text), e.g. a ``var["gene_genome"]`` or Cell
+        Ranger ``var["genome"]`` value.
+    registry
+        None for the built-ins, or anything :func:`load` takes.
+
+    Returns
+    -------
+    The normalized genome entry (as in ``registry.genomes``), or None.
+    """
+    return _find_genome(_as_registry(registry).genomes, code)
+
+
+def _prefix_item(prefix, genome, names, how) -> dict:
+    return {"prefix": prefix, "genome": genome, "n": int(len(names)),
+            "examples": [str(n) for n in names[:3]], "how": how,
+            "needs_split": prefix != ""}  # fmt: skip
+
+
+def _pattern_prefixes(names, patterns, body: str):
+    """Tier 2 candidates: ``(prefix, genome)`` Series of the names whose
+    remainder after 1, else 2, else 3 leading tokens starts with a registry
+    gene id (matched there only, so cheap)."""
+    import pandas as pd
+
+    token = re.compile(r"[^_\-]+(?:_{1,3}|-)").match
+    gene_id = re.compile(body).match  # its guard sees the separator before
+    group = {f"p{i}": g for i, (g, _) in enumerate(patterns)}
+    index, pre, genome = [], [], []
+    for i, name in zip(names.index, names):
+        pos = 0
+        for _ in range(3):
+            if not (m := token(name, pos)):
+                break
+            pos = m.end()
+            if hit := gene_id(name, pos):
+                index.append(i)
+                pre.append(name[:pos])
+                genome.append(group[next(k for k, v in hit.groupdict().items() if v)])
+                break
+    return (pd.Series(pre, index=index, dtype=object),
+            pd.Series(genome, index=index, dtype=object))  # fmt: skip
+
+
+def _heads(names, prefixes) -> dict:
+    """``{length: value counts of the names' first <length> characters}``
+    for the prefixes' lengths."""
+    return {n: names.str[:n].value_counts() for n in {len(p) for p in prefixes}}
+
+
+def _assign_prefixes(names, prefix, rest, accepted: dict, heads: dict):
+    """Set ``prefix`` of the ``rest`` names that start with an ``accepted``
+    prefix (the longest first), and take them out of ``rest``."""
+    for n in sorted(heads, reverse=True):
+        mine = [p for p in accepted if len(p) == n]
+        if mine:
+            sel = rest & names.str[:n].isin(mine).to_numpy()
+            prefix[sel] = names[sel].str[:n]
+            rest &= ~sel
+
+
+def _items(names, prefix, accepted: dict, how: str) -> list[dict]:
+    return [_prefix_item(p, g, names[(prefix == p).to_numpy()], how)
+            for p, g in accepted.items()]  # fmt: skip
+
+
+def _common_prefixes(names, n_total: int) -> dict:
+    """detect_prefixes' common prefixes of ``names`` (tier 3): ``{prefix:
+    None}``, the largest first."""
+    import pandas as pd
+
+    match = re.compile(_FIRST_TOKEN).match
+    token = pd.Series([m[1] if (m := match(n)) else None for n in names],
+                      index=names.index, dtype=object)  # fmt: skip
+    n_min = max(2, PREFIX_COMMON * n_total)
+    counts = token.value_counts()
+    common = {}
+    for p, n in counts[counts >= n_min].items():
+        if _id_like(names[(token == p).to_numpy()].str[len(p) :]):
+            common[p] = int(n)
+    while common and sum(common.values()) < 100 * len(common):
+        common.popitem()  # the smallest: at most 1 prefix per 100 genes
+    return dict.fromkeys(common)
+
+
+_TAIL_MIN_LENGTH = 4  # median: symbol tails (MT-CO1, HLA-A, ...) are shorter
+_TAIL_DISTINCT = 0.9
+
+
+def _id_like(tails) -> bool:
+    """Do the names after a candidate prefix look like a genome's gene ids or
+    symbols, not the tails of one gene family (``CO1``, ``A``, ``AS1``) or
+    locus numbers (``RP11-34P13.7``, ``cgd1_10``)? Long (median at least 4
+    characters), distinct (at least 90%), most (over half) not starting with a
+    digit."""
+    if not len(tails):
+        return False
+    return bool(
+        tails.str.len().median() >= _TAIL_MIN_LENGTH
+        and tails.nunique() >= _TAIL_DISTINCT * len(tails)
+        and (tails.str[:1].str.isdigit()).mean() <= 0.5
+    )
+
+
+def detect_prefixes(var_names, registry=None, var=None, reference=None) -> list[dict]:
+    """Genome prefixes of gene names, as combined (multi-genome) references
+    not made by sclab-reads write them: Cell Ranger's ``GRCh38_ENSG…`` and
+    ``mm10___ENSMUSG…``, hand-made ``Pf_PF3D7_…`` or ``Hs-TP53``.
+
+    For :func:`sclab.tools.annotate.split_genomes`, which removes them into
+    ``var["gene_id"]`` and ``var["gene_genome"]``. Pure Python and pandas.
+
+    Parameters
+    ----------
+    var_names
+        The gene names (any iterable; values are read as text).
+    registry
+        None for the built-ins, or anything :func:`load` takes: its genomes'
+        ``id_patterns`` find prefixes followed by a known gene id.
+    var
+        ``adata.var``, for its ``"genome"`` column (Cell Ranger's
+        ``features/genome``, from a 10x ``.h5``), if any.
+    reference
+        A reference id of ``registry`` (or a normalized reference): only its
+        component genomes' id patterns are used.
+
+    Returns
+    -------
+    One ``{"prefix", "genome", "n", "examples", "how", "needs_split"}`` per
+    prefix, by ``n`` (genes) descending, then one for the genes without a
+    prefix: ``prefix`` ``""``, ``genome`` None, ``how`` ``"none"``,
+    ``needs_split`` False. ``prefix`` includes its separator (``GRCh38_``,
+    ``mm10___``, ``Hs-``); ``genome`` is a registry genome id or None;
+    ``examples`` up to 3 names; ``needs_split`` is True for a prefix. ``[]``
+    for no names. A dataset that needs no split (one genome, no prefixes)
+    gives exactly one item, the ``""`` one, and that answer is cheap: names
+    without ``_`` or ``-`` are not searched, and names that start with a
+    registry gene id (``ENSG…``, ``PF3D7_…``) have no prefix.
+
+    How (``how``), in order:
+
+    1. ``"genome column"``: ``var`` has a ``"genome"`` column. A gene's prefix
+       is its value plus the underscores (or the hyphen) its name has after
+       it; ``genome`` the registry genome the value names
+       (:func:`find_genome`: ``GRCh38``, ``mm10`` -> ``builtin:GRCm38``). The
+       other tiers are then skipped.
+    2. ``"id pattern"``: a name whose first registry id-pattern match (as
+       :func:`count_matches` matches; the reference's components only, if
+       given) starts after 1 to 3 leading tokens, each ending in ``_``,
+       ``__``, ``___`` or ``-``: those tokens are a candidate prefix (the
+       shortest, as the first match is taken). A candidate is accepted when
+       at least 2 names and :data:`PREFIX_RESOLVED` (90%) of all the names
+       that start with it resolve to one genome, its ``genome``.
+    3. ``"common prefix"``: of the other names, a leading token up to its
+       first run of ``_`` or ``-`` that at least :data:`PREFIX_COMMON` (1%)
+       of all genes (and 2) start with, whose remainders look like a
+       genome's gene names: their median length is at least 4, at least 90%
+       are distinct and at most half start with a digit. Symbol stems
+       (``MT-CO1``, ``HLA-A``: short tails of one family; ``RPL3`` has no
+       separator) and locus names (``RP11-34P13.7``, ``cgd1_10``) are not
+       prefixes. At most 1 prefix per 100 genes they cover is kept (the
+       smallest dropped first); ``genome`` None.
+    4. ``"none"``: the rest.
+    """
+    import numpy as np
+    import pandas as pd
+
+    names = pd.Series(pd.Index(var_names).astype(str), dtype=object)
+    n_total = len(names)
+    if not n_total:
+        return []
+    reg = _as_registry(registry)
+    prefix = pd.Series("", index=names.index, dtype=object)
+    items = []
+    if var is not None and "genome" in var.columns:
+        prefix = _column_prefixes(names, var["genome"])
+        values = pd.Series(np.asarray(var["genome"], dtype=object), index=names.index)
+        genomes = reg.genomes
+        if reference is not None:
+            ids = {c["genome"] for c in _reference(reg, reference)["components"]}
+            genomes = [g for g in reg.genomes if g["id"] in ids]
+        for p, sel in prefix[prefix != ""].groupby(prefix, sort=False).groups.items():
+            genome = _find_genome(genomes, values[sel[0]])
+            genome = genome and genome["id"]
+            items.append(_prefix_item(p, genome, names[sel], "genome column"))
+    else:
+        rest = np.fromiter(("_" in n or "-" in n for n in names), bool, n_total)
+        if reference is not None:
+            ref = _reference(reg, reference)
+            patterns = [(c["genome"], p) for c in ref["components"]
+                        for p in _component_patterns(reg, c["genome"])]  # fmt: skip
+        else:
+            patterns = [(g["id"], p) for g in reg.genomes for p in g["id_patterns"]]
+        if patterns and rest.any():
+            body = _id_regex([p for _, p in patterns])
+            # an id at its start (PF3D7_0102200): no prefix; anchored, so cheap
+            at_start = re.compile(body).match
+            rest[rest] = [at_start(n) is None for n in names[rest]]
+        if patterns and rest.any():
+            pre, genome = _pattern_prefixes(names[rest], patterns, body)
+            pairs = pd.DataFrame({"p": pre, "g": genome})
+            top = pairs.value_counts().reset_index(name="count").drop_duplicates("p")
+            heads = _heads(names, top["p"])
+            n_with = np.array([heads[len(p)].get(p, 0) for p in top["p"]], dtype=int)
+            good = (top["count"].to_numpy() >= PREFIX_RESOLVED * n_with) & (n_with > 1)
+            accepted = dict(zip(top["p"][good], top["g"][good]))
+            _assign_prefixes(names, prefix, rest, accepted, heads)
+            items += _items(names, prefix, accepted, "id pattern")
+        if rest.any():
+            common = _common_prefixes(names[rest], n_total)
+            _assign_prefixes(names, prefix, rest, common, _heads(names, common))
+            items += _items(names, prefix, common, "common prefix")
+    items.sort(key=lambda it: -it["n"])
+    none = names[(prefix == "").to_numpy()]
+    if len(none):
+        items.append(_prefix_item("", None, none, "none"))
+    return items
 
 
 # -- annotation files ---------------------------------------------------------

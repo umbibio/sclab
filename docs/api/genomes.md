@@ -19,6 +19,14 @@ The registry of organisms, genomes and annotation releases, via
 
 ---
 
+::: sclab.genomes.detect_prefixes
+
+---
+
+::: sclab.genomes.find_genome
+
+---
+
 ::: sclab.genomes.sniff_annotation
 
 ---

@@ -212,6 +212,16 @@ API being added now. Update this list as items land or change.
   `uns["sclab"]["gene_info"]`; Attach Gene Info's `aliases`,
   `alignment_release`, `genes` and `genome` params; with `genome`, per-gene
   tagging (var `gene_genome`, `n_tagged` / `n_conflict`)
+- Combined references: `sclab.genomes.detect_prefixes` (rows `prefix`,
+  `genome`, `n`, `examples`, `how`, `needs_split`; `PREFIX_RESOLVED`,
+  `PREFIX_COMMON`), `sclab.genomes.find_genome`,
+  `sclab.tools.annotate.split_genomes` (targets `{"genome", "code"}`,
+  `"extra"`, None; var `gene_id` / `gene_genome`;
+  `uns["sclab"]["split_genomes"]`) and the step `SplitGenomes` ("Split
+  Genomes", `split_genomes`); `gene_genome == "extra"` (sclab-reads' extra
+  sequences, skipped by `attach_gene_info`, `n_extra`); `attach_gene_info`'s
+  `key` default (`gene_id` with given tags) and tag selection
+  (`n_selected`, `selected_by`)
 - Gene sets: `sclab.gene_sets` (`validate`, `to_json`, `parse_gene_list`,
   `match`, `read_obo`, `Ontology`, `read_gaf`, `go_collections`),
   `sclab.preprocess.gene_set_scores` and the step `GeneSetScores` ("Gene Set

@@ -108,6 +108,7 @@ RUNS = [  # (step, params), run in this order on one session
     ("Attach Metadata", {"path": "meta.csv", "key": "grp"}),
     ("Attach Gene Info", {"path": "genes.gtf", "on_conflict": "keep_both"}),
     ("Attach Gene Info", {"path": "genes.tsv", "on_conflict": "keep_both"}),
+    ("Split Genomes", {"prefixes": {"var_": {"genome": None, "code": "Test"}}}),
     ("Edit Dataset Info", {"info": DATASET_INFO}),
     ("Subsample Cells", {"n": 250}),
     ("Preprocess", {"scale": True, "hvg_methods": ("seurat",), "subset_hvg": True}),

@@ -29,6 +29,7 @@ from ..gui.components import (
     AttachMetadata,
     DatasetInfo,
     GuidedPseudotime,
+    SplitGenomes,
     TransferMetadata,
 )
 
@@ -60,6 +61,7 @@ __all__ = [
     "TransferMetadata",
     "AttachMetadata",
     "AttachGeneInfo",
+    "SplitGenomes",
     "DatasetInfo",
 ]
 
@@ -68,6 +70,8 @@ __all__ = [
 # and Neighbors), so plugin steps can slot in between; the others keep their
 # place around them. short_label: for labels over 14 characters.
 register_step("Processing", order=5, short_label="Metadata")(AttachMetadata)
+# before Attach gene info (same order): split prefixes, then attach per genome
+register_step("Processing", order=6)(SplitGenomes)
 register_step("Processing", order=6, short_label="Gene info")(AttachGeneInfo)
 register_step("Processing", order=7, short_label="Dataset info")(DatasetInfo)
 register_step("Processing", order=10, pipeline=True)(QC)

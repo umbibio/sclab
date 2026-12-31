@@ -1,0 +1,206 @@
+from pandas.api.types import is_object_dtype, is_string_dtype
+
+from sclab._gene_annotation import (
+    GENE_GENOME,
+    SPLIT_KEY,
+    SPLIT_ON_CONFLICT,
+    _split_target,
+    split_genomes,
+)
+from sclab._io import UNS_KEY
+from sclab.dataset.processor import ProcessorCore, schema
+from sclab.dataset.processor._codegen import ADATA, call
+from sclab.dataset.processor.step import ProcessorStepBase
+from sclab.dataset.processor.step._step import declare
+from sclab.genomes import _as_registry, _genome_codes, detect_prefixes
+
+NO_SPLIT = "No genome prefixes found: the gene names need no split"
+
+
+def _genome_columns(step, params) -> dict:
+    var = step.parent.dataset.adata.var
+    text = (is_object_dtype, is_string_dtype, lambda s: s.dtype == "category")
+    return {"none (match the prefixes)": None} | {
+        c: c for c in var.columns if any(f(var[c]) for f in text)
+    }
+
+
+def _default_genome_column(step, params):
+    return "genome" if "genome" in step.parent.dataset.adata.var.columns else None
+
+
+def prefill(rows: list[dict], registry=None) -> dict:
+    """The ``prefixes`` param for :func:`~sclab.genomes.detect_prefixes`'
+    rows: a prefix with a registry genome -> ``{"genome": <id>, "code": <its
+    code>}`` (``Homo_sapiens.GRCh38``, ``Pfalciparum3D7``; an organism-level
+    genome has none: the prefix without its separator), any other prefix ->
+    ``{"genome": None, "code": <the prefix without its separator>}``, the
+    genes without a prefix (``""``) -> None."""
+    genomes = {g["id"]: g for g in _as_registry(registry).genomes}
+    out = {}
+    for row in rows:
+        p = row["prefix"]
+        if not row["needs_split"]:
+            out[p] = None
+            continue
+        codes = _genome_codes(genomes[row["genome"]]) if row["genome"] else []
+        code = codes[0] if codes else p.rstrip("_-")
+        out[p] = {"genome": row["genome"], "code": code}
+    return out
+
+
+def _detected(step, params) -> dict:
+    """``prefixes``' default: :func:`prefill` of the detected prefixes,
+    cached per gene names, genome column, reference and registry."""
+    adata = step.parent.dataset.adata
+    column = params.get("genome_column")
+    values = adata.var[column] if column in adata.var.columns else None
+    reference, registry = params.get("reference"), params.get("registry")
+    key = (id(adata.var_names), id(values), repr(reference), repr(registry))
+    cached = step.__dict__.get("_detected")
+    if cached is None or cached[0] != key:
+        var = None if values is None else values.to_frame("genome")
+        try:
+            rows = detect_prefixes(adata.var_names, registry, var, reference)
+            mapping = prefill(rows, registry)
+        except (ValueError, KeyError, TypeError):  # e.g. an unknown reference
+            mapping = {}
+        step.__dict__["_detected"] = cached = (key, mapping)
+    return dict(cached[1])
+
+
+class SplitGenomes(ProcessorStepBase):
+    """Split the genome prefixes of a combined reference (``GRCh38_ENSG…``,
+    ``Pf_PF3D7_…``) off the gene names into ``var["gene_id"]`` and
+    ``var["gene_genome"]``, the columns sclab-reads writes.
+
+    A thin wrapper over :func:`~sclab.tools.annotate.split_genomes`.
+    ``prefixes`` (a :class:`~sclab.dataset.processor.schema.Data` param, set by
+    the app or ``Session.run``) maps each prefix to ``{"genome", "code"}``,
+    ``"extra"`` or None (not a prefix); by default the prefixes
+    :func:`~sclab.genomes.detect_prefixes` finds (with ``genome_column``,
+    ``reference`` and ``registry``), each mapped by :func:`prefill`. A run
+    records the mapping, ``genome_entries`` (``{genome id: its registry entry}``
+    of the genomes mapped, as the registry had them, so a replay does not need
+    that registry), and the summary's ``rows``, ``counts``, ``n_unmapped``,
+    ``n_extra`` and ``duplicates``; the code calls ``split_genomes`` with the
+    mapping. Not in any built-in workflow: it is listed under "More steps".
+    """
+
+    parent: ProcessorCore
+    name: str = "split_genomes"
+    description: str = "Split Genomes"
+    title = "Split genomes"
+    lazy_ok = True  # adds var columns only
+
+    run_button_description = "Split genomes"
+    params = [
+        schema.Choice(
+            "genome_column",
+            "Genome column",
+            _genome_columns,
+            _default_genome_column,
+            help="A var column naming each gene's genome (Cell Ranger's 'genome')",
+        ),
+        schema.Data("reference", "Reference", help="A reference id, for detection"),
+        schema.Data("registry", "Genome registry", help="The registry the id is in"),
+        schema.Data(
+            "prefixes",
+            "Prefixes",
+            default=_detected,
+            help='{prefix: {"genome": id, "code": code} | "extra" | None}',
+        ),
+        schema.Choice(
+            "on_conflict",
+            "If gene_id / gene_genome exist",
+            SPLIT_ON_CONFLICT,
+            "error",
+        ),
+    ]
+
+    def validate(self, params: dict) -> str | None:
+        prefixes = params.get("prefixes")
+        if not isinstance(prefixes, dict):
+            return "Set 'prefixes': {prefix: target}"
+        try:
+            targets = [_split_target(p, v) for p, v in prefixes.items()]
+        except ValueError as e:
+            return str(e)
+        if all(t is None for t in targets):
+            return NO_SPLIT if set(prefixes) <= {""} else "Map a prefix to a genome"
+        var = self.parent.dataset.adata.var
+        existing = [c for c in ("gene_id", GENE_GENOME) if c in var.columns]
+        if existing and params.get("on_conflict", "error") == "error":
+            return (
+                f"adata.var already has {' and '.join(existing)} (sclab-reads "
+                "writes them): choose 'replace' to overwrite"
+            )
+        return None
+
+    def tool(self, params: dict) -> str:
+        return "Python · sclab.tools.annotate.split_genomes"
+
+    def resolved_params(self, params: dict) -> dict:
+        resolved = super().resolved_params(params)
+        if resolved.get("genome_entries") is None:  # a replay passes the recorded
+            registry = _as_registry(resolved.get("registry"))
+            genomes = {g["id"]: g for g in registry.genomes}
+            ids = {
+                t["genome"]
+                for t in (resolved.get("prefixes") or {}).values()
+                if isinstance(t, dict) and t.get("genome")
+            }
+            resolved["genome_entries"] = {i: genomes.get(i) for i in sorted(ids)}
+        self._recorded = resolved  # the run adds its summary
+        return resolved
+
+    def to_code(self, params: dict) -> str:
+        kwargs = {"genome_column": params.get("genome_column")}
+        kwargs = {k: v for k, v in kwargs.items() if v is not None}
+        return call(
+            "sclab.tools.annotate.split_genomes",
+            ADATA,
+            params["prefixes"],
+            **kwargs,
+            on_conflict=params["on_conflict"],
+        )
+
+    @staticmethod
+    def inputs(params: dict, adata) -> list[dict]:
+        # existing gene_genome: its extra genes keep their tag (and gene_id)
+        tags = [GENE_GENOME, "gene_id"] if GENE_GENOME in adata.var.columns else []
+        return declare(var=[params.get("genome_column"), *tags])
+
+    @staticmethod
+    def outputs(params: dict, adata) -> list[dict]:
+        if params.get("added") == []:  # skipped
+            return []
+        location = {"var": ["gene_id", GENE_GENOME]}
+        return [
+            {"kind": "var_columns", "location": location, "title": "Genomes"},
+            {"location": {"uns": f"{UNS_KEY}/{SPLIT_KEY}"}},
+        ]
+
+    def function(
+        self,
+        prefixes: dict | None = None,
+        genome_column: str | None = None,
+        reference=None,
+        registry=None,
+        on_conflict: str = "error",
+        genome_entries: dict | None = None,
+    ):
+        adata = self.parent.dataset.adata
+        summary = split_genomes(
+            adata, prefixes, genome_column=genome_column, on_conflict=on_conflict
+        )
+        keys = ("rows", "counts", "n_unmapped", "n_extra", "duplicates", "added")
+        getattr(self, "_recorded", {}).update({k: summary[k] for k in keys})
+        counts = ", ".join(f"{n:,} {c}" for c, n in summary["counts"].items())
+        message = f"{counts or 'no genome'}; {summary['n_unmapped']:,} unmapped"
+        if (n := summary["duplicates"]["n"]) > 0:
+            message += f"; {n:,} genes share a gene_id"
+        if not summary["added"]:
+            message = f"Skipped: gene_id / gene_genome exist. {message}"
+        self.update_output(message)
+        self.broker.publish("dset_var_dataframe_change", adata.var)

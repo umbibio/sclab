@@ -5,9 +5,11 @@ from pathlib import Path
 from pandas.api.types import is_bool_dtype, is_float_dtype
 
 from sclab._gene_annotation import (
+    GENE_GENOME,
     GENE_INFO_KEY,
     LOCATION,
     ON_CONFLICT,
+    _tags_given,
     attach_gene_info,
     read_gene_annotation,
 )
@@ -68,6 +70,16 @@ def _var_keys(step, params) -> dict:
     return {"var_names (index)": None} | {
         c: c for c in var.columns if not is_float_dtype(var[c])
     }
+
+
+def _default_key(step, params):
+    """``"gene_id"`` when var has ``gene_id`` and ``gene_genome`` from
+    sclab-reads or Split genomes (ids without genome prefixes), as
+    attach_gene_info's default; recorded as chosen, so a replay does not
+    depend on it."""
+    adata = step.parent.dataset.adata
+    given = {"gene_id", GENE_GENOME} <= set(adata.var.columns) and _tags_given(adata)
+    return "gene_id" if given else None
 
 
 def _gene_masks(step, params) -> dict:
@@ -159,7 +171,7 @@ class AttachGeneInfo(ProcessorStepBase):
             multiple=True,
             select_new=True,
         ),
-        schema.Choice("key", "Match on", _var_keys, None),
+        schema.Choice("key", "Match on", _var_keys, _default_key),
         schema.Choice("id_column", "ID column", _id_columns, None),
         schema.Choice("on_conflict", "If a column exists", ON_CONFLICT, "error"),
         schema.Text(
@@ -272,8 +284,8 @@ class AttachGeneInfo(ProcessorStepBase):
 
     @staticmethod
     def inputs(params: dict, adata) -> list[dict]:
-        tags = "gene_genome" if params.get("genome") else None
-        tags = tags if tags in adata.var.columns else None  # read for conflicts
+        # read for conflicts, the genes of a genome, extra sequences (skipped)
+        tags = GENE_GENOME if GENE_GENOME in adata.var.columns else None
         return declare(var=[params.get("key"), params.get("genes"), tags])
 
     @staticmethod
@@ -339,6 +351,7 @@ class AttachGeneInfo(ProcessorStepBase):
                 hint += f" ({skipped:,} of its genes are tagged with another genome)"
             raise ValueError(f"No genes match the ids of {name}: check {hint}")
         keys = ("matched", "total", "added", "strip_version", "provenance")
+        keys += ("n_extra",)
         getattr(self, "_recorded", {}).update(
             {k: summary[k] for k in keys if k in summary}
         )
@@ -351,6 +364,10 @@ class AttachGeneInfo(ProcessorStepBase):
             ids += f"; {summary['n_tagged']:,} tagged {genome}"
             if skipped:
                 ids += f", {skipped:,} skipped (another genome's)"
+        if "n_selected" in summary:
+            ids += f"; {summary['n_selected']:,} genes of {genome}"
+        if summary.get("n_extra"):
+            ids += f"; {summary['n_extra']:,} extra skipped"
         self.update_output(
             f"{summary['matched']:,} of {summary['total']:,} genes matched{on}"
             f"{ids}; added: {added}"

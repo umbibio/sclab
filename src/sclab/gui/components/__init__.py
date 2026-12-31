@@ -5,6 +5,7 @@ __all__ = [
     "AttachMetadata",
     "DatasetInfo",
     "GuidedPseudotime",
+    "SplitGenomes",
     "TransferMetadata",
 ]
 
@@ -15,6 +16,7 @@ __getattr__, __dir__ = lazy_attrs(
         "AttachMetadata": "._attach_metadata:AttachMetadata",
         "DatasetInfo": "._dataset_info:DatasetInfo",
         "GuidedPseudotime": "._guided_pseudotime:GuidedPseudotime",
+        "SplitGenomes": "._split_genomes:SplitGenomes",
         "TransferMetadata": "._transfer_metadata:TransferMetadata",
     },
 )

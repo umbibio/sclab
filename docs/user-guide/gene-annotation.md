@@ -164,6 +164,98 @@ changes for the other genes.
 further. Without `genome=`, it is the only limit: nothing is tagged, and a
 second run needs `on_conflict="replace"`.
 
+### Combined references (prefixed gene ids)
+
+Reads aligned to a combined reference (human + *Plasmodium*, human + mouse)
+give one count matrix for all genomes. How the genes say which genome they
+belong to depends on who made the file:
+
+- **sclab-reads** writes two clean `var` columns: `gene_id` (the id without a
+  prefix) and `gene_genome`, a genome code such as `Pfalciparum3D7` or
+  `Homo_sapiens.GRCh38` (`"extra"` for its extra sequences: markers and
+  constructs, flagged in `var["gene_extra_flag"]`).
+- **Other tools** prefix the ids with the genome: Cell Ranger's `mkref` gives
+  `GRCh38_ENSG…` and `mm10___ENSMUSG…` (a 10x `.h5` also has
+  `var["genome"]`; MTX files have only the prefix). Hand-made references use
+  any prefix (`Pf_`, `Hs-`, `TG_`).
+
+`split_genomes` turns prefixed ids into the sclab-reads columns, so both
+kinds of file are annotated the same way. Find the prefixes first:
+
+```python
+from sclab.genomes import detect_prefixes
+from sclab.tools.annotate import attach_gene_info, split_genomes
+
+detect_prefixes(adata.var_names, var=adata.var)
+# [{"prefix": "GRCh38_", "genome": "builtin:GRCh38", "n": 36601,
+#   "examples": [...], "how": "genome column", "needs_split": True},
+#  {"prefix": "mm10___", "genome": "builtin:GRCm38", "n": 33696, ...}]
+```
+
+Each row is a prefix, with its separator, and the registry genome it
+belongs to if known. A dataset that needs no split gives one row: `prefix`
+`""`, `how` `"none"`, `needs_split` False. The check is quick, under 0.2 s
+for 60,000 genes. Prefixes are found, in order:
+
+1. From `var["genome"]`, if it is there.
+2. From registry gene ids that follow 1 to 3 leading tokens (`Pf_PF3D7_…`,
+   `Hs-ENSG…`). At least 90% of the names with the prefix must resolve to
+   one genome.
+3. From a leading token that at least 1% of the genes share (`TG_`), with
+   no genome. Symbol stems (`MT-CO1`, `HLA-A`) and locus names
+   (`RP11-34P13.7`) are not prefixes.
+
+Then map each prefix and split:
+
+```python
+split_genomes(adata, {
+    "GRCh38_": {"genome": "builtin:GRCh38", "code": "Homo_sapiens.GRCh38"},
+    "mm10___": {"genome": "builtin:GRCm38", "code": "Mus_musculus.GRCm38"},
+})
+```
+
+A target is `{"genome", "code"}` (the code is what `gene_genome` holds),
+`"extra"` or None (not a prefix: the names stay as they are, with no
+genome). The key `""` stands for the genes without a listed prefix.
+`var["gene_id"]` gets each name without its prefix and `var["gene_genome"]`
+gets the code. `var_names` do not change. Other points:
+
+- `genome_column="genome"` reads each gene's prefix from that column.
+- A gene already tagged `"extra"` keeps its tag.
+- If `gene_id` or `gene_genome` already exists, the call raises, unless you
+  pass `on_conflict="replace"` or `"skip"`.
+- Ids that repeat after the split are reported (a warning, and the
+  summary's `duplicates`) but not refused.
+- The run is recorded in `adata.uns["sclab"]["split_genomes"]`. A
+  `gene_genome` column without this record came with the file.
+
+`sclab.genomes.find_genome(code)` gives the registry genome of a code
+(`Pfalciparum3D7`, `Homo_sapiens.GRCh38`, `mm10`): it matches by id, code,
+name or alias.
+
+Then annotate one genome at a time:
+
+```python
+attach_gene_info(adata, "Ensembl-116_Homo_sapiens.GRCh38", genome="Homo_sapiens.GRCh38")
+attach_gene_info(adata, "Ensembl-102_Mus_musculus.GRCm38", genome="Mus_musculus.GRCm38")
+```
+
+When `gene_genome` comes from sclab-reads or `split_genomes`:
+
+- `key` defaults to `"gene_id"`. Pass `key=None` to match `var_names`.
+- A run with `genome=` handles exactly the genes tagged with that genome,
+  whether or not the table has them. With `aliases=`, a gene missing from
+  both tables is `unknown`. Nothing is re-tagged. The summary and the
+  record have `n_selected` and `"selected_by": "tag"` instead of `n_tagged`
+  and `n_conflict`.
+
+Without a `gene_genome` column, `genome=` picks the genome's genes from the
+table and tags them, as described above. Records with `n_tagged` show that
+`attach_gene_info` wrote the tags.
+
+Genes tagged `"extra"` are never annotated, with or without `genome=`. The
+summary counts them as `n_extra`.
+
 ### Hosted tables
 
 `read_gene_aliases`, `read_gene_source` and `attach_gene_info` take a path,
@@ -216,6 +308,16 @@ and a `name` column writes `name` as `symbol`. **Genes** limits the step to a
 boolean `var` column. The History
 records the provenance. A replay refuses an alias table that cannot be read
 or has changed.
+
+The step **Split genomes** (Processing, before Attach gene info) runs
+`split_genomes`. Its **Prefixes** start as `detect_prefixes` finds them, each
+mapped to its registry genome's code, or to the prefix itself if the genome
+is unknown. Another UI can edit them; the dashboard shows only the genome
+column and what to do with existing columns. The History records the
+mapping and the registry entries of its genomes, so a replay does not need
+that registry. The step is not in the Standard workflow: it is under "More
+steps". Attach gene info's **Match on** starts at `gene_id` when `var` has
+the sclab-reads columns.
 
 `guess_genomes(adata)` suggests the organism and reference genome from the
 gene ids (`ENSG`: human, `ENSMUSG`: mouse, `TGME49_`: the *T. gondii* ME49

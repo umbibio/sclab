@@ -418,13 +418,38 @@ _STATUS_COLUMNS = {
     "gene_id_targets": "targets",
 }
 GENE_GENOME = "gene_genome"  # var column: the genome= run that handled a gene
+EXTRA = "extra"  # gene_genome of a sclab-reads extra sequence (gene_extra_flag)
+SPLIT_KEY = "split_genomes"  # adata.uns["sclab"]["split_genomes"]: JSON text
+_AUTO_KEY = object()  # attach_gene_info's key default: gene_id or var_names
+
+
+def _json_record(adata, name: str) -> dict:
+    """``adata.uns["sclab"][name]`` (JSON text) as a dict; {} if none."""
+    import json
+
+    try:
+        return json.loads(adata.uns.get("sclab", {}).get(name) or "{}")
+    except (TypeError, ValueError):
+        return {}
+
+
+def _tags_given(adata) -> bool:
+    """Does ``var["gene_genome"]`` (if any) select a genome's genes, rather
+    than record attach_gene_info's own ``genome=`` runs? It does when
+    split_genomes wrote it (its record in ``uns``), or when no run of
+    attach_gene_info tagged genes (no record with ``n_tagged``): then it
+    came with the file (sclab-reads)."""
+    if adata.uns.get("sclab", {}).get(SPLIT_KEY):
+        return True
+    records = _json_record(adata, GENE_INFO_KEY).values()
+    return not any(isinstance(r, dict) and "n_tagged" in r for r in records)
 
 
 def attach_gene_info(
     adata,
     table,
     *,
-    key=None,
+    key=_AUTO_KEY,
     id_column=None,
     columns=("symbol", "biotype", "description"),
     on_conflict="error",
@@ -468,7 +493,13 @@ def attach_gene_info(
         hosted tables' shape), ``name`` is read as ``symbol``, also where
         ``columns`` or ``id_column`` say ``"name"``.
     key
-        A ``var`` column to match instead of ``var_names``.
+        A ``var`` column to match instead of ``var_names``; None:
+        ``var_names``. Not given: ``"gene_id"`` if ``var`` has both
+        ``gene_id`` and ``gene_genome`` as sclab-reads and
+        :func:`split_genomes` write them (ids without genome prefixes; not
+        when this function's own ``genome`` runs tagged the genes, see
+        ``genome``), else ``var_names``. The summary's ``"var_key"`` is the
+        key used.
     id_column
         The table column to match on (the index's name for the index, e.g.
         ``"gene_id"``). None: ``gene_id`` or ``symbol``, or for another
@@ -534,6 +565,21 @@ def attach_gene_info(
         the aliases' ``genome``, else the table source's stem's, else
         ``"default"``.
 
+        When ``var["gene_genome"]`` came with the data (sclab-reads) or from
+        :func:`split_genomes` (it is there, and no earlier run with
+        ``genome`` tagged genes), the run instead handles exactly the genes
+        tagged ``genome``, whether the table has them or not (with
+        ``aliases``, one it lacks is ``unknown``), and tags nothing; the
+        summary and the record then have ``"n_selected"`` (those genes) and
+        ``"selected_by": "tag"`` instead of ``n_tagged`` and
+        ``n_conflict``. Pass ``key="gene_id"`` (the default there) to match
+        the ids without prefixes.
+
+    Genes tagged ``"extra"`` in ``var["gene_genome"]`` (sclab-reads' extra
+    sequences: markers, constructs) are skipped by every run: no column is
+    written for them. With a ``gene_genome`` column, the summary (and a
+    record) counts them as ``"n_extra"``.
+
     Returns
     -------
     A summary: ``{"matched", "total", "on" (the id column matched: ``id_column``,
@@ -576,10 +622,21 @@ def attach_gene_info(
         id_column = rename.get(id_column, id_column)
     if use_symbols and "symbol" not in table.columns:
         raise ValueError("use_symbols=True needs a 'symbol' column in the table")
+    if genome == EXTRA:
+        raise ValueError(f"genome={EXTRA!r} is reserved for extra sequences")
+    has_tags = GENE_GENOME in adata.var.columns
+    if key is _AUTO_KEY:  # sclab-reads' or split_genomes' columns: the ids
+        given = has_tags and "gene_id" in adata.var.columns and _tags_given(adata)
+        key = "gene_id" if given else None
     names = pd.Index(
         (adata.var_names if key is None else adata.var[key]).astype(str)
     )
     mask = _genes_mask(adata, genes)
+    extra = np.zeros(adata.n_vars, dtype=bool)
+    if has_tags:  # never written for extra sequences
+        extra = (adata.var[GENE_GENOME].astype(object) == EXTRA).to_numpy(bool)
+    mask = mask & ~extra
+    by_tag = genome is not None and has_tags and _tags_given(adata)
     resolved, n_conflict = None, 0
     if aliases is not None or genome is not None:
         from .genomes import _TABLE_ID_COLUMNS, _current_ids, _pick
@@ -590,13 +647,16 @@ def attach_gene_info(
         # its ids are current too: indexed by gene_id, or (read_table) a column
         has_ids = table.index.name == "gene_id" or _pick(table, _TABLE_ID_COLUMNS)
         current = _current_ids(table) if has_ids else []
-        if genome is not None and not current and aliases is None:
+        if genome is not None and not by_tag and not current and aliases is None:
             raise ValueError("genome= needs a gene table with a gene_id column")
         known = aliases
         if known is None:
             known = pd.DataFrame(columns=["alias", "gene_id"], dtype=object)
         resolved = resolve_gene_ids(names, known, genes=current)
-        if genome is not None:  # this genome's genes, not yet another's
+        if by_tag:  # the genes tagged with this genome, in the table or not
+            tags = adata.var[GENE_GENOME].astype(object)
+            mask = mask & (tags == genome).to_numpy(bool)
+        elif genome is not None:  # this genome's genes, not yet another's
             mask = mask & (resolved["status"] != "unknown").to_numpy()
             if GENE_GENOME in adata.var.columns:
                 tags = adata.var[GENE_GENOME]
@@ -657,10 +717,14 @@ def attach_gene_info(
         "added": [],
     }
     tagged = {}
-    if genome is not None:  # nothing is written when nothing matched
+    if by_tag:
+        tagged = {"n_selected": int(mask.sum()), "selected_by": "tag"}
+    elif genome is not None:  # nothing is written when nothing matched
         n_tagged = int(mask.sum()) if matched else 0
         tagged = {"n_tagged": n_tagged, "n_conflict": n_conflict}
-        summary.update(tagged)
+    if has_tags:
+        tagged["n_extra"] = int(extra.sum())
+    summary.update(tagged)
     if resolved is not None or genome is not None:
         counts = None
         if resolved is not None:
@@ -699,11 +763,11 @@ def attach_gene_info(
                 [_note(*row) for row in zip(values, *resolved.to_numpy().T)],
                 dtype=object,
             )
-        partial = genes is not None or genome is not None
+        partial = genes is not None or genome is not None or extra.any()
         if partial and target in adata.var.columns:  # other genes: kept
             values = np.where(mask, values, adata.var[target].to_numpy(object))
         new[target] = values
-    if genome is not None:
+    if genome is not None and not by_tag:
         tags = np.full(adata.n_vars, None)
         if GENE_GENOME in adata.var.columns:
             tags = adata.var[GENE_GENOME].to_numpy(object)
@@ -729,7 +793,7 @@ def attach_gene_info(
         _record(adata, summary["provenance"])
     if var_names is not None:
         old = adata.var_names.to_numpy(object)
-        if genome is not None:  # other genes keep their value
+        if genome is not None or extra.any():  # other genes keep their value
             kept = adata.var.get(id_target)
             old = np.where(mask, old, None if kept is None else kept.to_numpy(object))
         adata.var[id_target] = old
@@ -750,6 +814,172 @@ def _record(adata, provenance: dict):
     records[provenance["genome"]] = provenance
     sclab[GENE_INFO_KEY] = json.dumps(records)
     adata.uns["sclab"] = sclab
+
+
+SPLIT_ON_CONFLICT = ("error", "replace", "skip")
+
+
+def _split_target(prefix: str, value):
+    """A ``prefixes`` value, checked: None, ``"extra"`` or ``{"genome",
+    "code"}``."""
+    if value is None or value == EXTRA:
+        return value
+    if (
+        isinstance(value, dict)
+        and set(value) == {"genome", "code"}
+        and isinstance(value["code"], str)
+        and value["code"]
+        and (value["genome"] is None or isinstance(value["genome"], str))
+    ):
+        if value["code"] == EXTRA:
+            raise ValueError(
+                f"prefixes[{prefix!r}]: the code {EXTRA!r} is reserved: map "
+                f"the prefix to {EXTRA!r} itself"
+            )
+        return {"genome": value["genome"], "code": value["code"]}
+    raise ValueError(
+        f'prefixes[{prefix!r}] must be {{"genome": <registry id or None>, '
+        f'"code": <text>}}, "{EXTRA}" or None (not a prefix), not {value!r}'
+    )
+
+
+def split_genomes(
+    adata, prefixes, *, genome_column=None, inplace=True, on_conflict="error"
+) -> dict:
+    """Split genome prefixes off the gene names of a combined (multi-genome)
+    reference into ``var["gene_id"]`` and ``var["gene_genome"]``, the
+    columns sclab-reads writes, so :func:`attach_gene_info` works the same on
+    both (``genome=`` with ``key="gene_id"``, its default there).
+
+    Parameters
+    ----------
+    adata
+        The AnnData; ``var_names`` are not changed.
+    prefixes
+        ``{prefix: target}``, a prefix with its separator (``"GRCh38_"``,
+        as :func:`sclab.genomes.detect_prefixes` gives them; ``""``: the
+        genes without a listed prefix). A target is ``{"genome": <registry
+        genome id or None>, "code": <the genome's code>}`` (the code is
+        written, e.g. ``"Homo_sapiens.GRCh38"``), ``"extra"`` (extra
+        sequences: markers, constructs) or None: not a prefix, the names
+        unchanged and no genome.
+    genome_column
+        A ``var`` column naming each gene's genome (Cell Ranger's
+        ``genome``). With it, a gene's prefix is its value plus the
+        underscores (or the hyphen) its name has after it, ``""`` if its
+        name does not start so (as ``detect_prefixes`` finds them). None:
+        the longest listed prefix the name starts with, else ``""``.
+    inplace
+        False: change nothing; return the columns as ``"var"`` in the summary.
+    on_conflict
+        If ``var`` already has ``gene_id`` or ``gene_genome`` (sclab-reads'
+        files have them): ``"error"`` (raise ``ValueError``), ``"replace"``
+        or ``"skip"`` (write nothing; ``"added"`` is empty). A gene tagged
+        ``"extra"`` keeps its ``gene_genome`` and ``gene_id`` either way.
+
+    Returns
+    -------
+    A summary ``{"rows", "counts", "n_unmapped", "n_extra", "duplicates",
+    "total", "added"}``: ``rows`` one ``{"prefix", "target", "n"}`` per
+    prefix (its genes); ``counts`` ``{code: genes}`` of ``gene_genome``
+    (``"extra"`` included); ``n_unmapped`` the genes without a genome;
+    ``n_extra`` those tagged ``"extra"``; ``duplicates`` ``{"n",
+    "examples"}``: the genes whose ``gene_id`` repeats (warned about, not
+    refused), up to 5 such ids; ``added`` the ``var`` columns written.
+
+    Writes ``var["gene_id"]`` (the name without its prefix if its target is
+    a genome or ``"extra"``, else the name) and the categorical
+    ``var["gene_genome"]`` (the code, ``"extra"`` or missing), and (with
+    ``inplace``) records the run in ``adata.uns["sclab"]["split_genomes"]``
+    (JSON text: ``prefixes``, ``genome_column`` and the summary's counts), so
+    a ``gene_genome`` column without that record came with the file.
+    """
+    import json
+    import warnings
+
+    if on_conflict not in SPLIT_ON_CONFLICT:
+        raise ValueError(
+            f"on_conflict must be one of {SPLIT_ON_CONFLICT}, not {on_conflict!r}"
+        )
+    if not isinstance(prefixes, dict):
+        raise ValueError("prefixes must be a {prefix: target} dict")
+    targets = {str(p): _split_target(p, v) for p, v in prefixes.items()}
+    var = adata.var
+    names = pd.Series(np.asarray(adata.var_names.astype(str), dtype=object))
+    if genome_column is not None:
+        from .genomes import _column_prefixes
+
+        if genome_column not in var.columns:
+            raise ValueError(
+                f"genome_column: adata.var has no column {genome_column!r}"
+            )
+        key = _column_prefixes(names, var[genome_column])
+        key = key.where(key.isin(list(targets)), None)
+    else:
+        key = pd.Series(None, index=names.index, dtype=object)
+        for p in sorted((p for p in targets if p), key=len, reverse=True):
+            key[key.isna() & names.str.startswith(p)] = p
+        if "" in targets:
+            key[key.isna()] = ""
+    existing = [c for c in ("gene_id", GENE_GENOME) if c in var.columns]
+    if existing and on_conflict == "error":
+        raise ValueError(
+            f"adata.var already has {existing} (as sclab-reads writes them, or "
+            "an earlier split): pass on_conflict='replace' to overwrite them "
+            "(genes tagged 'extra' keep theirs), or 'skip'"
+        )
+    ids = names.to_numpy(dtype=object).copy()
+    tags = np.full(len(names), None, dtype=object)
+    rows = []
+    for p, target in targets.items():
+        sel = (key == p).to_numpy(bool)
+        rows.append({"prefix": p, "target": target, "n": int(sel.sum())})
+        if target is not None:
+            ids[sel] = names[sel].str[len(p) :].to_numpy(dtype=object)
+            tags[sel] = target if target == EXTRA else target["code"]
+    if GENE_GENOME in var.columns:  # an extra sequence keeps its tag and id
+        kept = (var[GENE_GENOME].astype(object) == EXTRA).to_numpy(bool)
+        tags[kept] = EXTRA
+        if "gene_id" in var.columns:
+            ids[kept] = var["gene_id"].to_numpy(dtype=object)[kept]
+    codes = [t if t == EXTRA else t["code"] for t in targets.values() if t]
+    if (tags == EXTRA).any():
+        codes.append(EXTRA)
+    categories = list(dict.fromkeys(codes))
+    genome = pd.Categorical(tags, categories=categories)
+    repeated = pd.Series(ids).duplicated(keep=False).to_numpy()
+    duplicates = {"n": int(repeated.sum()),
+                  "examples": list(dict.fromkeys(ids[repeated]))[:5]}  # fmt: skip
+    counts = pd.Series(tags[pd.notna(tags)]).value_counts()
+    summary = {
+        "rows": rows,
+        "counts": {str(c): int(counts.get(c, 0)) for c in categories},
+        "n_unmapped": int(pd.isna(tags).sum()),
+        "n_extra": int((tags == EXTRA).sum()),
+        "duplicates": duplicates,
+        "total": len(names),
+        "added": [],
+    }
+    if duplicates["n"]:
+        warnings.warn(
+            f"{duplicates['n']} genes share a gene_id after splitting the "
+            f"prefixes, e.g. {', '.join(map(str, duplicates['examples']))}",
+            stacklevel=2,
+        )
+    if existing and on_conflict == "skip":
+        return summary
+    summary["added"] = ["gene_id", GENE_GENOME]
+    new = pd.DataFrame({"gene_id": ids, GENE_GENOME: genome}, index=adata.var_names)
+    if not inplace:
+        return {**summary, "var": new}
+    adata.var["gene_id"] = ids
+    adata.var[GENE_GENOME] = genome
+    sclab = dict(adata.uns.get("sclab", {}))
+    record = {"prefixes": targets, "genome_column": genome_column}
+    record |= {k: v for k, v in summary.items() if k not in ("added", "total")}
+    sclab[SPLIT_KEY] = json.dumps(record)
+    adata.uns["sclab"] = sclab
+    return summary
 
 
 _CONFIDENCE = {"high": 0, "medium": 1, "low": 2}

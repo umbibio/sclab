@@ -1,0 +1,361 @@
+"""Genome prefixes of combined references: detect_prefixes, find_genome,
+split_genomes, and attach_gene_info on the columns they write (synthetic)."""
+
+import json
+import time
+
+import anndata
+import numpy as np
+import pandas as pd
+import pytest
+
+from sclab import genomes
+from sclab.genomes import detect_prefixes, find_genome
+from sclab.tools.annotate import attach_gene_info, split_genomes
+
+HUMAN = {"genome": "builtin:GRCh38", "code": "Homo_sapiens.GRCh38"}
+MOUSE = {"genome": "builtin:GRCm38", "code": "Mus_musculus.GRCm38"}
+
+
+def listed(values) -> list:
+    return [None if pd.isna(v) else v for v in values]
+
+
+def ensg(n, start=1):
+    return [f"ENSG{i:011d}" for i in range(start, start + n)]
+
+
+def ensmusg(n):
+    return [f"ENSMUSG{i:011d}" for i in range(1, n + 1)]
+
+
+def symbols(n, seed=0):
+    """Distinct symbol-like names (``ABCD12``)."""
+    rng = np.random.default_rng(seed)
+    letters = np.array(list("ABCDEFGHIKLMNPRSTVWXYZ"))
+    out = []
+    while len(out) < n:
+        s = "".join(rng.choice(letters, rng.integers(3, 6))) + str(rng.integers(1, 30))
+        if s not in out:
+            out.append(s)
+    return out
+
+
+def cellranger(n_human=300, n_mouse=200):
+    return [f"GRCh38_{x}" for x in ensg(n_human)] + [
+        f"mm10___{x}" for x in ensmusg(n_mouse)
+    ]
+
+
+def cellranger_var(n_human=300, n_mouse=200):
+    return pd.DataFrame(
+        {"genome": pd.Categorical(["GRCh38"] * n_human + ["mm10"] * n_mouse)},
+        index=cellranger(n_human, n_mouse),
+    )
+
+
+def rows(items):
+    return [(r["prefix"], r["genome"], r["n"], r["how"], r["needs_split"]) for r in items]
+
+
+# -- detect_prefixes ------------------------------------------------------------
+
+
+def test_cellranger_with_a_genome_column():
+    var = cellranger_var()
+    got = detect_prefixes(var.index, var=var)
+    assert rows(got) == [
+        ("GRCh38_", "builtin:GRCh38", 300, "genome column", True),
+        ("mm10___", "builtin:GRCm38", 200, "genome column", True),
+    ]
+    assert got[0]["examples"] == ["GRCh38_ENSG00000000001", "GRCh38_ENSG00000000002",
+                                  "GRCh38_ENSG00000000003"]  # fmt: skip
+
+
+def test_cellranger_without_a_genome_column():
+    got = detect_prefixes(cellranger())
+    assert rows(got) == [
+        ("GRCh38_", "builtin:homo-sapiens-ensembl", 300, "id pattern", True),
+        ("mm10___", "builtin:mus-musculus-ensembl", 200, "id pattern", True),
+    ]
+
+
+def test_handmade_prefixes_by_id_pattern_and_reference():
+    names = [f"Pf_PF3D7_{i:07d}" for i in range(150)] + ["Pf_PF3D7_API04900"]
+    names += [f"Hs-{x}" for x in ensg(250)]
+    got = detect_prefixes(names)
+    assert rows(got) == [
+        ("Hs-", "builtin:homo-sapiens-ensembl", 250, "id pattern", True),
+        ("Pf_", "builtin:3D7", 151, "id pattern", True),  # API04900: no id, same prefix
+    ]
+    registry = {"references": [{"id": "hs-pf", "name": "Human + Pf", "components": [
+        {"genome": "builtin:GRCh38"}, {"genome": "builtin:3D7"}]}]}  # fmt: skip
+    got = detect_prefixes(names, registry, reference="hs-pf")
+    assert [(r["prefix"], r["genome"]) for r in got] == [
+        ("Hs-", "builtin:GRCh38"), ("Pf_", "builtin:3D7")
+    ]  # fmt: skip
+
+
+def test_arbitrary_prefixes_by_common_prefix():
+    names = [f"TG_{s}" for s in symbols(200, 1)] + [f"HS_{s}" for s in symbols(600, 2)]
+    got = detect_prefixes(names)
+    assert rows(got) == [
+        ("HS_", None, 600, "common prefix", True),
+        ("TG_", None, 200, "common prefix", True),
+    ]
+
+
+def test_unprefixed_gives_one_row():
+    for names in (ensg(500), [f"PF3D7_{i:07d}" for i in range(500)]):
+        (row,) = detect_prefixes(names)
+        assert row == {"prefix": "", "genome": None, "n": 500, "how": "none",
+                       "examples": names[:3], "needs_split": False}  # fmt: skip
+    assert detect_prefixes([]) == []
+    var = pd.DataFrame({"genome": ["GRCh38"] * 3}, index=ensg(3))  # one genome, clean
+    assert rows(detect_prefixes(var.index, var=var)) == [("", None, 3, "none", False)]
+
+
+def human_symbols() -> list[str]:
+    """A realistic human gene-symbol list: families and locus names with
+    separators, none of them a genome prefix."""
+    names = symbols(3000, 3)
+    names += [f"MT-{x}" for x in ("CO1", "CO2", "CO3", "ND1", "ND2", "ND3", "ND4",
+                                  "ND4L", "ND5", "ND6", "CYB", "ATP6", "ATP8")]  # fmt: skip
+    names += [f"RPL{i}" for i in range(3, 41)] + [f"RPS{i}" for i in range(2, 30)]
+    names += [f"HLA-{x}" for x in ("A", "B", "C", "E", "F", "G", "DRA", "DRB1",
+                                   "DQA1", "DQB1", "DPA1", "DPB1")]  # fmt: skip
+    names += [f"RP11-{i}{'ABCDEFGHIJKLMNOP'[i % 16]}{i % 23}.{i % 7}" for i in range(400)]
+    names += [f"CTD-{2000 + i}K{i % 20}.1" for i in range(60)]
+    names += [f"{s}-AS1" for s in symbols(300, 4)] + ["MIR4435-2HG", "SNORD115-1"]
+    names += [f"KRTAP{i}-{j}" for i in range(1, 6) for j in range(1, 6)]
+    return names
+
+
+def test_human_symbols_give_no_prefixes():
+    names = human_symbols()
+    assert rows(detect_prefixes(names)) == [("", None, len(names), "none", False)]
+
+
+def test_symbol_stems_are_not_prefixes_even_when_frequent():
+    # MT- / HLA- tails: short; a family's tails repeat; locus numbers: digits
+    names = symbols(300, 5)
+    names += [f"MT-{x}" for x in ("CO1", "CO2", "ND1", "ND2", "A", "B")] * 1
+    names += [f"HLA-{x}{i}" for i in range(20) for x in "AB"]  # 40 short tails
+    names += [f"cgd{c}_{i * 10}" for c in range(1, 4) for i in range(30)]
+    assert rows(detect_prefixes(names)) == [("", None, len(names), "none", False)]
+
+
+def _best(fn, n=3):
+    times = []
+    for _ in range(n):
+        t = time.perf_counter()
+        fn()
+        times.append(time.perf_counter() - t)
+    return min(times)
+
+
+def test_detect_is_fast_on_60k_genes():
+    """Best of 5 (other test workers load the machine): ~0.5 s, ~0.02 s and
+    ~0.07 s here when idle."""
+    mixed = cellranger(30_000, 30_000)
+    clean = ensg(60_000)  # the app's check on load: no split needed
+    symbol_like = (human_symbols() * 15)[:60_000]
+    times = [_best(lambda x=x: detect_prefixes(x), 5) for x in (mixed, clean, symbol_like)]
+    assert times[0] < 1.0 and times[1] < 0.2 and times[2] < 0.2, times
+
+
+def test_find_genome_by_id_code_name_alias_and_build():
+    assert find_genome("builtin:3D7")["id"] == "builtin:3D7"
+    assert find_genome("Pfalciparum3D7")["id"] == "builtin:3D7"
+    assert find_genome("TgondiiME49")["id"] == "builtin:ME49"
+    assert find_genome("Homo_sapiens.GRCh38")["id"] == "builtin:GRCh38"
+    assert find_genome("GRCh38")["id"] == "builtin:GRCh38"
+    assert find_genome("mm10")["id"] == "builtin:GRCm38"
+    assert find_genome("nope") is None
+    user = {"organisms": [{"id": "o", "name": "Fooia barii"}],
+            "genomes": [{"id": "g", "name": "FB1", "organism": "o"}]}  # fmt: skip
+    assert find_genome("Fooia_barii.FB1", user)["id"] == "g"
+
+
+# -- split_genomes --------------------------------------------------------------
+
+
+def cellranger_adata(**kw):
+    var = cellranger_var(**kw)
+    return anndata.AnnData(np.ones((2, len(var)), dtype=np.float32), var=var)
+
+
+def test_split_writes_ids_codes_and_a_record():
+    adata = cellranger_adata(n_human=3, n_mouse=2)
+    summary = split_genomes(adata, {"GRCh38_": HUMAN, "mm10___": MOUSE})
+    var = adata.var
+    assert var["gene_id"].tolist() == ensg(3) + ensmusg(2)
+    assert isinstance(var["gene_genome"].dtype, pd.CategoricalDtype)
+    assert listed(var["gene_genome"]) == ["Homo_sapiens.GRCh38"] * 3 + [
+        "Mus_musculus.GRCm38"
+    ] * 2
+    assert var.index.tolist() == cellranger(3, 2)  # var_names unchanged
+    assert summary["rows"] == [
+        {"prefix": "GRCh38_", "target": HUMAN, "n": 3},
+        {"prefix": "mm10___", "target": MOUSE, "n": 2},
+    ]
+    assert summary["counts"] == {"Homo_sapiens.GRCh38": 3, "Mus_musculus.GRCm38": 2}
+    assert (summary["n_unmapped"], summary["n_extra"], summary["total"]) == (0, 0, 5)
+    assert summary["duplicates"] == {"n": 0, "examples": []}
+    assert summary["added"] == ["gene_id", "gene_genome"]
+    record = json.loads(adata.uns["sclab"]["split_genomes"])
+    assert record["prefixes"] == {"GRCh38_": HUMAN, "mm10___": MOUSE}
+    assert record["rows"] == summary["rows"] and record["genome_column"] is None
+
+    by_column = cellranger_adata(n_human=3, n_mouse=2)
+    split_genomes(by_column, {"GRCh38_": HUMAN, "mm10___": MOUSE}, genome_column="genome")
+    pd.testing.assert_frame_equal(by_column.var, var)
+
+
+def test_split_targets_not_a_prefix_extra_and_unprefixed():
+    names = ["Hs-A1", "Hs-A2", "Pf_B1", "tg-GFP", "plain"]
+    adata = anndata.AnnData(np.ones((1, 5), dtype=np.float32),
+                            var=pd.DataFrame(index=names))  # fmt: skip
+    prefixes = {"Hs-": {"genome": None, "code": "Hs"}, "Pf_": None, "tg-": "extra",
+                "": {"genome": None, "code": "Other"}}  # fmt: skip
+    preview = split_genomes(adata, prefixes, inplace=False)
+    assert "gene_id" not in adata.var and "sclab" not in adata.uns
+    assert preview["var"]["gene_id"].tolist() == ["A1", "A2", "Pf_B1", "GFP", "plain"]
+    assert listed(preview["var"]["gene_genome"]) == ["Hs", "Hs", None, "extra", "Other"]
+    assert preview["counts"] == {"Hs": 2, "Other": 1, "extra": 1}
+    assert (preview["n_unmapped"], preview["n_extra"]) == (1, 1)
+    assert [r["n"] for r in preview["rows"]] == [2, 1, 1, 1]
+
+
+def test_split_conflicts_keep_extra_tags_and_warn_on_duplicates():
+    names = ["GRCh38_X1", "mm10___X1", "GFP"]
+    var = pd.DataFrame({"gene_id": ["a", "b", "GFP"],
+                        "gene_genome": pd.Categorical([None, None, "extra"]),
+                        "gene_extra_flag": [None, None, "marker"]}, index=names)  # fmt: skip
+    adata = anndata.AnnData(np.ones((1, 3), dtype=np.float32), var=var)
+    prefixes = {"GRCh38_": HUMAN, "mm10___": MOUSE, "": HUMAN}
+    with pytest.raises(ValueError, match=r"already has \['gene_id', 'gene_genome'\]"):
+        split_genomes(adata, prefixes)
+    with pytest.warns(UserWarning, match="2 genes share a gene_id"):
+        skipped = split_genomes(adata, prefixes, on_conflict="skip")
+    assert skipped["added"] == [] and adata.var["gene_id"].tolist() == ["a", "b", "GFP"]
+    with pytest.warns(UserWarning):
+        s = split_genomes(adata, prefixes, on_conflict="replace")
+    assert adata.var["gene_id"].tolist() == ["X1", "X1", "GFP"]
+    assert listed(adata.var["gene_genome"]) == [HUMAN["code"], MOUSE["code"], "extra"]
+    assert s["duplicates"] == {"n": 2, "examples": ["X1"]} and s["n_extra"] == 1
+    record = json.loads(adata.uns["sclab"]["split_genomes"])
+    assert record["duplicates"] == s["duplicates"]
+
+
+@pytest.mark.parametrize(
+    "value, match",
+    [
+        ("Hs", "must be"),
+        ({"code": "Hs"}, "must be"),
+        ({"genome": None, "code": ""}, "must be"),
+        ({"genome": None, "code": "extra"}, "reserved"),
+    ],
+)
+def test_split_refuses_bad_targets(value, match):
+    adata = cellranger_adata(n_human=2, n_mouse=1)
+    with pytest.raises(ValueError, match=match):
+        split_genomes(adata, {"GRCh38_": value})
+    with pytest.raises(ValueError, match="on_conflict"):
+        split_genomes(adata, {}, on_conflict="keep_both")
+
+
+# -- attach_gene_info on the split / sclab-reads columns ------------------------
+
+
+def table(ids, names):
+    return pd.DataFrame({"symbol": names}, index=pd.Index(ids, name="gene_id"))
+
+
+HUMAN_TABLE = table(ensg(2), ["TP53", "GAPDH"])  # the 3rd human gene is not in it
+MOUSE_TABLE = table(ensmusg(2) + ensg(1), ["Trp53", "Gapdh", "HumanInMouse"])
+
+
+def split_adata():
+    adata = cellranger_adata(n_human=3, n_mouse=2)
+    split_genomes(adata, {"GRCh38_": HUMAN, "mm10___": MOUSE})
+    return adata
+
+
+def test_attach_selects_a_genome_by_its_tag():
+    adata = split_adata()
+    s = attach_gene_info(adata, HUMAN_TABLE, genome=HUMAN["code"], columns=["symbol"])
+    assert s["var_key"] == "gene_id"  # the default with sclab-reads' columns
+    assert (s["n_selected"], s["selected_by"], s["matched"], s["total"]) == (
+        3, "tag", 2, 3
+    )  # fmt: skip
+    assert "n_tagged" not in s and s["added"] == ["symbol"]  # gene_genome not re-tagged
+    assert s["provenance"]["n_selected"] == 3 and s["provenance"]["n_extra"] == 0
+    s = attach_gene_info(adata, MOUSE_TABLE, genome=MOUSE["code"], columns=["symbol"])
+    assert (s["n_selected"], s["matched"]) == (2, 2)  # ENSG…01 is human's: not used
+    assert listed(adata.var["symbol"]) == ["TP53", "GAPDH", None, "Trp53", "Gapdh"]
+    assert listed(adata.var["gene_genome"]) == [HUMAN["code"]] * 3 + [MOUSE["code"]] * 2
+    records = json.loads(adata.uns["sclab"]["gene_info"])
+    assert set(records) == {HUMAN["code"], MOUSE["code"]}
+
+    # key=None still matches var_names (prefixed here: nothing)
+    s = attach_gene_info(split_adata(), HUMAN_TABLE, key=None, genome=HUMAN["code"])
+    assert s["var_key"] is None and s["matched"] == 0
+
+
+def test_attach_by_tag_with_aliases_marks_missing_genes_unknown():
+    adata = split_adata()
+    aliases = pd.DataFrame({"alias": ["OLD1"], "gene_id": [ensg(1)[0]],
+                            "kind": ["old_id"], "source": ["x"]})  # fmt: skip
+    s = attach_gene_info(adata, HUMAN_TABLE, genome=HUMAN["code"], aliases=aliases,
+                         columns=["symbol"])  # fmt: skip
+    assert s["status_counts"] == {"same": 2, "renamed": 0, "ambiguous": 0, "unknown": 1}
+    assert listed(adata.var["gene_id_status"]) == ["same", "same", "unknown", None, None]
+
+
+def test_attach_membership_mode_without_a_gene_genome_column():
+    """dev114: no gene_genome column: the table's genes are handled and tagged."""
+    names = ensg(3) + ensmusg(2)
+    adata = anndata.AnnData(np.ones((1, 5), dtype=np.float32),
+                            var=pd.DataFrame(index=names))  # fmt: skip
+    s = attach_gene_info(adata, HUMAN_TABLE, genome="human", columns=["symbol"])
+    assert (s["n_tagged"], s["n_conflict"]) == (2, 0) and "n_selected" not in s
+    s = attach_gene_info(adata, MOUSE_TABLE, genome="mouse", columns=["symbol"])
+    assert (s["n_tagged"], s["n_conflict"]) == (2, 1)  # ENSG…01: human's already
+    assert s["var_key"] is None  # its own tags: var_names stay the key
+    assert listed(adata.var["gene_genome"]) == ["human", "human", None, "mouse", "mouse"]
+
+
+def reads_adata():
+    """As sclab-reads writes it: clean gene_id, gene_genome codes, an extra."""
+    var = pd.DataFrame(
+        {
+            "gene_id": ensg(2) + ["GFP"],
+            "gene_genome": pd.Categorical([HUMAN["code"]] * 2 + ["extra"]),
+            "gene_extra_flag": [None, None, "marker"],
+        },
+        index=["TP53-ish", "GAPDH-ish", "GFP"],
+    )
+    return anndata.AnnData(np.ones((1, 3), dtype=np.float32), var=var)
+
+
+def test_attach_skips_extra_genes_and_counts_them():
+    gfp = table(ensg(2) + ["GFP"], ["TP53", "GAPDH", "gfp-symbol"])
+    adata = reads_adata()
+    s = attach_gene_info(adata, gfp, columns=["symbol"])  # no genome=
+    assert (s["var_key"], s["matched"], s["total"], s["n_extra"]) == ("gene_id", 2, 2, 1)
+    assert listed(adata.var["symbol"]) == ["TP53", "GAPDH", None]
+    adata = reads_adata()
+    s = attach_gene_info(adata, gfp, genome=HUMAN["code"], columns=["symbol"])
+    assert (s["n_selected"], s["n_extra"]) == (2, 1)
+    assert s["provenance"]["n_extra"] == 1
+    assert listed(adata.var["gene_genome"]) == [HUMAN["code"]] * 2 + ["extra"]
+    with pytest.raises(ValueError, match="reserved"):
+        attach_gene_info(adata, gfp, genome="extra")
+
+
+def test_public_names():
+    assert "detect_prefixes" in genomes.__all__ and "find_genome" in genomes.__all__
+    import sclab.tools.annotate as annotate
+
+    assert "split_genomes" in annotate.__all__

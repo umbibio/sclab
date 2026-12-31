@@ -138,6 +138,10 @@ See the [user guide](../user-guide/standard-workflow.md#pca).
 
 ---
 
+::: sclab.tools.annotate.split_genomes
+
+---
+
 ::: sclab.tools.annotate.guess_genomes
 
 ---
