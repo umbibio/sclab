@@ -198,16 +198,68 @@ def match(genes, var_names, ids=None) -> dict:
     }
 
 
-def match_key(adata) -> str | None:
+def match_key(adata, genes=None) -> str | None:
     """The ``var`` column gene lists match on in the steps (Gene Set Scores,
-    Enrichment, scType): ``"gene_id"`` when ``var["gene_id"]`` and
+    Enrichment, scType; None: the ``var_names``). Library functions take it
+    as ``key=`` (default None).
+
+    ``genes`` (the genes the lists name, pooled; versions stripped, as
+    :func:`match` compares them): the candidate that most of them match, of
+    ``var["gene_id"]``, the first name column ``var`` has (``gene_name``,
+    ``symbol``, ``gene_symbols``, ``Name``, ``feature_name``) and the
+    ``var_names``; a tie goes to ``"gene_id"`` when the rule below gives
+    it, else to the ``var_names``, then the name column. Content decides,
+    so a symbol list matches symbol ``var_names`` (or a name column) also
+    when the file came with ``gene_id``, and a prefixed list matches
+    prefixed ``var_names`` after a split. The steps pick their default so.
+
+    None (default): ``"gene_id"`` when ``var["gene_id"]`` and
     ``var["gene_genome"]`` came with the file (sclab-reads) or from
     :func:`sclab.tools.annotate.split_genomes`, as for
-    :func:`~sclab.tools.annotate.attach_gene_info`'s ``key``; else None, the
-    ``var_names``. Library functions take it as ``key=`` (default None)."""
+    :func:`~sclab.tools.annotate.attach_gene_info`'s ``key``; else None."""
     from ._gene_annotation import _id_key
 
-    return _id_key(adata)
+    if genes is None:
+        return _id_key(adata)
+    return _best_key(adata, genes)
+
+
+def _best_key(adata, genes, fold: bool = False) -> str | None:
+    """:func:`match_key` with ``genes``; ``fold``: also ignoring case
+    (scType's rule without ``match_case``)."""
+    from ._gene_annotation import NAME_COLUMNS, _id_key
+
+    columns = adata.var.columns
+    name = next((c for c in NAME_COLUMNS if c in columns), None)
+    first = ["gene_id"] if _id_key(adata) == "gene_id" else []
+    order = [*first, None, name, "gene_id"]  # max() keeps the first of a tie
+    candidates = [c for c in dict.fromkeys(order) if c is None or c in columns]
+    listed = _listed(genes, fold)
+    return max(candidates, key=lambda c: _n_matched(adata, listed, c, fold))
+
+
+def _listed(genes, fold: bool = False):
+    """The distinct genes of a list, versions stripped as :func:`match`
+    strips them (casefolded if ``fold``)."""
+    import pandas as pd
+
+    from ._gene_annotation import _strip_version
+
+    listed = pd.Index(list(dict.fromkeys(map(str, genes))), dtype=object)
+    listed = _strip_version(listed)
+    return listed.str.casefold().unique() if fold else listed.unique()
+
+
+def _n_matched(adata, listed, key, fold: bool = False) -> int:
+    """How many genes of ``listed`` (:func:`_listed`) name a gene of
+    ``var[key]`` (None: the ``var_names``), as :func:`match` matches."""
+    import pandas as pd
+
+    from ._gene_annotation import _strip_version
+
+    values = adata.var_names if key is None else _ids(adata, key)
+    values = _strip_version(pd.Index(values, dtype=object).astype(str))
+    return int(pd.Index(listed).isin(values.str.casefold() if fold else values).sum())
 
 
 def _ids(adata, key):

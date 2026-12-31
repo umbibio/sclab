@@ -385,8 +385,9 @@ class GeneSets(Param):
     def matched(sets, var_names, ids=None) -> dict[str, int]:
         """``{set id: how many of var_names its genes name}``, as
         :func:`sclab.gene_sets.match` matches them (to ``ids``, one per
-        var_name, if given: ``adata.var[sclab.gene_sets.match_key(adata)]``
-        when that is not None, as the steps match). ``sets``: a value of this
+        var_name, if given: ``adata.var[key]`` for a step's ``gene_key``
+        when that is not None, as the steps match; see
+        :func:`sclab.gene_sets.match_key`). ``sets``: a value of this
         param."""
         from ... import gene_sets
 

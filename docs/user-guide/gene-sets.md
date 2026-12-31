@@ -41,26 +41,43 @@ does.
 ### Matching on gene_id
 
 Data from a combined reference has prefixed gene names (`Pf_PF3D7_0100100`,
-`GRCh38_ENSG…`), so sets listing plain ids would not match them. When
-`var["gene_id"]` and `var["gene_genome"]` came with the file (sclab-reads)
-or from [`split_genomes`](gene-annotation.md), the steps match on
-`var["gene_id"]` instead of `var_names`. This is the same rule as Attach
-Gene Info's `key`. `gene_sets.match_key(adata)` gives that column
-(`"gene_id"`), or None for `var_names`.
+`GRCh38_ENSG…`), so sets listing plain ids would not match them; data from
+sclab-reads may have symbols as `var_names` and Ensembl ids in
+`var["gene_id"]`. The steps that take gene lists have a **Match on** param
+(`gene_key`): `var_names (index)` (None) or a text or categorical `var`
+column. By default each run picks, from `var["gene_id"]`, the first name
+column (`gene_name`, `symbol`, `gene_symbols`, `Name`, `feature_name`) and
+`var_names`, the one that most of its listed genes match (versions
+stripped). A tie goes to `gene_id` when `var["gene_id"]` and
+`var["gene_genome"]` came with the file (sclab-reads) or from
+[`split_genomes`](gene-annotation.md), otherwise to `var_names`. So a symbol
+list matches symbol `var_names`, a list of ids matches `var["gene_id"]`,
+and a prefixed list (`GRCh38_CD3E`) still matches prefixed `var_names` after
+a split. `gene_sets.match_key(adata, genes)` makes the same pick;
+`gene_sets.match_key(adata)` (no genes) gives the tie rule alone (`"gene_id"`
+or None, as Attach Gene Info's `key` default).
 
 ```python
-key = gene_sets.match_key(adata)  # "gene_id" after split_genomes
+key = gene_sets.match_key(adata, ["PF3D7_0100100"])  # "gene_id" after split_genomes
 ids = adata.var[key] if key else None
 gene_sets.match(["PF3D7_0100100"], adata.var_names, ids)
 # {"matched": ["Pf_PF3D7_0100100"], "unmatched": []}
 ```
 
-- **Steps:** Gene Set Scores, Enrichment (its sets, gene lists and
-  background list) and scType (its markers) record the column as
-  `gene_key` in the History: `"gene_id"`, or None for `var_names`. A replay
-  uses the recorded column. A History entry from before `gene_key` existed
-  replays on `var_names`, as it ran. The generated code passes it as
-  `key="gene_id"`.
+- **Steps:** Gene Set Scores (its sets), Enrichment (its sets, gene lists
+  and background list) and scType (its markers, ignoring case unless
+  **Match gene case exactly**) record the column used as `gene_key` in the
+  History (None for `var_names`), with `n_listed` (the distinct genes
+  listed) and `n_matched` (those found). A replay uses the recorded
+  column. An entry from before `gene_key` existed replays on `var_names`,
+  as it ran. The generated code passes `key=` when it is a column.
+- **No match:** when none of the listed genes match, Gene Set Scores and
+  Enrichment say so after the run, naming the column used and the columns
+  some of them do match; scType will not run, with the same message.
+- **scType:** a marker matches `var_names` or the chosen column only:
+  exactly, then with versions stripped (as `match`), then ignoring case,
+  each where one gene does. With a column, a marker it lacks is dropped,
+  not matched to `var_names`.
 - **Library:** `gene_set_scores`, `sclab.tools.enrichment.ora` / `gsea`,
   `sclab.tools.pca.pc_enrichment` and
   `sclab.tools.labeling.sctype.classify_cells` take `key=` (a `var`
@@ -68,8 +85,7 @@ gene_sets.match(["PF3D7_0100100"], adata.var_names, ids)
   `schema.GeneSets.matched` take `ids=` (one value per var_name).
   `describe_markers` also takes `ids=`.
 - **Outputs:** only the membership test changes. Score columns, enrichment
-  tables (`genes`, `leading_edge`) and labels still use `var_names`. Data
-  without these columns gives the same results as before.
+  tables (`genes`, `leading_edge`) and labels still use `var_names`.
 
 ## GO sets
 
@@ -125,8 +141,8 @@ without counts gets NaN.
   run gets `_2`, `_3`, ...
 - **Labels:** the column to id map is in the History entry (`columns`) and
   in `adata.uns["sclab"]["gene_set_scores"]` (JSON text).
-- **Gene ids:** after `split_genomes`, or with sclab-reads' columns, the
-  sets' genes match `var["gene_id"]` (see [Matching on
+- **Gene ids:** the sets' genes match `var_names` or a `var` column such
+  as `gene_id` (**Match on**, see [Matching on
   gene_id](#matching-on-gene_id)); the History records `gene_key`.
 - **Sets in the History:** `session.history()` and
   `sclab.read_step_history(adata)` give them in full. In the `.h5ad`, the

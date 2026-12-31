@@ -1524,6 +1524,19 @@
     "children": [
      {
       "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
       "description": "Layer",
       "value": "counts",
       "disabled": false,
@@ -2556,6 +2569,19 @@
      },
      {
       "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
       "description": "DE result",
       "disabled": false,
       "options": [],
@@ -3402,6 +3428,19 @@
       "value": false,
       "tooltip": "Off: a marker gene without an exact match matches a gene differing only in case (e.g. CD4 and Cd4), if only one does",
       "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
       "width": "98%"
      },
      {
@@ -5061,6 +5100,19 @@
     "children": [
      {
       "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
       "description": "Layer",
       "value": "counts",
       "disabled": false,
@@ -6109,6 +6161,19 @@
      },
      {
       "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
       "description": "DE result",
       "disabled": false,
       "options": [],
@@ -6981,6 +7046,19 @@
       "value": false,
       "tooltip": "Off: a marker gene without an exact match matches a gene differing only in case (e.g. CD4 and Cd4), if only one does",
       "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
       "width": "98%"
      },
      {
@@ -8660,6 +8738,19 @@
     "children": [
      {
       "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
       "description": "Layer",
       "value": "counts",
       "disabled": false,
@@ -9731,6 +9822,19 @@
      },
      {
       "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
       "description": "DE result",
       "disabled": false,
       "options": [],
@@ -10611,6 +10715,19 @@
       "value": false,
       "tooltip": "Off: a marker gene without an exact match matches a gene differing only in case (e.g. CD4 and Cd4), if only one does",
       "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
       "width": "98%"
      },
      {
@@ -11922,6 +12039,19 @@
     "children": [
      {
       "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
       "description": "Layer",
       "value": "counts",
       "disabled": false,
@@ -13308,6 +13438,19 @@
      },
      {
       "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
       "description": "DE result",
       "disabled": false,
       "options": [],
@@ -14188,6 +14331,19 @@
       "value": false,
       "tooltip": "Off: a marker gene without an exact match matches a gene differing only in case (e.g. CD4 and Cd4), if only one does",
       "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
       "width": "98%"
      },
      {
@@ -15499,6 +15655,19 @@
     "children": [
      {
       "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
       "description": "Layer",
       "value": "raw",
       "disabled": false,
@@ -16885,6 +17054,19 @@
      },
      {
       "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
       "description": "DE result",
       "disabled": false,
       "options": [],
@@ -17765,6 +17947,19 @@
       "value": false,
       "tooltip": "Off: a marker gene without an exact match matches a gene differing only in case (e.g. CD4 and Cd4), if only one does",
       "disabled": false,
+      "width": "98%"
+     },
+     {
+      "type": "Dropdown",
+      "description": "Match on",
+      "tooltip": "The var names or the var column the listed genes are looked up in; default: the one most of them match",
+      "disabled": false,
+      "options": [
+       [
+        "var_names (index)",
+        null
+       ]
+      ],
       "width": "98%"
      },
      {

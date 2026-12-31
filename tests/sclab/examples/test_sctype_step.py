@@ -242,7 +242,7 @@ def test_reasons(tmp_path, adata):
     missing = str(tmp_path / "missing.csv")
     assert reason(markers_path=missing) == "Markers file 'missing.csv' not found"
     assert reason(markers_path=str(tmp_path / "none.csv")) == (
-        "None of the marker genes of 'none.csv' are in the data"
+        "None of the marker genes of 'none.csv' match var_names"
     )
     (tmp_path / "bad.csv").write_bytes(b"\x00\x01")
     assert reason(markers_path=str(tmp_path / "bad.csv")).startswith(
@@ -305,7 +305,7 @@ def test_match_case(tmp_path, adata):
     assert_same_adata(session.adata, exec_code(code, mouse.copy()))
 
     state = session.panel_state(STEP, {**params, "match_case": True})
-    assert state["reason"] == "None of the marker genes of 'sets.gmt' are in the data"
+    assert state["reason"] == "None of the marker genes of 'sets.gmt' match var_names"
 
 
 def test_describe_markers_counts_a_shared_gene_once(tmp_path):

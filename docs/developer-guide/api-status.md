@@ -228,12 +228,14 @@ API being added now. Update this list as items land or change.
   `match`, `read_obo`, `Ontology`, `read_gaf`, `go_collections`),
   `sclab.preprocess.gene_set_scores` and the step `GeneSetScores` ("Gene Set
   Scores", `gene_set_scores`)
-- Matching gene lists on `var["gene_id"]`: `sclab.gene_sets.match_key`,
+- Matching gene lists on `var["gene_id"]` or another `var` column:
+  `sclab.gene_sets.match_key(adata, genes=None)` (with `genes`: the column
+  most of them match),
   `match(..., ids=None)`, `schema.GeneSets.matched(..., ids=None)`, `key=`
   of `gene_set_scores`, `sclab.tools.enrichment.ora` / `gsea` (recorded as
   `params["key"]` when set), `classify_cells` (and `describe_markers(...,
-  ids=None)`); the History param `gene_key` of Gene Set Scores, Enrichment
-  and scType
+  ids=None)`); the param `gene_key` ("Match on") of Gene Set Scores,
+  Enrichment and scType, and their History's `n_listed` / `n_matched`
 - Periodic genes: the step `PeriodicGenes` ("Periodic Genes",
   `periodic_genes`); the errors of `sclab.tools.cellflow.periodic_genes`,
   `NotPeriodicError`, `TooFewCellsPerBinError` and `TooFewBinsError`

@@ -7,8 +7,9 @@ from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.dataset.processor.step._step import (
     GENE_KEY,
     NEEDS_COUNTS,
+    _gene_key_param,
+    _gene_match,
     declare,
-    gene_key,
     layer_slot,
 )
 from sclab.genomes import (
@@ -40,14 +41,16 @@ class GeneSetScores(ProcessorStepBase):
     and extra (e.g. % host vs % parasite), matching a component's genes by
 its table in ``gene_tables`` (``{genome id: table}``, see
 :func:`sclab.genomes.assign_components`) when given. The columns are ordinary obs
-    columns, so the QC filters can use them. The history records the params,
-    ``gene_key`` (the ``var`` column the sets' genes matched on:
-    ``"gene_id"`` with sclab-reads' or ``split_genomes``' columns, see
-    :func:`sclab.gene_sets.match_key`; None: the var_names, also for an entry
-    recorded without it) and ``columns``, the column -> id map (also in
-    ``adata.uns["sclab"]["gene_set_scores"]``); the generated code calls
-    ``sclab.preprocess.gene_set_scores`` (with ``key=`` when ``gene_key`` is
-    set).
+    columns, so the QC filters can use them. ``gene_key`` ("Match on"): the
+    ``var`` column the sets' genes match on, None the var_names; by default
+    the one most of them match (see :func:`sclab.gene_sets.match_key`). The
+    history records the params, ``gene_key`` as chosen (an entry recorded
+    without it replays on the var_names), ``n_listed`` and ``n_matched``
+    (the sets' distinct genes, and those found; the run's message names the
+    columns that would match when none does) and ``columns``, the column ->
+    id map (also in ``adata.uns["sclab"]["gene_set_scores"]``); the
+    generated code calls ``sclab.preprocess.gene_set_scores`` (with ``key=``
+    when ``gene_key`` is set).
 
     A gene table is recorded by reference, ``{"source", "n", "sha"}``:
     ``source`` its file (a path or URL: ``gene_table_sources[genome id]``,
@@ -78,6 +81,7 @@ its table in ``gene_tables`` (``{genome id: table}``, see
             "Gene sets",
             help="Gene sets to score: [{'id', 'name', 'kind', 'genes', ...}]",
         ),
+        _gene_key_param(lambda step, params: (_set_genes(params.get("sets")), False)),
         schema.Choice(
             "layer",
             "Layer",
@@ -126,7 +130,6 @@ its table in ``gene_tables`` (``{genome id: table}``, see
         if resolved.get("layer") is None:
             resolved["layer"] = self.parent.dataset.counts_layer
         resolved["sets"] = list(resolved.get("sets") or ())
-        resolved[GENE_KEY] = self._gene_key = gene_key(self, params)
         sources = resolved.pop("gene_table_sources", None) or {}
         record_null = resolved.pop("gene_table_source_mismatch", None) == "record_null"
         tables = resolved.get("gene_tables")
@@ -238,14 +241,23 @@ its table in ``gene_tables`` (``{genome id: table}``, see
             reference=reference,
             registry=registry,
             gene_tables=gene_tables,
-            key=getattr(self, "_gene_key", gene_key),  # as resolved_params recorded
+            key=gene_key,
         )
-        getattr(self, "_recorded", {})["columns"] = columns
-        self.update_output(f"Added {len(columns)} column(s): {', '.join(columns)}")
+        counts, note = _gene_match(dataset.adata, _set_genes(sets), gene_key)
+        getattr(self, "_recorded", {}).update(columns=columns, **counts)
+        message = f"Added {len(columns)} column(s): {', '.join(columns)}"
+        self.update_output(f"{message}. {note}" if note else message)
         self.broker.publish("dset_metadata_change", dataset.metadata)
 
 
 _REF_KEYS = {"source", "n", "sha"}
+
+
+def _set_genes(sets) -> list:
+    """The genes of a ``sets`` value, pooled (none for a value not valid)."""
+    return [
+        g for s in sets or () if isinstance(s, Mapping) for g in s.get("genes") or ()
+    ]
 
 
 def _is_ref(table) -> bool:

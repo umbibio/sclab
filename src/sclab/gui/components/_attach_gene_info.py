@@ -9,7 +9,7 @@ from sclab._gene_annotation import (
     GENE_INFO_KEY,
     LOCATION,
     ON_CONFLICT,
-    _tags_given,
+    _id_key,
     attach_gene_info,
     read_gene_annotation,
 )
@@ -77,9 +77,7 @@ def _default_key(step, params):
     sclab-reads or Split genomes (ids without genome prefixes), as
     attach_gene_info's default; recorded as chosen, so a replay does not
     depend on it."""
-    adata = step.parent.dataset.adata
-    given = {"gene_id", GENE_GENOME} <= set(adata.var.columns) and _tags_given(adata)
-    return "gene_id" if given else None
+    return _id_key(step.parent.dataset.adata)
 
 
 def _gene_masks(step, params) -> dict:

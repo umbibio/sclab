@@ -5,7 +5,12 @@ from sclab import gene_sets
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.dataset.processor.step._step import GENE_KEY, declare, gene_key
+from sclab.dataset.processor.step._step import (
+    GENE_KEY,
+    _gene_key_param,
+    _gene_match,
+    declare,
+)
 
 from ._differential_expression import is_de_result
 
@@ -66,6 +71,24 @@ def _gene_names(genes) -> bool:
     )
 
 
+def _listed(step, params) -> tuple[list, bool]:
+    """The genes the run lists, pooled: the collections' sets', and with
+    gene lists, theirs and a background list's (for "Match on")."""
+    genes = [
+        g
+        for c in params.get("collections") or ()
+        if isinstance(c, dict)
+        for s in c.get("sets") or ()
+        if isinstance(s, dict)
+        for g in s.get("genes") or ()
+    ]
+    if isinstance(lists := params.get("gene_lists"), dict):
+        genes += [g for v in lists.values() if _gene_names(v) for g in v]
+        if _gene_names(background := params.get("background")):
+            genes += background
+    return genes, False
+
+
 class Enrichment(ProcessorStepBase):
     """Gene-set enrichment of a DE result: over-representation (ORA) or
     preranked GSEA, running :func:`sclab.tools.enrichment.ora` or
@@ -87,13 +110,18 @@ class Enrichment(ProcessorStepBase):
     ``"all"`` or a list of genes); ``de_key``, ``contrasts``, ``direction``,
     ``padj`` and ``logfc`` are ignored. GSEA takes no gene lists.
 
+    ``gene_key`` ("Match on"): the ``var`` column the sets, lists and
+    background match on, None the var_names (a DE result's genes are
+    var_names either way); by default the one most of their genes match
+    (see :func:`sclab.gene_sets.match_key`).
+
     The table goes to ``adata.uns["enrichment[_<name>]"]`` (``{"params",
     "table"}``, as DE results) and the results registry; the history records
-    the params, with ``gene_key`` (the ``var`` column the sets, lists and
-    background matched on: ``"gene_id"`` with sclab-reads' or
-    ``split_genomes``' columns, see :func:`sclab.gene_sets.match_key`; None:
-    the var_names, also for an entry recorded without it), and the generated
-    code calls the library function (``key=`` when ``gene_key`` is set).
+    the params, with ``gene_key`` as chosen (an entry recorded without it
+    replays on the var_names), ``n_listed`` and ``n_matched`` (the distinct
+    genes listed, and those found; the run's message names the columns that
+    would match when none does), and the generated code calls the library
+    function (``key=`` when ``gene_key`` is set).
     """
 
     parent: ProcessorCore
@@ -121,6 +149,7 @@ class Enrichment(ProcessorStepBase):
             visible=_lists,
             omit_hidden=True,
         ),
+        _gene_key_param(_listed),
         schema.Choice(
             "de_key",
             "DE result",
@@ -248,7 +277,7 @@ class Enrichment(ProcessorStepBase):
         resolved = super().resolved_params(params)
         resolved["collections"] = list(resolved.get("collections") or ())
         resolved["key_added"] = self._key_added(resolved.get("name"))
-        resolved[GENE_KEY] = self._gene_key = gene_key(self, params)
+        self._recorded = resolved  # the run adds n_listed, n_matched
         return resolved
 
     @staticmethod
@@ -346,10 +375,17 @@ class Enrichment(ProcessorStepBase):
             "alpha": alpha,
             "ontology_path": ontology_path,
             "key_added": self._key_added(name),
-            GENE_KEY: getattr(self, "_gene_key", gene_key),  # as recorded
+            GENE_KEY: gene_key,
         }
         func, kwargs = self._call(params)
         fn = getattr(enrichment, func.rsplit(".", 1)[1])
+        recorded = getattr(self, "_recorded", {})
+        listed = {"collections": collections, "gene_lists": gene_lists,
+                  "background": background}  # fmt: skip
+        adata = self.parent.dataset.adata
+        counts, note = _gene_match(adata, _listed(self, listed)[0], gene_key)
         table = yield from self.compute(fn, list(collections or ()), **kwargs)
+        recorded.update(counts)
         n = int(table["significant"].sum())
-        self.update_output(f"{len(table)} tests, {n} significant")
+        message = f"{len(table)} tests, {n} significant"
+        self.update_output(f"{message}. {note}" if note else message)

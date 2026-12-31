@@ -34,29 +34,39 @@ def _count_cell_types(markers: pd.DataFrame, marker_class_key: str) -> int:
 def _match_names(
     names: pd.Series, var_names, match_case: bool, ids=None
 ) -> pd.Series:
-    """``names`` with each symbol not in ``var_names`` replaced by the only
-    var_name equal to it ignoring case (``str.casefold``), if there is
-    exactly one; ``names`` itself when ``match_case`` or nothing is replaced.
-    Other symbols are kept, to be dropped as unmatched. ``ids`` (one per
-    var_name, e.g. ``var["gene_id"]``): the symbols are matched to them so,
-    and a hit becomes its var_name (an id shared by several matches none)."""
-    if ids is not None:
-        ids = pd.Index(pd.Series(ids).astype(str))
-        unique = ~ids.duplicated(keep=False)
-        to_var = dict(zip(ids[unique], pd.Index(var_names)[unique]))
-        names = _match_names(names, ids[unique], match_case)
-        return names.astype(object).map(lambda n: to_var.get(n, n))
+    """``names`` with each symbol replaced by the var_name whose key (``ids``,
+    one per var_name, e.g. ``var["gene_id"]``; None: the var_names) equals
+    it: exactly, else with version suffixes stripped on both sides (as
+    :func:`sclab.gene_sets.match`), else, unless ``match_case``, also
+    ignoring case (``str.casefold``); at each stage only a key exactly one
+    var_name has (an ambiguous key matches nothing). ``names`` itself when
+    nothing is replaced. A symbol that matches no key: kept without ``ids``
+    (to be dropped as unmatched, as it is not a var_name), else NA (dropped:
+    it does not fall through to the var_names)."""
+    from ..._gene_annotation import _strip_version
+
     var_names = pd.Index(var_names)
-    miss = ~names.isin(var_names)
-    if match_case or not miss.any():
+    keys = pd.Index((var_names if ids is None else pd.Series(ids)).astype(str))
+    if ids is None and names.isin(var_names).all():
         return names
-    folded = var_names.astype(str).str.casefold()
-    unique = ~folded.duplicated(keep=False)  # a collision matches nothing
-    lookup = dict(zip(folded[unique], var_names[unique]))
-    hits = {
-        n: lookup[k] for n in names[miss].unique() if (k := str(n).casefold()) in lookup
-    }
-    if not hits:
+    stages = [lambda k: k, _strip_version]
+    if not match_case:
+        stages.append(lambda k: _strip_version(k).str.casefold())
+    todo, hits = pd.Index(names.unique()), {}
+    for stage in stages:
+        if not len(todo):
+            break
+        k = stage(keys)
+        unique = ~k.duplicated(keep=False)
+        lookup = dict(zip(k[unique], var_names[unique]))
+        found = {
+            n: lookup[t] for n, t in zip(todo, stage(todo.astype(str))) if t in lookup
+        }
+        hits |= found
+        todo = todo[~todo.isin(list(found))]
+    if ids is not None:
+        return names.astype(object).map(hits)
+    if all(hits[n] == n for n in hits):
         return names
     return names.astype(object).map(lambda n: hits.get(n, n))
 
@@ -261,18 +271,20 @@ def classify_cells(
           equal). It is dataset-dependent and kept to reproduce/compare earlier
           results.
     match_case
-        If `False` (default), a marker symbol not in `adata.var_names` is
-        matched ignoring case (`str.casefold`) when exactly one var_name
-        equals it that way (e.g. "CD4" matches "Cd4" in mouse data); if
-        several do, it is dropped. If `True`, symbols match exactly only.
-        Symbols that match exactly give the same results either way.
-        Unmatched symbols are dropped.
+        A marker symbol not in `adata.var_names` is matched with version
+        suffixes stripped on both sides (as `sclab.gene_sets.match`), and,
+        if `False` (default), then ignoring case (`str.casefold`), each
+        when exactly one var_name equals it that way (e.g. "CD4" matches
+        "Cd4" in mouse data); if several do, it is dropped. If `True`, case
+        must match. Symbols that match exactly give the same results either
+        way. Unmatched symbols are dropped.
     key
         A `var` column to match the marker symbols on instead of
-        `adata.var_names` (with the same case rule), e.g. `"gene_id"` after
+        `adata.var_names` (with the same rule), e.g. `"gene_id"` after
         `sclab.tools.annotate.split_genomes` (see
-        `sclab.gene_sets.match_key`); a hit counts as its var_name. Defaults
-        to `None`: the var_names.
+        `sclab.gene_sets.match_key`); a hit counts as its var_name, and a
+        symbol no `var[key]` value matches is dropped (not matched to the
+        var_names). Defaults to `None`: the var_names.
 
     Notes
     -----
@@ -313,11 +325,11 @@ def classify_cells(
 
     listed = markers["names"]
     names = _match_names(listed, adata.var_names, match_case, _ids(adata, key))
-    if names is not listed:  # case-insensitive hits: the var_names, deduplicated
+    if names is not listed:  # hits on keys: the var_names, deduplicated
         sign = np.sign(markers["logfoldchanges"])
         markers = markers.assign(names=names)
         dup = markers[[marker_class_key, "names"]].assign(sign=sign).duplicated()
-        markers = markers[~dup]
+        markers = markers[~dup & markers["names"].notna()]
 
     classes = markers[marker_class_key].cat.categories
     dtype = markers[marker_class_key].dtype

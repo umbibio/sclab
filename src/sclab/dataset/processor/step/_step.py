@@ -97,20 +97,78 @@ def layer_slot(layer: str | None) -> dict:
 GENE_KEY = "gene_key"  # History param: the var column gene lists matched on
 
 
-def gene_key(step, params: dict) -> str | None:
-    """The ``var`` column a step's gene lists (gene sets, markers) match on,
-    for its History's ``gene_key`` (call it in ``resolved_params``; the
-    library function's ``key=``): as given (a replay passes the recorded
-    one); None (the ``var_names``) for an entry recorded without it, so it
-    replays unchanged; else, a new run, :func:`sclab.gene_sets.match_key`
-    (``"gene_id"`` with sclab-reads' or ``split_genomes``' columns)."""
-    from ....gene_sets import match_key
+def _var_keys(step, params) -> dict:
+    """The options of a gene-list step's "Match on" param (``gene_key``):
+    the ``var_names`` (None) and the text and categorical ``var`` columns."""
+    from ....utils import text_or_category_columns
 
-    if GENE_KEY in params:
-        return params[GENE_KEY]
+    var = step.parent.dataset.adata.var
+    return {"var_names (index)": None} | {c: c for c in text_or_category_columns(var)}
+
+
+def gene_key(step, params: dict, genes=(), fold: bool = False) -> str | None:
+    """The default of a step's "Match on" param (``gene_key``, see
+    :func:`_gene_key_param`): the ``var`` column most of the ``genes`` its
+    run lists (sets, pasted lists, markers, background, pooled) match,
+    :func:`sclab.gene_sets.match_key` with ``genes`` (``fold``: ignoring
+    case too, as scType without ``match_case``). The run records the column
+    chosen. None (the ``var_names``) while replaying: a replay passes the
+    recorded ``gene_key``, and an entry recorded without it replays on the
+    ``var_names``, as it ran."""
+    from ....gene_sets import _best_key
+
     if step.parent._replaying is not None:
         return None
-    return match_key(step.parent.dataset.adata)
+    return _best_key(step.parent.dataset.adata, genes, fold)
+
+
+def _gene_key_param(listed) -> schema.Choice:
+    """The gene-list steps' "Match on" param (``gene_key``): the
+    ``var_names`` (None) or a ``var`` column, by default :func:`gene_key` of
+    ``listed(step, params) -> (genes, fold)``."""
+
+    def default(step, params):
+        return gene_key(step, params, *listed(step, params))
+
+    return schema.Choice(
+        GENE_KEY,
+        "Match on",
+        _var_keys,
+        schema.Source(default, GENE_KEY),
+        help="The var names or the var column the listed genes are looked up "
+        "in; default: the one most of them match",
+    )
+
+
+def _key_label(key: str | None) -> str:
+    return "var_names" if key is None else f"var[{key!r}]"
+
+
+def _gene_match(adata, genes, key, fold=False, n_matched=None, what=None):
+    """``({"n_listed", "n_matched"}, note)`` of a run's pooled ``genes`` on
+    ``var[key]`` (None: the ``var_names``; ``n_matched`` if the step counted
+    it); ``note``: None, or when none matched, a text naming ``key`` and the
+    ``var`` columns (or ``var_names``) some of them do match: "None of
+    <what> (default: the N genes listed) match <key>; ..."."""
+    from ....gene_sets import _listed, _n_matched
+    from ....utils import text_or_category_columns
+
+    listed = _listed(genes, fold)
+    if n_matched is None:
+        n_matched = _n_matched(adata, listed, key, fold)
+    counts = {"n_listed": len(listed), "n_matched": int(n_matched)}
+    if n_matched or not len(listed):
+        return counts, None
+    others = {}
+    for k in [None, *text_or_category_columns(adata.var)]:
+        if k != key and (n := _n_matched(adata, listed, k, fold)):
+            others[_key_label(k)] = n
+    what = what or f"the {len(listed):,} genes listed"
+    note = f"None of {what} match {_key_label(key)}"
+    if others:
+        some = ", ".join(f"{k} ({n:,})" for k, n in others.items())
+        note += f"; some match {some}: choose it in 'Match on'"
+    return counts, note
 
 
 def _shallow_copy(adata: AnnData) -> tuple[AnnData, dict]:

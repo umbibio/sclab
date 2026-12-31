@@ -11,7 +11,7 @@ from sclab.dataset.processor import schema
 from sclab.gene_sets import match, match_key
 from sclab.preprocess import gene_set_scores
 from sclab.session import Session, read_step_history
-from sclab.tools.annotate import split_genomes
+from sclab.tools.annotate import attach_gene_info, split_genomes
 from sclab.tools.enrichment import ora
 from sclab.tools.labeling.sctype import classify_cells, describe_markers, read_markers
 
@@ -89,7 +89,8 @@ def test_old_history_without_the_key_replays_on_var_names():
     session = Session(counts_adata(), workflow="")
     session.run("Gene Set Scores", {"sets": [SET]})
     (old,) = session.history()
-    del old["params"]["gene_key"]  # recorded before gene_key existed
+    for k in ("gene_key", "n_listed", "n_matched"):  # recorded before them
+        del old["params"][k]
     target = Session(counts_adata(), workflow="")
     (new,) = target.replay([old])
     assert new["status"] == "success" and new["params"]["gene_key"] is None
@@ -202,3 +203,149 @@ def test_sctype_markers_match_on_ids(tmp_path):
     target = Session(sctype_adata(True), workflow="")
     (new,) = target.replay(session.history())
     assert new["params"] == entry["params"]
+
+
+# -- the key by content: "Match on" ---------------------------------------------
+
+SYMBOLS = ["CD3E", "CD4", "CD8A", "MS4A1"]
+SYM_SET = {**SET, "id": "t", "name": "T", "genes": SYMBOLS[:2]}
+
+
+def file_adata() -> anndata.AnnData:
+    """sclab-reads' shape: gene_id + gene_genome came with the file (no
+    split), var_names are symbols."""
+    rng = np.random.default_rng(1)
+    X = rng.poisson(3.0, (40, len(SYMBOLS))).astype(np.float32)
+    var = pd.DataFrame({"gene_id": HS, "gene_genome": pd.Categorical(["Hs"] * 4)},
+                       index=SYMBOLS)  # fmt: skip
+    adata = anndata.AnnData(X, var=var)
+    adata.obs_names = [f"c{i}" for i in range(40)]
+    adata.layers["counts"] = X.copy()
+    return adata
+
+
+def test_match_key_with_genes_lets_content_decide():
+    file = file_adata()
+    assert match_key(file) == "gene_id"  # the rule, without genes
+    assert match_key(file, SYMBOLS[:2]) is None  # symbols: var_names
+    assert match_key(file, HS[:2]) == "gene_id"
+    assert match_key(file, ["nope"]) == "gene_id"  # a tie: the rule's
+    split = counts_adata()
+    assert match_key(split, PF[:2]) == "gene_id"  # gene_id = gene_name: the rule's
+    assert match_key(split, NAMES[:2]) is None  # a prefixed list: var_names
+    named = file_adata()
+    named.var["symbol"] = [s.lower() for s in SYMBOLS]
+    named.var_names = [f"x{i}" for i in range(4)]
+    assert match_key(named, ["cd3e", "cd4"]) == "symbol"  # the name column
+    assert match_key(counts_adata(False), ["nope"]) is None
+    # symbols as var_names after a split: gene_id now holds the old names
+    renamed = counts_adata()
+    table = pd.DataFrame({"symbol": [f"S{i}" for i in range(8)]},
+                         index=pd.Index(PF + HS, name="gene_id"))  # fmt: skip
+    attach_gene_info(renamed, table, key="gene_id", use_symbols=True,
+                     on_conflict="replace")  # fmt: skip
+    assert match_key(renamed) == "gene_id"  # the rule trusts provenance
+    assert match_key(renamed, PF[:2]) == "gene_name"  # content: the split's names
+    assert match_key(renamed, ["S0", "S1"]) is None
+
+
+def test_file_gene_id_with_symbol_var_names_matches_symbols_as_dev118(tmp_path):
+    session = Session(file_adata(), workflow="")
+    entry = session.run("Gene Set Scores", {"sets": [SYM_SET]})
+    assert entry["status"] == "success", entry.get("error")
+    params = entry["params"]
+    assert (params["gene_key"], params["n_listed"], params["n_matched"]) == (None, 2, 2)
+    expected = pct(session.adata, SYMBOLS[:2])
+    np.testing.assert_allclose(session.adata.obs["pct_counts_t"], expected)
+    assert "key=" not in session.to_code()
+    # an h5ad round-trip replays as recorded
+    session.adata.write_h5ad(tmp_path / "file.h5ad")
+    target = Session(file_adata(), workflow="")
+    (new,) = target.replay(read_step_history(anndata.read_h5ad(tmp_path / "file.h5ad")))
+    assert new["params"] == params
+    np.testing.assert_allclose(target.adata.obs["pct_counts_t"], expected)
+
+
+def test_a_prefixed_list_matches_var_names_after_a_split():
+    session = Session(counts_adata(), workflow="")
+    prefixed = {**SET, "genes": NAMES[:2]}
+    entry = session.run("Gene Set Scores", {"sets": [prefixed]})
+    assert entry["params"]["gene_key"] is None and entry["params"]["n_matched"] == 2
+    expected = pct(session.adata, NAMES[:2])
+    np.testing.assert_allclose(session.adata.obs["pct_counts_pf12"], expected)
+    lists = {"collections": [COLLECTION], "gene_lists": {"pasted": NAMES[:3]},
+             "background": "all", "min_size": 1}  # fmt: skip
+    state = session.panel_state("Enrichment", lists)  # the sets name ids: 8 of 11
+    assert state["params"]["gene_key"]["value"] == "gene_id"
+
+
+def test_session_run_takes_gene_key_and_names_the_columns_on_no_match():
+    session = Session(counts_adata(), workflow="")
+    state = session.panel_state("Gene Set Scores", {"sets": [SET]})["params"]
+    assert state["gene_key"]["value"] == "gene_id"
+    assert state["gene_key"]["options"][:2] == [["var_names (index)", None],
+                                                ["gene_id", "gene_id"]]  # fmt: skip
+    messages = []
+    step = session.processor.steps["Gene Set Scores"]
+    step.update_output = lambda m, clear=True: messages.append(m)
+    entry = session.run("Gene Set Scores", {"sets": [SET], "gene_key": None})
+    params = entry["params"]
+    assert (params["gene_key"], params["n_listed"], params["n_matched"]) == (None, 2, 0)
+    assert np.all(session.adata.obs["pct_counts_pf12"] == 0)
+    assert messages[-1] == (
+        "Added 1 column(s): pct_counts_pf12. None of the 2 genes listed match "
+        "var_names; some match var['gene_id'] (2), var['gene_name'] (2): choose "
+        "it in 'Match on'"
+    )
+    assert "key=" not in session.to_code()
+    entry = session.run("Gene Set Scores", {"gene_key": "gene_name"})
+    assert entry["params"]["gene_key"] == "gene_name"
+    assert entry["params"]["n_matched"] == 2
+    assert 'key="gene_name"' in session.to_code()
+
+
+def test_entries_replay_on_their_recorded_gene_key_or_var_names():
+    session = Session(file_adata(), workflow="")
+    session.run("Gene Set Scores", {"sets": [SYM_SET]})
+    (entry,) = session.history()
+    for k in ("n_listed", "n_matched"):  # not recorded before
+        del entry["params"][k]
+    dev119 = {**entry, "params": {**entry["params"], "gene_key": "gene_id"}}
+    target = Session(file_adata(), workflow="")
+    (new,) = target.replay([dev119])  # as it ran: 0 matched on gene_id
+    assert new["status"] == "success" and new["params"]["gene_key"] == "gene_id"
+    assert new["params"]["n_matched"] == 0
+    assert np.all(target.adata.obs["pct_counts_t"] == 0)
+    assert 'key="gene_id"' in target.to_code()
+    dev118 = {**entry, "params": dict(entry["params"])}
+    del dev118["params"]["gene_key"]
+    target = Session(file_adata(), workflow="")
+    (new,) = target.replay([dev118])
+    assert new["params"]["gene_key"] is None and new["params"]["n_matched"] == 2
+
+
+def test_sctype_matches_on_the_key_only(tmp_path):
+    path = tmp_path / "markers.csv"
+    write_markers(path)  # g0, G1 (A), g4, g5 (B)
+    adata = sctype_adata(False)
+    adata.var["gene_id"] = [f"g{i}.1" if i < 2 else f"ID{i}" for i in range(10)]
+    ids = adata.var["gene_id"]
+    var_names = adata.var_names
+    # g0.1 and G1 (versions stripped, case ignored); g4, g5 do not fall through
+    assert describe_markers(path, var_names=var_names, ids=ids)["n_found"] == 2
+    info = describe_markers(path, var_names=var_names, ids=ids, match_case=True)
+    assert info["n_found"] == 1
+
+    session = Session(adata, workflow="")
+    params = {"markers_path": str(path), "cluster_key": "clusters"}
+    state = session.panel_state("Cell type (scType)", params)
+    assert state["params"]["gene_key"]["value"] is None  # 4 of 4 vs 2 of 4
+    entry = session.run("Cell type (scType)", {**params, "gene_key": "gene_id"})
+    assert entry["status"] == "success", entry.get("error")
+    assert (entry["params"]["n_listed"], entry["params"]["n_matched"]) == (4, 2)
+    session.adata.var["gene_id"] = [f"ID{i}" for i in range(10)]
+    reason = session.panel_state("Cell type (scType)", params)["reason"]
+    assert reason == (
+        "None of the marker genes of 'markers.csv' match var['gene_id']; some "
+        "match var_names (4): choose it in 'Match on'"
+    )
