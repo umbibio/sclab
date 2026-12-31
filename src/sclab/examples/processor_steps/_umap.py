@@ -40,9 +40,10 @@ def _selected(preset) -> list:
     return [preset] if isinstance(preset, str | dict) else list(preset or ())
 
 
-def _runs(params: dict) -> list[dict]:
+def _runs(params: dict, replaying: bool = False) -> list[dict]:
     """One ``{name, min_dist, spread, key}`` per UMAP a run with ``params``
-    computes, in the order chosen."""
+    computes, in the order chosen. A preset whose values are not the table's is
+    named "custom", except ``replaying``: the recorded names stay."""
     n = params.get("n_components") or 2
     keep = params.get("keep_alt_presets", False)
     runs = []
@@ -54,6 +55,8 @@ def _runs(params: dict) -> list[dict]:
         else:  # the fields, which the panel (and run) fill from the preset
             name = p
             min_dist, spread = params.get("min_dist", 0.5), params.get("spread", 1.0)
+        if not replaying and name in PRESETS and (min_dist, spread) != PRESETS[name]:
+            name = "custom"
         alt = keep and name != "default"
         key = f"X_{n}Dumap_{name}" if alt else f"X_{n}Dumap"
         runs.append({"name": name, "min_dist": min_dist, "spread": spread, "key": key})
@@ -106,7 +109,9 @@ class UMAP(ProcessorStepBase):
     chosen: "default" at ``X_{n}Dumap``, the others at
     ``X_{n}Dumap_<preset>`` (e.g. ``"X_2Dumap_tight"``), recorded as
     ``presets``: ``[{name, min_dist, spread, key}]``. A replay runs the
-    recorded values, whatever the presets mean then.
+    recorded values, whatever the presets mean then. A run that is not a
+    replay records a preset given other values as "custom" (at most one such
+    entry: they share a key).
 
     Runs sclab's native port of :func:`scanpy.tl.umap` (``backend="auto"``;
     a numpy port of umap-learn's layout; a replay of a run recorded with
@@ -182,9 +187,18 @@ class UMAP(ProcessorStepBase):
         names = [p for p in chosen if not isinstance(p, dict)]
         if unknown := [p for p in names if p not in (*PRESETS, "custom")]:
             return f"Unknown preset {unknown[0]!r}"
-        if any(r["spread"] <= 0 for r in _runs(params)):
+        runs = self._runs(params)
+        if any(r["spread"] <= 0 for r in runs):
             return "Spread must be positive"
+        if sum(r["name"] == "custom" for r in runs) > 1:
+            return (
+                "Several entries are Custom (chosen, or their values are not their "
+                "preset's) and would share one key: keep only one"
+            )
         return None
+
+    def _runs(self, params: dict) -> list[dict]:
+        return _runs(params, replaying=bool(self.parent._replaying))
 
     def tool(self, params: dict) -> str:
         if resolve_backend("auto") == "scanpy":
@@ -201,7 +215,7 @@ class UMAP(ProcessorStepBase):
 
     def resolved_params(self, params: dict) -> dict:
         resolved = {**super().resolved_params(params), "backend": resolve_backend(params.get("backend", "auto"))}
-        runs = _runs(resolved)
+        runs = self._runs(resolved)
         names = [r["name"] for r in runs]
         if resolved.get("keep_alt_presets"):
             resolved.update(preset=names, presets=runs)
@@ -283,7 +297,7 @@ class UMAP(ProcessorStepBase):
         backend: str = "auto",
     ):
         dataset = self.parent.dataset
-        runs = _runs(
+        runs = self._runs(
             dict(
                 n_components=n_components,
                 preset=preset,

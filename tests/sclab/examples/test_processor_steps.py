@@ -1734,6 +1734,27 @@ class TestUMAPPresets:
         np.testing.assert_array_equal(a1.obsm["X_2Dumap"], a2.obsm["X_2Dumap"])
         assert not [k for k in a2.obsm if k.startswith("X_2Dumap_")]
 
+    @pytest.mark.parametrize(
+        "extra, name", [({"min_dist": 0.3}, "custom"), ({"min_dist": 0.5}, "default")]
+    )
+    def test_history_names_only_the_values_used(self, extra, name):
+        d = umap_ready()
+        assert run_step(d, "UMAP", backend="native", **extra)[1]
+        assert d.processor.step_history[-1]["params"]["preset"] == name
+
+    def test_mismatched_entries_are_custom(self):
+        d = umap_ready()
+        tight = {"name": "tight", "min_dist": 0.3, "spread": 1.0}
+        params = dict(backend="native", keep_alt_presets=True)
+        assert run_step(d, "UMAP", preset=[tight], **params)[1]
+        recorded = d.processor.step_history[-1]["params"]
+        assert recorded["preset"] == ["custom"]
+        assert recorded["presets"] == [
+            {**tight, "name": "custom", "key": "X_2Dumap_custom"}
+        ]
+        with pytest.raises(ValueError, match="would share one key"):
+            d.processor.steps["UMAP"].run(preset=[tight, "custom"], **params)
+
     def test_one_preset_unless_kept(self):
         d = umap_ready()
         step = d.processor.steps["UMAP"]
