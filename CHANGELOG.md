@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- `read_adata(path, lazy=True)` reads `.h5ad` files and `.zarr` stores written by anndata 0.7 (before: only >= 0.8); `progress` reports their reading too, and `peek_sclab` gives their categorical and text columns as `"category"` / `"string"` instead of the stored dtype. Files of anndata 0.6 and older still raise `ValueError` with `lazy=True`.
 - `sclab.io.load_x(adata, progress=None, layers=None)` and `Session.load_x(progress=None, layers=None)`: a list loads only those layers of a lazy store (`"X"` among them for X). With `"X"` the data is then loaded and the other layers are left out of `adata` (they stay in the file); without it, it stays lazy. Unknown names raise `ValueError`; ignored on data that is not lazy. None (default): as before.
 - `pseudobulk_pylimma`, `pseudobulk_edgepython` and `pseudobulk_pydeseq2` take `skipped=None`: a list gets `{"contrast", "reason"}` for every contrast left out of the result, and nothing is printed about them.
 - With `sample_key`, a contrast with fewer than 2 samples on a side is now skipped and the others still run, instead of a `ValueError` for the whole run; `sclab.tools.de` warns about the contrasts it skips.

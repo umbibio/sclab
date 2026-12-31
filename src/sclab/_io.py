@@ -107,7 +107,7 @@ def read_adata(
         cast to int32 on reading, so the memory taken can be larger: see
         ``Session.bytes_to_load``); not the bytes transferred. obs, var, obsm, uns
         and the rest are read before, without calls. 10x ``.h5``, mtx folders
-        and files written by anndata < 0.8 are read whole, without calls.
+        and files written by anndata < 0.7 are read whole, without calls.
         **To cancel**, raise an exception from ``progress`` (e.g. when a
         cancel flag is set): it propagates out of ``read_adata``, which
         returns nothing, so no partially read data is left (a downloaded
@@ -173,7 +173,7 @@ def read_adata(
         integer, or it or ``genome`` is set for a file other than a 10x
         ``.h5``; if ``genome`` is not in the file; if ``lazy``
         is set for anything but a ``.zarr`` store or a local ``.h5ad`` file
-        written by anndata >= 0.8.
+        written by anndata >= 0.7.
 
     Examples
     --------
@@ -730,10 +730,13 @@ def _read_in_parts(group, progress, lazy: bool, read_whole) -> AnnData:
     pieces (or, ``lazy``, not at all). ``read_whole()`` reads older layouts."""
     from anndata.io import read_elem
 
-    if group.attrs.get("encoding-type") != "anndata":  # anndata < 0.8
-        if lazy:
-            raise ValueError("lazy=True needs a store written by anndata >= 0.8")
-        return read_whole()
+    if group.attrs.get("encoding-type") != "anndata":
+        # anndata 0.7 marked obs (and sparse groups), not the root
+        obs = group.get("obs")
+        if obs is None or obs.attrs.get("encoding-type") != "dataframe":  # < 0.7
+            if lazy:
+                raise ValueError("lazy=True needs a store written by anndata >= 0.7")
+            return read_whole()
     fast = _prefetched(group)
     adata = AnnData(
         **{k: read_elem(fast[k]) for k in group if k not in ("X", "layers")}
@@ -831,9 +834,15 @@ def _x_and_layers(group, names=None) -> dict:
     return elems if names is None else {k: v for k, v in elems.items() if k in names}
 
 
+def _encoding(elem) -> str | None:
+    """``encoding-type``; "array" for an array without one (anndata 0.7)."""
+    default = "array" if hasattr(elem, "shape") else None
+    return elem.attrs.get("encoding-type", default)
+
+
 def _arrays_of(elem) -> list:
     """The arrays of a sparse or dense element (none for other encodings)."""
-    encoding = elem.attrs.get("encoding-type")
+    encoding = _encoding(elem)
     if encoding in _SPARSE:
         return [elem[p] for p in _PARTS]
     return [elem] if encoding == "array" else []
@@ -897,7 +906,7 @@ def _read_x_and_layers(group, progress, names=None) -> dict:
         progress(0, total)
     result = {}
     for name, elem in elems.items():
-        encoding = elem.attrs.get("encoding-type")
+        encoding = _encoding(elem)
         if encoding == "array":
             result[name] = read(elem)
         elif encoding in _SPARSE:  # as anndata's sparse_dataset(elem).to_memory()
@@ -1090,11 +1099,16 @@ def _peek_frame(group, uns=None) -> list[dict]:
         if encoding == "categorical":
             item = {"name": name, "dtype": "category"}
             item["n_categories"] = int(elem["categories"].shape[0])
+        elif "categories" in elem.attrs:  # anndata 0.7: the codes
+            item = {"name": name, "dtype": "category"}
+            item["n_categories"] = int(group["__categories"][name].shape[0])
         elif encoding == "nullable-integer":
             item = {"name": name, "dtype": str(elem["values"].dtype).capitalize()}
         elif encoding == "nullable-boolean":
             item = {"name": name, "dtype": "boolean"}
         elif encoding in ("string-array", "nullable-string-array"):
+            item = {"name": name, "dtype": "string"}
+        elif encoding is None and elem.dtype.kind in "SOT":  # anndata 0.7
             item = {"name": name, "dtype": "string"}
         else:
             item = {"name": name, "dtype": str(getattr(elem, "dtype", encoding))}

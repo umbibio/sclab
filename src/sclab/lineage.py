@@ -101,14 +101,14 @@ def _chunks(adata, layer: str):
     its store (as :func:`sclab.io.load_x` reads it)."""
     from scipy.sparse import issparse
 
-    from ._io import _SPARSE, _lazy_store
+    from ._io import _SPARSE, _encoding, _lazy_store
 
     store = _lazy_store(adata)
     if store is not None:
         if layer == "X" and "X" not in store:  # no X: no values
             return
         elem = store["X"] if layer == "X" else store["layers"][layer]
-        encoding = elem.attrs.get("encoding-type")
+        encoding = _encoding(elem)
         arr = elem["data"] if encoding in _SPARSE else elem
         if encoding not in (*_SPARSE, "array"):
             raise ValueError(f"Cannot sign a {encoding!r} element ({layer})")
