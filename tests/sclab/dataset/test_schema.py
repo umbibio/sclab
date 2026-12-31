@@ -238,7 +238,8 @@ def test_registered_steps_metadata():
     assert category["QC"] == category["Cluster"] == "pipeline"
     assert category["Doublet Detection"] == category["Attach Metadata"] == "processing"
     assert category["Differential Expression"] == "analysis"
-    assert not any(s.step_schema(c)["hidden"] for c in steps)
+    hidden = [c.description for c in steps if s.step_schema(c)["hidden"]]
+    assert hidden == ["Split Genomes"]
     combine = s.step_schema(CombineDoublets)
     assert combine["hidden"] and combine["category"] == "processing"
     assert combine["description"] == "Combine Doublet Calls"

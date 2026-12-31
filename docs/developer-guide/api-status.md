@@ -60,8 +60,8 @@ Last surveyed: 0.5.0.dev77. Based on each module's `__all__` and the
   registered step), `unregister_step`, `register_viewer`,
   `unregister_viewer`, `register_workflow`
 - `list_steps(load=False)`: the registered steps and the reserved ones, as
-  `{name, description, label, short_label, category, order, pipeline, plugin,
-  reserved, loaded}`
+  `{name, description, label, short_label, category, order, pipeline, hidden,
+  plugin, reserved, loaded}`
 - `registered_steps(load=False)`: the registered step classes by category;
   `LazyStep`: an entry not imported yet
 - Step classes: `QC`, `Preprocess`, `PCA`, `Integration`, `Neighbors`, `UMAP`,

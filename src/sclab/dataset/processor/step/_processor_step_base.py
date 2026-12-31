@@ -99,7 +99,8 @@ class ProcessorStepBase(Step):
         e.g. "Processing", "Analysis" or a plugin's name.
     hidden : bool
         Not listed as a step of its own: another step's panel shows it (e.g.
-        Combine Doublet Calls, in Doublet Detection's). Default is False.
+        Combine Doublet Calls, in Doublet Detection's), or it is only run by
+        ``Session.run`` or a History replay (Split Genomes). Default is False.
     order : int
         Integer used to sort steps in the processor accordion (and in the
         pipeline). Lower values appear first. Default is 1000; sclab's

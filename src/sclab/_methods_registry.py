@@ -229,13 +229,14 @@ def list_steps(load: bool = False) -> list[dict]:
     whose names a plugin step cannot take. Each::
 
         {"name", "description", "label", "short_label", "category",
-         "order", "pipeline", "plugin", "reserved", "loaded"}
+         "order", "pipeline", "hidden", "plugin", "reserved", "loaded"}
 
     ``description`` is the step's key (of the history), ``label`` the name a
     UI shows, ``category`` as in ``step_schema`` ("pipeline", "processing",
     "analysis", "annotation" or a plugin's own; None for a reserved step),
     ``plugin`` the top-level package that defines the step ("sclab" for
-    sclab's own), ``loaded`` whether its class is imported. ``load=False``:
+    sclab's own), ``hidden``: registered and runnable, but a UI should not
+    list it, ``loaded`` whether its class is imported. ``load=False``:
     steps registered by import path stay unimported (``loaded`` False);
     ``load=True`` imports them.
     """
@@ -251,6 +252,7 @@ def list_steps(load: bool = False) -> list[dict]:
             "category": step_category(m),
             "order": m.order,
             "pipeline": bool(m.pipeline),
+            "hidden": bool(m.hidden),
             "plugin": _path(m).partition(".")[0].partition(":")[0],
             "reserved": False,
             "loaded": not isinstance(m, LazyStep),
@@ -268,6 +270,7 @@ def list_steps(load: bool = False) -> list[dict]:
             "category": None,
             "order": None,
             "pipeline": False,
+            "hidden": False,
             "plugin": "sclab",
             "reserved": True,
             "loaded": True,

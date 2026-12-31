@@ -85,6 +85,7 @@ def test_list_steps_equals_the_registry_plus_reserved():
         "category": "pipeline",
         "order": 10,
         "pipeline": True,
+        "hidden": False,
         "plugin": "sclab",
         "reserved": False,
         "loaded": True,

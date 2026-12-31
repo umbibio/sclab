@@ -86,13 +86,15 @@ class SplitGenomes(ProcessorStepBase):
     of the genomes mapped, as the registry had them, so a replay does not need
     that registry), and the summary's ``rows``, ``counts``, ``n_unmapped``,
     ``n_extra`` and ``duplicates``; the code calls ``split_genomes`` with the
-    mapping. Not in any built-in workflow: it is listed under "More steps".
+    mapping. A hidden step: not in the step list and not in any built-in
+    workflow; run it with ``Session.run`` or by replaying a History.
     """
 
     parent: ProcessorCore
     name: str = "split_genomes"
     description: str = "Split Genomes"
     title = "Split genomes"
+    hidden = True
     lazy_ok = True  # adds var columns only
 
     run_button_description = "Split genomes"
@@ -134,8 +136,8 @@ class SplitGenomes(ProcessorStepBase):
         existing = [c for c in ("gene_id", GENE_GENOME) if c in var.columns]
         if existing and params.get("on_conflict", "error") == "error":
             return (
-                f"adata.var already has {' and '.join(existing)} (sclab-reads "
-                "writes them): choose 'replace' to overwrite"
+                f"adata.var already has {' and '.join(existing)}: choose "
+                "'replace' to overwrite, or 'skip' to write nothing"
             )
         return None
 

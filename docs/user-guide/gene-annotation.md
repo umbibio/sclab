@@ -319,11 +319,11 @@ or has changed.
 The step **Split genomes** (Processing, before Attach gene info) runs
 `split_genomes`. Its **Prefixes** start as `detect_prefixes` finds them, each
 mapped to its registry genome's code, or to the prefix itself if the genome
-is unknown. Another UI can edit them; the dashboard shows only the genome
-column and what to do with existing columns. The History records the
+is unknown. The History records the
 mapping and the registry entries of its genomes, so a replay does not need
-that registry. The step is not in the Standard workflow: it is under "More
-steps". Attach gene info's **Match on** starts at `gene_id` when `var` has
+that registry. The step is hidden: the dashboard and the step lists leave it
+out. Run it with `Session.run("Split Genomes", ...)` or by replaying a
+History. Attach gene info's **Match on** starts at `gene_id` when `var` has
 the sclab-reads columns.
 
 `guess_genomes(adata)` suggests the organism and reference genome from the

@@ -421,8 +421,13 @@ class ProcessorCore(EventClient):
 
         # we add the new steps
         for step_group_name, steps_list in steps.items():
-            group_steps_dict = {schema.step_title(step): step for step in steps_list}
-            self._add_step_group(step_group_name, group_steps_dict)
+            group_steps_dict = {
+                schema.step_title(step): step
+                for step in steps_list
+                if not getattr(step, "hidden", False)
+            }
+            if group_steps_dict:
+                self._add_step_group(step_group_name, group_steps_dict)
 
             # we register the new steps
             for step in steps_list:

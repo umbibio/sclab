@@ -6,13 +6,16 @@ import json
 import anndata
 import numpy as np
 import pandas as pd
+import pytest
 
 import sclab.methods
+from sclab import SCLabDashboard
 from sclab.dataset.processor import schema
 from sclab.dataset.processor._codegen import LOAD_PLACEHOLDER
 from sclab.gui.components._split_genomes import NO_SPLIT
 from sclab.methods import SplitGenomes
 from sclab.session import Session, read_step_history
+from sclab.tools.annotate import split_genomes
 from sclab.workflows import builtin
 
 STEP = "Split Genomes"
@@ -34,12 +37,20 @@ def make_adata():
     return anndata.AnnData(np.ones((3, 4), dtype=np.float32), var=var)
 
 
-def test_registered_not_in_any_builtin_workflow():
+def test_registered_hidden_not_in_any_builtin_workflow():
     out = schema.step_schema(SplitGenomes)
     assert out["name"] == "split_genomes" and out["description"] == STEP
     assert out["category"] == "processing"
     names = [s["name"] for s in sclab.methods.list_steps()]
     assert names.index("split_genomes") == names.index("attach_gene_info") - 1
+    (listed_,) = [s for s in sclab.methods.list_steps() if s["name"] == "split_genomes"]
+    assert listed_["hidden"] and out["hidden"]
+    session = Session(make_adata(), workflow="")
+    assert STEP not in [s["description"] for s in session.steps()]
+    dash = SCLabDashboard(make_adata())
+    assert STEP in dash.processor.steps
+    for group in dash.processor.main_accordion.children[1:]:
+        assert "Split genomes" not in group.titles
     for workflow in builtin().values():
         assert "split_genomes" not in [s.step for s in workflow.steps]
 
@@ -58,6 +69,31 @@ def test_reasons():
     assert session.panel_state(STEP, {"on_conflict": "replace"})["reason"] is None
     bad = session.panel_state(STEP, {"prefixes": {"GRCh38_": 3}})["reason"]
     assert bad.startswith("prefixes['GRCh38_'] must be")
+
+
+@pytest.mark.parametrize("column", ["gene_id", "gene_genome"])
+def test_one_existing_column_follows_on_conflict(column):
+    adata = make_adata()
+    adata.var[column] = list("abcd")
+    before = adata.var.copy()
+    session = Session(adata, workflow="")
+    assert f"already has {column}:" in session.panel_state(STEP)["reason"]
+    with pytest.raises(ValueError, match=f"already has {column}:"):
+        session.run(STEP)
+    prefixes = {"GRCh38_": HUMAN, "mm10___": MOUSE}
+    with pytest.raises(ValueError, match=rf"already has \['{column}'\]"):
+        split_genomes(session.adata, prefixes)
+    pd.testing.assert_frame_equal(session.adata.var, before)
+
+    skipped = session.run(STEP, {"on_conflict": "skip"})
+    assert skipped["status"] == "success", skipped.get("error")
+    pd.testing.assert_frame_equal(session.adata.var, before)
+
+    replaced = session.run(STEP, {"on_conflict": "replace"})
+    assert replaced["status"] == "success", replaced.get("error")
+    assert session.adata.var["gene_id"].tolist() == [n.split("_")[-1] for n in NAMES]
+    expected = [HUMAN["code"]] * 2 + [MOUSE["code"]] * 2
+    assert session.adata.var["gene_genome"].tolist() == expected
 
 
 def test_plain_string_targets_resolve_against_the_steps_registry():

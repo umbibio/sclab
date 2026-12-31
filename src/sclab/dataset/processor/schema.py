@@ -602,8 +602,8 @@ def step_schema(step_cls) -> dict:
 
     ``description`` is the step's key (of ``Processor.steps`` and of the
     history), ``label`` the name shown; ``category``: see
-    :func:`step_category`; ``hidden``: shown inside another step's panel, not
-    listed. Sources appear as ``{"source": name}``, other callables (a step's
+    :func:`step_category`; ``hidden``: not listed as a step
+    of its own. Sources appear as ``{"source": name}``, other callables (a step's
     own, ``visible``, ``enabled``) as ``{"source": "dynamic"}``: their values
     come with the panel state (``ProcessorStepBase.panel_state``). A
     :class:`File` param's ``accept`` is its :attr:`File.suffixes`; it has
