@@ -349,3 +349,27 @@ def test_import_is_light():
         "loaded = [m for m in heavy if m in sys.modules]; assert not loaded, loaded"
     )
     subprocess.run([sys.executable, "-I", "-c", code], check=True)
+
+
+def test_organisms_taxon_id(tmp_path):
+    registry = {"organisms": [{"id": "tg", "name": "T. gondii", "taxon_id": "5811"}]}
+
+    def item(value, registry=None):
+        adata = make_adata()
+        di.write(adata, {"organisms": [{"organism": "tg", **value}]})
+        path = tmp_path / "taxon.h5ad"
+        adata.write_h5ad(path)
+        back = anndata.read_h5ad(path)
+        assert di.read(back)["organisms"] == [{"organism": "tg", **value}]
+        return by_field(di.check(back, registry))["organisms"]
+
+    for value in ({}, {"taxon_id": None}, {"taxon_id": "5811"}):
+        assert item(value)["status"] == "present"
+        out = item(value, registry)
+        assert (out["status"], out["message"]) == ("present", "")
+    for bad in (5811, "NCBITaxon:5811", "58a", "", "\u00b2"):
+        out = item({"taxon_id": bad})
+        assert out["status"] == "invalid" and "as text" in out["message"]
+    out = item({"taxon_id": "9606"}, registry)
+    assert out["status"] == "present"
+    assert out["message"] == "taxon_id '9606' is not T. gondii's (5811)"

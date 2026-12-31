@@ -16,6 +16,10 @@ where it has them, at the place it puts them:
   ``adata.uns["sclab"]["dataset_info"]``, a JSON string (h5ad stores no
   nested mixed-type values).
 
+An ``organisms`` item is ``{"organism", "strain"?, "taxon_id"?}``;
+``taxon_id`` is the NCBI Taxonomy id as text, digits only (``"5811"``), as in
+the genome registry (:mod:`sclab.genomes`).
+
 Every field is optional: :func:`check` lists what is present, missing,
 partial or invalid; :func:`cellxgene_check` what a CELLxGENE submission
 would still need. Neither raises nor changes the data. Ontology terms are
@@ -287,7 +291,8 @@ FIELDS: tuple[Field, ...] = (
         "sclab",
         "Organisms",
         'The species in the sample: [{"organism": <organism id or name>, '
-        '"strain": <strain id or name, optional>}] (see sclab.genomes); the '
+        '"strain": <strain id or name, optional>, "taxon_id": <NCBI Taxonomy '
+        'id as text, e.g. "5811", optional>}] (see sclab.genomes); the '
         "cells' strain, not the reference's",
         type="list[dict]",
     ),
@@ -734,6 +739,10 @@ def _organisms_ok(value) -> bool:
         and isinstance(o.get("organism"), str)
         and o["organism"]
         and isinstance(o.get("strain", ""), str)
+        and (
+            (taxon := o.get("taxon_id")) is None
+            or (isinstance(taxon, str) and re.fullmatch("[0-9]+", taxon))
+        )
         for o in value
     )
 
@@ -796,11 +805,23 @@ def _check_field_value(adata, field: Field, value, registry=None) -> dict:
     elif field.name == "organisms":
         if not _organisms_ok(value):
             return _item(
-                field, "invalid", 'each needs an "organism" (text; "strain" text)'
+                field,
+                "invalid",
+                'each needs an "organism" (text; "strain" text; "taxon_id" '
+                'digits as text, e.g. "5811", not a number)',
             )
         if registry is not None:
-            if problems := _organism_entries(registry, value)[1]:
+            found, problems = _organism_entries(registry, value)
+            if problems:
                 return _item(field, "invalid", "; ".join(problems))
+            hints = [  # hints only: still present
+                f"taxon_id {item['taxon_id']!r} is not {o['name']}'s ({o['taxon_id']})"
+                for item, o in zip(value, found)
+                if item.get("taxon_id")
+                and o["taxon_id"]
+                and item["taxon_id"] != o["taxon_id"]
+            ]
+            return _item(field, "present", "; ".join(hints))
     elif field.name == "reference" and registry is not None:
         reference = next((r for r in registry.references if r["id"] == value), None)
         if reference is None:
@@ -845,10 +866,12 @@ def check(adata, registry=None) -> list[dict]:
     whose ``"assembly"`` is not a genome's name or alias (any case), or whose
     ``"accession"`` is not that registry genome's, gets a hint in its
     message; its status stays ``"present"``. ``organisms`` items must have
-    an ``"organism"`` (and an optional ``"strain"``) of text; with a
+    an ``"organism"`` (and an optional ``"strain"``) of text, and an optional
+    ``"taxon_id"`` of digits as text (or None); with a
     registry, an organism that is no registry organism's id or name, or a
     strain that is not one of its organism's strains (id, name or alias),
-    makes it ``"invalid"``. A ``reference`` that is no registry reference's
+    makes it ``"invalid"``, and a ``taxon_id`` other than the registry
+    organism's gets a hint (status still ``"present"``). A ``reference`` that is no registry reference's
     id is ``"invalid"``; else its message gives the accessions the reference
     derives (``"unknown"`` where its genome has none) and hints at the
     reference's organisms that ``organisms`` does not list (status still
