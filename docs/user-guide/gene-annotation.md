@@ -230,6 +230,22 @@ gets the code. `var_names` do not change. Other points:
   column is kept and the summary's `name_column` is `"kept existing
   <column>"`. Pass `name_column=False` to write no `gene_name`. A
   `gene_name` written by an earlier split follows `on_conflict`.
+- **Names as var_names, prefixed ids in a column.** Read with symbols as
+  `var_names` (`GRCh38_CD3E`), a Cell Ranger file keeps its ids in
+  `var["gene_ids"]` (`GRCh38_ENSG00000198851`). By default
+  (`id_column="auto"`) that column is used when most of the mapped genes
+  carry the same prefixes there: `gene_id` gets the id without its prefix,
+  `gene_name` the symbol without its prefix, so a symbol shared by two
+  genomes (`CD3E`) no longer gives repeated ids. The genome still comes
+  from the name's prefix. A gene whose id has no prefix, or another
+  genome's (a warning), gets its `gene_id` from the name; the summary's
+  `n_id_fallback` counts them. Pass `id_column=None` to split `var_names`
+  only, or name another column. The summary and the record say which
+  column was used (`id_column`, None for `var_names`).
+- **Ids as var_names, prefixed names in a column.** If a name column other
+  than `gene_name` (`gene_symbols`, `feature_name`, ...) carries the same
+  prefixes, `gene_name` is written from it without the prefix; the column
+  itself is kept. The summary's and the record's `name_source` name it.
 
 - `genome_column="genome"` reads each gene's prefix from that column.
 - A gene already tagged `"extra"` keeps its tag and id. With
@@ -243,8 +259,8 @@ gets the code. `var_names` do not change. Other points:
   summary's `duplicates`) but not refused. `duplicates["n"]` counts genes,
   not distinct ids.
 - The run is recorded in `adata.uns["sclab"]["split_genomes"]`, with
-  `name_column` and the columns written (`added`). A `gene_genome` column
-  without this record came with the file.
+  `name_column`, `id_column`, `name_source` and the columns written
+  (`added`). A `gene_genome` column without this record came with the file.
 
 `sclab.genomes.find_genome(code)` gives the registry genome of a code
 (`Pfalciparum3D7`, `Homo_sapiens.GRCh38`, `HsapiensGRCh38`, `mm10`): it

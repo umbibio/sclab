@@ -218,9 +218,10 @@ API being added now. Update this list as items land or change.
   `sclab.tools.annotate.split_genomes` (targets `{"genome", "code"}`, a
   genome code or id string, `"extra"`, None; var `gene_id` / `gene_genome`;
   `name_column=True` and var `gene_name`, the summary's `name_column`;
-  `uns["sclab"]["split_genomes"]` with `name_column` and `added`) and the
-  step `SplitGenomes` ("Split Genomes", `split_genomes`; param
-  `name_column`); `gene_genome == "extra"` (sclab-reads' extra
+  `id_column="auto"`, the summary's `id_column`, `n_id_fallback`,
+  `name_source`; `uns["sclab"]["split_genomes"]` with `name_column`,
+  `id_column`, `name_source` and `added`) and the step `SplitGenomes`
+  ("Split Genomes", `split_genomes`; params `name_column`, `id_column`); `gene_genome == "extra"` (sclab-reads' extra
   sequences, skipped by `attach_gene_info`, `n_extra`); `attach_gene_info`'s
   `key` default (`gene_id` with given tags) and tag selection
   (`n_selected`, `selected_by`)

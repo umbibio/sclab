@@ -384,6 +384,103 @@ def test_split_refuses_bad_targets(value, match):
         split_genomes(adata, {}, on_conflict="keep_both")
 
 
+def barnyard_adata():
+    """Cell Ranger barnyard read with symbols as var_names: ``gene_ids``
+    prefixed as they are; CD3E in both genomes."""
+    names = ["GRCh38_CD3E", "GRCh38_ACTB", "mm10___CD3E", "mm10___Gapdh"]
+    ids = ["GRCh38_ENSG00000198851", "GRCh38_ENSG00000075624",
+           "mm10___ENSMUSG00000032093", "mm10___ENSMUSG00000057666"]  # fmt: skip
+    var = pd.DataFrame({"gene_ids": ids, "feature_types": "Gene Expression",
+                        "genome": pd.Categorical(["GRCh38"] * 2 + ["mm10"] * 2)},
+                       index=names)  # fmt: skip
+    return anndata.AnnData(np.ones((2, 4), dtype=np.float32), var=var)
+
+
+BARNYARD = {"GRCh38_": HUMAN, "mm10___": MOUSE}
+
+
+@pytest.mark.parametrize("genome_column", [None, "genome"])
+def test_split_ids_from_gene_ids_are_unique(genome_column):
+    adata = barnyard_adata()
+    summary = split_genomes(adata, BARNYARD, genome_column=genome_column)
+    var = adata.var
+    ids = adata.var["gene_ids"].str.split("_").str[-1].tolist()
+    assert var["gene_id"].tolist() == ids
+    assert ids == ["ENSG00000198851", "ENSG00000075624",
+                   "ENSMUSG00000032093", "ENSMUSG00000057666"]  # fmt: skip
+    assert var["gene_name"].tolist() == ["CD3E", "ACTB", "CD3E", "Gapdh"]
+    assert listed(var["gene_genome"]) == [HUMAN["code"]] * 2 + [MOUSE["code"]] * 2
+    assert var["gene_ids"].tolist()[0] == "GRCh38_ENSG00000198851"  # kept
+    assert summary["duplicates"] == {"n": 0, "examples": []}
+    assert (summary["id_column"], summary["n_id_fallback"]) == ("gene_ids", 0)
+    assert summary["name_source"] is None and summary["name_column"] == "gene_name"
+    record = json.loads(adata.uns["sclab"]["split_genomes"])
+    assert record["id_column"] == "gene_ids" and record["n_id_fallback"] == 0
+    assert record["duplicates"]["n"] == 0 and record["name_source"] is None
+    explicit = barnyard_adata()
+    split_genomes(explicit, BARNYARD, id_column="gene_ids")
+    pd.testing.assert_frame_equal(explicit.var, var)
+
+
+def test_split_id_column_none_is_the_names():
+    old = barnyard_adata()
+    with pytest.warns(UserWarning, match="2 genes share a gene_id"):
+        summary = split_genomes(old, BARNYARD, id_column=None)
+    assert old.var["gene_id"].tolist() == ["CD3E", "ACTB", "CD3E", "Gapdh"]
+    assert old.var["gene_name"].tolist() == old.var["gene_id"].tolist()
+    assert summary["duplicates"] == {"n": 2, "examples": ["CD3E"]}
+    assert (summary["id_column"], summary["n_id_fallback"]) == (None, 0)
+    # as before id_column: no gene_ids column, or one not prefixed as the names
+    plain = barnyard_adata()
+    plain.var["gene_ids"] = plain.var["gene_ids"].str.split("_").str[-1]
+    with pytest.warns(UserWarning, match="share a gene_id"):
+        auto = split_genomes(plain, BARNYARD)
+    assert auto["id_column"] is None
+    assert plain.var["gene_id"].tolist() == old.var["gene_id"].tolist()
+    with pytest.raises(ValueError, match="id_column: adata.var has no column 'ids'"):
+        split_genomes(barnyard_adata(), BARNYARD, id_column="ids")
+
+
+def test_split_id_fallback_and_disagreements():
+    adata = barnyard_adata()
+    adata.var["gene_ids"] = ["GRCh38_ENSG00000198851", "ENSG00000075624",
+                             "GRCh38_ENSG00000000001", None]  # fmt: skip
+    with pytest.warns(UserWarning, match="1 genes' gene_ids prefix names another"):
+        summary = split_genomes(adata, BARNYARD, id_column="gene_ids")
+    # no prefix, another genome's, missing: from the names, counted
+    assert adata.var["gene_id"].tolist() == ["ENSG00000198851", "ACTB", "CD3E", "Gapdh"]
+    assert summary["n_id_fallback"] == 3 and summary["id_column"] == "gene_ids"
+    # auto: most mapped genes lack the prefix, so not the id column
+    again = barnyard_adata()
+    again.var["gene_ids"] = adata.var["gene_ids"].tolist()
+    with pytest.warns(UserWarning, match="share a gene_id"):
+        assert split_genomes(again, BARNYARD)["id_column"] is None
+    # a gene without a genome keeps its id as it is
+    mixed = barnyard_adata()
+    split_genomes(mixed, {"GRCh38_": HUMAN, "mm10___": None})
+    assert mixed.var["gene_id"].tolist()[2:] == mixed.var["gene_ids"].tolist()[2:]
+
+
+@pytest.mark.parametrize("column", ["gene_symbols", "feature_name"])
+def test_split_name_from_a_prefixed_name_column(column):
+    adata = cellranger_adata(n_human=2, n_mouse=1)  # ids as var_names
+    adata.var[column] = ["GRCh38_CD3E", "TP53", "mm10___Cd3e"]  # TP53: no prefix
+    summary = split_genomes(adata, {"GRCh38_": HUMAN, "mm10___": MOUSE})
+    assert adata.var["gene_name"].tolist() == ["CD3E", "ENSG00000000002", "Cd3e"]
+    assert adata.var[column].tolist() == ["GRCh38_CD3E", "TP53", "mm10___Cd3e"]
+    assert adata.var["gene_id"].tolist() == ensg(2) + ensmusg(1)
+    assert (summary["name_column"], summary["name_source"]) == ("gene_name", column)
+    assert summary["added"] == ["gene_id", "gene_genome", "gene_name"]
+    assert json.loads(adata.uns["sclab"]["split_genomes"])["name_source"] == column
+    # never over the file's gene_name, even prefixed
+    own = cellranger_adata(n_human=1, n_mouse=1)
+    own.var["gene_name"] = ["GRCh38_CD3E", "mm10___Cd3e"]
+    kept = split_genomes(own, {"GRCh38_": HUMAN, "mm10___": MOUSE},
+                         on_conflict="replace")  # fmt: skip
+    assert kept["name_column"] == "kept existing gene_name"
+    assert own.var["gene_name"].tolist() == ["GRCh38_CD3E", "mm10___Cd3e"]
+
+
 # -- attach_gene_info on the split / sclab-reads columns ------------------------
 
 

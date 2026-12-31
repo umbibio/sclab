@@ -147,6 +147,66 @@ def test_an_entry_recorded_without_name_column_replays_without_it():
     assert "name_column=False" in target.processor.steps[STEP].to_code(old["params"])
 
 
+def barnyard():
+    """Symbols as var_names (CD3E in both genomes), ``gene_ids`` prefixed."""
+    names = ["GRCh38_CD3E", "GRCh38_ACTB", "mm10___CD3E", "mm10___Gapdh"]
+    var = pd.DataFrame(
+        {"gene_ids": NAMES, "genome": pd.Categorical(["GRCh38"] * 2 + ["mm10"] * 2)},
+        index=names,
+    )
+    return anndata.AnnData(np.ones((3, 4), dtype=np.float32), var=var)
+
+
+def test_id_column_auto_recorded_as_used_h5ad_replay_and_code(tmp_path):
+    session = Session(barnyard(), workflow="")
+    state = session.panel_state(STEP)
+    assert state["params"]["id_column"]["value"] == "auto"
+    messages = []
+    session.processor.steps[STEP].update_output = lambda m, clear=True: messages.append(m)
+    entry = session.run(STEP)
+    assert entry["status"] == "success", entry.get("error")
+    assert messages[-1].endswith("; gene_id from gene_ids")
+    recorded = entry["params"]
+    assert (recorded["id_column"], recorded["n_id_fallback"]) == ("gene_ids", 0)
+    step = session.processor.steps[STEP]
+    assert "gene_ids" in step.inputs(recorded, session.adata)[0]["location"]["var"]
+    assert recorded["duplicates"] == {"n": 0, "examples": []}
+    var = session.adata.var.copy()
+    assert var["gene_id"].tolist() == [n.split("_")[-1] for n in NAMES]
+    assert var["gene_name"].tolist() == ["CD3E", "ACTB", "CD3E", "Gapdh"]
+
+    code = session.to_code()
+    assert 'id_column="gene_ids"' in code
+    namespace = {"input_adata": barnyard()}
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    pd.testing.assert_frame_equal(namespace["adata"].var, var)
+
+    session.adata.write_h5ad(tmp_path / "barnyard.h5ad")
+    saved = anndata.read_h5ad(tmp_path / "barnyard.h5ad")
+    assert json.loads(saved.uns["sclab"]["split_genomes"])["id_column"] == "gene_ids"
+    target = Session(barnyard(), workflow="")
+    (new,) = target.replay(read_step_history(saved))
+    assert new["params"] == recorded
+    pd.testing.assert_frame_equal(target.adata.var, var)
+
+    none = Session(barnyard(), workflow="").run(STEP, {"id_column": None})
+    assert none["status"] == "success" and none["params"]["id_column"] is None
+    assert "id_column=None" in session.processor.steps[STEP].to_code(none["params"])
+
+
+def test_a_dev120_entry_replays_with_ids_from_var_names():
+    session = Session(barnyard(), workflow="")
+    assert session.run(STEP, {"id_column": None})["status"] == "success"
+    (old,) = session.history()
+    for k in ("id_column", "n_id_fallback", "name_source"):  # not recorded then
+        del old["params"][k]
+    target = Session(barnyard(), workflow="")
+    (new,) = target.replay([old])
+    assert new["status"] == "success" and new["params"]["id_column"] is None
+    assert target.adata.var["gene_id"].tolist() == ["CD3E", "ACTB", "CD3E", "Gapdh"]
+    assert "id_column=None" in target.processor.steps[STEP].to_code(old["params"])
+
+
 def test_plain_string_targets_resolve_against_the_steps_registry():
     registry = {"organisms": [{"id": "o", "name": "Fooia barii"}],
                 "genomes": [{"id": "g", "name": "FB1", "organism": "o"}]}  # fmt: skip

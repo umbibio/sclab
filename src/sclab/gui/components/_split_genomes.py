@@ -26,6 +26,13 @@ def _genome_columns(step, params) -> dict:
     }
 
 
+def _id_columns(step, params) -> dict:
+    columns = _genome_columns(step, params)
+    del columns["none (match the prefixes)"]
+    return {"auto (gene_ids if prefixed as the names)": "auto",
+            "none (the gene names)": None} | columns  # fmt: skip
+
+
 def _default_genome_column(step, params):
     return "genome" if "genome" in step.parent.dataset.adata.var.columns else None
 
@@ -86,13 +93,16 @@ class SplitGenomes(ProcessorStepBase):
     records the mapping, ``genome_entries`` (``{genome id: its registry entry}``
     of the genomes mapped, as the registry had them, so a replay does not need
     that registry), and the summary's ``rows``, ``counts``, ``n_unmapped``,
-    ``n_extra``, ``duplicates`` and ``added`` (``gene_name`` among them when
-    ``name_column``, the default, wrote it; not over a name column ``var``
-    has); the code calls ``split_genomes`` with the mapping (and
+    ``n_extra``, ``duplicates``, ``n_id_fallback``, ``name_source`` and
+    ``added`` (``gene_name`` among them when ``name_column``, the default,
+    wrote it; not over a name column ``var`` has, unless that one is
+    prefixed). ``id_column`` is recorded as the column used (None: the
+    names), so ``"auto"`` replays as it resolved. The code calls
+    ``split_genomes`` with the mapping and ``id_column`` (and
     ``name_column=False`` if so; an entry recorded without ``name_column``
-    replays without it, as it ran). A hidden step: not in the step list and
-    not in any built-in workflow; run it with ``Session.run`` or by
-    replaying a History.
+    or ``id_column`` replays without them, as it ran). A hidden step: not in
+    the step list and not in any built-in workflow; run it with
+    ``Session.run`` or by replaying a History.
     """
 
     parent: ProcessorCore
@@ -110,6 +120,14 @@ class SplitGenomes(ProcessorStepBase):
             _genome_columns,
             _default_genome_column,
             help="A var column naming each gene's genome (Cell Ranger's 'genome')",
+        ),
+        schema.Choice(
+            "id_column",
+            "Gene id column",
+            _id_columns,
+            "auto",
+            help="A var column of unique gene ids prefixed as the names "
+            "(Cell Ranger's 'gene_ids'), for var['gene_id']",
         ),
         schema.Data("reference", "Reference", help="A reference id, for detection"),
         schema.Data("registry", "Genome registry", help="The registry the id is in"),
@@ -157,8 +175,9 @@ class SplitGenomes(ProcessorStepBase):
         return "Python · sclab.tools.annotate.split_genomes"
 
     def replay_params(self, params: dict) -> dict:
-        # recorded before name_column existed: it wrote no gene_name
-        return {"name_column": False, **params}
+        # recorded before name_column / id_column existed: it wrote no
+        # gene_name, and gene_id from var_names
+        return {"name_column": False, "id_column": None, **params}
 
     def resolved_params(self, params: dict) -> dict:
         resolved = super().resolved_params(params)
@@ -184,6 +203,7 @@ class SplitGenomes(ProcessorStepBase):
     def to_code(self, params: dict) -> str:
         kwargs = {"genome_column": params.get("genome_column")}
         kwargs = {k: v for k, v in kwargs.items() if v is not None}
+        kwargs["id_column"] = params.get("id_column")  # missing: recorded before it
         if not params.get("name_column", False):  # missing: recorded before it
             kwargs["name_column"] = False
         return call(
@@ -207,7 +227,11 @@ class SplitGenomes(ProcessorStepBase):
                     tags.append("gene_extra_flag")
         if params.get("name_column", True) and "gene_name" in adata.var.columns:
             record = f"{UNS_KEY}/{SPLIT_KEY}"  # an earlier split's gene_name?
-        return declare(var=[params.get("genome_column"), *tags], uns=record)
+        # an explicit id column (as recorded) is required; "auto" and the name
+        # columns are read only if there
+        id_column = params.get("id_column")
+        id_column = None if id_column == "auto" else id_column
+        return declare(var=[params.get("genome_column"), id_column, *tags], uns=record)
 
     @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
@@ -234,6 +258,7 @@ class SplitGenomes(ProcessorStepBase):
         on_conflict: str = "error",
         genome_entries: dict | None = None,
         name_column: bool = True,
+        id_column: str | None = "auto",
     ):
         adata = self.parent.dataset.adata
         recorded = getattr(self, "_recorded", {})
@@ -243,13 +268,21 @@ class SplitGenomes(ProcessorStepBase):
             adata,
             prefixes,
             genome_column=genome_column,
+            id_column=id_column,
             name_column=name_column,
             on_conflict=on_conflict,
         )
         keys = ("rows", "counts", "n_unmapped", "n_extra", "duplicates", "added")
+        keys += ("id_column", "n_id_fallback", "name_source")  # the column used
         recorded.update({k: summary[k] for k in keys})
         counts = ", ".join(f"{n:,} {c}" for c, n in summary["counts"].items())
         message = f"{counts or 'no genome'}; {summary['n_unmapped']:,} unmapped"
+        if summary["id_column"]:
+            message += f"; gene_id from {summary['id_column']}"
+            if n := summary["n_id_fallback"]:
+                message += f" ({n:,} from the names)"
+        if summary["name_source"]:
+            message += f"; gene_name from {summary['name_source']}"
         if (n := summary["duplicates"]["n"]) > 0:
             message += f"; {n:,} genes share a gene_id"
         if summary["name_column"] and summary["name_column"] != "gene_name":
