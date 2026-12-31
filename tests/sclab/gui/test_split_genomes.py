@@ -96,6 +96,57 @@ def test_one_existing_column_follows_on_conflict(column):
     assert session.adata.var["gene_genome"].tolist() == expected
 
 
+def test_name_column_off_kept_and_recorded(tmp_path):
+    session = Session(make_adata(), workflow="")
+    entry = session.run(STEP, {"name_column": False})
+    assert entry["status"] == "success", entry.get("error")
+    assert entry["params"]["name_column"] is False
+    assert entry["params"]["added"] == ["gene_id", "gene_genome"]
+    assert "gene_name" not in session.adata.var
+    record = json.loads(session.adata.uns["sclab"]["split_genomes"])
+    assert record["name_column"] is False and "gene_name" not in record["added"]
+    code = session.to_code()
+    assert "name_column=False" in code
+    namespace = {"input_adata": make_adata()}
+    exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
+    assert "gene_name" not in namespace["adata"].var
+
+    def named():
+        adata = make_adata()
+        adata.var["symbol"] = ["A", "B", "C", "D"]
+        return adata
+
+    session = Session(named(), workflow="")
+    messages = []
+    session.processor.steps[STEP].update_output = lambda m, clear=True: messages.append(m)
+    assert session.panel_state(STEP)["outputs"][0]["location"] == {
+        "var": ["gene_id", "gene_genome"]
+    }
+    entry = session.run(STEP)
+    assert entry["status"] == "success", entry.get("error")
+    assert entry["params"]["added"] == ["gene_id", "gene_genome"]
+    assert messages[-1].endswith("; kept existing symbol")
+    assert "gene_name" not in session.adata.var
+    assert session.adata.var["symbol"].tolist() == ["A", "B", "C", "D"]
+    session.adata.write_h5ad(tmp_path / "named.h5ad")
+    saved = anndata.read_h5ad(tmp_path / "named.h5ad")
+    target = Session(named(), workflow="")
+    (new,) = target.replay(read_step_history(saved))
+    assert new["params"] == entry["params"]
+
+
+def test_an_entry_recorded_without_name_column_replays_without_it():
+    session = Session(make_adata(), workflow="")
+    session.run(STEP, {"name_column": False})
+    (old,) = session.history()
+    del old["params"]["name_column"]  # recorded before name_column existed
+    target = Session(make_adata(), workflow="")
+    (new,) = target.replay([old])
+    assert new["status"] == "success" and new["params"]["name_column"] is False
+    assert "gene_name" not in target.adata.var
+    assert "name_column=False" in target.processor.steps[STEP].to_code(old["params"])
+
+
 def test_plain_string_targets_resolve_against_the_steps_registry():
     registry = {"organisms": [{"id": "o", "name": "Fooia barii"}],
                 "genomes": [{"id": "g", "name": "FB1", "organism": "o"}]}  # fmt: skip
@@ -120,7 +171,8 @@ def test_run_history_h5ad_replay_code_then_attach(tmp_path, monkeypatch):
     assert state["reason"] is None
     assert state["params"]["genome_column"]["value"] == "genome"
     assert state["params"]["prefixes"]["value"] == {"GRCh38_": HUMAN, "mm10___": MOUSE}
-    assert state["outputs"][0]["location"] == {"var": ["gene_id", "gene_genome"]}
+    location = {"var": ["gene_id", "gene_genome", "gene_name"]}
+    assert state["outputs"][0]["location"] == location
     messages = []
     session.processor.steps[STEP].update_output = lambda m, clear=True: messages.append(m)
 
@@ -135,12 +187,16 @@ def test_run_history_h5ad_replay_code_then_attach(tmp_path, monkeypatch):
     assert [r["n"] for r in recorded["rows"]] == [2, 2]
     assert recorded["counts"] == {"Homo_sapiens.GRCh38": 2, "Mus_musculus.GRCm38": 2}
     assert recorded["duplicates"] == {"n": 0, "examples": []}
+    assert recorded["name_column"] is True
+    assert recorded["added"] == ["gene_id", "gene_genome", "gene_name"]
     var = session.adata.var.copy()
     assert var["gene_id"].tolist() == [n.split("_")[-1] for n in NAMES]
+    assert var["gene_name"].tolist() == var["gene_id"].tolist()
 
     code = session.to_code()
     assert "sclab.tools.annotate.split_genomes(" in code
     assert 'genome_column="genome"' in code
+    assert "name_column" not in code
     namespace = {"input_adata": make_adata()}
     exec(code.replace(LOAD_PLACEHOLDER, "adata = input_adata"), namespace)
     pd.testing.assert_frame_equal(namespace["adata"].var, var)

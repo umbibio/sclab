@@ -8,7 +8,13 @@ from sclab._io import suffix_of
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.dataset.processor.step._step import declare, layer_slot
+from sclab.dataset.processor.step._step import (
+    GENE_KEY,
+    declare,
+    gene_key,
+    layer_slot,
+)
+from sclab.gene_sets import _ids
 from sclab.utils import (
     layer_keys,
     layer_options,
@@ -139,13 +145,18 @@ class ScType(ProcessorStepBase):
     :func:`sclab.utils.unscaled_layer`); raw counts are refused, scaled
     data run with a warning. Marker genes match the var_names exactly, or,
     unless ``match_case``, ignoring case when exactly one var_name does (see
-    ``classify_cells``). Labels go to ``obs[key_added]`` (NA below
-    ``threshold``) and ``obs[key_added + "_noNA"]``; with ``save_scores``,
-    also ``obs[key_added + "_score"]`` and ``obsm[key_added + "_scores"]``.
+    ``classify_cells``); with sclab-reads' or ``split_genomes``' columns,
+    ``var["gene_id"]`` instead (see :func:`sclab.gene_sets.match_key`).
+    Labels go to ``obs[key_added]`` (NA below ``threshold``) and
+    ``obs[key_added + "_noNA"]``; with ``save_scores``, also
+    ``obs[key_added + "_score"]`` and ``obsm[key_added + "_scores"]``.
 
     The history records the markers file's name, sha256 and size
     (``markers_file``, ``markers_sha256``, ``markers_size``, as for any
-    :class:`schema.File`), and the format, tissue and columns used. A
+    :class:`schema.File`), the format, tissue and columns used, and
+    ``gene_key``, the ``var`` column the markers matched on (None: the
+    var_names, also for an entry recorded without it; the code passes it as
+    ``key=``). A
     replay refuses to run if the file at ``markers_path`` is missing or its
     sha256 differs. The generated code
     reads the file with ``read_markers`` and calls ``classify_cells``.
@@ -288,6 +299,7 @@ class ScType(ProcessorStepBase):
                 path,
                 var_names=adata.var_names,
                 match_case=bool(params.get("match_case")),
+                ids=_ids(adata, gene_key(self, params)),
                 **self._read_kwargs(params),
             )
         except (OSError, ImportError, ValueError) as e:
@@ -321,6 +333,7 @@ class ScType(ProcessorStepBase):
         from sclab.tools.labeling.sctype import describe_markers
 
         resolved = super().resolved_params(params)
+        resolved[GENE_KEY] = self._gene_key = gene_key(self, params)
         path = resolved.get("markers_path")
         if not path or not os.path.isfile(path):  # not chosen yet: validate says
             return resolved
@@ -366,6 +379,7 @@ class ScType(ProcessorStepBase):
             neighbors_key=params["neighbors_key"],
             save_scores=params["save_scores"],
             match_case=params["match_case"],
+            **({"key": key} if (key := params.get(GENE_KEY)) is not None else {}),
         )
         return f"markers = {read}\n{classify}"
 
@@ -373,7 +387,10 @@ class ScType(ProcessorStepBase):
     def inputs(params: dict, adata) -> list[dict]:
         layer, cluster_key = params.get("layer"), params.get("cluster_key")
         neighbors_key = None if cluster_key is not None else params.get("neighbors_key")
-        return declare(**layer_slot(layer), obs=[cluster_key], uns=neighbors_key)
+        var = [params.get(GENE_KEY)]
+        return declare(
+            **layer_slot(layer), obs=[cluster_key], uns=neighbors_key, var=var
+        )
 
     @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
@@ -402,6 +419,7 @@ class ScType(ProcessorStepBase):
         save_scores: bool = False,
         key_added: str = "sctype",
         match_case: bool = False,
+        gene_key: str | None = None,
     ):
         from sclab.tools.labeling.sctype import (
             MARKER_CLASS_KEY,
@@ -417,6 +435,7 @@ class ScType(ProcessorStepBase):
             celltype_col=celltype_col,
             weight_col=weight_col,
         )
+        key = getattr(self, "_gene_key", gene_key)  # as resolved_params recorded
 
         def work(adata):
             with self.broker.jobs.output():
@@ -432,6 +451,7 @@ class ScType(ProcessorStepBase):
                     neighbors_key=None if cluster_key is not None else neighbors_key,
                     save_scores=save_scores,
                     match_case=match_case,
+                    key=key,
                 )
 
         yield from self.compute(work)

@@ -234,7 +234,8 @@ def pc_enrichment(
         PC number(s), 1-based. None (default): all.
     **ora_kwargs
         Passed to ``ora`` (``background``, ``alternative``, ``min_size``,
-        ``max_size``, ``ontology``, ``alpha``, ``key_added``).
+        ``max_size``, ``ontology``, ``alpha``, ``key_added``, ``key``; with
+        ``key``, the poles' genes are passed as their ``var[key]`` values).
         ``key_added`` defaults to ``"pc_enrichment"`` here, so a run does
         not replace ``ora``'s default ``adata.uns["enrichment"]``.
 
@@ -244,19 +245,23 @@ def pc_enrichment(
         ``ora``'s table (:data:`sclab.tools.enrichment.COLUMNS`, ``list`` the
         list name) with ``pc`` (int) and ``sign`` (``"+"`` / ``"-"``) first.
     """
+    from ..gene_sets import _ids
     from .enrichment import _collections, _incidence, ora
 
+    ids = _ids(adata, ora_kwargs.get("key"))  # ora matches lists on var[key]
+    as_keys = (lambda genes: genes) if ids is None else ids.reindex
     top = pc_top_genes(adata, n=n, pcs=pcs)
     lists, poles = {}, {}
     for (pc, sign), rows in top.groupby(["pc", "sign"], sort=False):
-        lists[f"PC{pc}{sign}"] = rows["gene"].tolist()
+        lists[f"PC{pc}{sign}"] = list(as_keys(rows["gene"].tolist()))
         poles[f"PC{pc}{sign}"] = (pc, sign)
     if "background" not in ora_kwargs:
         seen = (np.asarray(adata.varm["PCs"]) != 0).any(axis=1)
         # ora's own matching; a list background is not cut to annotated genes
-        _, S = _incidence(_collections(gene_sets), adata.var_names)
+        _, S = _incidence(_collections(gene_sets), adata.var_names, ids)
         annotated = np.asarray(S.sum(axis=0)).ravel() > 0
-        ora_kwargs["background"] = adata.var_names[seen & annotated].tolist()
+        background = adata.var_names[seen & annotated].tolist()
+        ora_kwargs["background"] = list(as_keys(background))
     ora_kwargs.setdefault("key_added", "pc_enrichment")
     df = ora(adata, gene_sets, gene_lists=lists, **ora_kwargs)
     pole = df["list"].astype(str).map(poles)

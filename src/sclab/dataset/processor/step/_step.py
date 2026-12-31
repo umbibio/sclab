@@ -94,6 +94,25 @@ def layer_slot(layer: str | None) -> dict:
     return {"X": "X"} if layer == "X" else {"layers": [layer]}
 
 
+GENE_KEY = "gene_key"  # History param: the var column gene lists matched on
+
+
+def gene_key(step, params: dict) -> str | None:
+    """The ``var`` column a step's gene lists (gene sets, markers) match on,
+    for its History's ``gene_key`` (call it in ``resolved_params``; the
+    library function's ``key=``): as given (a replay passes the recorded
+    one); None (the ``var_names``) for an entry recorded without it, so it
+    replays unchanged; else, a new run, :func:`sclab.gene_sets.match_key`
+    (``"gene_id"`` with sclab-reads' or ``split_genomes``' columns)."""
+    from ....gene_sets import match_key
+
+    if GENE_KEY in params:
+        return params[GENE_KEY]
+    if step.parent._replaying is not None:
+        return None
+    return match_key(step.parent.dataset.adata)
+
+
 def _shallow_copy(adata: AnnData) -> tuple[AnnData, dict]:
     """An AnnData sharing ``adata``'s arrays, and its entries for :func:`_apply_changes`.
 

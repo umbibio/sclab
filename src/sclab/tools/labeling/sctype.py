@@ -31,11 +31,21 @@ def _count_cell_types(markers: pd.DataFrame, marker_class_key: str) -> int:
     return int((markers[marker_class_key].cat.categories != "Unknown").sum())
 
 
-def _match_names(names: pd.Series, var_names, match_case: bool) -> pd.Series:
+def _match_names(
+    names: pd.Series, var_names, match_case: bool, ids=None
+) -> pd.Series:
     """``names`` with each symbol not in ``var_names`` replaced by the only
     var_name equal to it ignoring case (``str.casefold``), if there is
     exactly one; ``names`` itself when ``match_case`` or nothing is replaced.
-    Other symbols are kept, to be dropped as unmatched."""
+    Other symbols are kept, to be dropped as unmatched. ``ids`` (one per
+    var_name, e.g. ``var["gene_id"]``): the symbols are matched to them so,
+    and a hit becomes its var_name (an id shared by several matches none)."""
+    if ids is not None:
+        ids = pd.Index(pd.Series(ids).astype(str))
+        unique = ~ids.duplicated(keep=False)
+        to_var = dict(zip(ids[unique], pd.Index(var_names)[unique]))
+        names = _match_names(names, ids[unique], match_case)
+        return names.astype(object).map(lambda n: to_var.get(n, n))
     var_names = pd.Index(var_names)
     miss = ~names.isin(var_names)
     if match_case or not miss.any():
@@ -204,6 +214,7 @@ def classify_cells(
     save_scores: bool = False,
     specificity: Literal["sctype", "observed_range"] = "sctype",
     match_case: bool = False,
+    key: Optional[str] = None,
 ):
     """
     Classify cells based on a set of marker genes (ScType).
@@ -256,6 +267,12 @@ def classify_cells(
         several do, it is dropped. If `True`, symbols match exactly only.
         Symbols that match exactly give the same results either way.
         Unmatched symbols are dropped.
+    key
+        A `var` column to match the marker symbols on instead of
+        `adata.var_names` (with the same case rule), e.g. `"gene_id"` after
+        `sclab.tools.annotate.split_genomes` (see
+        `sclab.gene_sets.match_key`); a hit counts as its var_name. Defaults
+        to `None`: the var_names.
 
     Notes
     -----
@@ -292,8 +309,10 @@ def classify_cells(
         )
         marker_class_key = markers.loc[:, col_mask].squeeze().name
 
+    from ...gene_sets import _ids
+
     listed = markers["names"]
-    names = _match_names(listed, adata.var_names, match_case)
+    names = _match_names(listed, adata.var_names, match_case, _ids(adata, key))
     if names is not listed:  # case-insensitive hits: the var_names, deduplicated
         sign = np.sign(markers["logfoldchanges"])
         markers = markers.assign(names=names)
@@ -638,6 +657,7 @@ def describe_markers(
     celltype_col: str | None = None,
     weight_col: str | bool | None = None,
     match_case: bool = False,
+    ids=None,
 ) -> dict:
     """What :func:`read_markers` finds in a marker file, without failing on
     undecided columns or tissue: for a UI to show, and to ask what it cannot tell.
@@ -646,7 +666,8 @@ def describe_markers(
     so calling this again is cheap. The parameters are those of
     :func:`read_markers`; ``var_names``: the dataset's gene names, to count
     the markers present, matched as :func:`classify_cells` does with
-    ``match_case``.
+    ``match_case``; ``ids``: one per var_name, to match on instead (as
+    ``classify_cells``' ``key``: ``adata.var[key]``).
 
     Returns
     -------
@@ -684,7 +705,7 @@ def describe_markers(
     if var_names is not None:
         info["n_found"] = None
         if markers is not None:
-            names = _match_names(markers["names"], var_names, match_case)
+            names = _match_names(markers["names"], var_names, match_case, ids)
             genes = pd.Index(names.unique())
             info["n_found"] = int(genes.isin(var_names).sum())
     return info

@@ -217,8 +217,10 @@ API being added now. Update this list as items land or change.
   `PREFIX_COMMON`), `sclab.genomes.find_genome`,
   `sclab.tools.annotate.split_genomes` (targets `{"genome", "code"}`, a
   genome code or id string, `"extra"`, None; var `gene_id` / `gene_genome`;
-  `uns["sclab"]["split_genomes"]`) and the step `SplitGenomes` ("Split
-  Genomes", `split_genomes`); `gene_genome == "extra"` (sclab-reads' extra
+  `name_column=True` and var `gene_name`, the summary's `name_column`;
+  `uns["sclab"]["split_genomes"]` with `name_column` and `added`) and the
+  step `SplitGenomes` ("Split Genomes", `split_genomes`; param
+  `name_column`); `gene_genome == "extra"` (sclab-reads' extra
   sequences, skipped by `attach_gene_info`, `n_extra`); `attach_gene_info`'s
   `key` default (`gene_id` with given tags) and tag selection
   (`n_selected`, `selected_by`)
@@ -226,6 +228,12 @@ API being added now. Update this list as items land or change.
   `match`, `read_obo`, `Ontology`, `read_gaf`, `go_collections`),
   `sclab.preprocess.gene_set_scores` and the step `GeneSetScores` ("Gene Set
   Scores", `gene_set_scores`)
+- Matching gene lists on `var["gene_id"]`: `sclab.gene_sets.match_key`,
+  `match(..., ids=None)`, `schema.GeneSets.matched(..., ids=None)`, `key=`
+  of `gene_set_scores`, `sclab.tools.enrichment.ora` / `gsea` (recorded as
+  `params["key"]` when set), `classify_cells` (and `describe_markers(...,
+  ids=None)`); the History param `gene_key` of Gene Set Scores, Enrichment
+  and scType
 - Periodic genes: the step `PeriodicGenes` ("Periodic Genes",
   `periodic_genes`); the errors of `sclab.tools.cellflow.periodic_genes`,
   `NotPeriodicError`, `TooFewCellsPerBinError` and `TooFewBinsError`

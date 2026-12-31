@@ -209,7 +209,9 @@ def test_split_writes_ids_codes_and_a_record():
     assert summary["counts"] == {"Homo_sapiens.GRCh38": 3, "Mus_musculus.GRCm38": 2}
     assert (summary["n_unmapped"], summary["n_extra"], summary["total"]) == (0, 0, 5)
     assert summary["duplicates"] == {"n": 0, "examples": []}
-    assert summary["added"] == ["gene_id", "gene_genome"]
+    assert summary["added"] == ["gene_id", "gene_genome", "gene_name"]
+    assert summary["name_column"] == "gene_name"
+    assert var["gene_name"].tolist() == var["gene_id"].tolist()
     record = json.loads(adata.uns["sclab"]["split_genomes"])
     assert record["prefixes"] == {"GRCh38_": HUMAN, "mm10___": MOUSE}
     assert record["rows"] == summary["rows"] and record["genome_column"] is None
@@ -232,6 +234,71 @@ def test_split_targets_not_a_prefix_extra_and_unprefixed():
     assert preview["counts"] == {"Hs": 2, "Other": 1, "extra": 1}
     assert (preview["n_unmapped"], preview["n_extra"]) == (1, 1)
     assert [r["n"] for r in preview["rows"]] == [2, 1, 1, 1]
+
+
+def test_split_name_column_strips_mapped_prefixes_only():
+    names = ["Hs-A1", "Pf_B1", "tg-GFP", "plain", "marker"]
+    var = pd.DataFrame({"gene_id": [None, None, None, None, "from-file"],
+                        "gene_genome": pd.Categorical([None] * 4 + ["extra"])},
+                       index=names)  # fmt: skip
+    adata = anndata.AnnData(np.ones((1, 5), dtype=np.float32), var=var)
+    prefixes = {"Hs-": {"genome": None, "code": "Hs"}, "Pf_": None, "tg-": "extra"}
+    summary = split_genomes(adata, prefixes, on_conflict="replace")
+    # unmapped / "not a prefix" keep their names; the file's extra its id only
+    assert adata.var["gene_name"].tolist() == ["A1", "Pf_B1", "GFP", "plain", "marker"]
+    assert adata.var["gene_id"].tolist() == ["A1", "Pf_B1", "GFP", "plain", "from-file"]
+    assert summary["name_column"] == "gene_name" and "gene_name" in summary["added"]
+    record = json.loads(adata.uns["sclab"]["split_genomes"])
+    assert record["name_column"] is True
+    assert record["added"] == ["gene_id", "gene_genome", "gene_name"]
+
+    off = cellranger_adata(n_human=1, n_mouse=1)
+    summary = split_genomes(off, {"GRCh38_": HUMAN}, name_column=False)
+    assert "gene_name" not in off.var and summary["name_column"] is None
+    assert summary["added"] == ["gene_id", "gene_genome"]
+    assert json.loads(off.uns["sclab"]["split_genomes"])["name_column"] is False
+    preview = split_genomes(cellranger_adata(n_human=1, n_mouse=1), {"mm10___": MOUSE},
+                            inplace=False)  # fmt: skip
+    assert preview["var"]["gene_name"].tolist() == ["GRCh38_ENSG00000000001",
+                                                    "ENSMUSG00000000001"]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "column", ["gene_name", "symbol", "gene_symbols", "Name", "feature_name"]
+)
+@pytest.mark.parametrize("on_conflict", ["error", "replace"])
+def test_split_keeps_an_existing_name_column(column, on_conflict):
+    adata = cellranger_adata(n_human=1, n_mouse=1)
+    adata.var[column] = ["TP53", "Trp53"]
+    summary = split_genomes(adata, {"GRCh38_": HUMAN, "mm10___": MOUSE},
+                            on_conflict=on_conflict)  # fmt: skip
+    assert summary["name_column"] == f"kept existing {column}"
+    assert summary["added"] == ["gene_id", "gene_genome"]
+    assert adata.var[column].tolist() == ["TP53", "Trp53"]
+    assert column == "gene_name" or "gene_name" not in adata.var
+    # the file's gene_name stays the file's: a second split keeps it too
+    again = split_genomes(adata, {"GRCh38_": HUMAN}, on_conflict="replace")
+    assert again["name_column"] == f"kept existing {column}"
+    assert adata.var[column].tolist() == ["TP53", "Trp53"]
+
+
+def test_split_own_gene_name_follows_on_conflict():
+    adata = cellranger_adata(n_human=1, n_mouse=1)
+    split_genomes(adata, {"GRCh38_": HUMAN})
+    assert adata.var["gene_name"].tolist() == ["ENSG00000000001",
+                                               "mm10___ENSMUSG00000000001"]  # fmt: skip
+    del adata.var["gene_id"], adata.var["gene_genome"]  # only gene_name left
+    with pytest.raises(ValueError, match=r"already has \['gene_name'\]"):
+        split_genomes(adata, {"GRCh38_": HUMAN, "mm10___": MOUSE})
+    skipped = split_genomes(adata, {"mm10___": MOUSE}, on_conflict="skip")
+    assert skipped["added"] == [] and "gene_id" not in adata.var
+    replaced = split_genomes(adata, {"GRCh38_": HUMAN, "mm10___": MOUSE},
+                             on_conflict="replace")  # fmt: skip
+    assert replaced["name_column"] == "gene_name"
+    assert adata.var["gene_name"].tolist() == ["ENSG00000000001", "ENSMUSG00000000001"]
+    # name_column=False leaves the old one as it is
+    split_genomes(adata, {"GRCh38_": HUMAN}, name_column=False, on_conflict="replace")
+    assert adata.var["gene_name"].tolist() == ["ENSG00000000001", "ENSMUSG00000000001"]
 
 
 def test_split_conflicts_keep_extra_tags_and_warn_on_duplicates():

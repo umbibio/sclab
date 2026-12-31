@@ -6,8 +6,9 @@ and store it, with the run's parameters, as ``adata.uns[key_added] =
 {"params": ..., "table": ...}``, the way :func:`sclab.tools.de` stores its
 table.
 
-Genes are matched to ``adata.var_names`` as :func:`sclab.gene_sets.match`
-does (version suffixes stripped on both sides).
+Genes are matched to ``adata.var_names`` (or the ``var`` column ``key``) as
+:func:`sclab.gene_sets.match` does (version suffixes stripped on both sides);
+tables list var_names either way.
 
 ORA follows the GO enrichment method of the *T. gondii* GRN paper (the lab's
 ``tgrn.enrichment``, run with GOATOOLS): Fisher's exact test per list and set
@@ -98,9 +99,10 @@ def _collections(collections) -> list[dict]:
     return collections
 
 
-def _incidence(collections: list[dict], var_names):
+def _incidence(collections: list[dict], var_names, ids=None):
     """The sets (``[(collection, set)]``) and a sparse sets x var_names 0/1
-    matrix of their genes, matched as :func:`sclab.gene_sets.match` does."""
+    matrix of their genes, matched as :func:`sclab.gene_sets.match` does
+    (to ``ids``, one per var_name, if given)."""
     from scipy import sparse
 
     from .._gene_annotation import _strip_version
@@ -108,7 +110,8 @@ def _incidence(collections: list[dict], var_names):
     sets = [(c, s) for c in collections for s in c["sets"]]
     rows = np.repeat(np.arange(len(sets)), [len(s["genes"]) for _, s in sets])
     genes = pd.Index([g for _, s in sets for g in s["genes"]], dtype=object)
-    names = pd.Index([str(v) for v in var_names], dtype=object)
+    keys = var_names if ids is None else ids
+    names = pd.Index([str(v) for v in keys], dtype=object)
     left = pd.DataFrame({"row": rows, "key": np.asarray(_strip_version(genes))})
     right = pd.DataFrame(
         {"col": np.arange(len(names)), "key": np.asarray(_strip_version(names))}
@@ -303,7 +306,7 @@ def _de_lists(adata, de_key, contrasts, direction, padj, logfc, annotated):
     return lists
 
 
-def _explicit_lists(adata, gene_lists: dict, background, annotated):
+def _explicit_lists(adata, gene_lists: dict, background, annotated, ids=None):
     if isinstance(background, str):
         if background == "annotated":
             bg = annotated
@@ -315,11 +318,11 @@ def _explicit_lists(adata, gene_lists: dict, background, annotated):
                 f"got {background!r}"
             )
     else:
-        matched = _gene_sets.match(background, adata.var_names)["matched"]
+        matched = _gene_sets.match(background, adata.var_names, ids)["matched"]
         bg = _mask(adata.n_vars, _positions(adata, matched))
     lists = []
     for name, genes in gene_lists.items():
-        matched = _gene_sets.match(genes, adata.var_names)["matched"]
+        matched = _gene_sets.match(genes, adata.var_names, ids)["matched"]
         lists.append(
             (str(name), None, _mask(adata.n_vars, _positions(adata, matched)), bg)
         )
@@ -412,6 +415,7 @@ def ora(
     ontology=None,
     alpha: float = 0.05,
     key_added: str | None = "enrichment",
+    key: str | None = None,
 ) -> pd.DataFrame:
     """Over-representation analysis: Fisher's exact test of each gene list
     against each gene set, within the list's background.
@@ -464,6 +468,13 @@ def ora(
     key_added
         The ``adata.uns`` key to store the result under (default
         ``"enrichment"``); None: not stored.
+    key
+        A ``var`` column to match the sets' genes (and explicit lists and a
+        background list) on instead of the ``var_names``, e.g.
+        ``"gene_id"`` after :func:`sclab.tools.annotate.split_genomes` (see
+        :func:`sclab.gene_sets.match_key`); recorded in ``params`` when set.
+        None (default): the ``var_names``. A DE result's genes are
+        ``var_names`` either way, and so are ``genes``.
 
     Returns
     -------
@@ -517,14 +528,15 @@ def ora(
         raise ValueError(f"direction must be 'up', 'down' or 'both', got {direction!r}")
     collections = _collections(collections)
     ontology = _ontology(ontology)
-    sets, S = _incidence(collections, adata.var_names)
+    ids = _gene_sets._ids(adata, key)
+    sets, S = _incidence(collections, adata.var_names, ids)
     annotated = np.asarray(S.sum(axis=0)).ravel() > 0
 
     if gene_lists is not None:
         if de_key is not None:
             raise ValueError("Pass de_key or gene_lists, not both")
         background = "annotated" if background is None else background
-        lists = _explicit_lists(adata, gene_lists, background, annotated)
+        lists = _explicit_lists(adata, gene_lists, background, annotated, ids)
         rule = background if isinstance(background, str) else "list"
     else:
         if background is not None:
@@ -600,6 +612,8 @@ def ora(
         "ontology": None if ontology is None else ontology.data_version,
         "versions": _versions(),
     }
+    if key is not None:  # unset: the params as before
+        params["key"] = key
     _store(adata, key_added, df, params)
     _cite(adata, collections, "goatools")
     return df
@@ -734,6 +748,7 @@ def gsea(
     ontology=None,
     alpha: float = 0.05,
     key_added: str | None = "enrichment",
+    key: str | None = None,
 ) -> pd.DataFrame:
     """Preranked gene set enrichment analysis (GSEA) of DE results.
 
@@ -775,8 +790,8 @@ def gsea(
         Seed of the permutations (default 0). Each list draws from its own
         stream, seeded by ``seed`` and its name, so a contrast's result
         does not depend on the other contrasts run.
-    ontology, alpha, key_added
-        As in :func:`ora`.
+    ontology, alpha, key_added, key
+        As in :func:`ora` (``leading_edge`` lists var_names).
 
     Returns
     -------
@@ -816,7 +831,7 @@ def gsea(
         raise ValueError(f"nperm must be at least 1, got {nperm}")
     collections = _collections(collections)
     ontology = _ontology(ontology)
-    sets, S = _incidence(collections, adata.var_names)
+    sets, S = _incidence(collections, adata.var_names, _gene_sets._ids(adata, key))
     table, de_params = _de_entry(adata, de_key)
 
     names = np.asarray(adata.var_names, dtype=object)
@@ -909,6 +924,8 @@ def gsea(
         "ontology": None if ontology is None else ontology.data_version,
         "versions": _versions(),
     }
+    if key is not None:  # unset: the params as before
+        params["key"] = key
     _store(adata, key_added, df, params)
     _cite(adata, collections, "gsea", "fgsea")
     return df

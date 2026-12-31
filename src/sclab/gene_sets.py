@@ -47,6 +47,7 @@ __all__ = [
     "Ontology",
     "go_collections",
     "match",
+    "match_key",
     "parse_gene_list",
     "read_gaf",
     "read_obo",
@@ -167,10 +168,16 @@ def parse_gene_list(text: str) -> list[str]:
     return list(dict.fromkeys(words))
 
 
-def match(genes, var_names) -> dict:
+def match(genes, var_names, ids=None) -> dict:
     """Which ``var_names`` a gene list names, versions stripped on both sides
     (``ENSG00000141510.5`` matches ``ENSG00000141510``), as Attach Gene Info
     matches ids.
+
+    ``ids``: one value per ``var_names`` entry to compare the list with
+    instead, e.g. ``adata.var["gene_id"]`` after
+    :func:`sclab.tools.annotate.split_genomes` (``Pf_PF3D7_0100100`` is
+    named by ``PF3D7_0100100``; see :func:`match_key`). None (default): the
+    ``var_names``.
 
     Returns ``{"matched": [var_names entries, in their order], "unmatched":
     [genes of the list naming none, in its order]}``.
@@ -181,11 +188,37 @@ def match(genes, var_names) -> dict:
 
     genes = pd.Index([str(g) for g in genes], dtype=object)
     names = pd.Index([str(n) for n in var_names], dtype=object)
-    g, n = _strip_version(genes), _strip_version(names)
+    keys = names if ids is None else pd.Index([str(i) for i in ids], dtype=object)
+    if len(keys) != len(names):
+        raise ValueError(f"ids: {len(keys)} values for {len(names)} var_names")
+    g, n = _strip_version(genes), _strip_version(keys)
     return {
         "matched": names[n.isin(g)].tolist(),
         "unmatched": genes[~g.isin(n)].tolist(),
     }
+
+
+def match_key(adata) -> str | None:
+    """The ``var`` column gene lists match on in the steps (Gene Set Scores,
+    Enrichment, scType): ``"gene_id"`` when ``var["gene_id"]`` and
+    ``var["gene_genome"]`` came with the file (sclab-reads) or from
+    :func:`sclab.tools.annotate.split_genomes`, as for
+    :func:`~sclab.tools.annotate.attach_gene_info`'s ``key``; else None, the
+    ``var_names``. Library functions take it as ``key=`` (default None)."""
+    from ._gene_annotation import _id_key
+
+    return _id_key(adata)
+
+
+def _ids(adata, key):
+    """``match``'s ``ids`` for a ``var`` column ``key`` (a missing value: the
+    var_name); None for ``key=None``."""
+    if key is None:
+        return None
+    if key not in adata.var.columns:
+        raise ValueError(f"key: adata.var has no column {key!r}")
+    values = adata.var[key].astype(object)
+    return values.where(values.notna(), adata.var_names.to_series(index=values.index))
 
 
 # -- OBO / GAF ----------------------------------------------------------------

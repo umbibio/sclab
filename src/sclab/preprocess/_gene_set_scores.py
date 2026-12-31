@@ -55,6 +55,7 @@ def gene_set_scores(
     reference=None,
     registry=None,
     gene_tables=None,
+    key: str | None = None,
 ) -> dict[str, str]:
     """Per-cell percentage of counts in each gene set, as ``pct_counts_mt``.
 
@@ -63,7 +64,8 @@ def gene_set_scores(
     :func:`scanpy.pp.calculate_qc_metrics` computes ``pct_counts_<qc_var>``
     (NaN for a cell without counts). Column names: see the step's docs
     (``GO:0006412`` -> ``pct_counts_GO_0006412``; a repeat gets ``_2``).
-    Genes are matched with :func:`sclab.gene_sets.match` (versions stripped).
+    Genes are matched with :func:`sclab.gene_sets.match` (versions stripped),
+    to the ``var_names`` or the ``var`` column ``key``.
     Running again overwrites the same columns.
 
     Parameters
@@ -85,6 +87,12 @@ def gene_set_scores(
         ``{component genome id: gene table}`` for ``assign_components``: a
         component with a table has the genes in it, one without the genes
         its id patterns match. None: patterns only.
+    key
+        A ``var`` column to match the sets' genes on instead of the
+        ``var_names``, e.g. ``"gene_id"`` after
+        :func:`sclab.tools.annotate.split_genomes` (see
+        :func:`sclab.gene_sets.match_key`). None (default): the ``var_names``.
+        The columns are the same either way.
 
     Returns
     -------
@@ -104,9 +112,10 @@ def gene_set_scores(
     else:
         raise ValueError(f"No layer {layer!r}")
 
-    masks = []
+    masks, gene_ids = [], gene_sets._ids(adata, key)
     for s in sets:
-        matched = set(gene_sets.match(s["genes"], adata.var_names)["matched"])
+        found = gene_sets.match(s["genes"], adata.var_names, gene_ids)["matched"]
+        matched = set(found)
         masks.append(adata.var_names.isin(matched))
     comps = {}
     if reference is not None:

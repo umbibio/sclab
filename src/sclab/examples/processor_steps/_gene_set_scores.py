@@ -4,7 +4,13 @@ from collections.abc import Mapping
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, Name, call, literal
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.dataset.processor.step._step import NEEDS_COUNTS, declare, layer_slot
+from sclab.dataset.processor.step._step import (
+    GENE_KEY,
+    NEEDS_COUNTS,
+    declare,
+    gene_key,
+    layer_slot,
+)
 from sclab.genomes import (
     _as_registry,
     _gtf_genes,
@@ -34,10 +40,14 @@ class GeneSetScores(ProcessorStepBase):
     and extra (e.g. % host vs % parasite), matching a component's genes by
 its table in ``gene_tables`` (``{genome id: table}``, see
 :func:`sclab.genomes.assign_components`) when given. The columns are ordinary obs
-    columns, so the QC filters can use them. The history records the params
-    and ``columns``, the column -> id map (also in
+    columns, so the QC filters can use them. The history records the params,
+    ``gene_key`` (the ``var`` column the sets' genes matched on:
+    ``"gene_id"`` with sclab-reads' or ``split_genomes``' columns, see
+    :func:`sclab.gene_sets.match_key`; None: the var_names, also for an entry
+    recorded without it) and ``columns``, the column -> id map (also in
     ``adata.uns["sclab"]["gene_set_scores"]``); the generated code calls
-    ``sclab.preprocess.gene_set_scores``.
+    ``sclab.preprocess.gene_set_scores`` (with ``key=`` when ``gene_key`` is
+    set).
 
     A gene table is recorded by reference, ``{"source", "n", "sha"}``:
     ``source`` its file (a path or URL: ``gene_table_sources[genome id]``,
@@ -116,6 +126,7 @@ its table in ``gene_tables`` (``{genome id: table}``, see
         if resolved.get("layer") is None:
             resolved["layer"] = self.parent.dataset.counts_layer
         resolved["sets"] = list(resolved.get("sets") or ())
+        resolved[GENE_KEY] = self._gene_key = gene_key(self, params)
         sources = resolved.pop("gene_table_sources", None) or {}
         record_null = resolved.pop("gene_table_source_mismatch", None) == "record_null"
         tables = resolved.get("gene_tables")
@@ -182,12 +193,14 @@ its table in ``gene_tables`` (``{genome id: table}``, see
             if params.get("gene_tables") is not None:
                 setup = _tables_code(params["gene_tables"])
                 kwargs["gene_tables"] = Name("gene_tables")
+        if params.get(GENE_KEY) is not None:
+            kwargs["key"] = params[GENE_KEY]
         code = call("sclab.preprocess.gene_set_scores", ADATA, params["sets"], **kwargs)
         return setup + code
 
     @staticmethod
     def inputs(params: dict, adata) -> list[dict]:
-        return declare(**layer_slot(params.get("layer")))
+        return declare(**layer_slot(params.get("layer")), var=[params.get(GENE_KEY)])
 
     @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
@@ -209,6 +222,7 @@ its table in ``gene_tables`` (``{genome id: table}``, see
         gene_tables=None,
         gene_table_sources=None,
         gene_table_source_mismatch="raise",
+        gene_key: str | None = None,
     ):
         dataset = self.parent.dataset
         if gene_tables:  # recorded references: read and checked
@@ -224,6 +238,7 @@ its table in ``gene_tables`` (``{genome id: table}``, see
             reference=reference,
             registry=registry,
             gene_tables=gene_tables,
+            key=getattr(self, "_gene_key", gene_key),  # as resolved_params recorded
         )
         getattr(self, "_recorded", {})["columns"] = columns
         self.update_output(f"Added {len(columns)} column(s): {', '.join(columns)}")

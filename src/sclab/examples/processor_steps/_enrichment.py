@@ -5,7 +5,7 @@ from sclab import gene_sets
 from sclab.dataset.processor import ProcessorCore, schema
 from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
-from sclab.dataset.processor.step._step import declare
+from sclab.dataset.processor.step._step import GENE_KEY, declare, gene_key
 
 from ._differential_expression import is_de_result
 
@@ -89,7 +89,11 @@ class Enrichment(ProcessorStepBase):
 
     The table goes to ``adata.uns["enrichment[_<name>]"]`` (``{"params",
     "table"}``, as DE results) and the results registry; the history records
-    the params and the generated code calls the library function.
+    the params, with ``gene_key`` (the ``var`` column the sets, lists and
+    background matched on: ``"gene_id"`` with sclab-reads' or
+    ``split_genomes``' columns, see :func:`sclab.gene_sets.match_key`; None:
+    the var_names, also for an entry recorded without it), and the generated
+    code calls the library function (``key=`` when ``gene_key`` is set).
     """
 
     parent: ProcessorCore
@@ -244,6 +248,7 @@ class Enrichment(ProcessorStepBase):
         resolved = super().resolved_params(params)
         resolved["collections"] = list(resolved.get("collections") or ())
         resolved["key_added"] = self._key_added(resolved.get("name"))
+        resolved[GENE_KEY] = self._gene_key = gene_key(self, params)
         return resolved
 
     @staticmethod
@@ -267,6 +272,8 @@ class Enrichment(ProcessorStepBase):
             kwargs["ontology"] = params["ontology_path"]
         kwargs["alpha"] = params["alpha"]
         kwargs["key_added"] = params["key_added"]
+        if params.get(GENE_KEY) is not None:
+            kwargs["key"] = params[GENE_KEY]
         return f"sclab.tools.enrichment.{method}", kwargs
 
     def to_code(self, params: dict) -> str:
@@ -275,7 +282,7 @@ class Enrichment(ProcessorStepBase):
 
     @staticmethod
     def inputs(params: dict, adata) -> list[dict]:
-        return declare(uns=params.get("de_key"))
+        return declare(uns=params.get("de_key"), var=[params.get(GENE_KEY)])
 
     @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
@@ -317,6 +324,7 @@ class Enrichment(ProcessorStepBase):
         alpha: float = 0.05,
         ontology_path: str | None = None,
         name: str = "",
+        gene_key: str | None = None,
     ):
         from sclab.tools import enrichment
 
@@ -338,6 +346,7 @@ class Enrichment(ProcessorStepBase):
             "alpha": alpha,
             "ontology_path": ontology_path,
             "key_added": self._key_added(name),
+            GENE_KEY: getattr(self, "_gene_key", gene_key),  # as recorded
         }
         func, kwargs = self._call(params)
         fn = getattr(enrichment, func.rsplit(".", 1)[1])

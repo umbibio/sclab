@@ -224,17 +224,27 @@ genome). The key `""` stands for the genes without a listed prefix.
 `var["gene_id"]` gets each name without its prefix and `var["gene_genome"]`
 gets the code. `var_names` do not change. Other points:
 
+- `var["gene_name"]` also gets each name without its prefix (a name whose
+  prefix is not mapped stays as it is). If `var` already has a name column
+  (`gene_name`, `symbol`, `gene_symbols`, `Name` or `feature_name`), that
+  column is kept and the summary's `name_column` is `"kept existing
+  <column>"`. Pass `name_column=False` to write no `gene_name`. A
+  `gene_name` written by an earlier split follows `on_conflict`.
+
 - `genome_column="genome"` reads each gene's prefix from that column.
 - A gene already tagged `"extra"` keeps its tag and id. With
   `on_conflict="replace"`, an extra made by an earlier split follows the new
   mapping; one from the file (`var["gene_extra_flag"]` set) is still kept.
 - If `gene_id` or `gene_genome` already exists, the call raises, unless you
   pass `on_conflict="replace"` or `"skip"`.
+- Gene sets then match on `gene_id`, so sets listing unprefixed ids work in
+  the steps. See [Gene sets](gene-sets.md).
 - Ids that repeat after the split are reported (a warning, and the
   summary's `duplicates`) but not refused. `duplicates["n"]` counts genes,
   not distinct ids.
-- The run is recorded in `adata.uns["sclab"]["split_genomes"]`. A
-  `gene_genome` column without this record came with the file.
+- The run is recorded in `adata.uns["sclab"]["split_genomes"]`, with
+  `name_column` and the columns written (`added`). A `gene_genome` column
+  without this record came with the file.
 
 `sclab.genomes.find_genome(code)` gives the registry genome of a code
 (`Pfalciparum3D7`, `Homo_sapiens.GRCh38`, `HsapiensGRCh38`, `mm10`): it
@@ -319,10 +329,12 @@ or has changed.
 The step **Split genomes** (Processing, before Attach gene info) runs
 `split_genomes`. Its **Prefixes** start as `detect_prefixes` finds them, each
 mapped to its registry genome's code, or to the prefix itself if the genome
-is unknown. The History records the
-mapping and the registry entries of its genomes, so a replay does not need
-that registry. The step is hidden: the dashboard and the step lists leave it
-out. Run it with `Session.run("Split Genomes", ...)` or by replaying a
+is unknown. **Gene name column** (on by default) writes `gene_name`, as
+`name_column` above. The History records the
+mapping, the registry entries of its genomes (so a replay does not need
+that registry), `name_column` and the columns written (`added`). The code
+passes `name_column=False` only when it is off. The step is hidden: the
+dashboard and the step lists leave it out. Run it with `Session.run("Split Genomes", ...)` or by replaying a
 History. Attach gene info's **Match on** starts at `gene_id` when `var` has
 the sclab-reads columns.
 

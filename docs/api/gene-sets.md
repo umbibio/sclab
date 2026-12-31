@@ -20,6 +20,10 @@ per-cell score is [`sclab.preprocess.gene_set_scores`](preprocess.md).
 
 ---
 
+::: sclab.gene_sets.match_key
+
+---
+
 ::: sclab.gene_sets.read_obo
 
 ---

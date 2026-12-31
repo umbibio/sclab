@@ -445,6 +445,16 @@ def _tags_given(adata) -> bool:
     return not any(isinstance(r, dict) and "n_tagged" in r for r in records)
 
 
+def _id_key(adata) -> str | None:
+    """``"gene_id"`` when ``var["gene_id"]`` and ``var["gene_genome"]`` came
+    with the file or a split (see :func:`_tags_given`): the ids to match genes
+    on (attach_gene_info's ``key`` default, gene-set matching in the steps);
+    else None: ``var_names``."""
+    var = adata.var.columns
+    given = GENE_GENOME in var and "gene_id" in var and _tags_given(adata)
+    return "gene_id" if given else None
+
+
 def attach_gene_info(
     adata,
     table,
@@ -626,8 +636,7 @@ def attach_gene_info(
         raise ValueError(f"genome={EXTRA!r} is reserved for extra sequences")
     has_tags = GENE_GENOME in adata.var.columns
     if key is _AUTO_KEY:  # sclab-reads' or split_genomes' columns: the ids
-        given = has_tags and "gene_id" in adata.var.columns and _tags_given(adata)
-        key = "gene_id" if given else None
+        key = _id_key(adata)
     names = pd.Index(
         (adata.var_names if key is None else adata.var[key]).astype(str)
     )
@@ -817,6 +826,9 @@ def _record(adata, provenance: dict):
 
 
 SPLIT_ON_CONFLICT = ("error", "replace", "skip")
+# var columns of gene names / symbols (files', CELLxGENE's, attach_gene_info's):
+# split_genomes writes no gene_name over one
+NAME_COLUMNS = ("gene_name", "symbol", "gene_symbols", "Name", "feature_name")
 
 
 def _split_target(prefix: str, value, registry=None):
@@ -881,7 +893,13 @@ def _split_extras(adata, names: pd.Series) -> np.ndarray:
 
 
 def split_genomes(
-    adata, prefixes, *, genome_column=None, inplace=True, on_conflict="error"
+    adata,
+    prefixes,
+    *,
+    genome_column=None,
+    name_column=True,
+    inplace=True,
+    on_conflict="error",
 ) -> dict:
     """Split genome prefixes off the gene names of a combined (multi-genome)
     reference into ``var["gene_id"]`` and ``var["gene_genome"]``, the
@@ -910,12 +928,21 @@ def split_genomes(
         underscores (or the hyphen) its name has after it, ``""`` if its
         name does not start so (as ``detect_prefixes`` finds them). None:
         the longest listed prefix the name starts with, else ``""``.
+    name_column
+        True (default): also write ``var["gene_name"]``, the name without its
+        prefix if its target is a genome or ``"extra"``, else the name (as
+        ``gene_id``, before an extra keeps its id). Not over a name column
+        ``var`` already has (``gene_name``, ``symbol``, ``gene_symbols``,
+        ``Name``, ``feature_name``): that one is kept, and the summary's
+        ``"name_column"`` says so. A ``gene_name`` an earlier split wrote
+        follows ``on_conflict``. False: no ``gene_name``.
     inplace
         False: change nothing; return the columns as ``"var"`` in the summary.
     on_conflict
         If ``var`` already has ``gene_id`` or ``gene_genome`` (sclab-reads'
-        files have them): ``"error"`` (raise ``ValueError``), ``"replace"``
-        or ``"skip"`` (write nothing; ``"added"`` is empty). A gene tagged
+        files have them), or the ``gene_name`` an earlier split wrote:
+        ``"error"`` (raise ``ValueError``), ``"replace"`` or ``"skip"``
+        (write nothing; ``"added"`` is empty). A gene tagged
         ``"extra"`` keeps its ``gene_genome`` and ``gene_id``, except that
         ``"replace"`` applies the new mapping to the extras an earlier split
         made: those without ``var["gene_extra_flag"]`` (which sclab-reads
@@ -925,21 +952,24 @@ def split_genomes(
     Returns
     -------
     A summary ``{"rows", "counts", "n_unmapped", "n_extra", "duplicates",
-    "total", "added"}``: ``rows`` one ``{"prefix", "target", "n"}`` per
+    "name_column", "total", "added"}``: ``rows`` one ``{"prefix", "target", "n"}`` per
     prefix (its genes); ``counts`` ``{code: genes}`` of ``gene_genome``
     (``"extra"`` included); ``n_unmapped`` the genes without a genome;
     ``n_extra`` those tagged ``"extra"``; ``duplicates`` ``{"n",
     "examples"}``: ``n`` the genes whose ``gene_id`` repeats (genes, not
     distinct ids: two genes sharing one id count 2; warned about, not
-    refused), ``examples`` up to 5 such ids; ``added`` the ``var`` columns
+    refused), ``examples`` up to 5 such ids; ``name_column``
+    ``"gene_name"`` (written), ``"kept existing <column>"`` or None
+    (``name_column=False``, or skipped); ``added`` the ``var`` columns
     written.
 
     Writes ``var["gene_id"]`` (the name without its prefix if its target is
     a genome or ``"extra"``, else the name) and the categorical
-    ``var["gene_genome"]`` (the code, ``"extra"`` or missing), and (with
-    ``inplace``) records the run in ``adata.uns["sclab"]["split_genomes"]``
-    (JSON text: ``prefixes``, ``genome_column`` and the summary's counts), so
-    a ``gene_genome`` column without that record came with the file.
+    ``var["gene_genome"]`` (the code, ``"extra"`` or missing), with
+    ``name_column`` ``var["gene_name"]``, and (with ``inplace``) records the
+    run in ``adata.uns["sclab"]["split_genomes"]`` (JSON text: ``prefixes``,
+    ``genome_column``, ``name_column``, the summary's counts and ``added``),
+    so a ``gene_genome`` column without that record came with the file.
     """
     import json
     import warnings
@@ -957,7 +987,14 @@ def split_genomes(
         raise ValueError(f"genome_column: adata.var has no column {genome_column!r}")
     column = None if genome_column is None else var[genome_column]
     key = _prefix_of(names, targets, column)
-    existing = [c for c in ("gene_id", GENE_GENOME) if c in var.columns]
+    # a gene_name an earlier split wrote is its own, not the file's names
+    mine = "gene_name" in _json_record(adata, SPLIT_KEY).get("added", ())
+    kept_names = [c for c in NAME_COLUMNS if c in var.columns]
+    if mine:
+        kept_names = [c for c in kept_names if c != "gene_name"]
+    write_name = bool(name_column) and not kept_names
+    ours = ("gene_id", GENE_GENOME, *(("gene_name",) if write_name else ()))
+    existing = [c for c in ours if c in var.columns]
     if existing and on_conflict == "error":
         raise ValueError(
             f"adata.var already has {existing} (as sclab-reads writes them, or "
@@ -973,6 +1010,7 @@ def split_genomes(
         if target is not None:
             ids[sel] = names[sel].str[len(p) :].to_numpy(dtype=object)
             tags[sel] = target if target == EXTRA else target["code"]
+    gene_names = ids.copy()  # before an extra keeps its id
     if GENE_GENOME in var.columns:  # an extra sequence keeps its tag and id
         kept = (var[GENE_GENOME].astype(object) == EXTRA).to_numpy(bool)
         if on_conflict == "replace":  # but not one an earlier split chose
@@ -995,9 +1033,12 @@ def split_genomes(
         "n_unmapped": int(pd.isna(tags).sum()),
         "n_extra": int((tags == EXTRA).sum()),
         "duplicates": duplicates,
+        "name_column": None,
         "total": len(names),
         "added": [],
     }
+    if name_column and kept_names:
+        summary["name_column"] = f"kept existing {kept_names[0]}"
     if duplicates["n"]:
         warnings.warn(
             f"{duplicates['n']} genes share a gene_id after splitting the "
@@ -1008,13 +1049,21 @@ def split_genomes(
         return summary
     summary["added"] = ["gene_id", GENE_GENOME]
     new = pd.DataFrame({"gene_id": ids, GENE_GENOME: genome}, index=adata.var_names)
+    if write_name:
+        summary["added"].append("gene_name")
+        summary["name_column"] = "gene_name"
+        new["gene_name"] = gene_names
     if not inplace:
         return {**summary, "var": new}
     adata.var["gene_id"] = ids
     adata.var[GENE_GENOME] = genome
+    if write_name:
+        adata.var["gene_name"] = gene_names
     sclab = dict(adata.uns.get("sclab", {}))
-    record = {"prefixes": targets, "genome_column": genome_column}
-    record |= {k: v for k, v in summary.items() if k not in ("added", "total")}
+    record = {"prefixes": targets, "genome_column": genome_column,
+              "name_column": bool(name_column)}  # fmt: skip
+    skip = ("name_column", "total")  # the param, not the summary's
+    record |= {k: v for k, v in summary.items() if k not in skip}
     sclab[SPLIT_KEY] = json.dumps(record)
     adata.uns["sclab"] = sclab
     return summary
