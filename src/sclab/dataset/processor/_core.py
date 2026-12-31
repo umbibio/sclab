@@ -649,8 +649,8 @@ class ProcessorCore(EventClient):
         for i, (present_step, incoming_step) in enumerate(
             zip(current_step_history, new_step_history)
         ):
-            present_key = _history.entry_key(present_step)
-            assert present_key == _history.entry_key(incoming_step), (
+            present_key = self._compared(present_step)
+            assert present_key == self._compared(incoming_step), (
                 "Step history mismatch"
             )
             logger.info(f"Step {i + 1: 2d}/{N} already applied: {present_key['step']}")
@@ -736,17 +736,39 @@ class ProcessorCore(EventClient):
         Steps catch their own errors and record them as ``failed`` entries. The
         recorded params must come back unchanged, ignoring only keys the step
         dropped or added (see :func:`_accepted_params`, ``resolved_params``).
+        Its ``_informational_params`` may differ, with a warning.
         """
         if len(self.step_history) == n_recorded:
             return "the step recorded nothing"
         applied = self.step_history[-1]
         if applied["status"] != "success":
             return applied.get("error") or applied["status"]
-        want = _history.entry_key(entry)["params"]
-        got = _mask_ids(want, _history.entry_key(applied)["params"])
+        want = self._compared(entry)["params"]
+        got = _mask_ids(want, self._compared(applied)["params"])
         if differ := sorted(k for k in got.keys() & want.keys() if got[k] != want[k]):
             return f"replayed with other params than recorded ({', '.join(differ)})"
+        was, now = entry["params"], applied["params"]
+        if changed := [
+            f"{k} {now[k]}, recorded {was[k]}"
+            for k in self._informational(entry)
+            if k in was and k in now and now[k] != was[k]
+        ]:
+            message = f"{entry['step']}: {'; '.join(changed)}"
+            logger.warning(message)
+            warnings.warn(f"Replay {message}; replay continued", UserWarning)
         return None
+
+    def _informational(self, entry: dict) -> tuple[str, ...]:
+        """The params ``entry``'s step records about the data it ran on (match
+        counts): a replay does not compare them."""
+        return getattr(self.steps.get(entry["step"]), "_informational_params", ())
+
+    def _compared(self, entry: dict) -> dict:
+        """``entry_key`` without the params a replay does not compare."""
+        key = _history.entry_key(entry)
+        for k in self._informational(entry):
+            key["params"].pop(k, None)
+        return key
 
     def print_step_history(self, with_hash: bool = False):
         for i, step in enumerate(self.step_history):

@@ -7,6 +7,7 @@ from sclab.dataset.processor._codegen import ADATA, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.dataset.processor.step._step import (
     GENE_KEY,
+    _MATCH_COUNTS,
     _gene_key_param,
     _gene_match,
     declare,
@@ -127,6 +128,7 @@ class Enrichment(ProcessorStepBase):
     parent: ProcessorCore
     name: str = "enrichment"
     description: str = "Enrichment"
+    _informational_params = _MATCH_COUNTS
     title = "Gene-set enrichment"
     background = True
     params = [

@@ -12,6 +12,7 @@ from sclab.dataset.processor._codegen import ADATA, Name, call
 from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.dataset.processor.step._step import (
     GENE_KEY,
+    _MATCH_COUNTS,
     _gene_key_param,
     _gene_match,
     declare,
@@ -186,6 +187,7 @@ class ScType(ProcessorStepBase):
     parent: ProcessorCore
     name: str = "sctype"
     description: str = "Cell type (scType)"
+    _informational_params = _MATCH_COUNTS
     background = True
     params = [
         schema.File(

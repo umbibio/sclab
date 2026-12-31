@@ -349,3 +349,14 @@ def test_sctype_matches_on_the_key_only(tmp_path):
         "None of the marker genes of 'markers.csv' match var['gene_id']; some "
         "match var_names (4): choose it in 'Match on'"
     )
+
+
+def test_replay_onto_other_matches_warns_and_goes_on():
+    session = Session(counts_adata(), workflow="")
+    session.run("Gene Set Scores", {"sets": [SET]})
+    target = Session(counts_adata()[:, 1:].copy(), workflow="")  # one gene less
+    with pytest.warns(UserWarning, match="n_matched 1, recorded 2; replay continued"):
+        (new,) = target.replay(session.history())
+    assert new["status"] == "success" and new["params"]["n_matched"] == 1
+    target.processor.apply_step_history()  # already applied: no mismatch
+    assert len(target.history()) == 1

@@ -144,6 +144,10 @@ def _key_label(key: str | None) -> str:
     return "var_names" if key is None else f"var[{key!r}]"
 
 
+# the params _gene_match counts: they depend on the data, so replays may differ
+_MATCH_COUNTS = ("n_listed", "n_matched")
+
+
 def _gene_match(adata, genes, key, fold=False, n_matched=None, what=None):
     """``({"n_listed", "n_matched"}, note)`` of a run's pooled ``genes`` on
     ``var[key]`` (None: the ``var_names``; ``n_matched`` if the step counted

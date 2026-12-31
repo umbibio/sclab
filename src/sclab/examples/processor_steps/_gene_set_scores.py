@@ -7,6 +7,7 @@ from sclab.dataset.processor.step import ProcessorStepBase
 from sclab.dataset.processor.step._step import (
     GENE_KEY,
     NEEDS_COUNTS,
+    _MATCH_COUNTS,
     _gene_key_param,
     _gene_match,
     declare,
@@ -73,6 +74,7 @@ its table in ``gene_tables`` (``{genome id: table}``, see
     parent: ProcessorCore
     name: str = "gene_set_scores"
     description: str = "Gene Set Scores"
+    _informational_params = _MATCH_COUNTS
     title = "Gene set scores"
 
     params = [

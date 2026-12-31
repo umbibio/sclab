@@ -69,8 +69,9 @@ gene_sets.match(["PF3D7_0100100"], adata.var_names, ids)
   **Match gene case exactly**) record the column used as `gene_key` in the
   History (None for `var_names`), with `n_listed` (the distinct genes
   listed) and `n_matched` (those found). A replay uses the recorded
-  column. An entry from before `gene_key` existed replays on `var_names`,
-  as it ran. The generated code passes `key=` when it is a column.
+  column; on data where the counts differ it warns and goes on. An entry
+  from before `gene_key` existed replays on `var_names`, as it ran. The
+  generated code passes `key=` when it is a column.
 - **No match:** when none of the listed genes match, Gene Set Scores and
   Enrichment say so after the run, naming the column used and the columns
   some of them do match; scType will not run, with the same message.
