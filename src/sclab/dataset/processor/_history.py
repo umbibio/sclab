@@ -234,11 +234,12 @@ def step_versions(step) -> dict:
 
 def header_versions(entries: list[dict]) -> dict:
     """The versions a generated script's header lists: the last entry's
-    ``versions``, then every entry's ``step_versions`` (later ones win)."""
+    ``versions``, then every entry's ``step_versions`` (later ones win);
+    packages that were not installed (None) are left out."""
     out = dict(next((e["versions"] for e in entries[::-1] if e.get("versions")), {}))
     for e in entries:
         out.update(e.get("step_versions") or {})
-    return out
+    return {k: v for k, v in out.items() if v is not None}
 
 
 def make_entry(

@@ -1017,7 +1017,7 @@ def _file_shape(path: Path, suffix: str) -> tuple[int, int] | None:
                     return tuple(int(n) for n in X.shape)
                 if X is None:
                     return None
-                return tuple(int(n) for n in X.attrs["shape"])  # sparse group
+                return _peek_shape(f)  # sparse group
         if suffix == ".h5":
             with h5py.File(path, "r") as f:
                 if "matrix" in f:  # Cell Ranger >= 3
@@ -1057,11 +1057,34 @@ def _peek_json(group, key: str):
         return None
 
 
-def _peek_frame(group) -> list[dict]:
+def _compound_fields(elem) -> tuple[str, ...] | None:
+    """The field names of a compound array (how anndata 0.6 wrote obs, var and
+    obsm), None for anything else."""
+    return getattr(getattr(elem, "dtype", None), "names", None)
+
+
+def _peek_columns(frame) -> list[str]:
+    if fields := _compound_fields(frame):
+        return list(fields[1:])  # the first is the index
+    return [str(c) for c in frame.attrs.get("column-order", [])]
+
+
+def _peek_frame(group, uns=None) -> list[dict]:
     """``[{"name", "dtype", "n_categories"?}]`` of an obs/var dataframe group,
-    from its metadata (shapes, dtypes, attributes) only."""
+    from its metadata (shapes, dtypes, attributes) only. ``uns``: where anndata
+    0.6 kept the categories of a compound array's columns."""
     out = []
-    for name in map(str, group.attrs.get("column-order", [])):
+    for name in _peek_columns(group):
+        if _compound_fields(group):
+            dtype = group.dtype[name]
+            item = {"name": name, "dtype": str(dtype)}
+            if uns is not None and f"{name}_categories" in uns:
+                item["dtype"] = "category"
+                item["n_categories"] = int(uns[f"{name}_categories"].shape[0])
+            elif dtype.kind in "SO":
+                item["dtype"] = "string"
+            out.append(item)
+            continue
         elem = group[name]
         encoding = elem.attrs.get("encoding-type")
         if encoding == "categorical":
@@ -1082,11 +1105,17 @@ def _peek_frame(group) -> list[dict]:
 def _peek_shape(group) -> tuple[int, int] | None:
     X = group.get("X")
     if X is not None:
-        shape = X.attrs.get("shape") if "shape" in X.attrs else X.shape
-        return tuple(int(n) for n in shape)
+        # "h5sparse_shape": a sparse X of anndata 0.6, which may have neither
+        old = X.attrs.get("h5sparse_shape", getattr(X, "shape", None))
+        shape = X.attrs.get("shape", old)
+        if shape is not None:
+            return tuple(int(n) for n in shape)
     sizes = []
     for axis in ("obs", "var"):
         frame = group.get(axis)
+        if _compound_fields(frame):
+            sizes.append(int(frame.shape[0]))
+            continue
         if frame is None or "_index" not in frame.attrs:
             return None
         index = frame[frame.attrs["_index"]]
@@ -1102,7 +1131,8 @@ def _peek_x(group) -> dict:
     kind = "none"
     if X is not None:
         sparse = {"csr_matrix": "csr", "csc_matrix": "csc"}
-        kind = sparse.get(X.attrs.get("encoding-type"), "dense")
+        old = X.attrs.get("h5sparse_format", "dense")  # anndata 0.6
+        kind = sparse.get(X.attrs.get("encoding-type"), old)
     gene_major = kind == "csc" or (kind == "csr" and "csc" in X)  # as _gene_major
     return {"kind": kind, "gene_major": gene_major, "reason": _no_matrix_reason(group)}
 
@@ -1187,17 +1217,18 @@ def peek_sclab(
         sets = _peek_json(group, f"uns/{UNS_KEY}/{_history.GENE_SETS_KEY}")
         history = _history.expand_history(history, sets or {})
         frames = {a: group[a] for a in ("obs", "var") if a in group}
+        uns, obsm = group.get("uns"), group.get("obsm")
         return {
             "lineage": _peek_json(group, f"uns/{UNS_KEY}/lineage"),
             "dataset_info": _peek_json(group, f"uns/{UNS_KEY}/dataset_info"),
             "history_hash": _history.history_hash(history) if history else None,
             "shape": _peek_shape(group),
-            "obs": _peek_frame(frames["obs"]) if "obs" in frames else None,
-            "var": [str(c) for c in frames["var"].attrs.get("column-order", [])]
-            if "var" in frames
-            else None,
+            "obs": _peek_frame(frames["obs"], uns) if "obs" in frames else None,
+            "var": _peek_columns(frames["var"]) if "var" in frames else None,
             "layers": sorted(group["layers"]) if "layers" in group else None,
-            "obsm": sorted(group["obsm"]) if "obsm" in group else None,
+            "obsm": None
+            if obsm is None
+            else sorted(_compound_fields(obsm) or obsm),
             "x": _peek_x(group),
         }
     finally:

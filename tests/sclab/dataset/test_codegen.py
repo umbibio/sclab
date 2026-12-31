@@ -776,6 +776,14 @@ def test_step_without_packages_has_no_step_versions_and_old_history_loads():
     assert code.splitlines()[1].startswith("# sclab ")
 
 
+def test_header_leaves_out_packages_that_are_not_installed():
+    from sclab.dataset.processor import _history
+
+    entry = {"versions": {"sclab": "1", "scanpy": None}}
+    assert _history.header_versions([entry]) == {"sclab": "1"}
+    assert entry["versions"] == {"sclab": "1", "scanpy": None}  # the record
+
+
 def test_defining_distribution_version_is_recorded(monkeypatch):
     from sclab.dataset.processor import _history
 

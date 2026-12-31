@@ -2,9 +2,11 @@ from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 
+import h5py
 import numpy as np
 import pytest
 import requests
+import scipy.sparse as sp
 from anndata import AnnData
 
 from sclab import _io
@@ -727,3 +729,46 @@ def test_download_checks_the_full_gz_suffix(tmp_path):
         _io.download("https://x.org/m.json.gz", tmp_path, suffixes=(".csv.gz",))
     with pytest.raises(ValueError, match="Unsupported file type '.gz'"):
         _io.download("https://x.org/m.gz", tmp_path, suffixes=(".csv.gz",))
+
+
+def _write_h5ad_06(path, x):
+    """The layout anndata 0.6 wrote: obs, var and obsm as compound arrays (the
+    index first, categoricals as codes with their categories in uns), a sparse
+    X as a group with ``h5sparse_*`` attributes."""
+    obs = np.zeros(4, dtype=[("index", "S4"), ("leiden", "i1"), ("n", "<i4")])
+    obs["index"] = ["c0", "c1", "c2", "c3"]
+    var = np.zeros(3, dtype=[("index", "S4"), ("symbol", "S4")])
+    var["index"] = var["symbol"] = ["g0", "g1", "g2"]
+    with h5py.File(path, "w") as f:
+        f["obs"], f["var"] = obs, var
+        f["obsm"] = np.zeros(4, dtype=[("X_umap", "<f4", (2,))])
+        f["uns/leiden_categories"] = np.array([b"0", b"1"])
+        if x != "none":
+            X = sp.csr_matrix(np.eye(4, 3, dtype=np.float32))
+            g = f.create_group("X")
+            g["data"], g["indices"], g["indptr"] = X.data, X.indices, X.indptr
+            if x == "attrs":
+                g.attrs["h5sparse_format"] = "csr"
+                g.attrs["h5sparse_shape"] = np.array(X.shape)
+
+
+@pytest.mark.parametrize("x", ["attrs", "bare", "none"])
+def test_peek_anndata_06_h5ad(tmp_path, x):
+    path = tmp_path / "old.h5ad"
+    _write_h5ad_06(path, x)
+
+    assert _io.peek_shape(path) == (None if x == "none" else (4, 3))
+    got = _io.peek_sclab(path)
+    assert got["shape"] == (4, 3)
+    assert got["obs"] == [
+        {"name": "leiden", "dtype": "category", "n_categories": 2},
+        {"name": "n", "dtype": "int32"},
+    ]
+    assert got["var"] == ["symbol"]
+    assert got["obsm"] == ["X_umap"]
+    assert got["layers"] is None
+    assert got["x"]["kind"] == {"attrs": "csr", "bare": "dense", "none": "none"}[x]
+    if x != "bare":  # anndata cannot read a sparse X without attributes
+        a = _io.read_adata(path)
+        assert a.shape == got["shape"]
+        assert list(a.obs) == [c["name"] for c in got["obs"]]
