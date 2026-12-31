@@ -80,7 +80,7 @@ schema:
   optional strain id or name (the cells' strain) and an optional NCBI
   Taxonomy id as text, digits only (`"5811"`; a number is `invalid`). With a
   registry, `di.check` hints at a `taxon_id` other than the registry
-  organism's; the status stays `present`. `reference`: the id of a
+  organism's and the given strain's; the status stays `present`. `reference`: the id of a
   [reference](genomes.md#references) from the registry's library. Use
   `genome` instead for single-genome data without a library entry. With a
   registry, `di.check` marks an unknown organism, strain or reference

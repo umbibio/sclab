@@ -710,6 +710,17 @@ def _genome_hints(genomes: list[dict], registry) -> str:
     return "; ".join(hints)
 
 
+def _strains(registry, organism: dict, strain: str | None) -> list[dict]:
+    """The organism's registry strains that ``strain`` (id, name or alias)
+    names."""
+    return [
+        s
+        for s in registry.strains
+        if s["organism"] == organism["id"]
+        and strain in (s["id"], s["name"], *s["aliases"])
+    ]
+
+
 def _organism_entries(registry, items: list[dict]) -> tuple[list, list[str]]:
     """The registry organisms of ``organisms`` items (by id or name, in
     order), and the problems: an unknown organism, or a strain (by id, name
@@ -722,10 +733,7 @@ def _organism_entries(registry, items: list[dict]) -> tuple[list, list[str]]:
             problems.append(f"unknown organism {name!r}: add it to the genome registry")
             continue
         found.append(o)
-        if strain and not any(
-            s["organism"] == o["id"] and strain in (s["id"], s["name"], *s["aliases"])
-            for s in registry.strains
-        ):
+        if strain and not _strains(registry, o, strain):
             problems.append(
                 f"unknown strain {strain!r} of {o['name']}: add it to the genome "
                 "registry's strains, or leave it out"
@@ -820,6 +828,8 @@ def _check_field_value(adata, field: Field, value, registry=None) -> dict:
                 if item.get("taxon_id")
                 and o["taxon_id"]
                 and item["taxon_id"] != o["taxon_id"]
+                and item["taxon_id"]
+                not in [s["taxon_id"] for s in _strains(registry, o, item.get("strain"))]
             ]
             return _item(field, "present", "; ".join(hints))
     elif field.name == "reference" and registry is not None:
@@ -871,7 +881,8 @@ def check(adata, registry=None) -> list[dict]:
     registry, an organism that is no registry organism's id or name, or a
     strain that is not one of its organism's strains (id, name or alias),
     makes it ``"invalid"``, and a ``taxon_id`` other than the registry
-    organism's gets a hint (status still ``"present"``). A ``reference`` that is no registry reference's
+    organism's and the given strain's gets a hint (status still
+    ``"present"``). A ``reference`` that is no registry reference's
     id is ``"invalid"``; else its message gives the accessions the reference
     derives (``"unknown"`` where its genome has none) and hints at the
     reference's organisms that ``organisms`` does not list (status still

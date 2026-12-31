@@ -352,7 +352,12 @@ def test_import_is_light():
 
 
 def test_organisms_taxon_id(tmp_path):
-    registry = {"organisms": [{"id": "tg", "name": "T. gondii", "taxon_id": "5811"}]}
+    strain = {"id": "me49", "name": "ME49", "organism": "tg", "taxon_id": "508771"}
+    registry = {
+        "version": 2,
+        "organisms": [{"id": "tg", "name": "T. gondii", "taxon_id": "5811"}],
+        "strains": [{**strain, "aliases": ["Me-49"]}],
+    }
 
     def item(value, registry=None):
         adata = make_adata()
@@ -373,3 +378,8 @@ def test_organisms_taxon_id(tmp_path):
     out = item({"taxon_id": "9606"}, registry)
     assert out["status"] == "present"
     assert out["message"] == "taxon_id '9606' is not T. gondii's (5811)"
+    for name in ("me49", "ME49", "Me-49"):
+        for taxon in ("5811", "508771"):
+            assert item({"strain": name, "taxon_id": taxon}, registry)["message"] == ""
+        assert item({"strain": name, "taxon_id": "9606"}, registry)["message"]
+    assert item({"taxon_id": "508771"}, registry)["message"]  # strain not given
