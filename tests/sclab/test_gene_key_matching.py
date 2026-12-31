@@ -360,3 +360,54 @@ def test_replay_onto_other_matches_warns_and_goes_on():
     assert new["status"] == "success" and new["params"]["n_matched"] == 1
     target.processor.apply_step_history()  # already applied: no mismatch
     assert len(target.history()) == 1
+
+
+def test_steps_hint_at_listed_genes_that_hit_several_genes(tmp_path):
+    names = [f"{g}_{s}" for g in ("GRCh38", "Mmul") for s in ("CD3E", "CD4")]
+    prefixes = {"GRCh38_": {"genome": None, "code": "Hs"},
+                "Mmul_": {"genome": None, "code": "Mm"}}  # fmt: skip
+    adata = counts_adata(split=False)[:, :5].copy()
+    adata.var_names = [*names, "GRCh38_MS4A1"]
+    split_genomes(adata, prefixes)
+    path = tmp_path / "markers.csv"
+    path.write_text("cluster,names\nT,CD3E\nT,CD4\nT,GRCh38_CD3E\n")
+    X = adata.layers["counts"]
+    adata.X = np.log1p(X / X.sum(1, keepdims=True) * 1e4)
+    session = Session(adata, workflow="")
+
+    def message(step, params):
+        messages = []
+        session.processor.steps[step].update_output = lambda m, clear=True: (
+            messages.append(m)
+        )
+        entry = session.run(step, params)
+        assert entry["status"] == "success", entry.get("error")
+        return "".join(messages)
+
+    hint = (
+        "{} on var['gene_name'] (e.g. CD3E); use unique ids: Split genomes' id "
+        "column, Attach Gene Info or gene alias tables"
+    )
+    genes = {**SET, "genes": ["CD3E", "CD4"]}
+    two = hint.format("2 listed genes match several genes")
+    assert message("Gene Set Scores", {"sets": [genes], "gene_key": "gene_name"}).endswith(f". {two}")
+    lists = {"collections": [], "gene_lists": {"pasted": ["CD3E"]},
+             "background": "all", "min_size": 1, "gene_key": "gene_name"}  # fmt: skip
+    collection = {**COLLECTION, "sets": [{**COLLECTION["sets"][0], "genes": ["CD3E"]}]}
+    lists["collections"] = [collection]
+    one = hint.format("1 listed gene matches several genes")
+    assert message("Enrichment", lists).endswith(f". {one}")
+    # scType: the ambiguous markers are left out, a prefixed name is not one
+    params = {"markers_path": str(path), "gene_key": "gene_name"}
+    reason = session.panel_state("Cell type (scType)", params)["reason"]
+    assert reason.startswith("None of the marker genes of 'markers.csv' match")
+    assert reason.endswith(f"; {two}")
+    path.write_text("cluster,names\nT,CD3E\nT,MS4A1\n")
+    assert message("Cell type (scType)", params) == one
+    params["gene_key"] = None
+    path.write_text("cluster,names\nT,GRCh38_CD3E\nT,Mmul_CD4\n")
+    assert message("Cell type (scType)", params) == ""
+
+    # unique ids: no hint
+    session = Session(counts_adata(), workflow="")
+    assert "several" not in message("Gene Set Scores", {"sets": [SET]})

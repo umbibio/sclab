@@ -148,12 +148,31 @@ def _key_label(key: str | None) -> str:
 _MATCH_COUNTS = ("n_listed", "n_matched")
 
 
+def _several_note(adata, genes, key, fold=False) -> str | None:
+    """None, or a hint counting the ``genes`` that hit more than one gene of
+    ``var[key]`` (e.g. a symbol two genomes share after a split)."""
+    from ....gene_sets import _listed, _var_values
+
+    values = _var_values(adata, key)
+    keys = values.str.casefold() if fold else values
+    hit = keys.duplicated(keep=False) & keys.isin(_listed(genes, fold))
+    if not hit.any():
+        return None
+    n = keys[hit].nunique()
+    return (
+        f"{n:,} listed {'gene matches' if n == 1 else 'genes match'} several genes "
+        f"on {_key_label(key)} (e.g. {values[hit][0]}); use unique ids: Split "
+        "genomes' id column, Attach Gene Info or gene alias tables"
+    )
+
+
 def _gene_match(adata, genes, key, fold=False, n_matched=None, what=None):
     """``({"n_listed", "n_matched"}, note)`` of a run's pooled ``genes`` on
     ``var[key]`` (None: the ``var_names``; ``n_matched`` if the step counted
-    it); ``note``: None, or when none matched, a text naming ``key`` and the
-    ``var`` columns (or ``var_names``) some of them do match: "None of
-    <what> (default: the N genes listed) match <key>; ..."."""
+    it); ``note``: None, :func:`_several_note`'s hint, or when none matched, a
+    text naming ``key`` and the ``var`` columns (or ``var_names``) some of
+    them do match: "None of <what> (default: the N genes listed) match <key>;
+    ..." (with the hint, if any, at its end)."""
     from ....gene_sets import _listed, _n_matched
     from ....utils import text_or_category_columns
 
@@ -161,8 +180,9 @@ def _gene_match(adata, genes, key, fold=False, n_matched=None, what=None):
     if n_matched is None:
         n_matched = _n_matched(adata, listed, key, fold)
     counts = {"n_listed": len(listed), "n_matched": int(n_matched)}
+    several = _several_note(adata, genes, key, fold)
     if n_matched or not len(listed):
-        return counts, None
+        return counts, several
     others = {}
     for k in [None, *text_or_category_columns(adata.var)]:
         if k != key and (n := _n_matched(adata, listed, k, fold)):
@@ -172,6 +192,8 @@ def _gene_match(adata, genes, key, fold=False, n_matched=None, what=None):
     if others:
         some = ", ".join(f"{k} ({n:,})" for k, n in others.items())
         note += f"; some match {some}: choose it in 'Match on'"
+    if several:
+        note += f"; {several}"
     return counts, note
 
 

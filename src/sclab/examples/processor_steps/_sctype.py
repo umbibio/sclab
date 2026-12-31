@@ -15,6 +15,7 @@ from sclab.dataset.processor.step._step import (
     _MATCH_COUNTS,
     _gene_key_param,
     _gene_match,
+    _several_note,
     declare,
     layer_slot,
 )
@@ -486,6 +487,12 @@ class ScType(ProcessorStepBase):
                     key=gene_key,
                 )
 
+        # the markers not found: those hitting several genes were left out
+        note = _several_note(
+            self.parent.dataset.adata, listed[~found], gene_key, not match_case
+        )
         yield from self.compute(work)
+        if note:
+            self.update_output(note, clear=False)
         dataset = self.parent.dataset
         self.broker.publish("dset_metadata_change", dataset.metadata, key_added)

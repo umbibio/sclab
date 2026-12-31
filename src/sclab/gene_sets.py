@@ -255,11 +255,19 @@ def _n_matched(adata, listed, key, fold: bool = False) -> int:
     ``var[key]`` (None: the ``var_names``), as :func:`match` matches."""
     import pandas as pd
 
+    values = _var_values(adata, key)
+    return int(pd.Index(listed).isin(values.str.casefold() if fold else values).sum())
+
+
+def _var_values(adata, key):
+    """``var[key]`` (None: the ``var_names``) as :func:`match` compares it:
+    text, versions stripped."""
+    import pandas as pd
+
     from ._gene_annotation import _strip_version
 
     values = adata.var_names if key is None else _ids(adata, key)
-    values = _strip_version(pd.Index(values, dtype=object).astype(str))
-    return int(pd.Index(listed).isin(values.str.casefold() if fold else values).sum())
+    return _strip_version(pd.Index(values, dtype=object).astype(str))
 
 
 def _ids(adata, key):
