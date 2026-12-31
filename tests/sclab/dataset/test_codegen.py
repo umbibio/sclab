@@ -218,6 +218,22 @@ def test_pipeline_with_selections_roundtrip(n_vertices):
             id="neighbors-trimmed-umap-3d",
         ),
         pytest.param(
+            [
+                *BASE,
+                ("Neighbors", {}),
+                (
+                    "UMAP",
+                    {
+                        "keep_alt_presets": True,
+                        "preset": ("tight", "default", "custom"),
+                        "min_dist": 0.3,
+                    },
+                ),
+                ("UMAP", {"keep_alt_presets": False, "preset": ("loose",)}),
+            ],
+            id="umap-alt-presets",
+        ),
+        pytest.param(
             [*BASE, ("Integration", {"use_rep": "X_pca", "flavor": "cca"})],
             id="integration-cca",
         ),

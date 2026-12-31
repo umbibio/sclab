@@ -17,6 +17,7 @@ def umap(
     zero_center: bool = False,
     random_state: int = 0,
     backend: str = "auto",
+    key_added: str | None = None,
 ) -> str:
     """UMAP embedding stored as ``adata.obsm[f"X_{n_components}Dumap"]``.
 
@@ -57,6 +58,10 @@ def umap(
         applied as one vectorized step, so the layout differs from
         umap-learn's in detail; see :mod:`sclab.tools.embedding._umap_port`),
         ``"auto"`` (default) native.
+    key_added : str, optional
+        The ``adata.obsm`` key to store the embedding under instead, e.g.
+        ``"X_2Dumap_tight"``; an embedding at ``X_{n_components}Dumap`` is then
+        left as it is. Default None: ``X_{n_components}Dumap``.
 
     Returns
     -------
@@ -97,7 +102,7 @@ def umap(
     if zero_center:
         X = X - X.mean(axis=0, keepdims=True)
 
-    key = f"X_{n_components}Dumap"
+    key = key_added or f"X_{n_components}Dumap"
     adata.obsm[key] = X
     return key
 

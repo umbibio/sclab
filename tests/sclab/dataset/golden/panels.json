@@ -624,11 +624,56 @@
       "width": "98%"
      },
      {
+      "type": "SelectMultiple",
+      "description": "Preset",
+      "value": [
+       "default"
+      ],
+      "rows": 6,
+      "tooltip": "Sets Min. distance and Spread; Custom: the fields. Several (Ctrl/Shift-click) with Keep alt-preset UMAPs",
+      "disabled": false,
+      "options": [
+       [
+        "Tightest",
+        "tightest"
+       ],
+       [
+        "Tight",
+        "tight"
+       ],
+       [
+        "Default",
+        "default"
+       ],
+       [
+        "Loose",
+        "loose"
+       ],
+       [
+        "Loosest",
+        "loosest"
+       ],
+       [
+        "Custom",
+        "custom"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Keep alt-preset UMAPs",
+      "value": false,
+      "tooltip": "Compute each preset chosen: Default as usual, the others as X_<n>Dumap_<preset>",
+      "disabled": false,
+      "width": "98%"
+     },
+     {
       "type": "FloatText",
       "description": "Min. distance",
       "value": 0.5,
       "tooltip": "How tightly points pack: smaller, tighter clusters",
-      "disabled": false,
+      "disabled": true,
       "continuous_update": false,
       "width": "98%"
      },
@@ -637,7 +682,7 @@
       "description": "Spread",
       "value": 1.0,
       "tooltip": "Scale of the embedded points, with Min. distance",
-      "disabled": false,
+      "disabled": true,
       "continuous_update": false,
       "width": "98%"
      },
@@ -4144,11 +4189,56 @@
       "width": "98%"
      },
      {
+      "type": "SelectMultiple",
+      "description": "Preset",
+      "value": [
+       "default"
+      ],
+      "rows": 6,
+      "tooltip": "Sets Min. distance and Spread; Custom: the fields. Several (Ctrl/Shift-click) with Keep alt-preset UMAPs",
+      "disabled": false,
+      "options": [
+       [
+        "Tightest",
+        "tightest"
+       ],
+       [
+        "Tight",
+        "tight"
+       ],
+       [
+        "Default",
+        "default"
+       ],
+       [
+        "Loose",
+        "loose"
+       ],
+       [
+        "Loosest",
+        "loosest"
+       ],
+       [
+        "Custom",
+        "custom"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Keep alt-preset UMAPs",
+      "value": false,
+      "tooltip": "Compute each preset chosen: Default as usual, the others as X_<n>Dumap_<preset>",
+      "disabled": false,
+      "width": "98%"
+     },
+     {
       "type": "FloatText",
       "description": "Min. distance",
       "value": 0.5,
       "tooltip": "How tightly points pack: smaller, tighter clusters",
-      "disabled": false,
+      "disabled": true,
       "continuous_update": false,
       "width": "98%"
      },
@@ -4157,7 +4247,7 @@
       "description": "Spread",
       "value": 1.0,
       "tooltip": "Scale of the embedded points, with Min. distance",
-      "disabled": false,
+      "disabled": true,
       "continuous_update": false,
       "width": "98%"
      },
@@ -7770,11 +7860,56 @@
       "width": "98%"
      },
      {
+      "type": "SelectMultiple",
+      "description": "Preset",
+      "value": [
+       "default"
+      ],
+      "rows": 6,
+      "tooltip": "Sets Min. distance and Spread; Custom: the fields. Several (Ctrl/Shift-click) with Keep alt-preset UMAPs",
+      "disabled": false,
+      "options": [
+       [
+        "Tightest",
+        "tightest"
+       ],
+       [
+        "Tight",
+        "tight"
+       ],
+       [
+        "Default",
+        "default"
+       ],
+       [
+        "Loose",
+        "loose"
+       ],
+       [
+        "Loosest",
+        "loosest"
+       ],
+       [
+        "Custom",
+        "custom"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Keep alt-preset UMAPs",
+      "value": false,
+      "tooltip": "Compute each preset chosen: Default as usual, the others as X_<n>Dumap_<preset>",
+      "disabled": false,
+      "width": "98%"
+     },
+     {
       "type": "FloatText",
       "description": "Min. distance",
       "value": 0.5,
       "tooltip": "How tightly points pack: smaller, tighter clusters",
-      "disabled": false,
+      "disabled": true,
       "continuous_update": false,
       "width": "98%"
      },
@@ -7783,7 +7918,7 @@
       "description": "Spread",
       "value": 1.0,
       "tooltip": "Scale of the embedded points, with Min. distance",
-      "disabled": false,
+      "disabled": true,
       "continuous_update": false,
       "width": "98%"
      },
@@ -11233,11 +11368,56 @@
       "width": "98%"
      },
      {
+      "type": "SelectMultiple",
+      "description": "Preset",
+      "value": [
+       "default"
+      ],
+      "rows": 6,
+      "tooltip": "Sets Min. distance and Spread; Custom: the fields. Several (Ctrl/Shift-click) with Keep alt-preset UMAPs",
+      "disabled": false,
+      "options": [
+       [
+        "Tightest",
+        "tightest"
+       ],
+       [
+        "Tight",
+        "tight"
+       ],
+       [
+        "Default",
+        "default"
+       ],
+       [
+        "Loose",
+        "loose"
+       ],
+       [
+        "Loosest",
+        "loosest"
+       ],
+       [
+        "Custom",
+        "custom"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Keep alt-preset UMAPs",
+      "value": false,
+      "tooltip": "Compute each preset chosen: Default as usual, the others as X_<n>Dumap_<preset>",
+      "disabled": false,
+      "width": "98%"
+     },
+     {
       "type": "FloatText",
       "description": "Min. distance",
       "value": 0.5,
       "tooltip": "How tightly points pack: smaller, tighter clusters",
-      "disabled": false,
+      "disabled": true,
       "continuous_update": false,
       "width": "98%"
      },
@@ -11246,7 +11426,7 @@
       "description": "Spread",
       "value": 1.0,
       "tooltip": "Scale of the embedded points, with Min. distance",
-      "disabled": false,
+      "disabled": true,
       "continuous_update": false,
       "width": "98%"
      },
@@ -14849,11 +15029,56 @@
       "width": "98%"
      },
      {
+      "type": "SelectMultiple",
+      "description": "Preset",
+      "value": [
+       "default"
+      ],
+      "rows": 6,
+      "tooltip": "Sets Min. distance and Spread; Custom: the fields. Several (Ctrl/Shift-click) with Keep alt-preset UMAPs",
+      "disabled": false,
+      "options": [
+       [
+        "Tightest",
+        "tightest"
+       ],
+       [
+        "Tight",
+        "tight"
+       ],
+       [
+        "Default",
+        "default"
+       ],
+       [
+        "Loose",
+        "loose"
+       ],
+       [
+        "Loosest",
+        "loosest"
+       ],
+       [
+        "Custom",
+        "custom"
+       ]
+      ],
+      "width": "98%"
+     },
+     {
+      "type": "Checkbox",
+      "description": "Keep alt-preset UMAPs",
+      "value": false,
+      "tooltip": "Compute each preset chosen: Default as usual, the others as X_<n>Dumap_<preset>",
+      "disabled": false,
+      "width": "98%"
+     },
+     {
       "type": "FloatText",
       "description": "Min. distance",
       "value": 0.5,
       "tooltip": "How tightly points pack: smaller, tighter clusters",
-      "disabled": false,
+      "disabled": true,
       "continuous_update": false,
       "width": "98%"
      },
@@ -14862,7 +15087,7 @@
       "description": "Spread",
       "value": 1.0,
       "tooltip": "Scale of the embedded points, with Min. distance",
-      "disabled": false,
+      "disabled": true,
       "continuous_update": false,
       "width": "98%"
      },

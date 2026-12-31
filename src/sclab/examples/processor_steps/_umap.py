@@ -13,10 +13,84 @@ from sclab.tools.embedding import umap
 from ._neighbors import missing_neighbors
 
 # what runs recorded before these params were (0.5.0.dev77 and earlier) ran with
-UNRECORDED = {"min_dist": 0.5, "spread": 1.0, "init": "spectral", "n_epochs": None}
+UNRECORDED = {
+    "min_dist": 0.5,
+    "spread": 1.0,
+    "init": "spectral",
+    "n_epochs": None,
+    "keep_alt_presets": False,
+}
+# preset: (min_dist, spread); "custom" takes the Min. distance and Spread fields
+PRESETS = {
+    "tightest": (0.05, 1.0),
+    "tight": (0.2, 1.0),
+    "default": (0.5, 1.0),
+    "loose": (0.8, 1.0),
+    "loosest": (1.0, 1.0),
+}
+PRESET_OPTIONS = [(name.capitalize(), name) for name in (*PRESETS, "custom")]
 INITS = [("Spectral", "spectral"), ("Random", "random"), ("PCA", "pca")]
 # all (label, value) pairs: a Dropdown takes no mix of pairs and plain values
 EPOCHS = [("Auto", None), *((str(n), n) for n in (100, 200, 500, 1000))]
+
+
+def _selected(preset) -> list:
+    """The presets chosen: names, or a replay's recorded ``{name, min_dist,
+    spread}``; one given as itself (a str or dict) is a list of one."""
+    return [preset] if isinstance(preset, str | dict) else list(preset or ())
+
+
+def _runs(params: dict) -> list[dict]:
+    """One ``{name, min_dist, spread, key}`` per UMAP a run with ``params``
+    computes, in the order chosen."""
+    n = params.get("n_components") or 2
+    keep = params.get("keep_alt_presets", False)
+    runs = []
+    for p in _selected(params.get("preset", "default")):
+        if isinstance(p, dict):  # a replay: the recorded values win over the table
+            name, min_dist, spread = p["name"], p["min_dist"], p["spread"]
+        elif keep and p in PRESETS:
+            name, (min_dist, spread) = p, PRESETS[p]
+        else:  # the fields, which the panel (and run) fill from the preset
+            name = p
+            min_dist, spread = params.get("min_dist", 0.5), params.get("spread", 1.0)
+        alt = keep and name != "default"
+        key = f"X_{n}Dumap_{name}" if alt else f"X_{n}Dumap"
+        runs.append({"name": name, "min_dist": min_dist, "spread": spread, "key": key})
+    return runs
+
+
+def _custom(step, params) -> bool:
+    return "custom" in _selected(params.get("preset"))
+
+
+def _preset_value(i: int, field: str) -> schema.Source:
+    """The Min. distance (``i`` 0) or Spread (1) of the first named preset chosen."""
+
+    def value(step, params):
+        named = [p for p in _selected(params.get("preset")) if p in PRESETS]
+        if not named:  # custom only: keep what the field shows
+            return params.get(field, PRESETS["default"][i])
+        return PRESETS[named[0]][i]
+
+    return schema.Source(value, f"preset {field}")
+
+
+def _default_last(runs: list[dict]) -> list[dict]:
+    """``runs``, the default's last: ``uns["umap"]`` then holds its layout params."""
+    return sorted(runs, key=lambda r: r["name"] == "default")
+
+
+def _umaps(adata, runs: list[dict], **kwargs) -> None:
+    """:func:`umap` once per run, each stored at its key."""
+    for r in runs:
+        umap(
+            adata,
+            min_dist=r["min_dist"],
+            spread=r["spread"],
+            key_added=r["key"],
+            **kwargs,
+        )
 
 
 class UMAP(ProcessorStepBase):
@@ -26,6 +100,13 @@ class UMAP(ProcessorStepBase):
     embedding using the precomputed neighbor graph and stores it in ``adata.obsm`` under the key ``X_{n_components}Dumap``
     (e.g. ``"X_2Dumap"``). The plotter is updated to display the new
     embedding. ``zero_center`` is accepted (and recorded) but not shown.
+
+    ``preset`` (see ``PRESETS``) sets Min. distance and Spread; "custom" takes
+    the fields. With ``keep_alt_presets``, one run computes each preset
+    chosen: "default" at ``X_{n}Dumap``, the others at
+    ``X_{n}Dumap_<preset>`` (e.g. ``"X_2Dumap_tight"``), recorded as
+    ``presets``: ``[{name, min_dist, spread, key}]``. A replay runs the
+    recorded values, whatever the presets mean then.
 
     Runs sclab's native port of :func:`scanpy.tl.umap` (``backend="auto"``;
     a numpy port of umap-learn's layout; a replay of a run recorded with
@@ -39,19 +120,38 @@ class UMAP(ProcessorStepBase):
     lazy_ok = True  # reads the neighbor graph only
     params = [
         schema.Int("n_components", "N components", 2),
+        # a multiple choice: one preset unless keep_alt_presets (validate)
+        schema.Choice(
+            "preset",
+            "Preset",
+            PRESET_OPTIONS,
+            ("default",),
+            multiple=True,
+            help="Sets Min. distance and Spread; Custom: the fields. Several "
+            "(Ctrl/Shift-click) with Keep alt-preset UMAPs",
+        ),
+        schema.Bool(
+            "keep_alt_presets",
+            "Keep alt-preset UMAPs",
+            False,
+            help="Compute each preset chosen: Default as usual, the others "
+            "as X_<n>Dumap_<preset>",
+        ),
         schema.Float(
             "min_dist",
             "Min. distance",
-            0.5,
+            _preset_value(0, "min_dist"),
             min=0.0,
             help="How tightly points pack: smaller, tighter clusters",
+            enabled=_custom,
         ),
         schema.Float(
             "spread",
             "Spread",
-            1.0,
+            _preset_value(1, "spread"),
             min=0.0,
             help="Scale of the embedded points, with Min. distance",
+            enabled=_custom,
         ),
         schema.Choice("init", "Initialization", INITS, "spectral"),
         schema.Choice(
@@ -74,7 +174,15 @@ class UMAP(ProcessorStepBase):
         use_rep = adata.uns["neighbors"].get("params", {}).get("use_rep")
         if _lazy_store(adata) is not None and use_rep not in adata.obsm:
             return LOAD_FIRST
-        if params.get("spread", 1.0) <= 0:
+        chosen = _selected(params.get("preset", "default"))
+        if not chosen:
+            return "Choose a preset"
+        if len(chosen) > 1 and not params.get("keep_alt_presets"):
+            return "Choose one preset, or turn on Keep alt-preset UMAPs"
+        names = [p for p in chosen if not isinstance(p, dict)]
+        if unknown := [p for p in names if p not in (*PRESETS, "custom")]:
+            return f"Unknown preset {unknown[0]!r}"
+        if any(r["spread"] <= 0 for r in _runs(params)):
             return "Spread must be positive"
         return None
 
@@ -83,25 +191,64 @@ class UMAP(ProcessorStepBase):
             return "Python · scanpy.tl.umap"
         return "Python · sclab (port of umap-learn simplicial_set_embedding)"
 
+    def run(self, **extra_params):
+        # a caller's named preset sets the fields not given, as in the panel
+        chosen = _selected(extra_params.get("preset"))
+        if len(chosen) == 1 and isinstance(chosen[0], str) and chosen[0] in PRESETS:
+            fields = dict(zip(("min_dist", "spread"), PRESETS[chosen[0]]))
+            extra_params = {**fields, **extra_params}
+        super().run(**extra_params)
+
     def resolved_params(self, params: dict) -> dict:
-        return {**super().resolved_params(params), "backend": resolve_backend(params.get("backend", "auto"))}
+        resolved = {**super().resolved_params(params), "backend": resolve_backend(params.get("backend", "auto"))}
+        runs = _runs(resolved)
+        names = [r["name"] for r in runs]
+        if resolved.get("keep_alt_presets"):
+            resolved.update(preset=names, presets=runs)
+        else:
+            resolved["preset"] = names[0] if len(names) == 1 else names
+        return resolved
 
     def replay_params(self, params: dict) -> dict:
-        return {**UNRECORDED, **replay_backend(params)}
+        params = {**UNRECORDED, **replay_backend(params)}
+        if "preset" not in params:  # recorded before presets: name what ran
+            ran = (params["min_dist"], params["spread"])
+            names = [name for name, values in PRESETS.items() if values == ran]
+            params["preset"] = names[0] if names else "custom"
+        elif params["keep_alt_presets"] and "presets" in params:
+            params["preset"] = params["presets"]  # recorded values, not the table
+        return params
 
     def to_code(self, params: dict) -> str:
         params = {**UNRECORDED, **params}
-        return call(
-            "sclab.tools.embedding.umap",
-            ADATA,
-            n_components=params["n_components"],
-            min_dist=params["min_dist"],
-            spread=params["spread"],
+        kwargs = dict(
             init=params["init"],
             n_epochs=params["n_epochs"],
             zero_center=params["zero_center"],
             random_state=params["random_state"],
             **recorded_backend(params),
+        )
+        if not params["keep_alt_presets"]:
+            return call(
+                "sclab.tools.embedding.umap",
+                ADATA,
+                n_components=params["n_components"],
+                min_dist=params["min_dist"],
+                spread=params["spread"],
+                **kwargs,
+            )
+        runs = params.get("presets") or _runs(params)
+        return "\n".join(
+            call(
+                "sclab.tools.embedding.umap",
+                ADATA,
+                n_components=params["n_components"],
+                min_dist=r["min_dist"],
+                spread=r["spread"],
+                **kwargs,
+                **({} if r["name"] == "default" else {"key_added": r["key"]}),
+            )
+            for r in _default_last(runs)
         )
 
     @staticmethod
@@ -111,13 +258,22 @@ class UMAP(ProcessorStepBase):
     @staticmethod
     def outputs(params: dict, adata) -> list[dict]:
         n = params.get("n_components") or 2
-        location = {"obsm": f"X_{n}Dumap"}
-        embedding = {"kind": "embedding", "location": location, "title": f"UMAP ({n}D)"}
-        return [embedding, {"location": {"uns": "umap"}}]  # the layout's params
+        runs = params.get("presets") or [{"name": "default", "key": f"X_{n}Dumap"}]
+        embeddings = [
+            {
+                "kind": "embedding",
+                "location": {"obsm": r["key"]},
+                "title": f"UMAP ({n}D)" + ("" if r["key"] == f"X_{n}Dumap" else f" · {r['name']}"),
+            }
+            for r in runs
+        ]
+        return [*embeddings, {"location": {"uns": "umap"}}]  # the layout's params
 
     def function(
         self,
         n_components: int = 2,
+        preset: str | list = "default",
+        keep_alt_presets: bool = False,
         min_dist: float = 0.5,
         spread: float = 1.0,
         init: str = "spectral",
@@ -127,11 +283,20 @@ class UMAP(ProcessorStepBase):
         backend: str = "auto",
     ):
         dataset = self.parent.dataset
-        key = yield from self.compute(
-            umap,
+        runs = _runs(
+            dict(
+                n_components=n_components,
+                preset=preset,
+                keep_alt_presets=keep_alt_presets,
+                min_dist=min_dist,
+                spread=spread,
+            )
+        )
+        runs = _default_last(runs)
+        yield from self.compute(
+            _umaps,
+            runs,
             n_components=n_components,
-            min_dist=min_dist,
-            spread=spread,
             init=init,
             n_epochs=n_epochs,
             zero_center=zero_center,
@@ -139,4 +304,5 @@ class UMAP(ProcessorStepBase):
             backend=backend,
         )
 
-        self.broker.publish("dset_data_dict_change", dataset.data_dict, key)
+        # the plot shows X_{n}Dumap if computed, else the last alt preset
+        self.broker.publish("dset_data_dict_change", dataset.data_dict, runs[-1]["key"])

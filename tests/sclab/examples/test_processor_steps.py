@@ -1612,6 +1612,8 @@ class TestUMAPStep:
             "random_state": 0,
             "zero_center": False,
             "backend": "native",
+            "preset": "default",
+            "keep_alt_presets": False,
         }
 
     def test_params_are_recorded_replayed_and_in_the_code(self, tmp_path):
@@ -1684,6 +1686,163 @@ class TestUMAPStep:
         layout = umap_layout(adata.obsp["connectivities"], data=data, **params)
         np.testing.assert_array_equal(layout, adata.obsm["X_2Dumap"])
         assert "connectivities" in adata.obsp  # nothing written or removed
+
+
+ALT = ["tightest", "tight", "default", "custom"]
+
+
+class TestUMAPPresets:
+    def test_preset_table(self):
+        from sclab.examples.processor_steps._umap import PRESET_OPTIONS, PRESETS
+
+        assert PRESETS == {
+            "tightest": (0.05, 1.0),
+            "tight": (0.2, 1.0),
+            "default": (0.5, 1.0),
+            "loose": (0.8, 1.0),
+            "loosest": (1.0, 1.0),
+        }
+        assert [v for _, v in PRESET_OPTIONS] == [*PRESETS, "custom"]
+
+    def test_named_preset_fills_and_disables_the_fields(self):
+        d = umap_ready()
+        step = d.processor.steps["UMAP"]
+        state = step.panel_state()["params"]
+        assert state["preset"]["value"] == ("default",)
+        assert state["min_dist"] == {**state["min_dist"], "value": 0.5, "enabled": False}
+        controls = step.variable_controls
+        controls["preset"].value = ("tight",)
+        assert controls["min_dist"].value == 0.2 and controls["min_dist"].disabled
+        controls["preset"].value = ("custom",)
+        assert controls["min_dist"].value == 0.2  # kept, now editable
+        assert not controls["min_dist"].disabled
+        _, ok = run_step(d, "UMAP", backend="native", preset="loose")
+        assert ok
+        recorded = d.processor.step_history[-1]["params"]
+        assert (recorded["preset"], recorded["min_dist"], recorded["spread"]) == (
+            "loose",
+            0.8,
+            1.0,
+        )
+        assert "presets" not in recorded
+
+    def test_off_is_the_default_run(self):
+        d1, d2 = umap_ready(), umap_ready()
+        assert run_step(d1, "UMAP", backend="native")[1]
+        assert run_step(d2, "UMAP", backend="native", preset="default")[1]
+        a1, a2 = d1.dataset.adata, d2.dataset.adata
+        np.testing.assert_array_equal(a1.obsm["X_2Dumap"], a2.obsm["X_2Dumap"])
+        assert not [k for k in a2.obsm if k.startswith("X_2Dumap_")]
+
+    def test_one_preset_unless_kept(self):
+        d = umap_ready()
+        step = d.processor.steps["UMAP"]
+        step.variable_controls["preset"].value = ("tight", "loose")
+        assert "Keep alt-preset UMAPs" in step.panel_state()["reason"]
+        step.variable_controls["keep_alt_presets"].value = True
+        assert step.panel_state()["reason"] is None
+        step.variable_controls["preset"].value = ()
+        assert step.panel_state()["reason"] == "Choose a preset"
+
+    def test_alt_presets_keys_history_and_rerun(self):
+        from sclab.dataset.processor import _results
+        from sclab.tools.embedding import umap
+
+        d = umap_ready()
+        adata = d.dataset.adata
+        params = dict(preset=ALT, keep_alt_presets=True, min_dist=0.3, spread=1.2)
+        _, ok = run_step(d, "UMAP", backend="native", **params)
+        assert ok
+        assert len(d.processor.step_history) == 6  # one entry for the run
+        recorded = d.processor.step_history[-1]["params"]
+        assert recorded["preset"] == ALT
+        assert recorded["presets"] == [
+            {"name": "tightest", "min_dist": 0.05, "spread": 1.0, "key": "X_2Dumap_tightest"},
+            {"name": "tight", "min_dist": 0.2, "spread": 1.0, "key": "X_2Dumap_tight"},
+            {"name": "default", "min_dist": 0.5, "spread": 1.0, "key": "X_2Dumap"},
+            {"name": "custom", "min_dist": 0.3, "spread": 1.2, "key": "X_2Dumap_custom"},
+        ]  # fmt: skip
+        for r in recorded["presets"]:  # each as the library computes it alone
+            alone = adata.copy()
+            umap(alone, min_dist=r["min_dist"], spread=r["spread"], backend="native")
+            np.testing.assert_array_equal(adata.obsm[r["key"]], alone.obsm["X_2Dumap"])
+        titles = {
+            r["location"]["obsm"]: r["title"]
+            for r in _results.read(adata, d.processor.steps)
+            if r["kind"] == "embedding"
+        }
+        assert titles["X_2Dumap_tight"] == "UMAP (2D) · tight"
+        assert titles["X_2Dumap"] == "UMAP (2D)"
+
+        before = {k: v.copy() for k, v in adata.obsm.items()}
+        _, ok = run_step(
+            d, "UMAP", backend="native", preset=["tight"], keep_alt_presets=True,
+            random_state=5,
+        )  # fmt: skip
+        assert ok
+        changed = [k for k in before if not np.array_equal(before[k], adata.obsm[k])]
+        assert changed == ["X_2Dumap_tight"]
+
+    def test_code_reproduces_alt_presets(self):
+        d = umap_ready()
+        params = dict(preset=ALT, keep_alt_presets=True, min_dist=0.3)
+        assert run_step(d, "UMAP", backend="native", **params)[1]
+        code = d.processor.steps["UMAP"].to_code(d.processor.step_history[-1]["params"])
+        assert code.count("sclab.tools.embedding.umap(") == 4
+        assert 'key_added="X_2Dumap_custom"' in code
+        import sclab
+
+        adata = d.dataset.adata.copy()
+        for key in [k for k in adata.obsm if "umap" in k]:
+            del adata.obsm[key]
+        exec(code, {"sclab": sclab, "adata": adata})
+        for key in ("X_2Dumap", "X_2Dumap_tightest", "X_2Dumap_tight", "X_2Dumap_custom"):
+            np.testing.assert_array_equal(adata.obsm[key], d.dataset.adata.obsm[key])
+
+    def test_h5ad_round_trip_replays_the_recorded_values(self, tmp_path, monkeypatch):
+        import anndata
+
+        from sclab.examples.processor_steps import _umap
+        from sclab.session import Session, read_step_history
+
+        d1 = umap_ready()
+        params = dict(preset=ALT, keep_alt_presets=True, min_dist=0.3)
+        assert run_step(d1, "UMAP", backend="native", **params)[1]
+        assert run_step(d1, "UMAP", backend="native", preset="tight")[1]
+        d1.dataset.adata.write_h5ad(tmp_path / "u.h5ad")
+        history = read_step_history(anndata.read_h5ad(tmp_path / "u.h5ad"))
+        # the table changed since: the recorded values still replay
+        monkeypatch.setitem(_umap.PRESETS, "tight", (0.25, 1.0))
+        target = Session(make_adata(150, 80), workflow="")
+        new = target.replay(history)
+        assert [e["params"] for e in new[-2:]] == [e["params"] for e in history[-2:]]
+        for key in ("X_2Dumap", "X_2Dumap_tight", "X_2Dumap_custom"):
+            np.testing.assert_array_equal(
+                target.adata.obsm[key], d1.dataset.adata.obsm[key]
+            )
+
+    def test_old_entry_replays_off_with_its_values(self, tmp_path):
+        import json
+
+        d1 = umap_ready()
+        assert run_step(d1, "UMAP", backend="native", preset="custom", min_dist=0.3)[1]
+        d1.processor.save_step_history(tmp_path / "h.json")
+        history = json.loads((tmp_path / "h.json").read_text())
+        for k in ("preset", "keep_alt_presets"):  # as before presets
+            del history[-1]["params"][k]
+        (tmp_path / "h.json").write_text(json.dumps(history))
+
+        d2 = SCLabDashboard(make_adata(150, 80))
+        panel = d2.processor.steps["UMAP"].variable_controls
+        panel["keep_alt_presets"].value = True  # not the panel's values
+        panel["preset"].value = ("tight", "loose")
+        d2.processor.load_step_history(tmp_path / "h.json")
+        d2.processor.apply_step_history()
+        a1, a2 = d1.dataset.adata, d2.dataset.adata
+        np.testing.assert_array_equal(a2.obsm["X_2Dumap"], a1.obsm["X_2Dumap"])
+        assert not [k for k in a2.obsm if k.startswith("X_2Dumap_")]
+        replayed = d2.processor.step_history[-1]["params"]
+        assert (replayed["preset"], replayed["min_dist"]) == ("custom", 0.3)
 
 
 class TestPreprocessScaleDefault:

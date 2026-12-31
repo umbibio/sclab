@@ -528,7 +528,8 @@ def resolve(step, values: dict, explicit=()) -> dict[str, dict]:
             s["options"] = options = _value(p.options, step, values)
             offered = [v for _, v in option_pairs(options)]
             if p.multiple:
-                keep = set(value or ())
+                # a caller may give one value as itself: "a" for ("a",)
+                keep = {value} if isinstance(value, str) else set(value or ())
                 seen = memory.get(("options", p.name))
                 if p.select_new and seen is not None:
                     keep |= {v for v in offered if v not in seen}

@@ -190,6 +190,12 @@ def test_multiple_choice_selects_new_options(dash):
     assert c["values"].value == ("A", "D")
 
 
+def test_multiple_choice_takes_one_value_as_itself(dash):
+    step = dash.processor.steps["Toy"]
+    state = s.resolve(step, {"flag": False, "values": "b1"}, explicit=("values",))
+    assert state["values"]["value"] == ("b1",)
+
+
 def test_step_schema_is_plain_data():
     schema = s.step_schema(Toy)
     json.dumps(schema)
