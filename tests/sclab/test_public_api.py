@@ -91,7 +91,8 @@ def test_list_steps_equals_the_registry_plus_reserved():
         "loaded": True,
     }
     reserved = [s["name"] for s in got if s["reserved"]]
-    assert reserved == ["filter_rows", "apply_label", *_column_edit.EDITS]
+    reserved_names = ["filter_rows", "apply_label", *_column_edit.EDITS]
+    assert reserved == [*reserved_names, "drop_embeddings"]
     names = {st["name"] for st in Session(counts_adata()).steps()}
     assert names <= {s["name"] for s in got}
 

@@ -188,6 +188,9 @@ API being added now. Update this list as items land or change.
   `Session.dataset_info()`
 - Column edit `to_categorical` (numeric obs / var column to categorical;
   `sclab.utils.numeric_to_categorical`, `sclab.utils.looks_categorical`)
+- Recorded `drop_embeddings` (`Session.run("drop_embeddings", {"keys": [...]})`,
+  `ProcessorCore.drop_embeddings(keys)`) and
+  `ProcessorCore.embedding_dependants(key)` (`session.processor.embedding_dependants`)
 - Genome registry: `sclab.genomes` (`load`, `presets`, `Registry`,
   `count_matches`, `sniff_annotation`), `registry=` in `guess_genomes`,
   `dataset_info.check` and `Session.dataset_info`

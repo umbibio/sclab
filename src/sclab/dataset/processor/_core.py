@@ -119,14 +119,32 @@ class _UnavailableStep:
     function = run
 
 
+def _declared_keys(step, hook: str, params: dict, adata) -> set[tuple[str, str]]:
+    """The ``(slot, key)`` pairs of ``step``'s ``inputs`` or ``outputs`` (``hook``)
+    for ``params``; empty if it has none or it raises."""
+    try:
+        records = list(getattr(step, hook)(params, adata) or ())
+    except Exception:  # no hook (e.g. filter_rows), or a plugin's failing one
+        return set()
+    return {
+        (slot, k)
+        for r in records
+        if isinstance(r, dict)
+        for slot, value in (r.get("location") or {}).items()
+        if slot != "table"
+        for k in ([value] if isinstance(value, str) else value)
+    }
+
+
 class ProcessorCore(EventClient):
     """A dataset's processing steps without widgets: history, codegen, replay.
 
     Builds the registered steps (see :func:`sclab.methods.register_step`)
     and the built-in ``filter_rows`` and ``apply_label`` steps (Keep/Drop and
-    Label of a selection) and column edits (``drop_columns``, ``add_column``,
-    ``set_categories``). Steps run synchronously. A step that declares no
-    ``params`` needs widgets: it is an :class:`_UnavailableStep` here.
+    Label of a selection), column edits (``drop_columns``, ``add_column``,
+    ``set_categories``) and ``drop_embeddings``. Steps run synchronously. A
+    step that declares no ``params`` needs widgets: it is an
+    :class:`_UnavailableStep` here.
 
     Parameters
     ----------
@@ -185,7 +203,7 @@ class ProcessorCore(EventClient):
         self._filter_values: dict[str, dict] = {}  # Keep / Drop slots' edits, by id
         self.add_step_func("filter_rows", self.filter_rows, use_run_button=False)
         self.add_step_func("apply_label", self.apply_label, use_run_button=False)
-        for edit in _column_edit.EDITS:
+        for edit in (*_column_edit.EDITS, "drop_embeddings"):
             self.add_step_func(edit, getattr(self, edit), use_run_button=False)
 
         super().__init__(self.broker)
@@ -1105,6 +1123,83 @@ class ProcessorCore(EventClient):
         decimals, NA stays NA. Replaces the column, in its position.
         """
         self._edit_columns("to_categorical", axis, column=column)
+
+    def drop_embeddings(self, keys: list[str]):
+        """Delete ``adata.obsm[key]`` for each of ``keys``.
+
+        ``ValueError`` if a key is not in ``obsm``, before deleting any. The
+        steps that used them stay in the history; :meth:`embedding_dependants`
+        lists them, e.g. for a warning before.
+        """
+        self._check_embeddings(keys)
+        for key in dict.fromkeys(keys):
+            del self.dataset.adata.obsm[key]
+        self.dataset.update_data_dict()
+
+    def _check_embeddings(self, keys: list[str]):
+        """Raise the ``ValueError`` :meth:`drop_embeddings` would raise."""
+        if isinstance(keys, str):
+            raise ValueError(f"keys must be a list of obsm keys, not {keys!r}")
+        if unknown := [k for k in keys if k not in self.dataset.adata.obsm]:
+            raise ValueError(f"unknown embeddings: {unknown}")
+
+    def embedding_dependants(self, key: str) -> list[str]:
+        """The labels of the steps built on ``adata.obsm[key]``, in run order,
+        to warn about before :meth:`drop_embeddings` (it never blocks).
+
+        From the successful history entries: a step whose declared inputs
+        (``Step.inputs``) read ``obsm[key]`` or what such a step wrote
+        (``Step.outputs``), e.g. ``X_pca`` -> Neighbors -> UMAP, Cluster. A
+        later run that rewrites that data from other inputs ends the chain
+        there (a re-run of the step that made ``key``: the chain starts
+        again). Then, for data made outside the history (e.g. by scanpy),
+        ``adata.uns`` entries whose ``params`` have ``use_rep == key`` (a
+        neighbor graph) or a ``neighbors_key`` of such an entry, labelled by
+        their uns key.
+
+        Not detected: steps that declare no inputs (e.g. plugins' without an
+        ``inputs`` hook, plain ``add_step_func`` steps) or are not installed;
+        scanpy results of the default graph (``uns["neighbors"]``), whose uns
+        params do not name it; anything that only read the embedding without
+        a history entry or uns params (e.g. a notebook's own code).
+        """
+        adata = self.dataset.adata
+        runs = []  # (label, reads, writes) of each successful entry
+        for entry in _history.succeeded(self.step_history):
+            st = self.steps.get(entry["step"])
+            st = st.step if isinstance(st, _UnavailableStep) else st
+            label = schema.step_title(st) if st is not None else entry["step"]
+            reads, writes = (
+                _declared_keys(st, hook, entry.get("params") or {}, adata)
+                for hook in ("inputs", "outputs")
+            )
+            runs.append((label, reads, writes))
+        recorded = set().union(*(writes for *_, writes in runs))
+
+        def uns_params(name) -> dict:
+            value = adata.uns[name]
+            params = value.get("params") if isinstance(value, dict) else None
+            return params if isinstance(params, dict) else {}
+
+        unrecorded = [n for n in adata.uns if ("uns", n) not in recorded]
+        graphs = [n for n in unrecorded if uns_params(n).get("use_rep") == key]
+        users = [n for n in unrecorded if uns_params(n).get("neighbors_key") in graphs]
+        labels = [*graphs, *users]
+        tainted = {("obsm", key), *(("uns", n) for n in labels)}
+        for n in graphs:  # scanpy names a graph's obsp keys in its uns entry
+            for slot in ("connectivities", "distances"):
+                tainted.add(("obsp", adata.uns[n].get(f"{slot}_key") or slot))
+
+        start = ("obsm", key)
+        for label, reads, writes in runs:
+            if reads & tainted:
+                labels.append(label)
+                tainted |= writes
+            elif start in writes:  # remade from other data: what came before is gone
+                labels, tainted = [], {start}
+            else:
+                tainted -= writes
+        return list(dict.fromkeys(labels))
 
     def _edit_columns(self, edit: str, axis: str, *, check: bool = False, **params):
         """Make the column edit ``edit`` (see :mod:`._column_edit`); with

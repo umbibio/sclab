@@ -584,8 +584,9 @@ class Session:
 
         Raises ``ValueError`` if the step cannot run with these params (the
         panel's ``reason``; for the column edits ``drop_columns``,
-        ``add_column``, ``set_categories`` and ``to_categorical``, their
-        error), before changing or recording anything.
+        ``add_column``, ``set_categories`` and ``to_categorical``, and for
+        ``drop_embeddings``, their error), before changing or recording
+        anything.
         ``run("filter_rows", params, slot=<id>)`` runs a workflow's Keep / Drop
         slot (``params``, kept, over the values set before and its defaults, see
         :meth:`panel_state`; ``ProcessorCore.run_filter_slot``)."""
@@ -604,6 +605,8 @@ class Session:
                 self.processor._edit_columns(
                     st.function_name, check=True, **(params or {})
                 )
+            if st.function_name == "drop_embeddings":  # raised, not recorded
+                self.processor._check_embeddings(**(params or {}))
             if st.function_name == "filter_rows" and "index" not in (params or {}):
                 keys = ("filters", "shape", "mask", "not", "drop")
                 counted = self.selection_count(

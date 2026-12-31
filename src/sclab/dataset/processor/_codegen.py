@@ -99,12 +99,18 @@ def _merge_code(params: dict) -> str:
     )
 
 
+def _drop_embeddings_code(params: dict) -> str | None:
+    keys = dict.fromkeys(params["keys"])
+    return "\n".join(f"del adata.obsm[{literal(k)}]" for k in keys) or None
+
+
 register_step_codegen("filter_rows", filter_rows_code)
 register_step_codegen("apply_label", apply_label_code)
 register_step_codegen("drop_columns", drop_columns_code)
 register_step_codegen("add_column", add_column_code)
 register_step_codegen("set_categories", set_categories_code)
 register_step_codegen("to_categorical", to_categorical_code)
+register_step_codegen("drop_embeddings", _drop_embeddings_code)
 register_step_codegen("load", lambda params: None)  # the script's load line
 register_step_codegen("merge", _merge_code)
 _SCLAB_CODEGEN = dict(_CODEGEN)  # sclab's own, above: they stay

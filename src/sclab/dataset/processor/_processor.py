@@ -239,7 +239,7 @@ class Processor(ProcessorCore):
         self.plotter.data_hash = self.data_hash  # for pinned views
 
     def _connect_widgets(self):
-        names = ("filter_rows", "apply_label", *_column_edit.EDITS)
+        names = ("filter_rows", "apply_label", *_column_edit.EDITS, "drop_embeddings")
         for name in names:  # their panels are not shown
             self.steps[name].status = self.selection_status
         self.broker.subscribe("dset_metadata_change", self._make_selection_controls)

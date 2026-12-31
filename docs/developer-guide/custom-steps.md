@@ -410,6 +410,16 @@ headless:
   Attach Metadata, to an unordered categorical, e.g.
   `session.run("to_categorical", {"axis": "obs", "column": "cluster"})`).
   `sclab.utils.looks_categorical(series)` tells a UI when to offer it.
+- Delete embeddings: `drop_embeddings`, `keys` a list of `obsm` keys, e.g.
+  `session.run("drop_embeddings", {"keys": ["X_pca"]})`; one History entry,
+  replayed, generating `del adata.obsm["X_pca"]`. An unknown key raises
+  `ValueError` before anything is deleted or recorded. To warn first,
+  `session.processor.embedding_dependants("X_pca")` lists the labels of the
+  steps built on it (e.g. `["Neighbors", "UMAP", "Cluster"]`), from the
+  History entries' declared `Step.inputs` / `Step.outputs`, then from `uns`
+  params (`use_rep`, `neighbors_key`) for data made outside the History. It
+  misses steps that declare no inputs and scanpy results of the default
+  `uns["neighbors"]` graph (their params do not name it).
 - Cell type (scType): `markers_path`, a marker file's path (a `File`
   parameter); write the file first, as for Attach Metadata.
   `sclab.tools.labeling.sctype.describe_markers(path, var_names=...)` gives

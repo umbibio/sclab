@@ -225,7 +225,8 @@ def list_steps(load: bool = False) -> list[dict]:
     The registered steps by category, each sorted by ``order`` (as
     :func:`get_sclab_methods`), then the reserved steps every session adds
     itself (Keep / Drop ``filter_rows``, ``apply_label`` and the column edits
-    ``drop_columns``, ``add_column``, ``set_categories``, ``to_categorical``),
+    ``drop_columns``, ``add_column``, ``set_categories``, ``to_categorical``,
+    and ``drop_embeddings``),
     whose names a plugin step cannot take. Each::
 
         {"name", "description", "label", "short_label", "category",
@@ -260,7 +261,7 @@ def list_steps(load: bool = False) -> list[dict]:
         for methods in get_sclab_methods(load=load).values()
         for m in methods
     ]
-    reserved = ("filter_rows", "apply_label", *_column_edit.EDITS)
+    reserved = ("filter_rows", "apply_label", *_column_edit.EDITS, "drop_embeddings")
     return out + [
         {
             "name": name,
