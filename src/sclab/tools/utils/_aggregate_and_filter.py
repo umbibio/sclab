@@ -61,9 +61,13 @@ def aggregate_and_filter(
     Returns
     -------
     AnnData
-        AnnData object with aggregated and filtered cells.
+        AnnData object with aggregated and filtered cells. ``adata`` is not
+        modified.
     """
-    adata = _prepare_dataset(adata, use_cells)
+    keys = (group_key, cell_identity_key, sample_key)
+    columns = list(dict.fromkeys(k for k in keys if k is not None))
+    adata = _prepare_dataset(adata, use_cells, columns, layer)
+    layer = None  # the layer is the new AnnData's X
 
     grouping_keys = [group_key]
     if cell_identity_key is not None:
@@ -154,12 +158,25 @@ def aggregate_and_filter(
 def _prepare_dataset(
     adata: AnnData,
     use_cells: dict[str, list[str]] | None,
+    columns: list[str],
+    layer: str | None,
 ) -> AnnData:
-    if use_cells is not None:
+    """A private AnnData of what the aggregation reads, so ``adata`` is never
+    written: ``layer`` as X (not copied without ``use_cells``) and the obs
+    ``columns`` (copied)."""
+    X = _get_layer(adata, layer)
+    obs = pd.DataFrame(adata.obs[columns], copy=True)
+    if use_cells:
+        mask = np.ones(adata.n_obs, dtype=bool)
         for key, value in use_cells.items():
-            adata = adata[adata.obs[key].isin(value)]
-
-    return adata.copy()
+            mask &= adata.obs[key].isin(value).to_numpy()
+        X, obs = X[mask], obs[mask].copy()
+        for column in columns:  # as subsetting an AnnData does
+            if isinstance(obs[column].dtype, pd.CategoricalDtype):
+                obs[column] = obs[column].cat.remove_unused_categories()
+    if isinstance(X, np.ndarray):  # float sums depend on the memory order
+        X = np.ascontiguousarray(X)
+    return AnnData(X=X, obs=obs, var=pd.DataFrame(index=adata.var_names))
 
 
 def _get_groups_to_drop(

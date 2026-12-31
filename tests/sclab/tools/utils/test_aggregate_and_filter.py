@@ -427,3 +427,24 @@ class TestPandas4Groupby:
             warnings.filterwarnings("error", message=".*keys of `groups`.*")
             aggregate_and_filter(adata, "batch", min_cells_per_group=1)
             aggregate_and_filter(adata, "batch", "ct", min_cells_per_group=1)
+
+
+@pytest.mark.parametrize("use_cells", [None, {"ct": ["x"]}])
+def test_input_is_not_copied_or_modified(adata, use_cells, monkeypatch):
+    adata.obs["batch"] = adata.obs["batch"].astype(str)  # categorized internally
+    before = adata.copy()
+    kw = dict(min_cells_per_group=1, use_cells=use_cells)
+    subset = adata[adata.obs["ct"] == "x"].copy() if use_cells else adata.copy()
+    expected = aggregate_and_filter(subset, "batch", min_cells_per_group=1)
+
+    def no_copy(*args, **kwargs):
+        raise AssertionError("the input was copied")
+
+    monkeypatch.setattr(AnnData, "copy", no_copy)
+    res = aggregate_and_filter(adata, "batch", **kw)
+
+    np.testing.assert_array_equal(res.X, expected.X)
+    pd.testing.assert_frame_equal(res.obs, expected.obs)
+    pd.testing.assert_frame_equal(res.var, expected.var)
+    pd.testing.assert_frame_equal(adata.obs, before.obs)
+    np.testing.assert_array_equal(_dense(adata.X), _dense(before.X))
