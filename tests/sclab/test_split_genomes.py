@@ -11,6 +11,7 @@ import pytest
 
 from sclab import genomes
 from sclab.genomes import detect_prefixes, find_genome
+from sclab.io import read_adata
 from sclab.tools.annotate import attach_gene_info, split_genomes
 
 HUMAN = {"genome": "builtin:GRCh38", "code": "Homo_sapiens.GRCh38"}
@@ -397,6 +398,51 @@ def barnyard_adata():
 
 
 BARNYARD = {"GRCh38_": HUMAN, "mm10___": MOUSE}
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+def test_split_after_read_adata_keeps_the_symbols(tmp_path, lazy):
+    path = tmp_path / "barnyard.h5ad"
+    barnyard_adata().write_h5ad(path)
+    adata = read_adata(path, lazy=lazy)
+    names = barnyard_adata().var_names.tolist()
+    assert adata.var_names.tolist() == barnyard_adata().var["gene_ids"].tolist()
+    assert adata.var["gene_symbols"].tolist() == names
+    assert not isinstance(adata.var["gene_symbols"].dtype, pd.CategoricalDtype)
+    split_genomes(adata, BARNYARD)
+    assert adata.var["gene_id"].tolist() == [
+        "ENSG00000198851", "ENSG00000075624",
+        "ENSMUSG00000032093", "ENSMUSG00000057666"]  # fmt: skip
+    assert adata.var["gene_name"].tolist() == ["CD3E", "ACTB", "CD3E", "Gapdh"]
+
+
+@pytest.mark.parametrize(
+    "index, columns",
+    [
+        (["A", "B"], {}),  # no gene_ids
+        (["A", "B"], {"gene_ids": ["i1", "i2"], "gene_symbols": ["x", "y"]}),
+        (["A", "B"], {"gene_ids": ["i1", "i2"], "symbol": ["A", "B"]}),
+        (["0", "1"], {"gene_ids": ["i1", "i2"]}),  # a default index
+    ],
+)
+def test_read_adata_adds_no_gene_symbols(tmp_path, index, columns):
+    path = tmp_path / "x.h5ad"
+    var = pd.DataFrame(columns, index=index)
+    anndata.AnnData(np.ones((2, 2), dtype=np.float32), var=var).write_h5ad(path)
+    var = read_adata(path).var
+    assert list(var.columns) == [c for c in columns if c != "gene_ids"]
+    assert var.index.tolist() == columns.get("gene_ids", index)
+    if "gene_symbols" in columns:
+        assert var["gene_symbols"].tolist() == columns["gene_symbols"]
+
+
+def test_read_adata_other_var_names_adds_no_gene_symbols(tmp_path):
+    path = tmp_path / "x.h5ad"
+    var = pd.DataFrame({"feature_name": ["CD3E", "ACTB"]}, index=ensg(2))
+    anndata.AnnData(np.ones((2, 2), dtype=np.float32), var=var).write_h5ad(path)
+    var = read_adata(path, var_names="feature_name").var
+    assert var.index.tolist() == ["CD3E", "ACTB"]
+    assert list(var.columns) == []
 
 
 @pytest.mark.parametrize("genome_column", [None, "genome"])

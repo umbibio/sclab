@@ -385,7 +385,7 @@ class TestLegacyGenomes:
     def test_one_genome_reads_as_before(self, tmp_path):
         p = tx.write_10x_h5_legacy(tmp_path / "legacy.h5")
         adata = read_adata(p)
-        assert adata.var.columns.tolist() == []
+        assert adata.var.columns.tolist() == ["gene_symbols"]  # no "genome"
         assert adata.var_names.tolist() == tx.GENE_IDS
         np.testing.assert_array_equal(_dense(adata), tx.counts_cxg())
         assert _io.peek_shape(p).genomes == ["hg19"]

@@ -344,6 +344,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `normalize_weighted` docstring no longer says it is driven by housekeeping genes: it divides by the sum of each cell's counts weighted by the Shannon entropy of the genes' count distributions, which stays close to total-count normalization (genes detected in more cells and with more counts weigh somewhat more); no behaviour change
 
 ### Fixed
+- `read_adata` no longer drops the gene symbols of a file it indexes by `var["gene_ids"]` (10x `.h5`, 10x mtx folders, such `.h5ad` / `.zarr`): the old index is kept as `var["gene_symbols"]`, so `split_genomes` and symbol gene lists find them (unless it is all integers, equals a column, or `var` already has `gene_symbols`).
 - A file with `gene_id` + `gene_genome` (sclab-reads) and symbol `var_names` matched no symbol of a gene set, gene list or marker file in Gene Set Scores, Enrichment and scType (dev119); the run's genes now decide the column (see Changed), so symbols match as in dev118. So do prefixed lists (`["GRCh38_CD3E"]`) after a split, and lists after `attach_gene_info(use_symbols=True, on_conflict="replace")`.
 - scType with `key=` (and its step on `gene_id`) no longer matches a marker missing from that column to `var_names` while recording `gene_key: "gene_id"`: such a marker is dropped.
 - `Workflow.validate(Session.steps())` no longer warns "Step 'split_genomes' not installed": a registered hidden step, which that list leaves out, counts as installed and its params are checked.

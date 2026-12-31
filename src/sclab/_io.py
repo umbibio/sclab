@@ -55,7 +55,10 @@ def read_adata(
     compression), AnnData Zarr (.zarr) and 10x MTX folders, and the file
     types plugins registered (:func:`sclab.io.register_reader`; also as a
     URL, downloaded first). If a column named
-    ``var_names`` exists in ``adata.var``, it is promoted to the index.
+    ``var_names`` exists in ``adata.var``, it is promoted to the index. When
+    that is ``"gene_ids"``, the old index (a 10x file's symbols) is kept as
+    ``var["gene_symbols"]``, unless it is all integers, equals a column, or
+    ``var`` already has ``gene_symbols``.
 
     A URL to a ``.h5``/``.h5ad`` file is downloaded to a temporary file, read
     and the file removed. In Pyodide the download goes through JavaScript's
@@ -295,7 +298,16 @@ def read_adata(
             )
 
     if var_names in adata.var:
+        old = adata.var_names.astype(str)
+        keep = (
+            var_names == "gene_ids"  # else the old index may not be symbols
+            and "gene_symbols" not in adata.var
+            and not old.str.isdigit().all()  # not a default 0..n-1 index
+            and not any(np.array_equal(old, adata.var[c].astype(str)) for c in adata.var)
+        )
         adata.var = adata.var.set_index(var_names)
+        if keep:  # 10x: the symbols, under scanpy's name
+            adata.var["gene_symbols"] = old.to_numpy(dtype=object)
 
     _upcast_adata_indices(adata)
     from .lineage import _on_load
