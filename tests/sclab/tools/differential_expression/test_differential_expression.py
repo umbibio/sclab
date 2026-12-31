@@ -184,10 +184,11 @@ def test_sample_key(adata, method):
 def test_sample_key_needs_two_samples_per_side(adata):
     adata.obs["sample"] = adata.obs["grp"]  # one sample per group
 
-    with pytest.raises(ValueError, match="at least 2 samples"):
-        differential_expression(
+    with pytest.warns(UserWarning, match="at least 2 samples"):
+        table = differential_expression(
             adata, "grp", method="pseudobulk_limma", sample_key="sample"
         )
+    assert table.empty
 
 
 @needs_scanpy

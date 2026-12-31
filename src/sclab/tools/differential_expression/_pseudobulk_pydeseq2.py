@@ -35,6 +35,7 @@ def pseudobulk_pydeseq2(
     sample_key: str | None = None,
     random_state: int | None = 0,
     n_cpus: int = 1,
+    skipped: list | None = None,
 ) -> dict[str, pd.DataFrame]:
     """Pseudobulk differential expression with DESeq2 (PyDESeq2, Wald test).
 
@@ -94,7 +95,7 @@ def pseudobulk_pydeseq2(
         are aggregated per sample within each group (and identity) and these
         samples are the replicates; ``replicas_per_group`` and
         ``bootstrap_sampling`` are ignored. Each side of every contrast needs
-        at least 2 samples, otherwise a ``ValueError`` is raised. A sample
+        at least 2 samples, otherwise it is skipped (see ``skipped``). A sample
         with cells in several groups gives one pseudobulk sample per group and
         enters the design as a blocking (paired) term; samples nested in
         groups do not. Default is None (random pseudo-replicas).
@@ -104,6 +105,10 @@ def pseudobulk_pydeseq2(
     n_cpus : int, optional
         Processes pydeseq2 uses for the per-gene fits (joblib). The results do
         not depend on it. Default is 1 (in process).
+    skipped : list or None, optional
+        If a list, ``{"contrast": key, "reason": text}`` is appended to it for
+        each contrast left out of the result, and they are not printed.
+        Default is None (printed).
 
     Returns
     -------
@@ -188,6 +193,7 @@ def pseudobulk_pydeseq2(
         test=lambda *args: _wald_test(*args, n_cpus),
         sample_key=sample_key if aggregate else None,
         verbosity=verbosity,
+        skipped=skipped,
     )
 
 

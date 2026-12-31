@@ -112,8 +112,13 @@ def test_sample_key_and_too_few_samples(adata):
     assert set(res["B_vs_A"].index[:N_DE]) == DE_GENES
 
     few = adata[~((adata.obs["grp"] == "B") & (adata.obs["donor"] != "d1"))].copy()
-    with pytest.raises(ValueError, match="at least 2 samples"):
-        pseudobulk_pydeseq2(few, "grp", "B", "A", sample_key="donor")
+    skipped = []
+    res = pseudobulk_pydeseq2(
+        few, "grp", "B", "A", sample_key="donor", skipped=skipped
+    )
+    assert res == {}
+    assert [s["contrast"] for s in skipped] == ["B_vs_A"]
+    assert "at least 2 samples" in skipped[0]["reason"]
 
 
 @needs_pydeseq2

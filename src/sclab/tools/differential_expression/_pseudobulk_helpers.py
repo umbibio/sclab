@@ -79,6 +79,7 @@ def pseudobulk_contrasts(
     test: Callable[[object, pd.DataFrame, str, str, np.ndarray], pd.DataFrame],
     sample_key: str | None = None,
     verbosity: int = 0,
+    skipped: list | None = None,
 ) -> dict[str, pd.DataFrame]:
     """Fit one model per condition group and test each requested contrast.
 
@@ -89,6 +90,12 @@ def pseudobulk_contrasts(
     ``pct_expr_*``, ``num_expr_*``, ``tot_expr_*``, ``mean_*`` (mean count in
     expressing cells) and ``logCPM_*`` (mean log2-CPM of the side's pseudobulk
     samples) columns for the condition (``cnd``) and reference (``ref``) sides.
+
+    A contrast that cannot run is left out of the result: a side is missing
+    after filtering or (with ``sample_key``) has fewer than 2 samples, or the
+    model fit or the test fails. With a ``skipped`` list, ``{"contrast": key,
+    "reason": text}`` is appended to it for each one and nothing is printed
+    about them; without it, they are printed.
     """
     if condition_group is None:
         condition_group_list = aggr_adata.obs[group_key].unique()
@@ -125,13 +132,15 @@ def pseudobulk_contrasts(
             groups = groups + "_" + aggr_adata.obs[cell_identity_key].astype(str)
 
         design = pseudobulk_design(aggr_adata, groups, verbosity)
+        fit_error = None
         try:
             model, genes = fit(aggr_adata, design)
         except (ValueError, np.linalg.LinAlgError) as e:
-            print("Error fitting model for", condition_group)
-            print("Error:", e)
-            print("Skipping...", flush=True)
-            continue
+            fit_error = f"model fit failed: {e}"
+            if skipped is None:
+                print("Error fitting model for", condition_group)
+                print("Error:", e)
+                print("Skipping...", flush=True)
 
         for cid in cids:
             if reference_group is None:
@@ -146,21 +155,25 @@ def pseudobulk_contrasts(
             if cid:
                 contrast_key = f"{cell_identity_key}:{cid}|{contrast_key}"
 
+            if fit_error is not None:
+                _skip(skipped, contrast_key, fit_error)
+                continue
+
             if cnd not in design.columns or ref not in design.columns:
-                if verbosity > 0:
-                    print(f"Skipping {contrast_key}: group not present after filtering")
+                reason = "group not present after filtering"
+                _skip(skipped, contrast_key, reason, verbose=verbosity > 0)
                 continue
 
             if sample_key is not None:
                 n_cnd, n_ref = (groups == cnd).sum(), (groups == ref).sum()
                 if min(n_cnd, n_ref) < 2:
-                    raise ValueError(
-                        f"Contrast {contrast_key!r} has {n_cnd} condition and "
-                        f"{n_ref} reference sample(s) from sample_key="
-                        f"{sample_key!r}; each side needs at least 2 samples. "
-                        "Drop the contrast (condition_group/use_cells) or use "
-                        "sample_key=None for random pseudo-replicas."
+                    reason = (
+                        f"{n_cnd} condition and {n_ref} reference sample(s) from "
+                        f"sample_key={sample_key!r}; each side needs at least 2 "
+                        "samples (sample_key=None uses random pseudo-replicas)"
                     )
+                    _skip(skipped, contrast_key, reason)
+                    continue
 
             if verbosity > 0:
                 print(f"Computing contrast: {contrast_key}... ({cnd} - {ref})")
@@ -168,9 +181,12 @@ def pseudobulk_contrasts(
             try:
                 tt = test(model, design, cnd, ref, genes)
             except ValueError as e:  # e.g. no residual degrees of freedom
-                print("Error computing contrast", contrast_key)
-                print("Error:", e)
-                print("Skipping...", flush=True)
+                if skipped is None:
+                    print("Error computing contrast", contrast_key)
+                    print("Error:", e)
+                    print("Skipping...", flush=True)
+                else:
+                    _skip(skipped, contrast_key, f"test failed: {e}")
                 continue
 
             tt["pct_expr_cnd"] = aggr_adata.var[f"pct_expr_{cnd}"].loc[tt.index]
@@ -186,6 +202,16 @@ def pseudobulk_contrasts(
             tt_dict[contrast_key] = tt
 
     return tt_dict
+
+
+def _skip(
+    skipped: list | None, contrast: str, reason: str, verbose: bool = True
+) -> None:
+    """Record a skipped contrast in ``skipped``, else (no list) print it."""
+    if skipped is not None:
+        skipped.append({"contrast": contrast, "reason": reason})
+    elif verbose:
+        print(f"Skipping {contrast}: {reason}", flush=True)
 
 
 def _log_cpm(aggr_adata: AnnData) -> pd.DataFrame:

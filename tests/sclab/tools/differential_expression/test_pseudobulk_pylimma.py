@@ -14,6 +14,9 @@ from sclab.tools.differential_expression import (
     pseudobulk_pylimma,
     pylimma_is_available,
 )
+from sclab.tools.differential_expression._pseudobulk_helpers import (
+    pseudobulk_contrasts,
+)
 from sclab.tools.utils import aggregate_and_filter
 
 pytestmark = pytest.mark.skipif(
@@ -144,3 +147,54 @@ def test_matches_r_limma(adata: AnnData, kwargs: dict):
         tt_py = result[key].loc[tt_r.index]
         for col in ["logFC", "AveExpr", "t", "P.Value", "adj.P.Val", "B"]:
             np.testing.assert_allclose(tt_py[col], tt_r[col], rtol=1e-6, atol=1e-8)
+
+
+def test_contrasts_that_cannot_run_are_skipped(adata: AnnData, capsys):
+    a = adata.copy()
+    sample = np.where(a.obs["grp"] == "C", "C0", a.obs["grp"].astype(str))
+    a.obs["sample"] = np.where(
+        a.obs["grp"] == "C", sample, sample + (np.arange(a.n_obs) % 3).astype(str)
+    )
+    kw = dict(reference_group="A", sample_key="sample")
+
+    skipped = []
+    res = pseudobulk_pylimma(a, "grp", skipped=skipped, **kw)
+
+    assert capsys.readouterr().out == ""
+    assert list(res) == ["B_vs_A"]
+    assert [s["contrast"] for s in skipped] == ["C_vs_A"]
+    assert skipped[0]["reason"].startswith("1 condition and 3 reference sample(s)")
+
+    assert list(pseudobulk_pylimma(a, "grp", **kw)) == ["B_vs_A"]
+    assert "Skipping C_vs_A: 1 condition" in capsys.readouterr().out
+
+
+def test_skipped_reports_missing_group_and_failed_fit(adata: AnnData, capsys):
+    skipped = []
+    res = pseudobulk_pylimma(
+        adata,
+        "grp",
+        condition_group="B",
+        reference_group="A",
+        use_cells={"grp": ["A", "C"]},
+        skipped=skipped,
+    )
+    assert res == {}
+    assert skipped == [
+        {"contrast": "B_vs_A", "reason": "group not present after filtering"}
+    ]
+
+    def fit(aggr, design):
+        raise ValueError("boom")
+
+    skipped = []
+    aggr = aggregate_and_filter(adata, "grp", "ct", "counts")
+    res = pseudobulk_contrasts(
+        aggr, "grp", "B", "A", "ct", fit=fit, test=None, skipped=skipped
+    )
+    assert res == {}
+    assert skipped == [
+        {"contrast": f"ct:{ct}|B_vs_A", "reason": "model fit failed: boom"}
+        for ct in ("T1", "T2")
+    ]
+    assert "Skipping" not in capsys.readouterr().out

@@ -47,6 +47,7 @@ def pseudobulk_pylimma(
     check_counts: bool = True,
     sample_key: str | None = None,
     random_state: int | None = 0,
+    skipped: list | None = None,
 ) -> dict[str, pd.DataFrame]:
     """Pseudobulk differential expression analysis using limma-voom in Python.
 
@@ -110,13 +111,17 @@ def pseudobulk_pylimma(
         are aggregated per sample within each group (and identity) and these
         samples are the replicates; ``replicas_per_group`` and
         ``bootstrap_sampling`` are ignored. Each side of every contrast needs
-        at least 2 samples, otherwise a ``ValueError`` is raised. A sample
+        at least 2 samples, otherwise it is skipped (see ``skipped``). A sample
         with cells in several groups gives one pseudobulk sample per group and
         enters the design as a blocking (paired) term; samples nested in
         groups do not. Default is None (random pseudo-replicas).
     random_state : int or None, optional
         Seed for the random pseudo-replica assignment. None uses the global
         random state. Default is 0.
+    skipped : list or None, optional
+        If a list, ``{"contrast": key, "reason": text}`` is appended to it for
+        each contrast left out of the result, and they are not printed.
+        Default is None (printed).
 
     Returns
     -------
@@ -210,6 +215,7 @@ def pseudobulk_pylimma(
         test=_top_table,
         sample_key=sample_key if aggregate else None,
         verbosity=verbosity,
+        skipped=skipped,
     )
     edger_keys = ("edger", "edger_ql", "tmm") if edger_preprocessing else ()
     if edger_preprocessing and edgepython_is_available():

@@ -36,6 +36,7 @@ def pseudobulk_edgepython(
     check_counts: bool = True,
     sample_key: str | None = None,
     random_state: int | None = 0,
+    skipped: list | None = None,
 ) -> dict[str, pd.DataFrame]:
     """Pseudobulk differential expression with the edgeR quasi-likelihood pipeline.
 
@@ -92,6 +93,10 @@ def pseudobulk_edgepython(
     random_state : int or None, optional
         Seed for the random pseudo-replica assignment. None uses the global
         random state. Default is 0.
+    skipped : list or None, optional
+        If a list, ``{"contrast": key, "reason": text}`` is appended to it for
+        each contrast left out of the result, and they are not printed.
+        Default is None (printed).
 
     Returns
     -------
@@ -193,6 +198,7 @@ def pseudobulk_edgepython(
         test=_ql_ftest,
         sample_key=sample_key if aggregate else None,
         verbosity=verbosity,
+        skipped=skipped,
     )
 
 

@@ -155,8 +155,8 @@ def differential_expression(
         Pseudobulk methods only. Column in ``adata.obs`` with the biological
         samples: cells are summed per sample within each group (and
         identity), and these sums are the replicates. Each side of every
-        contrast needs at least 2 samples, otherwise a ``ValueError`` is
-        raised. A sample with cells in several groups yields one pseudobulk
+        contrast needs at least 2 samples, otherwise it is left out of the
+        table (with a warning, as any contrast that cannot run). A sample with cells in several groups yields one pseudobulk
         sample per group and enters the design as a blocking (paired) term;
         samples nested in groups do not. None (default) splits each group at
         random into ``replicas_per_group`` pseudo-replicas (default 3),
@@ -480,6 +480,7 @@ def _pseudobulk_de(
     method_kwargs: dict,
 ) -> pd.DataFrame:
     backend, renames, extras = PSEUDOBULK_METHODS[method]
+    skipped: list[dict] = []
     results = backend(
         adata,
         group_key,
@@ -489,8 +490,12 @@ def _pseudobulk_de(
         layer=layer,
         sample_key=sample_key,
         random_state=random_state,
+        skipped=skipped,
         **method_kwargs,
     )
+    if skipped:
+        reasons = "; ".join(f"{s['contrast']} ({s['reason']})" for s in skipped)
+        warnings.warn(f"Skipped contrasts: {reasons}", stacklevel=3)
 
     frames = []
     for cid in cids:
