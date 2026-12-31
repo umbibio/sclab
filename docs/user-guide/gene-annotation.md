@@ -188,12 +188,14 @@ from sclab.tools.annotate import attach_gene_info, split_genomes
 
 detect_prefixes(adata.var_names, var=adata.var)
 # [{"prefix": "GRCh38_", "genome": "builtin:GRCh38", "n": 36601,
-#   "examples": [...], "how": "genome column", "needs_split": True},
+#   "examples": [...], "how": "genome column", "needs_split": True,
+#   "column": "genome"},
 #  {"prefix": "mm10___", "genome": "builtin:GRCm38", "n": 33696, ...}]
 ```
 
 Each row is a prefix, with its separator, and the registry genome it
-belongs to if known. A dataset that needs no split gives one row: `prefix`
+belongs to if known. `column` names the `var` column the prefix came from
+(`how` `"genome column"`), else it is None. A dataset that needs no split gives one row: `prefix`
 `""`, `how` `"none"`, `needs_split` False. The check is quick, under 0.2 s
 for 60,000 genes. Prefixes are found, in order:
 
@@ -214,7 +216,9 @@ split_genomes(adata, {
 })
 ```
 
-A target is `{"genome", "code"}` (the code is what `gene_genome` holds),
+A target is `{"genome", "code"}` (the code is what `gene_genome` holds), a
+plain string (the genome's code or registry id, recorded as
+`{"genome", "code"}`, `genome` None if no built-in genome matches),
 `"extra"` or None (not a prefix: the names stay as they are, with no
 genome). The key `""` stands for the genes without a listed prefix.
 `var["gene_id"]` gets each name without its prefix and `var["gene_genome"]`
@@ -230,8 +234,8 @@ gets the code. `var_names` do not change. Other points:
   `gene_genome` column without this record came with the file.
 
 `sclab.genomes.find_genome(code)` gives the registry genome of a code
-(`Pfalciparum3D7`, `Homo_sapiens.GRCh38`, `mm10`): it matches by id, code,
-name or alias.
+(`Pfalciparum3D7`, `Homo_sapiens.GRCh38`, `HsapiensGRCh38`, `mm10`): it
+matches by id, code, name, alias or build name.
 
 Then annotate one genome at a time:
 

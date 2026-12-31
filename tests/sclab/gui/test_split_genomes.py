@@ -1,6 +1,8 @@
 """The Split genomes step: registration, prefilled prefixes, History replay
 after an h5ad round trip, generated code, then Attach Gene Info per genome."""
 
+import json
+
 import anndata
 import numpy as np
 import pandas as pd
@@ -54,8 +56,25 @@ def test_reasons():
     session = Session(reads, workflow="")
     assert "already has gene_id and gene_genome" in session.panel_state(STEP)["reason"]
     assert session.panel_state(STEP, {"on_conflict": "replace"})["reason"] is None
-    bad = session.panel_state(STEP, {"prefixes": {"GRCh38_": "Hs"}})["reason"]
+    bad = session.panel_state(STEP, {"prefixes": {"GRCh38_": 3}})["reason"]
     assert bad.startswith("prefixes['GRCh38_'] must be")
+
+
+def test_plain_string_targets_resolve_against_the_steps_registry():
+    registry = {"organisms": [{"id": "o", "name": "Fooia barii"}],
+                "genomes": [{"id": "g", "name": "FB1", "organism": "o"}]}  # fmt: skip
+    session = Session(make_adata(), workflow="")
+    prefixes = {"GRCh38_": "Fooia_barii.FB1", "mm10___": "builtin:GRCm38"}
+    entry = session.run(STEP, {"prefixes": prefixes, "registry": registry})
+    assert entry["status"] == "success", entry.get("error")
+    expected = {"GRCh38_": {"genome": "g", "code": "Fooia_barii.FB1"},
+                "mm10___": {"genome": "builtin:GRCm38", "code": "builtin:GRCm38"}}  # fmt: skip
+    recorded = entry["params"]
+    assert recorded["prefixes"] == expected
+    assert [r["target"] for r in recorded["rows"]] == list(expected.values())
+    assert set(recorded["genome_entries"]) == {"g", "builtin:GRCm38"}
+    record = json.loads(session.adata.uns["sclab"]["split_genomes"])
+    assert record["prefixes"] == expected
 
 
 def test_run_history_h5ad_replay_code_then_attach(tmp_path, monkeypatch):

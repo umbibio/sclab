@@ -213,10 +213,10 @@ API being added now. Update this list as items land or change.
   `alignment_release`, `genes` and `genome` params; with `genome`, per-gene
   tagging (var `gene_genome`, `n_tagged` / `n_conflict`)
 - Combined references: `sclab.genomes.detect_prefixes` (rows `prefix`,
-  `genome`, `n`, `examples`, `how`, `needs_split`; `PREFIX_RESOLVED`,
+  `genome`, `n`, `examples`, `how`, `needs_split`, `column`; `PREFIX_RESOLVED`,
   `PREFIX_COMMON`), `sclab.genomes.find_genome`,
-  `sclab.tools.annotate.split_genomes` (targets `{"genome", "code"}`,
-  `"extra"`, None; var `gene_id` / `gene_genome`;
+  `sclab.tools.annotate.split_genomes` (targets `{"genome", "code"}`, a
+  genome code or id string, `"extra"`, None; var `gene_id` / `gene_genome`;
   `uns["sclab"]["split_genomes"]`) and the step `SplitGenomes` ("Split
   Genomes", `split_genomes`); `gene_genome == "extra"` (sclab-reads' extra
   sequences, skipped by `attach_gene_info`, `n_extra`); `attach_gene_info`'s

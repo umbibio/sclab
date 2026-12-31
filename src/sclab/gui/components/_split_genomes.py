@@ -77,7 +77,9 @@ class SplitGenomes(ProcessorStepBase):
     A thin wrapper over :func:`~sclab.tools.annotate.split_genomes`.
     ``prefixes`` (a :class:`~sclab.dataset.processor.schema.Data` param, set by
     the app or ``Session.run``) maps each prefix to ``{"genome", "code"}``,
-    ``"extra"`` or None (not a prefix); by default the prefixes
+    ``"extra"`` or None (not a prefix), or a genome's code or id as a plain
+    string (looked up in ``registry``, recorded as ``{"genome", "code"}``);
+    by default the prefixes
     :func:`~sclab.genomes.detect_prefixes` finds (with ``genome_column``,
     ``reference`` and ``registry``), each mapped by :func:`prefill`. A run
     records the mapping, ``genome_entries`` (``{genome id: its registry entry}``
@@ -108,7 +110,7 @@ class SplitGenomes(ProcessorStepBase):
             "prefixes",
             "Prefixes",
             default=_detected,
-            help='{prefix: {"genome": id, "code": code} | "extra" | None}',
+            help='{prefix: {"genome": id, "code": code} | code | "extra" | None}',
         ),
         schema.Choice(
             "on_conflict",
@@ -142,6 +144,13 @@ class SplitGenomes(ProcessorStepBase):
 
     def resolved_params(self, params: dict) -> dict:
         resolved = super().resolved_params(params)
+        if isinstance(prefixes := resolved.get("prefixes"), dict):
+            resolved["prefixes"] = {  # plain strings -> {"genome", "code"}
+                p: _split_target(p, v, resolved.get("registry"))
+                if isinstance(v, str) and v
+                else v
+                for p, v in prefixes.items()
+            }
         if resolved.get("genome_entries") is None:  # a replay passes the recorded
             registry = _as_registry(resolved.get("registry"))
             genomes = {g["id"]: g for g in registry.genomes}
@@ -191,11 +200,14 @@ class SplitGenomes(ProcessorStepBase):
         genome_entries: dict | None = None,
     ):
         adata = self.parent.dataset.adata
+        recorded = getattr(self, "_recorded", {})
+        # as recorded: strings already resolved against the step's registry
+        prefixes = recorded.get("prefixes", prefixes)
         summary = split_genomes(
             adata, prefixes, genome_column=genome_column, on_conflict=on_conflict
         )
         keys = ("rows", "counts", "n_unmapped", "n_extra", "duplicates", "added")
-        getattr(self, "_recorded", {}).update({k: summary[k] for k in keys})
+        recorded.update({k: summary[k] for k in keys})
         counts = ", ".join(f"{n:,} {c}" for c, n in summary["counts"].items())
         message = f"{counts or 'no genome'}; {summary['n_unmapped']:,} unmapped"
         if (n := summary["duplicates"]["n"]) > 0:

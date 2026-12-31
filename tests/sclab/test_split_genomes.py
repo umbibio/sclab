@@ -68,6 +68,8 @@ def test_cellranger_with_a_genome_column():
         ("GRCh38_", "builtin:GRCh38", 300, "genome column", True),
         ("mm10___", "builtin:GRCm38", 200, "genome column", True),
     ]
+    assert [r["column"] for r in got] == ["genome", "genome"]
+    assert [r["column"] for r in detect_prefixes(var.index)] == [None, None]
     assert got[0]["examples"] == ["GRCh38_ENSG00000000001", "GRCh38_ENSG00000000002",
                                   "GRCh38_ENSG00000000003"]  # fmt: skip
 
@@ -109,7 +111,8 @@ def test_unprefixed_gives_one_row():
     for names in (ensg(500), [f"PF3D7_{i:07d}" for i in range(500)]):
         (row,) = detect_prefixes(names)
         assert row == {"prefix": "", "genome": None, "n": 500, "how": "none",
-                       "examples": names[:3], "needs_split": False}  # fmt: skip
+                       "examples": names[:3], "needs_split": False,
+                       "column": None}  # fmt: skip
     assert detect_prefixes([]) == []
     var = pd.DataFrame({"genome": ["GRCh38"] * 3}, index=ensg(3))  # one genome, clean
     assert rows(detect_prefixes(var.index, var=var)) == [("", None, 3, "none", False)]
@@ -171,6 +174,9 @@ def test_find_genome_by_id_code_name_alias_and_build():
     assert find_genome("TgondiiME49")["id"] == "builtin:ME49"
     assert find_genome("Homo_sapiens.GRCh38")["id"] == "builtin:GRCh38"
     assert find_genome("GRCh38")["id"] == "builtin:GRCh38"
+    assert find_genome("HsapiensGRCh38")["id"] == "builtin:GRCh38"
+    assert find_genome("Mus_musculus.GRCm38")["id"] == "builtin:GRCm38"
+    assert find_genome("MmusculusGRCm38")["id"] == "builtin:GRCm38"
     assert find_genome("mm10")["id"] == "builtin:GRCm38"
     assert find_genome("nope") is None
     user = {"organisms": [{"id": "o", "name": "Fooia barii"}],
@@ -249,10 +255,22 @@ def test_split_conflicts_keep_extra_tags_and_warn_on_duplicates():
     assert record["duplicates"] == s["duplicates"]
 
 
+def test_split_plain_string_targets():
+    adata = cellranger_adata(n_human=2, n_mouse=1)
+    prefixes = {"GRCh38_": "HsapiensGRCh38", "mm10___": "MyMouse"}
+    summary = split_genomes(adata, prefixes)
+    targets = {"GRCh38_": {"genome": "builtin:GRCh38", "code": "HsapiensGRCh38"},
+               "mm10___": {"genome": None, "code": "MyMouse"}}  # fmt: skip
+    assert [r["target"] for r in summary["rows"]] == list(targets.values())
+    assert summary["counts"] == {"HsapiensGRCh38": 2, "MyMouse": 1}
+    assert json.loads(adata.uns["sclab"]["split_genomes"])["prefixes"] == targets
+
+
 @pytest.mark.parametrize(
     "value, match",
     [
-        ("Hs", "must be"),
+        ("", "must be"),
+        (3, "must be"),
         ({"code": "Hs"}, "must be"),
         ({"genome": None, "code": ""}, "must be"),
         ({"genome": None, "code": "extra"}, "reserved"),

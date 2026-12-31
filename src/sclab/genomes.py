@@ -1166,13 +1166,15 @@ def _genome_codes(g: dict) -> list[str]:
     ``gene_genome``: VEuPathDB's ``<G><species><strain>``
     (``Pfalciparum3D7``) for a strain's genome, Ensembl's
     ``<Genus_species>.<assembly>`` (``Homo_sapiens.GRCh38``) for a named
-    assembly; the first is its code."""
+    assembly, then its compact ``<G><species><assembly>``
+    (``HsapiensGRCh38``); the first is its code."""
     genus, _, species = (g.get("organism_name") or "").partition(" ")
     codes = []
     if g.get("strain_name"):
         codes.append(f"{genus[:1]}{species.replace(' ', '')}{g['strain_name']}")
     if not g.get("organism_level") and species:
         codes.append(f"{genus}_{species.replace(' ', '_')}.{g['name']}")
+        codes.append(f"{genus[:1]}{species.replace(' ', '')}{g['name']}")
     return codes
 
 
@@ -1191,7 +1193,8 @@ def _find_genome(genomes, code: str) -> dict | None:
 def find_genome(code, registry=None) -> dict | None:
     """The registry genome a genome code names: its id, a code
     (``Pfalciparum3D7``, ``Homo_sapiens.GRCh38``: VEuPathDB's and Ensembl's,
-    as sclab-reads writes ``var["gene_genome"]``), its name or an alias,
+    as sclab-reads writes ``var["gene_genome"]``, or the compact build code
+    ``HsapiensGRCh38``), its name or an alias,
     else the first whose ``build_regex`` matches it (``mm10``: GRCm38).
 
     Parameters
@@ -1209,10 +1212,10 @@ def find_genome(code, registry=None) -> dict | None:
     return _find_genome(_as_registry(registry).genomes, code)
 
 
-def _prefix_item(prefix, genome, names, how) -> dict:
+def _prefix_item(prefix, genome, names, how, column=None) -> dict:
     return {"prefix": prefix, "genome": genome, "n": int(len(names)),
             "examples": [str(n) for n in names[:3]], "how": how,
-            "needs_split": prefix != ""}  # fmt: skip
+            "needs_split": prefix != "", "column": column}  # fmt: skip
 
 
 def _pattern_prefixes(names, patterns, body: str):
@@ -1324,12 +1327,14 @@ def detect_prefixes(var_names, registry=None, var=None, reference=None) -> list[
 
     Returns
     -------
-    One ``{"prefix", "genome", "n", "examples", "how", "needs_split"}`` per
-    prefix, by ``n`` (genes) descending, then one for the genes without a
+    One ``{"prefix", "genome", "n", "examples", "how", "needs_split",
+    "column"}`` per prefix, by ``n`` (genes) descending, then one for the genes without a
     prefix: ``prefix`` ``""``, ``genome`` None, ``how`` ``"none"``,
     ``needs_split`` False. ``prefix`` includes its separator (``GRCh38_``,
     ``mm10___``, ``Hs-``); ``genome`` is a registry genome id or None;
-    ``examples`` up to 3 names; ``needs_split`` is True for a prefix. ``[]``
+    ``examples`` up to 3 names; ``needs_split`` is True for a prefix;
+    ``column`` is the ``var`` column used (``"genome"``) when ``how`` is
+    ``"genome column"``, else None. ``[]``
     for no names. A dataset that needs no split (one genome, no prefixes)
     gives exactly one item, the ``""`` one, and that answer is cheap: names
     without ``_`` or ``-`` are not searched, and names that start with a
@@ -1380,7 +1385,8 @@ def detect_prefixes(var_names, registry=None, var=None, reference=None) -> list[
         for p, sel in prefix[prefix != ""].groupby(prefix, sort=False).groups.items():
             genome = _find_genome(genomes, values[sel[0]])
             genome = genome and genome["id"]
-            items.append(_prefix_item(p, genome, names[sel], "genome column"))
+            item = _prefix_item(p, genome, names[sel], "genome column", "genome")
+            items.append(item)
     else:
         rest = np.fromiter(("_" in n or "-" in n for n in names), bool, n_total)
         if reference is not None:

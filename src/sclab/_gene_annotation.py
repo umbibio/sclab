@@ -819,11 +819,16 @@ def _record(adata, provenance: dict):
 SPLIT_ON_CONFLICT = ("error", "replace", "skip")
 
 
-def _split_target(prefix: str, value):
+def _split_target(prefix: str, value, registry=None):
     """A ``prefixes`` value, checked: None, ``"extra"`` or ``{"genome",
-    "code"}``."""
+    "code"}`` (also for a plain string: the genome's code or id)."""
     if value is None or value == EXTRA:
         return value
+    if isinstance(value, str) and value:
+        from .genomes import find_genome
+
+        genome = find_genome(value, registry)
+        return {"genome": genome and genome["id"], "code": value}
     if (
         isinstance(value, dict)
         and set(value) == {"genome", "code"}
@@ -839,7 +844,8 @@ def _split_target(prefix: str, value):
         return {"genome": value["genome"], "code": value["code"]}
     raise ValueError(
         f'prefixes[{prefix!r}] must be {{"genome": <registry id or None>, '
-        f'"code": <text>}}, "{EXTRA}" or None (not a prefix), not {value!r}'
+        f'"code": <text>}}, a genome code, "{EXTRA}" or None (not a prefix), '
+        f"not {value!r}"
     )
 
 
@@ -862,7 +868,11 @@ def split_genomes(
         genome id or None>, "code": <the genome's code>}`` (the code is
         written, e.g. ``"Homo_sapiens.GRCh38"``), ``"extra"`` (extra
         sequences: markers, constructs) or None: not a prefix, the names
-        unchanged and no genome.
+        unchanged and no genome. A target may also be a plain string, the
+        genome's code or registry id (``"Homo_sapiens.GRCh38"``): it is
+        written as given and recorded as ``{"genome", "code"}``, ``genome``
+        the built-in genome :func:`sclab.genomes.find_genome` finds, else
+        None.
     genome_column
         A ``var`` column naming each gene's genome (Cell Ranger's
         ``genome``). With it, a gene's prefix is its value plus the
