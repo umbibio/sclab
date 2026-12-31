@@ -39,13 +39,14 @@ obs names of a Keep/Drop selection) replaced by a summary
 ``{"__summary__": "list", "len": n, "sha256": "<16 hex chars>"}``. Summarized
 entries can be displayed and compared but not replayed.
 
-Gene sets (a ``schema.GeneSets`` value) are recorded by reference, each set as
-``{"ref": "<id>@<sha8>", "id", "name", "kind", "n": <genes>, "sha"}``; the
-full sets are in ``adata.uns["sclab"]["gene_sets"]``, JSON text ``{ref:
-set}``, never summarized. ``sha``: the sha256 (hex) of the set as JSON with
-sorted keys, no spaces and non-ASCII characters as they are (UTF-8); the genes
-keep their order, so a reordered set is another version. ``ref`` has its first
-8 characters. Entries holding full sets (older ones) are read as they are.
+In the stored history (only there) each gene set (a ``schema.GeneSets``
+value) is a reference, ``{"ref": "<id>@<sha8>", "id", "name", "kind", "n":
+<genes>, "sha"}``; the full sets are in ``adata.uns["sclab"]["gene_sets"]``,
+JSON text ``{ref: set}``, never summarized. ``sha``: the sha256 (hex) of the
+set as JSON with sorted keys, no spaces and non-ASCII characters as they are
+(UTF-8); the genes keep their order, so a reordered set is another version.
+``ref`` has its first 8 characters. :func:`loads_uns` gives the sets in full
+(a reference without its set stays); :func:`history_hash` is of that form.
 
 Pre-0.5 entries ``{"step_description": ..., "params": ...}`` are still accepted.
 """
@@ -59,6 +60,7 @@ from importlib.metadata import PackageNotFoundError, packages_distributions, ver
 UNS_KEY = "sclab"
 GENE_SETS_KEY = "gene_sets"  # adata.uns["sclab"]["gene_sets"]
 _REF_KEYS = {"ref", "id", "name", "kind", "n", "sha"}
+_SET_KEYS = {"id", "name", "kind", "component", "genes", "source"}
 UNS_LIST_LIMIT = 50  # lists longer than this are summarized in adata.uns
 
 
@@ -84,33 +86,51 @@ def _set_sha(gene_set: dict) -> str:
     return sha256(text.encode()).hexdigest()
 
 
+def _is_gene_set(value) -> bool:
+    return (
+        isinstance(value, dict)
+        and set(value) == _SET_KEYS
+        and isinstance(value["genes"], list)  # not one summarized in adata.uns
+    )
+
+
+def _gene_set_ref(gene_set: dict) -> dict:
+    sha = _set_sha(gene_set)
+    return {
+        "ref": f"{gene_set['id']}@{sha[:8]}",
+        "id": gene_set["id"],
+        "name": gene_set["name"],
+        "kind": gene_set["kind"],
+        "n": len(gene_set["genes"]),
+        "sha": sha,
+    }
+
+
+def by_reference(history: list[dict]) -> tuple[list[dict], dict]:
+    """``history`` with each gene set of a param replaced by its reference, and
+    those sets, ``{ref: set}``."""
+    sets = {}
+
+    def refer(value):
+        if not _is_gene_set(value):
+            return value
+        ref = _gene_set_ref(value)
+        sets[ref["ref"]] = value
+        return ref
+
+    def params(values):
+        return {
+            k: [refer(v) for v in value] if isinstance(value, list) else value
+            for k, value in values.items()
+        }
+
+    return [{**e, "params": params(e["params"])} for e in history], sets
+
+
 def read_gene_sets(adata) -> dict[str, dict]:
     """``{ref: full gene set}`` stored in ``adata``."""
     text = adata.uns.get(UNS_KEY, {}).get(GENE_SETS_KEY)
     return json.loads(text) if text else {}
-
-
-def store_gene_sets(adata, gene_sets: list) -> list[dict]:
-    """Keep ``gene_sets`` (full dicts) in ``adata``; their references."""
-    store, refs = read_gene_sets(adata), []
-    for s in gene_sets:
-        sha = _set_sha(s)
-        ref = f"{s['id']}@{sha[:8]}"
-        store[ref] = to_json(s)
-        refs.append(
-            {
-                "ref": ref,
-                "id": s["id"],
-                "name": s["name"],
-                "kind": s["kind"],
-                "n": len(s["genes"]),
-                "sha": sha,
-            }
-        )
-    # uns["sclab"] replaced, not modified (shallow copies)
-    sclab = {**adata.uns.get(UNS_KEY, {}), GENE_SETS_KEY: json.dumps(store)}
-    adata.uns[UNS_KEY] = sclab
-    return refs
 
 
 def expand_gene_set_list(values: list, store: dict) -> list:
@@ -279,9 +299,28 @@ def dumps_uns(history: list[dict]) -> str:
     return json.dumps([compact(e) for e in history])
 
 
-def loads_uns(adata) -> list[dict]:
+def write_uns(adata, history: list[dict]) -> dict:
+    """Mirror ``history`` to ``adata.uns["sclab"]`` (returned), its gene sets by
+    reference, adding them to the stored ones."""
+    history, sets = by_reference(history)
+    uns = adata.uns.setdefault(UNS_KEY, {})
+    uns["history"] = dumps_uns(history)
+    if sets:
+        uns[GENE_SETS_KEY] = json.dumps({**read_gene_sets(adata), **sets})
+    return uns
+
+
+def loads_uns(adata, *, full_gene_sets: bool = True) -> list[dict]:
+    """The history stored in ``adata``; ``full_gene_sets=False``: as stored."""
     history = adata.uns.get(UNS_KEY, {}).get("history")
-    return [normalize_entry(e) for e in json.loads(history)] if history else []
+    history = [normalize_entry(e) for e in json.loads(history)] if history else []
+    if full_gene_sets:
+        return expand_history(history, read_gene_sets(adata))
+    return history
+
+
+def _is_set_or_ref(value) -> bool:
+    return _is_gene_set(value) or is_gene_set_ref(value)
 
 
 def format_params(params: dict) -> str:
@@ -297,7 +336,10 @@ def format_params(params: dict) -> str:
                 continue
             except (AttributeError, TypeError):
                 pass  # a failed step's malformed selection: shown as other dicts
-        if isinstance(v, dict) and v.get("__summary__") == "list":
+        if isinstance(v, list) and 0 < len(v) <= 4 and all(map(_is_set_or_ref, v)):
+            refs = (s if is_gene_set_ref(s) else _gene_set_ref(s) for s in v)
+            v = ", ".join(f"{r['name']} ({r['n']} genes) · {r['ref']}" for r in refs)
+        elif isinstance(v, dict) and v.get("__summary__") == "list":
             v = f"list({v['len']})"
         elif isinstance(v, dict):  # e.g. the filters of a Keep/Drop selection
             v = format_params(v).join("{}")

@@ -1149,6 +1149,8 @@ def peek_sclab(
     try:
         history = _peek_json(group, f"uns/{UNS_KEY}/history")
         history = [_history.normalize_entry(e) for e in history or []]
+        sets = _peek_json(group, f"uns/{UNS_KEY}/{_history.GENE_SETS_KEY}")
+        history = _history.expand_history(history, sets or {})
         frames = {a: group[a] for a in ("obs", "var") if a in group}
         return {
             "lineage": _peek_json(group, f"uns/{UNS_KEY}/lineage"),

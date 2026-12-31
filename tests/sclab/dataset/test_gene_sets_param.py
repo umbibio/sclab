@@ -9,10 +9,12 @@ import pandas as pd
 import pytest
 
 from sclab.session import Session, read_step_history
-from sclab import Workspace
+from sclab import Workspace, history_hash
+from sclab._io import peek_sclab
 from sclab._workspace import workspace_to_code
 from sclab.dataset.processor import schema as s
 from sclab.dataset.processor._codegen import ADATA, call
+from sclab.dataset.processor._history import format_params
 from sclab.dataset.processor.step import ProcessorStepBase
 
 GENES = [f"g{i}" for i in range(6)]
@@ -110,7 +112,12 @@ def test_unset():
 
 def full(session, key="sets"):
     """The full sets of the last history entry."""
-    return session.history(full_gene_sets=True)[-1]["params"][key]
+    return session.history()[-1]["params"][key]
+
+
+def refs(session, key="sets"):
+    """Their references."""
+    return session.history(full_gene_sets=False)[-1]["params"][key]
 
 
 def store(adata):
@@ -135,22 +142,37 @@ def test_matched():
     assert s.GeneSets.matched(None, GENES) == {}
 
 
-def test_history_holds_references_and_the_data_the_sets():
+def test_uns_holds_references_history_gives_full_sets():
     ses = session()
     a, b = gene_set("a"), gene_set("b", ["g2"])
     entry = ses.run("Count Sets", {"sets": [a, b], "one": [a]})
+    assert entry["params"]["sets"] == full(ses) == [a, b]
     canonical = json.dumps(a, sort_keys=True, separators=(",", ":"))
     sha = sha256(canonical.encode()).hexdigest()
     ref = {"ref": f"a@{sha[:8]}", "id": "a", "name": "a", "kind": "qc", "n": 2}
-    assert entry["params"]["sets"][0] == {**ref, "sha": sha}
-    assert entry["params"]["one"] == entry["params"]["sets"][:1]
-    refs = [r["ref"] for r in entry["params"]["sets"]]
-    assert store(ses.adata) == dict(zip(refs, [a, b]))  # a stored once
-    assert full(ses) == [a, b]
+    assert refs(ses)[0] == {**ref, "sha": sha}
+    assert refs(ses, "one") == refs(ses)[:1]
+    for stored in (
+        read_step_history(ses.adata, full_gene_sets=False),
+        json.loads(ses.adata.uns["sclab"]["history"]),
+    ):
+        assert stored[-1]["params"]["sets"] == refs(ses)
+    assert read_step_history(ses.adata)[-1]["params"]["sets"] == [a, b]
+    names = [r["ref"] for r in refs(ses)]
+    assert store(ses.adata) == dict(zip(names, [a, b]))  # a stored once
     assert '"genes": ["g2"]' in ses.to_code() and '"ref"' not in ses.to_code()
-    # a history value is accepted back
-    again = ses.run("Count Sets", {"sets": entry["params"]["sets"]})
-    assert again["params"]["sets"] == entry["params"]["sets"]
+    # a reference is accepted back
+    again = ses.run("Count Sets", {"sets": refs(ses)})
+    assert again["params"]["sets"] == [a, b]
+
+
+def test_history_view_shows_a_set_in_one_line():
+    ses = session()
+    ses.run("Count Sets", {"sets": [gene_set("a"), gene_set("b", ["g2"])]})
+    a, b = (r["ref"] for r in refs(ses))
+    text = f"sets=a (2 genes) · {a}, b (1 genes) · {b}"
+    for value in (full(ses), refs(ses)):
+        assert format_params({"sets": value}) == text
 
 
 def test_edited_set_gets_another_ref_and_each_replays_its_version():
@@ -158,21 +180,22 @@ def test_edited_set_gets_another_ref_and_each_replays_its_version():
     first, edited = gene_set("a"), gene_set("a", ["g0", "g1", "g2"])
     ses.run("Count Sets", {"sets": [first]})
     ses.run("Count Sets", {"sets": [edited]})
-    old, new = (e["params"]["sets"][0]["ref"] for e in ses.history())
+    old, new = (
+        e["params"]["sets"][0]["ref"] for e in ses.history(full_gene_sets=False)
+    )
     assert old != new and set(store(ses.adata)) == {old, new}
     target = session()
     seen = []
     target.replay(
-        ses.history(full_gene_sets=True),
-        on_step=lambda i, n, e: seen.append(e["params"]["sets"]),
+        ses.history(), on_step=lambda i, n, e: seen.append(e["params"]["sets"])
     )
     assert seen == [[first], [edited]]
-    assert target.history() and target.history_hash() == ses.history_hash()
+    assert target.history_hash() == ses.history_hash()
 
     # by reference, from the data's own store
     target = session()
     target.adata.uns["sclab"] = {"gene_sets": ses.adata.uns["sclab"]["gene_sets"]}
-    target.replay(ses.history())
+    target.replay(ses.history(full_gene_sets=False))
     assert target.history_hash() == ses.history_hash()
     assert list(target.adata.obs["a"]) == [3.0] * 4
 
@@ -188,8 +211,11 @@ def test_long_sets_replay_after_h5ad(tmp_path):
     loaded = session(saved.copy())
     assert loaded.history() == ses.history()  # nothing summarized
     assert loaded.to_code().count('"g5"') == 10
+    digest = history_hash(ses.history())
+    assert digest == ses.history_hash() == loaded.history_hash()
+    assert peek_sclab(tmp_path / "a.h5ad")["history_hash"] == digest
     target = session()
-    target.replay(read_step_history(saved, full_gene_sets=True))
+    target.replay(read_step_history(saved))
     assert target.history()[-1]["params"] == ses.history()[-1]["params"]
     assert target.to_code() == ses.to_code()
 
@@ -199,7 +225,7 @@ def test_replay_refuses_without_the_recorded_set(damage):
     ses = session()
     ses.run("Count Sets", {"sets": [gene_set("a")]})
     ses.run("Count Sets", {"sets": [gene_set("b", ["g2"])]})
-    ref = ses.history()[-1]["params"]["sets"][0]["ref"]
+    ref = refs(ses)[0]["ref"]
     stored = store(ses.adata)
     if damage == "missing":
         del stored[ref]
@@ -208,10 +234,18 @@ def test_replay_refuses_without_the_recorded_set(damage):
     target = session()
     target.adata.uns["sclab"] = {"gene_sets": json.dumps(stored)}
     with pytest.raises(ValueError, match=f"gene set '{ref}' is missing"):
-        target.replay(ses.history())
+        target.replay(ses.history(full_gene_sets=False))
     assert not target.history() and "a" not in target.adata.obs  # nothing applied
     with pytest.raises(ValueError, match="not stored in this data"):
-        target.run("Count Sets", {"sets": ses.history()[-1]["params"]["sets"]})
+        target.run("Count Sets", {"sets": refs(ses)})
+
+    # a damaged file: its history keeps the reference, which does not replay
+    damaged = ses.adata.copy()
+    damaged.uns["sclab"]["gene_sets"] = json.dumps(stored)
+    history = read_step_history(damaged)
+    assert history[-1]["params"]["sets"] == refs(ses)
+    with pytest.raises(ValueError, match="is missing"):
+        session().replay(history)
 
 
 def test_full_dict_history_replays():
@@ -253,5 +287,6 @@ def test_workspace_code_inlines_the_sets(tmp_path):
     ws = Workspace(
         {"mem": other, "file": tmp_path / "a.h5ad"}, workspace_dir=tmp_path / "ws"
     )
+    assert ws.history("file")[-1]["params"]["sets"] == [gene_set("a")]
     code = workspace_to_code(ws, "file")  # its history and sets read from the file
     assert '"genes": ["g0", "g1"]' in code and "gene sets" not in code

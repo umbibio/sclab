@@ -49,20 +49,17 @@ if TYPE_CHECKING:
 __all__ = ["Session", "read_results", "read_step_history"]
 
 
-def read_step_history(adata: AnnData, *, full_gene_sets: bool = False) -> list[dict]:
+def read_step_history(adata: AnnData, *, full_gene_sets: bool = True) -> list[dict]:
     """The step history sclab saved in ``adata.uns``, one dict per step run.
 
     See :mod:`sclab.dataset.processor._history` for the entries' fields. Long
     lists (e.g. the cells of a selection) are summarized there.
 
-    Gene sets are recorded as references into
-    ``adata.uns["sclab"]["gene_sets"]``; ``full_gene_sets=True`` gives the
-    stored sets instead, e.g. to replay the history on other data.
+    Gene sets are given in full, from ``adata.uns["sclab"]["gene_sets"]``, so
+    the history replays on other data; ``full_gene_sets=False`` gives the
+    stored references (:func:`sclab.history_hash` is of the full form).
     """
-    history = _history.loads_uns(adata)
-    if full_gene_sets:
-        return _history.expand_history(history, _history.read_gene_sets(adata))
-    return history
+    return _history.loads_uns(adata, full_gene_sets=full_gene_sets)
 
 
 def read_results(adata: AnnData) -> list[dict]:
@@ -756,15 +753,14 @@ class Session:
         self.processor.apply_step_history(on_step)
         return [dict(e) for e in self.processor.step_history[n:]]
 
-    def history(self, *, full_gene_sets: bool = False) -> list[dict[str, Any]]:
+    def history(self, *, full_gene_sets: bool = True) -> list[dict[str, Any]]:
         """The steps run (and those recorded in ``adata``), one dict each.
 
-        ``full_gene_sets``: gene sets in full rather than by reference, as
-        :func:`read_step_history`, e.g. to :meth:`replay` on other data."""
+        ``full_gene_sets=False``: gene sets by reference, as ``adata.uns``
+        stores them (see :func:`read_step_history`)."""
         history = self.processor.step_history
-        if full_gene_sets:
-            store = _history.read_gene_sets(self.adata)
-            return _history.expand_history(history, store)
+        if not full_gene_sets:
+            return _history.by_reference(history)[0]
         return [dict(e) for e in history]
 
     def history_hash(self) -> str:

@@ -29,14 +29,15 @@ class GeneSetScores(ProcessorStepBase):
     :class:`~sclab.dataset.processor.schema.GeneSets` param: a list of
     :mod:`sclab.gene_sets` sets or of gene ids, set by the app or
     ``Session.run``) gives one obs column ``pct_counts_<safe id>`` each;
-    ``reference`` (an id of ``registry``'s references) and ``registry`` add one per component genome
+    ``reference`` (an id of ``registry``'s references) and ``registry`` add one
+    per component genome
     and extra (e.g. % host vs % parasite), matching a component's genes by
 its table in ``gene_tables`` (``{genome id: table}``, see
 :func:`sclab.genomes.assign_components`) when given. The columns are ordinary obs
     columns, so the QC filters can use them. The history records the params
-    (``sets`` by reference, the data storing them) and ``columns``, the column
-    -> id map (also in ``adata.uns["sclab"]["gene_set_scores"]``); the
-    generated code calls ``sclab.preprocess.gene_set_scores``.
+    and ``columns``, the column -> id map (also in
+    ``adata.uns["sclab"]["gene_set_scores"]``); the generated code calls
+    ``sclab.preprocess.gene_set_scores``.
 
     A gene table is recorded by reference, ``{"source", "n", "sha"}``:
     ``source`` its file (a path or URL: ``gene_table_sources[genome id]``,

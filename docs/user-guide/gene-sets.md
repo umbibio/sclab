@@ -92,10 +92,10 @@ without counts gets NaN.
   run gets `_2`, `_3`, ...
 - **Labels:** the column to id map is in the History entry (`columns`) and
   in `adata.uns["sclab"]["gene_set_scores"]` (JSON text).
-- **Sets in the History:** each is recorded as a reference (`ref`, `id`,
-  `name`, `kind`, `n`, `sha`), and the data stores the full sets in
-  `adata.uns["sclab"]["gene_sets"]`. To replay on other data, use
-  `sclab.read_step_history(adata, full_gene_sets=True)`.
+- **Sets in the History:** `session.history()` and
+  `sclab.read_step_history(adata)` give them in full. In the `.h5ad`, the
+  stored history refers to them (`ref`, `id`, `name`, `kind`, `n`, `sha`) and
+  `adata.uns["sclab"]["gene_sets"]` holds each set once.
 - **Per genome:** with a `reference` and a `registry` (see
   [Genomes](genomes.md)), the step also writes one column per component
   genome and extra of the reference, for example % host and % parasite.

@@ -367,9 +367,9 @@ class GeneSets(Param):
     of ids is one set, a list of such lists one set each (sets and id lists may
     be mixed). Such a set gets ``id`` ``"set_<i>"``, ``name`` ``"Set <i>"``
     (``i``: its position, from 1), ``kind`` the param's (``"qc"`` if None),
-    ``component`` None and a custom source. The step's function and the
-    generated code get the set dicts; the history records references to them
-    and the dataset stores them (see :mod:`~sclab.dataset.processor._history`).
+    ``component`` None and a custom source. The step's function, the history
+    and the generated code get the set dicts; ``adata.uns`` stores the history
+    with references to them (see :mod:`~sclab.dataset.processor._history`).
     A reference whose set is in the data is accepted as that set.
 
     A value that is not valid (:func:`sclab.gene_sets.validate`, which every

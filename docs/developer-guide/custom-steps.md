@@ -99,33 +99,27 @@ session.run("Set Totals", {"sets": [["RPL3", "RPS6"]]})
 
 (`gene_sets` is `from sclab import gene_sets`.)
 
-#### What the history records
+#### What is saved
 
-Each set is recorded by reference:
+`session.history()`, `read_step_history(adata)`, `outputs` and `inputs` all
+give the sets in full, so `other_session.replay(session.history())` works on
+other data. In `adata.uns`, the stored history holds a reference per set:
 
 ```json
 {"ref": "set_1@1a2b3c4d", "id": "set_1", "name": "Set 1", "kind": "qc",
  "n": 2, "sha": "1a2b3c4d..."}
 ```
 
-The full sets are in `adata.uns["sclab"]["gene_sets"]`, JSON text `{ref: set}`,
-saved with the data and never summarized; a set is stored once. `sha` is the
-sha256 of the set as JSON with sorted keys, no spaces, UTF-8 (the genes in
-their order), and `ref` has its first 8 characters, so a set edited and run
-again gets another ref. So `outputs` and `inputs` get references after a run.
+and the full sets are in `adata.uns["sclab"]["gene_sets"]`, JSON text
+`{ref: set}`, never summarized, each stored once. `sha` is the sha256 of the
+set as JSON with sorted keys, no spaces, UTF-8 (the genes in their order), and
+`ref` has its first 8 characters, so a set edited and run again gets another
+ref. `full_gene_sets=False` gives the references instead
+(`sclab.history_hash` is of the full form).
 
-A replay takes the sets from the data's store, and refuses (nothing applied) if
-one is missing or does not match its `sha`. To replay on **other data**, read
-the history with the sets in full:
-
-```python
-entries = sclab.read_step_history(saved, full_gene_sets=True)  # or
-entries = session.history(full_gene_sets=True)
-other_session.replay(entries)
-```
-
-A history file written by `save_step_history` holds the sets in full, as do the
-generated scripts. Histories recorded before references replay as before.
+A reference whose set is missing from the data, or does not match its `sha`,
+stays a reference, and a replay of it is refused before anything is applied.
+So is a replay of references on data that does not store their sets.
 
 ### File inputs
 
