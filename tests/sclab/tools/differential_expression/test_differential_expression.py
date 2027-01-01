@@ -192,6 +192,57 @@ def test_sample_key_needs_two_samples_per_side(adata):
 
 
 @needs_scanpy
+def _assert_skipped(adata, contrast, reason, message, **kwargs):
+    with pytest.warns(UserWarning) as record:
+        differential_expression(adata, "grp", **kwargs)
+    assert message in [str(w.message) for w in record]
+
+    skipped = []
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", "Skipped contrasts")
+        differential_expression(adata, "grp", skipped=skipped, **kwargs)
+    assert [s["contrast"] for s in skipped] == [contrast]
+    assert reason in skipped[0]["reason"]
+    assert "skipped" not in adata.uns["differential_expression"]["params"][
+        "method_kwargs"
+    ]
+
+
+@pytest.mark.parametrize("method", SCANPY)
+def test_skipped_list_cell_level(adata, method):
+    ct = adata.obs["ct"].to_numpy().astype(object)
+    ct[0] = "T3"  # one cell of group A: too few on both sides
+    adata.obs["ct"] = ct
+    _assert_skipped(
+        adata,
+        "ct:T3|B_vs_A",
+        "fewer than 2 cells",
+        "Skipped contrasts with fewer than 2 cells on a side: ['T3: B_vs_A']",
+        method=method,
+        condition_group="B",
+        reference_group="A",
+        cell_identity_key="ct",
+    )
+
+
+@pytest.mark.parametrize("method", PSEUDOBULK)
+def test_skipped_list_pseudobulk(adata, method):
+    adata.obs.loc[adata.obs["grp"] == "C", "sample"] = "C1"
+    reason = (
+        "1 condition and 2 reference sample(s) from sample_key='sample'; each side "
+        "needs at least 2 samples (sample_key=None uses random pseudo-replicas)"
+    )
+    _assert_skipped(
+        adata,
+        "C_vs_A",
+        reason,
+        f"Skipped contrasts: C_vs_A ({reason})",
+        method=method,
+        reference_group="A",
+        sample_key="sample",
+    )
+
+
 def test_sample_key_rejected_for_scanpy_methods(adata):
     with pytest.raises(ValueError, match="pseudobulk"):
         differential_expression(adata, "grp", sample_key="sample")

@@ -98,6 +98,7 @@ def differential_expression(
     key_added: str = "differential_expression",
     random_state: int = 0,
     backend: str = "auto",
+    skipped: list | None = None,
     **method_kwargs,
 ) -> pd.DataFrame:
     """Differential expression between groups of cells, with one output format.
@@ -173,6 +174,11 @@ def differential_expression(
         (numpy, scipy and scikit-learn; sparse data stay sparse), ``"auto"``
         (default) the port, unless ``pts`` or ``mask_var`` (not ported) is
         given: then scanpy. The results are the same.
+    skipped : list or None, optional
+        A list gets ``{"contrast", "reason"}`` appended for every contrast
+        left out of the table (``contrast`` is prefixed with
+        ``"{cell_identity_key}:{identity}|"`` when stratified), and no warning
+        is issued about them. None (default) warns.
     **method_kwargs
         Passed to the backend: :func:`scanpy.tl.rank_genes_groups` (e.g.
         ``tie_correct``, ``corr_method``; for ``logreg`` also
@@ -299,6 +305,7 @@ def differential_expression(
             if method == "logreg"
             else method_kwargs,
             backend,
+            skipped,
         )
         if backend == "scanpy":
             backend = f"scanpy.tl.rank_genes_groups(method={method!r})"
@@ -320,6 +327,7 @@ def differential_expression(
             sample_key,
             random_state,
             method_kwargs,
+            skipped,
         )
         backend = PSEUDOBULK_METHODS[method][0].__name__
         packages = ["pylimma", "edgepython", "pydeseq2"]
@@ -363,6 +371,7 @@ def _scanpy_de(
     layer: str,
     method_kwargs: dict,
     backend: str,
+    skipped: list | None,
 ) -> pd.DataFrame:
     if backend == "scanpy":
         import scanpy as sc
@@ -391,7 +400,7 @@ def _scanpy_de(
         var=pd.DataFrame(index=adata.var_names),
     )
     groups = adata.obs[group_key]
-    frames, skipped = [], []
+    frames, too_small = [], []
     for cid in cids:
         in_identity = (
             np.ones(adata.n_obs, dtype=bool)
@@ -408,7 +417,7 @@ def _scanpy_de(
             else:
                 is_ref = in_identity & (groups == reference_group).to_numpy()
             if is_cnd.sum() < 2 or is_ref.sum() < 2:
-                skipped.append(contrast if cid is None else f"{cid}: {contrast}")
+                too_small.append((cid, contrast))
                 continue
 
             codes = np.full(adata.n_obs, -1)
@@ -458,9 +467,18 @@ def _scanpy_de(
                 )
             )
 
-    if skipped:
+    if skipped is not None:
+        skipped.extend(
+            {
+                "contrast": c if cid is None else f"{cell_identity_key}:{cid}|{c}",
+                "reason": "fewer than 2 cells on a side",
+            }
+            for cid, c in too_small
+        )
+    elif too_small:
+        names = [c if cid is None else f"{cid}: {c}" for cid, c in too_small]
         warnings.warn(
-            f"Skipped contrasts with fewer than 2 cells on a side: {skipped}",
+            f"Skipped contrasts with fewer than 2 cells on a side: {names}",
             stacklevel=3,
         )
     return _concat(frames, [])
@@ -478,9 +496,10 @@ def _pseudobulk_de(
     sample_key: str | None,
     random_state: int,
     method_kwargs: dict,
+    skipped: list | None,
 ) -> pd.DataFrame:
     backend, renames, extras = PSEUDOBULK_METHODS[method]
-    skipped: list[dict] = []
+    found: list[dict] = []
     results = backend(
         adata,
         group_key,
@@ -490,11 +509,13 @@ def _pseudobulk_de(
         layer=layer,
         sample_key=sample_key,
         random_state=random_state,
-        skipped=skipped,
+        skipped=found,
         **method_kwargs,
     )
-    if skipped:
-        reasons = "; ".join(f"{s['contrast']} ({s['reason']})" for s in skipped)
+    if skipped is not None:
+        skipped.extend(found)
+    elif found:
+        reasons = "; ".join(f"{s['contrast']} ({s['reason']})" for s in found)
         warnings.warn(f"Skipped contrasts: {reasons}", stacklevel=3)
 
     frames = []
